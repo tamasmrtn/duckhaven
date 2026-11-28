@@ -185,9 +185,9 @@ owner reviews the draft and publishes it, so a person checks every dashboard bef
   would draw, and advice on what would make it read badly, such as a title holding a number other than a date, or a
   series colour too faint to see. Both need the writer role in the workspace, as
   [previews](../reference/rest-api.md#previewing-a-dashboard-file) and validations do in the REST API.
-- **Reading one.** `run_dashboard` runs a saved dashboard as you, exactly as its page does, so the numbers match what
-  you would see there. Each widget says which window its numbers cover, and which parameters did and did not filter
-  it. A reader can run a published dashboard; running the draft needs the writer role.
+- **Reading one.** `run_dashboard` runs a saved dashboard as you, as its page does, so the numbers match the page. Each
+  widget says which window its numbers cover, and which parameters did and did not filter it; each parameter, its
+  filter's first 20 choices. A reader can run a published dashboard; running the draft needs the writer role.
 - **Charts.** An MCP client cannot draw DuckHaven's charts, so `show_chart` draws nothing. It checks that a result the
   agent ran can be drawn as a widget. It returns that widget, ready to go in a dashboard file, with the rows as a
   Markdown table to show you. As with paging, only a query your own token ran can be used.

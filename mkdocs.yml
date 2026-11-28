@@ -252,6 +252,7 @@ nav:
       - Metrics: reference/metrics.md
       - SQL support: reference/sql-support.md
       - Dashboard files: reference/dashboard-spec.md
+      - Dashboard parameters: reference/dashboard-parameters.md
       - Permissions: reference/permissions.md
       - Audit events: reference/audit-events.md
       - System catalog tables: reference/system-catalog.md

@@ -782,7 +782,8 @@ Every field is optional:
   preset such as `last_30_days` or a window such as `{"kind": "trailing", "grain": "month", "n": 6}`. A `dimension`
   parameter takes one value, or `null` for every value; with `multiple: true` it takes a list of up to 100, such as
   `["acme", "globex"]`, where `[]` means every value. A `range` takes `[low, high]`, both inclusive. An end past the
-  file's `min` or `max` is moved to it, and `[high, low]` is refused. A `boolean` takes `true` or `false`.
+  file's `min` or `max` is moved to it, and `[high, low]` is refused. A `boolean` takes `true` or `false`. A `select`
+  takes one value as its options return them, or with `multiple: true` a list of up to 100.
 - `widgets` runs only these widgets, by id.
 - `draft: true` runs the draft, and needs `writer`.
 - `use_cache: false` runs every query even when the [result cache](../querying/result-cache.md) holds its answer.
@@ -799,11 +800,36 @@ The events, in order:
 |---|---|---|
 | `start` | First | `run_id`; `dashboard` with its `name`, `version`, `spec_hash`, `draft` and `preview`; `today` and `timezone`; each parameter's `value` and resolved `window`, with a `note` when its value was moved, such as a range end past `max`; the `widgets` that will be answered |
 | `compute` | When some queries wait for compute to start | `state` (`starting`) and the `widgets` waiting |
+| `parameter` | Once per filter whose choices the run lists, as soon as they are read | See below |
 | `widget` | Once per data widget, as soon as it is answered | See below |
 | `done` | Last | `elapsed_ms`, a count of widgets by state, the number of `statements` run, `cache_hits`, and `batch` with `used` and the number of `batches` |
 | `error` | Instead of `done`, when the run could not go on | `message` |
 
 A line that is only `: ping` arrives every 15 seconds while nothing else does, so proxies keep the stream open.
+
+A `parameter` event fills one filter, read as you: a `dimension`'s values, a `select`'s options, or a `range`'s
+`bounds`. A run of some `widgets` sends none, except for a required select it needs. The event holds:
+
+| Field | Value |
+|---|---|
+| `name` | The parameter |
+| `state` | `ok`, `error`, or `no_access` when you may not read what it reads |
+| `options` | For a list, up to 1,000 objects in order, each with a `value` and, from a select's `label` column, a `label`; otherwise `null` |
+| `bounds` | For a range, `{"min": 1, "max": 44}` inside the file's `min` and `max`; otherwise `null` |
+| `truncated` | `true` when there were more than 1,000 options |
+| `value` | Only for a required select sent no value: the first option, which the run took, or `null` when there is none |
+| `error` | With `error` or `no_access`, why; a `no_access` one names nothing it would have read |
+
+```json
+{
+  "type": "parameter", "name": "race", "state": "ok",
+  "options": [{"value": 9165, "label": "Jeddah"}, {"value": 9158, "label": "Bahrain"}],
+  "bounds": null, "truncated": false, "value": 9165
+}
+```
+
+A widget that binds a required select sent no value is answered after that select's `parameter` event, with the value
+it took.
 
 A `widget` event has the widget's `id` and `state`: `ok`, `empty`, `error` or `no_access`. An `error` or `no_access`
 widget has an `error` message and no rows; a `no_access` one names nothing it would have read. Every widget has a
@@ -817,10 +843,10 @@ parameters it `applied`, and the ones `skipped`, each with a `reason`:
 | `other_model` | The widget reads another model |
 | `unreachable` | A metric of the widget cannot be sliced by that dimension |
 | `not_bound` | An SQL widget's `params` does not bind it |
-| `sql_only` | It is a `range` or `boolean`, which only an SQL widget can bind |
+| `sql_only` | It is a `range`, `boolean` or `select`, which only an SQL widget can bind |
 
-A parameter that filters nothing is not listed in `skipped`: a dimension left unset, or a range or boolean at its
-default.
+A parameter that filters nothing is not listed in `skipped`: a dimension or select left unset, or a range or boolean at
+its default.
 
 An answered widget also has:
 

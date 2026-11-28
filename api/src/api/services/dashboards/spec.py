@@ -216,6 +216,58 @@ class BarColumns(_Strict):
     y: list[str] = Field(min_length=1, max_length=10, description="One bar per column.")
 
 
+class _Axis(_Strict):
+    title: str | None = Field(
+        default=None, min_length=1, max_length=60, description="Shown beside the axis."
+    )
+
+
+class LineXAxis(_Axis):
+    tick_interval: float | None = Field(
+        default=None,
+        gt=0,
+        description="The step between ticks on a number axis, such as 5 for every fifth lap.",
+    )
+
+
+class LineYAxis(_Axis):
+    tick_interval: float | None = Field(default=None, gt=0, description="The step between ticks.")
+    min: float | None = Field(
+        default=None, description="Where the axis starts; a point below it is cut off."
+    )
+    max: float | None = Field(
+        default=None, description="Where the axis ends; a point above it is cut off."
+    )
+
+    @model_validator(mode="after")
+    def _check_range(self) -> LineYAxis:
+        if self.min is not None and self.max is not None and self.min >= self.max:
+            raise ValueError(f"y_axis min ({self.min:g}) must be below its max ({self.max:g}).")
+        return self
+
+
+class BarXAxis(_Axis):
+    """The category axis, whichever way the bars run."""
+
+
+class BarYAxis(_Axis):
+    """The value axis, whichever way the bars run."""
+
+    tick_interval: float | None = Field(default=None, gt=0, description="The step between ticks.")
+    max: float | None = Field(
+        default=None, gt=0, description="Where the axis ends; a bar past it is cut short."
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_min(cls, data: object) -> object:
+        if isinstance(data, dict) and "min" in data:
+            raise ValueError(
+                "A bar starts at zero, since its length is its value, so its y_axis takes no min."
+            )
+        return data
+
+
 class ColumnFormat(_Strict):
     """How one result column reads: the display rules a metric has, for SQL."""
 
@@ -419,6 +471,10 @@ class LineWidget(_DataWidget):
         description="Points to mark where a column is true, and at most one label at each "
         "line's last point. SQL lines only.",
     )
+    x_axis: LineXAxis | None = None
+    y_axis: LineYAxis | None = Field(
+        default=None, description="A title, a tick step, and ends that override the fit."
+    )
 
     def _check_query(self, query: DashboardQuery) -> None:
         if query.grain is None:
@@ -429,6 +485,8 @@ class LineWidget(_DataWidget):
             raise ValueError("A line splits by a dimension only when it plots one metric.")
         if self.markers:
             raise ValueError("markers name result columns, so they are for SQL lines.")
+        if self.x_axis is not None and self.x_axis.tick_interval is not None:
+            raise ValueError("x_axis.tick_interval spaces a number axis; a query line's x is time.")
         if "series_limit" in self.model_fields_set and not query.dimensions:
             raise ValueError(
                 "series_limit caps the lines a dimension splits into, so the line needs a "
@@ -462,6 +520,12 @@ class BarWidget(_DataWidget):
 
     type: Literal["bar"]
     columns: BarColumns | None = None
+    x_axis: BarXAxis | None = Field(
+        default=None, description="The category axis, whichever way the bars run."
+    )
+    y_axis: BarYAxis | None = Field(
+        default=None, description="The value axis, whichever way the bars run."
+    )
 
     def _check_query(self, query: DashboardQuery) -> None:
         if query.grain is not None:

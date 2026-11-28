@@ -75,6 +75,8 @@ def test_a_line_plots_time_and_splits_by_its_dimension():
         "field": "month",
         "kind": "time",
         "grain": "month",
+        "title": None,
+        "tick_interval": None,
         "partial": [],
     }
     assert chart.series.field == "region"

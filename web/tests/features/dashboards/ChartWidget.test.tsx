@@ -291,6 +291,58 @@ describe("ChartWidget", () => {
     ]);
   });
 
+  it("ends a line's value axis where the file pins it, and titles both axes", () => {
+    const event = numbered("BIGINT", [
+      ["1", 78.2],
+      ["2", 101.9],
+      ["3", 80.4],
+      ["4", 79.9],
+      ["5", 80.1],
+      ["6", 80.0],
+    ]);
+    event.chart = {
+      ...event.chart!,
+      x: { field: "lap", kind: "number", title: "Lap", tick_interval: 2 },
+      y_axis: { title: "Lap time (s)", min: 75, max: 85 },
+    };
+    const { container } = render(
+      <ChartWidget event={event} label="Lap times" />,
+    );
+
+    expect(ticks(container, "left")).toEqual([
+      "75",
+      "77.5",
+      "80",
+      "82.5",
+      "85",
+    ]);
+    expect(xTicks(container)).toEqual(["2", "4", "6"]);
+    expect(screen.getByText("Lap time (s)")).toBeInTheDocument();
+    expect(screen.getByText("Lap")).toBeInTheDocument();
+    expect(screen.getByRole("img")).toHaveAccessibleName(
+      /A line chart of Lap time \(s\) by Lap/,
+    );
+  });
+
+  it("draws a few bars' value axis when the file pins it", () => {
+    const event = numbered("VARCHAR", [
+      ["Red Bull", 120],
+      ["Ferrari", 50],
+    ]);
+    event.chart = {
+      ...event.chart!,
+      type: "bar",
+      x: { field: "lap", kind: "category" },
+      orientation: "horizontal",
+      y_axis: { max: 100, tick_interval: 25 },
+    };
+    const { container } = render(<ChartWidget event={event} label="Points" />);
+
+    // No value at each bar's tip; an axis from zero to the pinned 100.
+    expect(xTicks(container)).toEqual(["0", "25", "50", "75", "100"]);
+    expect(container.querySelector(".recharts-label-list")).toBeNull();
+  });
+
   it("reads an integer axis without thousands separators", () => {
     const { container } = render(
       <ChartWidget

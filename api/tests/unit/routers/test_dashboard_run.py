@@ -1270,6 +1270,90 @@ def _drawn_all(widget: dict, rows: list[list], names: tuple[str, ...], types: tu
 
 LAP_TIME = {"label": "Lap time", "format": "duration", "style": "clock", "decimals": 3}
 
+STINTS = [[1, "VER", 79.0], [2, "VER", 85.0], [3, "VER", 101.0], [1, "PER", 120.0]]
+
+
+def test_a_lines_axes_reach_its_chart():
+    chart, notes = _laps_drawn(
+        {
+            **DRIVERS,
+            "x_axis": {"title": "Lap", "tick_interval": 1},
+            "y_axis": {"title": "Lap time", "min": 75, "max": 125, "tick_interval": 5},
+        },
+        rows=STINTS,
+    )
+
+    assert (chart.x.title, chart.x.tick_interval) == ("Lap", 1)
+    assert chart.y_axis.model_dump() == {
+        "title": "Lap time",
+        "tick_interval": 5,
+        "min": 75,
+        "max": 125,
+    }
+    assert notes == []
+
+
+@pytest.mark.parametrize(
+    ("y_axis", "note"),
+    [
+        ({"min": 80, "max": 100}, "3 points fall outside the y axis (80 to 100) and are cut off."),
+        ({"min": 80}, "1 point falls outside the y axis (from 80) and is cut off."),
+        ({"max": 100}, "2 points fall outside the y axis (up to 100) and are cut off."),
+    ],
+)
+def test_points_past_a_pinned_y_axis_are_counted(y_axis, note):
+    _, notes = _laps_drawn({**DRIVERS, "y_axis": y_axis}, rows=STINTS)
+    assert notes == [note]
+
+
+def test_only_the_series_drawn_count_against_a_pinned_axis():
+    """A series past the limit is not drawn, so it is not cut off either."""
+    _, notes = _laps_drawn(
+        {**DRIVERS, "series_limit": 1, "y_axis": {"max": 100}}, rows=STINTS[:2] + STINTS[3:]
+    )
+    assert notes == ["Showing the 1 largest of 2 series; the table view has them all."]
+
+
+def test_bars_past_a_pinned_max_are_cut_short():
+    widget = {
+        "id": "t",
+        "type": "bar",
+        "title": "T",
+        "sql": "SELECT team, points FROM standings",
+        "columns": {"x": "team", "y": ["points"]},
+        "y_axis": {"max": 100},
+    }
+    *_, notes = _drawn_all(
+        widget, [["Red Bull", 120], ["Ferrari", 50]], ("team", "points"), ("VARCHAR", "BIGINT")
+    )
+    assert notes == ["1 bar runs past the y axis's max of 100 and is cut short."]
+
+
+def test_a_tick_interval_needs_a_number_axis():
+    chart, notes = _laps_drawn(
+        {**DRIVERS, "x_axis": {"tick_interval": 5}},
+        rows=[["2026-03-01", "VER", 80.0]],
+        types=("DATE", "VARCHAR", "DOUBLE"),
+    )
+
+    assert chart.x.tick_interval is None
+    assert notes == [
+        "x_axis.tick_interval spaces a number axis; lap draws as time, so it is left out."
+    ]
+
+
+def test_a_tick_interval_too_fine_to_draw_gives_way():
+    chart, notes = _laps_drawn(
+        {**DRIVERS, "x_axis": {"tick_interval": 0.1}, "y_axis": {"tick_interval": 0.01}},
+        rows=[[1, "VER", 80.0], [71, "VER", 100.0]],
+    )
+
+    assert (chart.x.tick_interval, chart.y_axis.tick_interval) == (None, None)
+    assert notes == [
+        "x_axis.tick_interval 0.1 would put 700 ticks on the axis; past 50 it is left out.",
+        "y_axis.tick_interval 0.01 would put 2,000 ticks on the axis; past 50 it is left out.",
+    ]
+
 
 def test_an_sql_widgets_formats_reach_its_chart_and_its_columns():
     widget = {

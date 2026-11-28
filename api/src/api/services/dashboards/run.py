@@ -859,6 +859,7 @@ def drawn(
         at = names.index(chart.x.field)
         order = _in_time if chart.x.kind == "time" else _in_number
         data.sort(key=lambda row: order(row[at]))
+    left_out.extend(_axis_notes(chart, names, data))
     return columns, data, chart, left_out
 
 
@@ -1014,6 +1015,90 @@ def _series(ranked: list[str], limit: int) -> tuple[list[str], int]:
     when a filter changes which value the rows hold first."""
     keys = sorted(ranked[:limit], key=lambda k: (k == "", k))
     return keys, len(ranked) - len(keys)
+
+
+#: The most ticks a tick_interval may put on an axis; a finer one gives way to round steps.
+MAX_TICKS = 50
+
+
+def _plain(n: float) -> str:
+    """A number as a file would write it: 80, 0.125, 1,000,000."""
+    return f"{n:,.6f}".rstrip("0").rstrip(".")
+
+
+def _axis_notes(chart: ChartSpec, names: list[str], data: list[list]) -> list[str]:
+    """What the file's axis settings cannot do with these rows, clearing what is left out.
+
+    A tick_interval needs a number axis and at most :data:`MAX_TICKS` ticks; a pinned
+    end cuts off the values past it, which the reader is told about."""
+    notes: list[str] = []
+    x = chart.x
+    if x is not None and x.tick_interval is not None:
+        if x.kind != "number":
+            drawn_as = "time" if x.kind == "time" else "categories"
+            notes.append(
+                f"x_axis.tick_interval spaces a number axis; {x.field} draws as {drawn_as}, "
+                "so it is left out."
+            )
+            x.tick_interval = None
+        elif x.field in names:
+            at = names.index(x.field)
+            xs = [float(n) for row in data if (n := _number(row[at])) is not None]
+            if xs and (max(xs) - min(xs)) / x.tick_interval > MAX_TICKS:
+                notes.append(_too_fine("x_axis", x.tick_interval, max(xs) - min(xs)))
+                x.tick_interval = None
+    axis = chart.y_axis
+    if axis is None:
+        return notes
+    values = _drawn_values(chart, names, data)
+    if axis.min is not None or axis.max is not None:
+        lo = axis.min if axis.min is not None else float("-inf")
+        hi = axis.max if axis.max is not None else float("inf")
+        out = sum(1 for v in values if v < lo or v > hi)
+        if out and chart.type == "bar":
+            notes.append(
+                f"{out} bar{'s run' if out > 1 else ' runs'} past the y axis's max of "
+                f"{_plain(hi)} and {'are' if out > 1 else 'is'} cut short."
+            )
+        elif out:
+            span = (
+                f"{_plain(lo)} to {_plain(hi)}"
+                if axis.min is not None and axis.max is not None
+                else f"from {_plain(lo)}"
+                if axis.min is not None
+                else f"up to {_plain(hi)}"
+            )
+            notes.append(
+                f"{out} point{'s fall' if out > 1 else ' falls'} outside the y axis ({span}) "
+                f"and {'are' if out > 1 else 'is'} cut off."
+            )
+    if axis.tick_interval is not None and values:
+        bottom = axis.min if axis.min is not None else min(values)
+        top = axis.max if axis.max is not None else max(values)
+        if chart.type == "bar":
+            bottom, top = min(bottom, 0.0), max(top, 0.0)
+        if (top - bottom) / axis.tick_interval > MAX_TICKS:
+            notes.append(_too_fine("y_axis", axis.tick_interval, top - bottom))
+            axis.tick_interval = None
+    return notes
+
+
+def _too_fine(key: str, step: float, span: float) -> str:
+    return (
+        f"{key}.tick_interval {_plain(step)} would put {round(span / step):,} ticks on the axis; "
+        f"past {MAX_TICKS} it is left out."
+    )
+
+
+def _drawn_values(chart: ChartSpec, names: list[str], data: list[list]) -> list[float]:
+    """Every value the chart draws: its measures, in the series it draws."""
+    ys = [names.index(m.field) for m in chart.y if m.field in names]
+    rows = data
+    if chart.series is not None and chart.series.field in names:
+        at = names.index(chart.series.field)
+        keys = set(chart.series.keys)
+        rows = [row for row in data if ("" if row[at] is None else str(row[at])) in keys]
+    return [float(n) for row in rows for j in ys if (n := _number(row[j])) is not None]
 
 
 def _markers(

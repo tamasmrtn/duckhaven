@@ -48,6 +48,10 @@ class Axis(BaseModel):
         "the query's order. An SQL line's kind follows its x column's type."
     )
     grain: str | None = None
+    title: str | None = None
+    tick_interval: float | None = Field(
+        default=None, description="The step between ticks, on a number axis only."
+    )
     partial: list[str] = Field(
         default_factory=list,
         description="Time values whose period the window holds only in part, filled when the "
@@ -66,6 +70,15 @@ class Measure(BaseModel):
     style: Literal["units", "clock"] | None = Field(
         default=None, description="How a duration reads: 1m 21s, or 1:21.346 as a clock."
     )
+
+
+class ValueAxis(BaseModel):
+    """The axis values are read against: a line's y, or a bar's length."""
+
+    title: str | None = None
+    tick_interval: float | None = None
+    min: float | None = Field(default=None, description="Pinned start; otherwise fitted.")
+    max: float | None = Field(default=None, description="Pinned end; otherwise fitted.")
 
 
 class Series(BaseModel):
@@ -118,14 +131,24 @@ class ChartSpec(BaseModel):
         description="Marked points and end labels, read from result columns. A layer whose "
         "columns the result lacks is left out when the widget runs.",
     )
+    y_axis: ValueAxis | None = None
     limits: Limits
 
 
 def chart_spec(widget: DataWidget, metrics: Mapping[str, Metric] | None = None) -> ChartSpec:
     """The chart for ``widget``. ``metrics`` are its query's metric definitions."""
     if widget.query is not None:
-        return _from_query(widget, metrics or {})
-    return _from_columns(widget)
+        chart = _from_query(widget, metrics or {})
+    else:
+        chart = _from_columns(widget)
+    x_axis = getattr(widget, "x_axis", None)
+    if x_axis is not None and chart.x is not None:
+        chart.x.title = x_axis.title
+        chart.x.tick_interval = getattr(x_axis, "tick_interval", None)
+    y_axis = getattr(widget, "y_axis", None)
+    if y_axis is not None:
+        chart.y_axis = ValueAxis(**y_axis.model_dump())
+    return chart
 
 
 def _marker(marker: PointMarker | EndLabel) -> PointLayer | EndLabels:

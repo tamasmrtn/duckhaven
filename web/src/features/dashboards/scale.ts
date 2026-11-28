@@ -3,6 +3,11 @@
  * ten, and a range that starts and ends on a step.
  */
 
+import type { AxisPin } from "@/types/dashboard";
+
+/** The most ticks an axis draws; a finer step from the file gives way to a round one. */
+export const MAX_TICKS = 50;
+
 const MULTIPLES = [1, 2, 2.5, 5, 10];
 
 /** The round step that cuts `span` into at most about `target` intervals. */
@@ -64,6 +69,7 @@ export function niceDomain(
 
 /** A tick at every step from one end of `domain` to the other. */
 export function stepTicks([lo, hi]: [number, number], step: number): number[] {
+  if (hi < lo) return [];
   const count = Math.round((hi - lo) / step);
   return Array.from({ length: count + 1 }, (_, i) =>
     clean(lo + i * step, step),
@@ -77,11 +83,52 @@ export function stepTicks([lo, hi]: [number, number], step: number): number[] {
 export function ticksWithin(
   min: number,
   max: number,
-  { target = 8, whole = false }: { target?: number; whole?: boolean } = {},
+  {
+    target = 8,
+    whole = false,
+    step: asked,
+  }: { target?: number; whole?: boolean; step?: number | null } = {},
 ): number[] {
-  const step = Math.max(whole ? 1 : 0, niceStep(max - min, target));
+  const step =
+    asked && (max - min) / asked <= MAX_TICKS
+      ? asked
+      : Math.max(whole ? 1 : 0, niceStep(max - min, target));
+  return inside(min, max, step);
+}
+
+/** The multiples of `step` from `min` to `max`, both ends included when on a step. */
+function inside(min: number, max: number, step: number): number[] {
+  // A whisker of slack, so 0.3 counts as a multiple of 0.1.
+  const slack = 1e-9;
   return stepTicks(
-    [Math.ceil(min / step) * step, Math.floor(max / step) * step],
+    [
+      Math.ceil(min / step - slack) * step,
+      Math.floor(max / step + slack) * step,
+    ],
     step,
   );
+}
+
+/**
+ * A value axis as the file pins it: `fit` is the data's own round range, and
+ * an end or a step the file sets wins. A pinned end may fall between round
+ * steps; the ticks stay on round steps inside it. One end pinned past the
+ * data's other end keeps the pin, with a step of room.
+ */
+export function pinnedAxis(
+  fit: { domain: [number, number]; step: number },
+  pin: AxisPin,
+  clock = false,
+): { domain: [number, number]; ticks: number[] } {
+  let lo = pin.min ?? fit.domain[0];
+  let hi = pin.max ?? fit.domain[1];
+  if (!(hi > lo)) {
+    if (pin.min != null) hi = lo + fit.step;
+    else lo = hi - fit.step;
+  }
+  const ends = pin.min != null || pin.max != null;
+  const round = ends ? (clock ? clockStep : niceStep)(hi - lo) : fit.step;
+  const asked = pin.tick_interval;
+  const step = asked && (hi - lo) / asked <= MAX_TICKS ? asked : round;
+  return { domain: [lo, hi], ticks: inside(lo, hi, step) };
 }

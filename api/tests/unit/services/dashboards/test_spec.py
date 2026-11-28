@@ -301,6 +301,52 @@ def test_a_query_widget_takes_its_format_from_its_metric():
     )
 
 
+def _bar(**changes):
+    return {
+        "id": "w",
+        "type": "bar",
+        "title": "W",
+        "sql": "select 1",
+        "columns": {"x": "team", "y": ["points"]},
+        **changes,
+    }
+
+
+def test_a_line_titles_its_axes_and_pins_its_y_range():
+    widget = _drivers(
+        x_axis={"title": "Lap", "tick_interval": 5},
+        y_axis={"title": "Lap time", "min": 75, "max": 110, "tick_interval": 5},
+    )
+    line = DashboardSpec.model_validate(doc(widget)).rows[0].widgets[0]
+    assert (line.x_axis.title, line.y_axis.min, line.y_axis.max) == ("Lap", 75, 110)
+
+
+@pytest.mark.parametrize(
+    ("widget", "message"),
+    [
+        (_drivers(y_axis={"min": 100, "max": 80}), "y_axis min (100) must be below its max (80)"),
+        (_drivers(y_axis={"min": 80, "max": 80}), "must be below its max"),
+        (_drivers(x_axis={"tick_interval": 0}), "greater than 0"),
+        (_drivers(x_axis={"title": ""}), "at least 1 character"),
+        (_bar(y_axis={"min": 0, "max": 100}), "A bar starts at zero"),
+        (_bar(y_axis={"max": 0}), "greater than 0"),
+        (_bar(x_axis={"tick_interval": 5}), "Extra inputs are not permitted"),
+        (
+            {
+                "id": "w",
+                "type": "line",
+                "title": "W",
+                "x_axis": {"tick_interval": 5},
+                "query": {"model": "o", "metrics": ["a"], "grain": "day"},
+            },
+            "a query line's x is time",
+        ),
+    ],
+)
+def test_axes_are_checked(widget, message):
+    assert any(message in m for m in errors(doc(widget)))
+
+
 PIT = {"when": "is_pit_out_lap", "size": "pit_duration", "tooltip": ["pit_duration"]}
 END = {"at": "last", "label": "acronym"}
 

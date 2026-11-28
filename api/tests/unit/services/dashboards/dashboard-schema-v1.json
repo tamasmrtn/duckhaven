@@ -149,6 +149,30 @@
           "default": null,
           "description": "Columns of the 12-column row. Omitted widths share what is left.",
           "title": "Width"
+        },
+        "x_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BarXAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The category axis, whichever way the bars run."
+        },
+        "y_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BarYAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The value axis, whichever way the bars run."
         }
       },
       "required": [
@@ -157,6 +181,80 @@
         "type"
       ],
       "title": "BarWidget",
+      "type": "object"
+    },
+    "BarXAxis": {
+      "additionalProperties": false,
+      "description": "The category axis, whichever way the bars run.",
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shown beside the axis.",
+          "title": "Title"
+        }
+      },
+      "title": "BarXAxis",
+      "type": "object"
+    },
+    "BarYAxis": {
+      "additionalProperties": false,
+      "description": "The value axis, whichever way the bars run.",
+      "properties": {
+        "max": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the axis ends; a bar past it is cut short.",
+          "title": "Max"
+        },
+        "tick_interval": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The step between ticks.",
+          "title": "Tick Interval"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shown beside the axis.",
+          "title": "Title"
+        }
+      },
+      "title": "BarYAxis",
       "type": "object"
     },
     "ColumnFormat": {
@@ -988,6 +1086,29 @@
           "default": null,
           "description": "Columns of the 12-column row. Omitted widths share what is left.",
           "title": "Width"
+        },
+        "x_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LineXAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "y_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LineYAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A title, a tick step, and ends that override the fit."
         }
       },
       "required": [
@@ -996,6 +1117,104 @@
         "type"
       ],
       "title": "LineWidget",
+      "type": "object"
+    },
+    "LineXAxis": {
+      "additionalProperties": false,
+      "properties": {
+        "tick_interval": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The step between ticks on a number axis, such as 5 for every fifth lap.",
+          "title": "Tick Interval"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shown beside the axis.",
+          "title": "Title"
+        }
+      },
+      "title": "LineXAxis",
+      "type": "object"
+    },
+    "LineYAxis": {
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the axis ends; a point above it is cut off.",
+          "title": "Max"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the axis starts; a point below it is cut off.",
+          "title": "Min"
+        },
+        "tick_interval": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The step between ticks.",
+          "title": "Tick Interval"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shown beside the axis.",
+          "title": "Title"
+        }
+      },
+      "title": "LineYAxis",
       "type": "object"
     },
     "PointMarker": {

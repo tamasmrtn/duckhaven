@@ -35,7 +35,7 @@ import {
 } from "../chartData";
 import { categoryValues } from "../crossFilter";
 import { formatValue, type ValueFormat } from "../format";
-import { niceDomain, stepTicks, ticksWithin } from "../scale";
+import { niceDomain, pinnedAxis, stepTicks, ticksWithin } from "../scale";
 import { placeLabels } from "./endLabels";
 
 /** The dimension parameter a click on a bar sets, and its value in this run. */
@@ -201,17 +201,31 @@ function lastValues(data: Datum[], series: ChartSeries[]) {
   });
 }
 
-/** The value range a line draws: its lowest to its highest value, on round steps. */
-function fitted(data: Datum[], series: ChartSeries[], clock: boolean) {
-  let lo = Infinity;
-  let hi = -Infinity;
+/**
+ * The value range a chart draws, on round steps: a line's lowest to highest
+ * value, and a bar's from zero, to the top of its stack when stacked.
+ */
+function fitted(
+  data: Datum[],
+  series: ChartSeries[],
+  { clock = false, bar = false, stacked = false } = {},
+) {
+  let lo = bar ? 0 : Infinity;
+  let hi = bar ? 0 : -Infinity;
   for (const d of data) {
+    let up = 0;
+    let down = 0;
     for (const s of series) {
       const v = d[s.key];
-      if (typeof v === "number" && Number.isFinite(v)) {
-        lo = Math.min(lo, v);
-        hi = Math.max(hi, v);
-      }
+      if (typeof v !== "number" || !Number.isFinite(v)) continue;
+      if (v > 0) up += v;
+      else down += v;
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+    if (stacked) {
+      lo = Math.min(lo, down);
+      hi = Math.max(hi, up);
     }
   }
   return lo <= hi ? niceDomain(lo, hi, { clock }) : null;
@@ -223,11 +237,14 @@ function describe(
   chosen: string | null,
   partial: string[],
 ): string {
-  const measures = [...new Set(chart.y.map((m) => m.label))].join(" and ");
+  const measures =
+    chart.y_axis?.title ??
+    [...new Set(chart.y.map((m) => m.label))].join(" and ");
   const by =
-    chart.x?.kind === "time" && chart.x.grain
+    chart.x?.title ??
+    (chart.x?.kind === "time" && chart.x.grain
       ? chart.x.grain
-      : (chart.x?.field ?? "");
+      : (chart.x?.field ?? ""));
   const split =
     chart.series && series.length > 1
       ? `, one ${chart.type === "line" ? "line" : "bar"} per ${chart.series.field}: ${series.map((s) => s.label).join(", ")}`
@@ -377,8 +394,34 @@ export function ChartWidget({
   // zero would be flat lines. A bar's length is its value, so bars keep zero.
   // Lap times read as a clock step in seconds and minutes, never 25 s.
   const clock = format.format === "duration" && format.style === "clock";
-  const fit = chart.type === "line" ? fitted(data, series, clock) : null;
-  const valueTicks = fit ? stepTicks(fit.domain, fit.step) : [extreme];
+  const fit =
+    chart.type === "line" || chart.type === "bar"
+      ? fitted(data, series, {
+          clock,
+          bar: chart.type === "bar",
+          stacked: chart.stack,
+        })
+      : null;
+  // The file may pin an end or the step. A pinned end cuts off what lies
+  // past it; the run says how many values that is.
+  const pin = chart.y_axis ?? {};
+  const pinned =
+    pin.min != null || pin.max != null || pin.tick_interval != null;
+  const overflow = pin.min != null || pin.max != null;
+  const valueAxis = !fit
+    ? null
+    : pinned
+      ? pinnedAxis(fit, pin, clock)
+      : chart.type === "line"
+        ? { domain: fit.domain, ticks: stepTicks(fit.domain, fit.step) }
+        : null;
+  const valueProps = valueAxis && {
+    domain: valueAxis.domain,
+    ticks: valueAxis.ticks,
+    interval: 0,
+    allowDataOverflow: overflow,
+  };
+  const valueTicks = valueAxis ? valueAxis.ticks : [extreme];
   const valueWidth = Math.min(
     80,
     Math.max(32, ...valueTicks.map((v) => textWidth(tick(v)) + 8)),
@@ -463,6 +506,7 @@ export function ChartWidget({
                   data.length > 0
                     ? ticksWithin(data[0].xn!, data[data.length - 1].xn!, {
                         whole,
+                        step: chart.x?.tick_interval,
                       })
                     : undefined,
                 tickFormatter: numberTick,
@@ -478,7 +522,7 @@ export function ChartWidget({
           allowDecimals
           width={valueWidth}
           tickFormatter={tick}
-          {...(fit && { domain: fit.domain, ticks: valueTicks, interval: 0 })}
+          {...valueProps}
         />
         {tooltip}
         {/* A period the window cuts is a dashed piece under the solid line,
@@ -563,8 +607,9 @@ export function ChartWidget({
   } else {
     const horizontal = chart.orientation === "horizontal";
     // A single series of a few bars carries each value at its tip, so the value
-    // axis has nothing left to say and is dropped.
-    const labelled = series.length === 1 && data.length <= LABELLED_BARS;
+    // axis has nothing left to say and is dropped, unless the file pins it.
+    const labelled =
+      series.length === 1 && data.length <= LABELLED_BARS && !pinned;
     const longest = data.reduce(
       (n, d) => Math.max(n, (d.x || "(none)").length),
       0,
@@ -605,6 +650,7 @@ export function ChartWidget({
               {...X_AXIS_PROPS}
               tickFormatter={tick}
               hide={labelled}
+              {...valueProps}
             />
             <YAxis
               type="category"
@@ -630,6 +676,7 @@ export function ChartWidget({
               width={valueWidth}
               tickFormatter={tick}
               hide={labelled}
+              {...valueProps}
             />
           </>
         )}
@@ -700,9 +747,25 @@ export function ChartWidget({
     );
   }
 
+  // A bar's x is its category axis and its y its values, whichever way it
+  // runs; each title sits by the axis it names.
+  const sideways = chart.type === "bar" && chart.orientation === "horizontal";
+  const xTitle = chart.x?.title ?? null;
+  const yTitle = pin.title ?? null;
+  const [sideTitle, baseTitle] = sideways ? [xTitle, yTitle] : [yTitle, xTitle];
+
   return (
     <div className="flex flex-col gap-2">
-      {legend && <div className="flex justify-end">{legend}</div>}
+      {(legend || sideTitle) && (
+        <div className="flex items-end justify-between gap-3">
+          {sideTitle ? (
+            <p className="shrink-0 text-2xs text-text-tertiary">{sideTitle}</p>
+          ) : (
+            <span />
+          )}
+          {legend}
+        </div>
+      )}
       {/* The plot is a picture; the label and description are its text
           alternative, and the table view lists every value. */}
       <div
@@ -716,6 +779,9 @@ export function ChartWidget({
           {plot}
         </ResponsiveContainer>
       </div>
+      {baseTitle && (
+        <p className="text-center text-2xs text-text-tertiary">{baseTitle}</p>
+      )}
     </div>
   );
 }

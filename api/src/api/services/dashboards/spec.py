@@ -44,6 +44,7 @@ from api.schemas.semantic import (
     TimeRangeIn,
 )
 from api.services.semantic.model import presentation_problem
+from api.services.sql_params import in_list_placeholders
 
 #: The version this server writes and documents.
 SPEC_VERSION = 1
@@ -875,6 +876,19 @@ def _check_widget(
     for i, name in enumerate(widget.ignore):
         if kind_of(name) != "dimension":
             problems.append(Problem(f"{path}.ignore[{i}]", _not_a(name, "dimension", declared)))
+
+    if widget.sql is not None:
+        for placeholder in dict.fromkeys(in_list_placeholders(widget.sql)):
+            binding = widget.params.get(placeholder, "")
+            param = declared.get(binding[1:])
+            if isinstance(param, DimensionParameter) and param.multiple:
+                problems.append(
+                    Problem(
+                        f"{path}.sql",
+                        f"IN ${placeholder} compares with a list, which DuckDB refuses; write "
+                        f"(${placeholder} IS NULL OR list_contains(${placeholder}, <column>)).",
+                    )
+                )
 
     for placeholder, binding in widget.params.items():
         name, _, part = binding[1:].partition(".")

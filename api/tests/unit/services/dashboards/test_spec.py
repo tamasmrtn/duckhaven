@@ -522,6 +522,33 @@ def test_a_range_and_a_switch_are_bound_by_their_parts():
     ) in unused
 
 
+def test_in_with_a_list_parameter_is_refused_with_the_idiom_that_works():
+    params = {**BASE["parameters"], "region": {**BASE["parameters"]["region"], "multiple": True}}
+    sql = {
+        "id": "w",
+        "type": "table",
+        "title": "W",
+        "sql": "SELECT * FROM t WHERE region NOT IN ($r) AND 'IN $r' <> ''",
+        "params": {"r": "$region"},
+    }
+    assert _problems(doc(sql, parameters=params)) == [
+        (
+            "rows[0].widgets[0].sql",
+            "IN $r compares with a list, which DuckDB refuses; write "
+            "($r IS NULL OR list_contains($r, <column>)).",
+            False,
+        ),
+        (
+            "parameters.period",
+            "No widget uses $period; write time_range: $period in a widget's query.",
+            True,
+        ),
+    ]
+    # One value compares with IN as it always has.
+    single = doc(sql, parameters=BASE["parameters"])
+    assert not any(p.endswith(".sql") for p, _, _ in _problems(single))
+
+
 def test_widget_ids_are_unique():
     data = {**BASE, "rows": [{"widgets": [kpi(), kpi()]}]}
     assert (

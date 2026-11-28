@@ -889,6 +889,7 @@ def check(spec: DashboardSpec) -> list[Problem]:
         if source is not None:
             problems += _check_sql_source(spec.parameters, _source_path(name, param), source, used)
     problems += _loops(spec)
+    problems += _text_problems(spec, widgets)
 
     for path, widget in widgets:
         if isinstance(widget, TextWidget):
@@ -938,6 +939,46 @@ def _check_widget(
 
     if widget.sql is not None:
         problems += _check_sql_source(declared, path, widget, used)
+    return problems
+
+
+#: A parameter named in text, which shows its value: `$race`. `$$` is a dollar sign.
+TEXT_PARAMETER = re.compile(r"\$\$|\$([a-z][a-z0-9_]*)")
+#: What in Markdown is never text to fill: code, and where a link goes.
+_NOT_TEXT = re.compile(
+    r"(`{3,}|~{3,}).*?\1|`[^`\n]*`|\]\([^)]*\)|<[a-z][a-z0-9+.-]*:[^>\s]*>", re.S
+)
+
+
+def text_parameters(text: str, *, markdown: bool = False) -> list[str]:
+    """The parameters ``text`` names, in order, each once. In Markdown, code spans,
+    code blocks and link targets show as written."""
+    if markdown:
+        text = _NOT_TEXT.sub(" ", text)
+    return list(dict.fromkeys(m[1] for m in TEXT_PARAMETER.finditer(text) if m[1]))
+
+
+def _text_problems(spec: DashboardSpec, widgets: list[tuple[str, Widget]]) -> list[Problem]:
+    """A title, a description or a note can show a parameter's value as `$name`; a
+    name the file does not declare shows as written, which is worth a warning."""
+    texts: list[tuple[str, str | None, bool]] = [
+        ("title", spec.title, False),
+        ("description", spec.description, False),
+    ]
+    for path, widget in widgets:
+        texts.append((f"{path}.title", widget.title, False))
+        if isinstance(widget, TextWidget):
+            texts.append((f"{path}.markdown", widget.markdown, True))
+        else:
+            texts.append((f"{path}.description", widget.description, False))
+    problems: list[Problem] = []
+    for path, text, markdown in texts:
+        for name in text_parameters(text or "", markdown=markdown):
+            if name not in spec.parameters:
+                message = f"{_not_a(name, None, spec.parameters)} It shows as written; "
+                problems.append(
+                    Problem(path, message + "write $$ for a dollar sign.", warning=True)
+                )
     return problems
 
 

@@ -11,6 +11,7 @@ from api.services.dashboards.spec import (
     DashboardSpec,
     check,
     markdown_problem,
+    text_parameters,
 )
 
 BASE = {
@@ -680,6 +681,40 @@ def test_unused_parameters_are_warnings_not_errors():
     ) in problems
     # region is used implicitly by every query widget over orders.
     assert not any(p == "parameters.region" for p, _, _ in problems)
+
+
+@pytest.mark.parametrize(
+    ("text", "markdown", "names"),
+    [
+        ("Revenue in $region, $period", False, ["region", "period"]),
+        ("$region and $region again", False, ["region"]),
+        ("$$region costs $$5; $Region and $5 are text", False, []),
+        ("`$region` in code", True, []),
+        ("```sql\nSELECT $region\n```\nby $period", True, ["period"]),
+        ("[$region](https://x.test/$period) and <https://x.test/$shop>", True, ["region"]),
+        ("`$region` outside Markdown", False, ["region"]),
+    ],
+)
+def test_text_names_parameters_outside_code_and_links(text, markdown, names):
+    assert text_parameters(text, markdown=markdown) == names
+
+
+def test_text_naming_an_undeclared_parameter_warns():
+    note = {"id": "note", "type": "text", "markdown": "Sales in $region, not `$shop`, nor $shop."}
+    data = doc(
+        title="Sales in $region",
+        description="Through $when",
+        rows=[{"widgets": [{**kpi(time_range="$period"), "title": "Revenue, $regoin"}, note]}],
+    )
+    problems = {path: (message, warning) for path, message, warning in _problems(data)}
+    assert problems["description"] == (
+        "$when is not a parameter of this dashboard (declared: $period, $region). It shows as "
+        "written; write $$ for a dollar sign.",
+        True,
+    )
+    assert problems["rows[0].widgets[0].title"][0].startswith("$regoin is not a parameter")
+    assert problems["rows[0].widgets[1].markdown"][0].startswith("$shop is not a parameter")
+    assert "title" not in problems
 
 
 def test_widget_count_warns_past_sixteen_and_stops_at_forty():

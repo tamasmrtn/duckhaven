@@ -295,21 +295,32 @@ def _ducklake_block(deps: AssistantDeps) -> str | None:
     return DUCKLAKE_PROMPT
 
 
-#: How much of each parameter value the page block repeats. The page holds the
-#: rest, and run_widget sends the values whole.
+#: How much of each parameter value the page block repeats, and how many of a
+#: list's values. The page holds the rest, and run_widget sends the values whole.
 MAX_PAGE_VALUE_CHARS = 60
+MAX_PAGE_VALUES = 10
+
+
+def _short(value: object) -> object:
+    if isinstance(value, str) and len(value) > MAX_PAGE_VALUE_CHARS:
+        return value[: MAX_PAGE_VALUE_CHARS - 1] + "…"
+    return value
+
+
+def _page_value(value: object) -> object:
+    if not isinstance(value, list):
+        return _short(value)
+    shown = [_short(v) for v in value[:MAX_PAGE_VALUES]]
+    if len(value) > MAX_PAGE_VALUES:
+        shown.append(f"…and {len(value) - MAX_PAGE_VALUES} more")
+    return shown
 
 
 def _page_block(deps: AssistantDeps) -> str | None:
     page = deps.dashboard
     if page is None:
         return None
-    values = {
-        name: value[: MAX_PAGE_VALUE_CHARS - 1] + "…"
-        if isinstance(value, str) and len(value) > MAX_PAGE_VALUE_CHARS
-        else value
-        for name, value in page.params.items()
-    }
+    values = {name: _page_value(value) for name, value in page.params.items()}
     return DASHBOARD_PAGE_PROMPT.format(
         name=page.name,
         version=f" (version {page.version})" if page.version else "",

@@ -410,7 +410,8 @@ Params = Annotated[
     dict | None,
     Field(
         description=(
-            'Parameter values by name, such as {"period": "last_90_days", "region": "EMEA"}. '
+            'Parameter values by name, such as {"period": "last_90_days", "region": "EMEA"}, '
+            'or {"teams": ["Ferrari", "McLaren"], "laps": [20, 40]} for a list and a range. '
             "One left out takes its default."
         )
     ),

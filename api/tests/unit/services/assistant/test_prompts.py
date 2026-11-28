@@ -458,6 +458,15 @@ def test_a_page_value_is_cut_short_in_the_instructions():
     assert "x" * (prompts.MAX_PAGE_VALUE_CHARS - 1) + "…" in block
 
 
+def test_a_page_list_is_cut_short_in_the_instructions():
+    teams = [f"team {i}" for i in range(14)]
+    block = build_instructions(
+        ctx(page=DashboardContext(page="dashboard", name="s", params={"teams": teams}))
+    )
+    assert '"team 9", "…and 4 more"]' in block
+    assert "team 10" not in block
+
+
 def test_a_worksheet_or_no_page_adds_nothing():
     bare = build_instructions(ctx())
     worksheet = build_instructions(ctx(page=WorksheetContext(page="worksheet", sql="SELECT 1")))

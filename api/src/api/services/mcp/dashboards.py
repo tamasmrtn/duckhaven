@@ -152,9 +152,15 @@ no min, and only an sql line's x_axis takes a tick_interval.
   Its `default` is a window or a preset: today, last_7_days, last_30_days, last_90_days,
   last_12_months, week_to_date, month_to_date, quarter_to_date, year_to_date, last_week,
   last_month, last_quarter or last_year.
-- `dimension`: one value of one dimension of a `model`. It filters every query widget over that
-  model, except a widget that lists it under `ignore`, shows that dimension itself, or cannot
-  reach it. An sql widget sees it only through `params`.
+- `dimension`: one value of one dimension of a `model`, or with `multiple: true` a list of up to
+  100. It filters every query widget over that model, except a widget that lists it under
+  `ignore`, shows that dimension itself, or cannot reach it. An sql widget sees it only through
+  `params`: a list binds as VARCHAR[], NULL for every value, so write
+  `($teams IS NULL OR list_contains($teams, team))`, never `IN $teams`.
+- `range`: two numbers between its `min` and `max`, which an sql widget binds as `$name.min` and
+  `$name.max`, both inclusive: `lap BETWEEN $lo AND $hi`.
+- `boolean`: a switch, true or false, bound as `$name`. A range and a switch reach only sql
+  widgets.
 
 ## Limits
 

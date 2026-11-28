@@ -11,7 +11,12 @@ from pydantic import (
     field_validator,
 )
 
-from api.services.dashboards.spec import IDENTIFIER_PATTERN, MAX_PARAMETERS
+from api.services.dashboards.spec import (
+    IDENTIFIER_PATTERN,
+    MAX_PARAMETERS,
+    MAX_VALUE_LENGTH,
+    MAX_VALUES,
+)
 from api.services.dashboards.spec import NAME_PATTERN as DASHBOARD_NAME_PATTERN
 from api.services.text_safety import clean
 
@@ -167,6 +172,9 @@ class WorksheetContext(BaseModel):
         return None if v is not None and not v.strip() else v
 
 
+_PageValue = Annotated[str, StringConstraints(max_length=MAX_VALUE_LENGTH)] | int | float | bool
+
+
 class DashboardContext(BaseModel):
     """The dashboard the person is looking at: where it is, never what it shows.
 
@@ -179,10 +187,11 @@ class DashboardContext(BaseModel):
     name: str = Field(pattern=DASHBOARD_NAME_PATTERN, max_length=64)
     # The version on screen, so the assistant can tell when it reads another.
     version: int | None = Field(default=None, ge=1)
-    # The parameter values in the page's address, by parameter name.
+    # The parameter values in the page's address, by parameter name: one value, or a
+    # list of them for a parameter that holds several or a range's two ends.
     params: dict[
         Annotated[str, StringConstraints(pattern=IDENTIFIER_PATTERN, max_length=64)],
-        Annotated[str, StringConstraints(max_length=200)] | int | float | bool | None,
+        _PageValue | Annotated[list[_PageValue], Field(max_length=MAX_VALUES)] | None,
     ] = Field(default_factory=dict, max_length=MAX_PARAMETERS)
     # The widget the person picked, if any.
     widget: str | None = Field(default=None, pattern=IDENTIFIER_PATTERN, max_length=64)

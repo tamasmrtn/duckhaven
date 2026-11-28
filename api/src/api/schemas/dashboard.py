@@ -52,7 +52,9 @@ class DashboardPreviewRunIn(BaseModel):
         description=(
             "Values by parameter name; one left out takes its default. A `time_range` "
             "takes a preset name such as `last_30_days` or a window; a `dimension` takes "
-            "one value, or null for every value."
+            "one value, or with `multiple: true` a list of up to 100, and null for every "
+            "value; a `range` takes `[low, high]`, both inclusive; a `boolean` takes true "
+            "or false."
         ),
     )
     widgets: list[str] | None = Field(

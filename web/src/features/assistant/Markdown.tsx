@@ -1,5 +1,5 @@
 import { isValidElement, type ReactNode } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/utils";
 import { useThrottledText } from "@/hooks/useThrottledText";
@@ -171,22 +171,26 @@ const NAMED_LINKS: Components = {
  *
  * `links="named"` is for text a model wrote: only links into this app are
  * clickable. The default opens every link, for text a person wrote.
+ *
+ * `remarkPlugins` run after GFM, on the parsed tree.
  */
 export function Markdown({
   children,
   streaming = false,
   links = "open",
+  remarkPlugins = [],
 }: {
   children: string;
   streaming?: boolean;
   links?: "open" | "named";
+  remarkPlugins?: NonNullable<Options["remarkPlugins"]>;
 }) {
   const throttled = useThrottledText(children, STREAM_FRAME_MS);
   const text = streaming ? stabilizeStreamingMarkdown(throttled) : children;
   return (
     <div className="text-sm leading-relaxed">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, ...remarkPlugins]}
         components={links === "named" ? NAMED_LINKS : COMPONENTS}
       >
         {text}

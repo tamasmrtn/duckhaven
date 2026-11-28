@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { Cell, DashboardPreview, WidgetSpec } from "@/types/dashboard";
 import { DashboardFilters } from "../DashboardFilters";
+import { filled } from "../interpolate";
 import {
   Row,
   RunBanners,
@@ -42,6 +43,7 @@ const SHARE = "share";
 
 function Arrange({
   spec,
+  title,
   index,
   row,
   text,
@@ -49,6 +51,8 @@ function Arrange({
   disabled,
 }: {
   spec: WidgetSpec;
+  /** The widget's title as the preview shows it. */
+  title: string;
   index: number;
   row: WidgetSpec[];
   text: string;
@@ -66,7 +70,7 @@ function Arrange({
             size="sm"
             className="h-6 gap-1 px-1.5 text-2xs"
             disabled={disabled}
-            aria-label={`Arrange ${spec.title ?? spec.id}`}
+            aria-label={`Arrange ${title}`}
           >
             <Columns3 className="size-3" aria-hidden />
             Arrange
@@ -271,6 +275,7 @@ export function EditorPreview({
                       : (w, i) => (
                           <Arrange
                             spec={w}
+                            title={filled(w.title ?? w.id, context.texts)}
                             index={i}
                             row={row.widgets}
                             text={text}

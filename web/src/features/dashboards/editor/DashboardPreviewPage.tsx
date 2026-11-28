@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDashboardPreview } from "@/queries/dashboards";
+import { withLabels } from "../interpolate";
 import { EditorPreview } from "./EditorPreview";
 
 const ENDED =
@@ -56,7 +57,7 @@ export function DashboardPreviewPage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title={data.spec.title}
+        title={withLabels(data.spec.title, data.spec.parameters)}
         description={`A preview of ${data.spec.name}.dashboard.yml. It runs again each time the file is saved, and nothing here is stored as a dashboard.`}
         badge={
           <span className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] px-1.5 py-0.5 text-2xs font-medium text-text-secondary">

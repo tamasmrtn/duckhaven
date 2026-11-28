@@ -43,6 +43,7 @@ import type {
 import { plural } from "@/utils";
 import { DashboardBadges } from "./DashboardBadges";
 import { DashboardFilters } from "./DashboardFilters";
+import { interpolate, parameterText, PENDING } from "./interpolate";
 import { rowLayout } from "./layout";
 import {
   pruned,
@@ -145,9 +146,15 @@ export function useWidgetContext(
   ask?: (widget: string, title: string) => void,
 ): WidgetContext {
   const lists = run.parameters;
+  // Between a run's start and the next one's, titles keep the values they
+  // show rather than blinking.
+  const [shown, setShown] = useState(run.start);
+  if (run.start && run.start !== shown) setShown(run.start);
+  const start = run.start ?? shown;
   return useMemo<WidgetContext>(() => {
+    const started = new Map((start?.parameters ?? []).map((p) => [p.name, p]));
     const values = new Map(
-      (run.start?.parameters ?? []).map((p) => [
+      (start?.parameters ?? []).map((p) => [
         p.name,
         // A required select with no value takes its first option once it is in.
         p.value ?? lists[p.name]?.value ?? p.value,
@@ -156,6 +163,23 @@ export function useWidgetContext(
     return {
       ws,
       dashboard,
+      texts: Object.fromEntries(
+        Object.entries(parameters ?? {}).map(([name, p]) => {
+          const s = started.get(name);
+          const text = s
+            ? parameterText(
+                {
+                  type: p.type,
+                  value: values.get(name),
+                  required: p.type === "select" && !!p.required,
+                  window: s.window,
+                },
+                lists[name],
+              )
+            : PENDING;
+          return [name, text];
+        }),
+      ),
       parameters: Object.fromEntries(
         Object.entries(parameters ?? {}).map(([name, p]) => [
           name,
@@ -176,7 +200,7 @@ export function useWidgetContext(
       select,
       ask,
     };
-  }, [ws, dashboard, parameters, run.start, lists, select, ask]);
+  }, [ws, dashboard, parameters, start, lists, select, ask]);
 }
 
 /**
@@ -386,6 +410,8 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
     ask,
   );
 
+  const title = interpolate(spec.title, context.texts ?? {});
+
   // A copied link to one widget lands on it.
   useEffect(() => {
     const id = window.location.hash.slice(1);
@@ -420,8 +446,12 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
   const page = (
     <div className="flex h-full flex-col">
       <PageHeader
-        title={spec.title}
-        description={spec.description ?? undefined}
+        title={title}
+        description={
+          spec.description
+            ? interpolate(spec.description, context.texts ?? {})
+            : undefined
+        }
         // Present mode is for an audience: whether a draft waits, or where the
         // file lives, is for the people who edit it.
         badge={present ? undefined : <DashboardBadges dashboard={dashboard} />}
@@ -524,7 +554,7 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
           aria-describedby={undefined}
         >
           <DialogPrimitive.Title className="sr-only">
-            {spec.title}, presented
+            {title}, presented
           </DialogPrimitive.Title>
           {page}
         </DialogPrimitive.Content>

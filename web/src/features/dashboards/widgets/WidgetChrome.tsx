@@ -29,6 +29,7 @@ import type {
   WidgetSpec,
 } from "@/types/dashboard";
 import { toCsv } from "../chartData";
+import { filled } from "../interpolate";
 import { SKIP_REASONS, valueText } from "../params";
 
 /** What a widget needs to know about the page it is on. */
@@ -50,6 +51,11 @@ export interface WidgetContext {
       multiple?: boolean;
     }
   >;
+  /**
+   * Each parameter's value as text, by name, for the `$name` a title or a note
+   * shows. Absent where text shows as written, as in the chat.
+   */
+  texts?: Record<string, string>;
   /**
    * Sets a dimension parameter from a click on a bar, to one value or a list,
    * or clears it with null. Absent where a click filters nothing.
@@ -206,7 +212,7 @@ export function WidgetMenu({
 }) {
   const [sqlOpen, setSqlOpen] = useState(false);
   const openInWorksheet = useOpenInWorksheet(context.ws);
-  const title = spec.title ?? spec.id;
+  const title = filled(spec.title ?? spec.id, context.texts);
   const chartable =
     (spec.type === "line" || spec.type === "bar") && !!event?.rows;
   const sql = event?.sql;

@@ -23,6 +23,7 @@ assume it was.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -39,12 +40,14 @@ from api.services.dashboards.spec import (
     TABLE_LIMIT,
     TIME_PRESETS,
     BarWidget,
+    BooleanParameter,
     DashboardSpec,
     DashboardTimeRange,
     DataWidget,
     DimensionParameter,
     KpiWidget,
     LineWidget,
+    RangeParameter,
     TableWidget,
     TextWidget,
     TimeRangeParameter,
@@ -60,6 +63,7 @@ OWN_DIMENSION = "own_dimension"  # the widget plots that dimension itself
 OTHER_MODEL = "other_model"  # the widget reads a different model
 UNREACHABLE = "unreachable"  # a metric of the widget cannot reach the dimension
 NOT_BOUND = "not_bound"  # an SQL widget whose params does not bind it
+SQL_ONLY = "sql_only"  # a query widget, and a range or a switch only SQL can bind
 
 Reachable = Callable[[str, str], Collection[str]]
 
@@ -98,6 +102,11 @@ class ResolvedParameter:
     window: Window | None = None
     #: The window as requested, before resolution, for a time_range parameter.
     requested: TimeRangeIn | None = None
+    #: Whether it narrows what a widget shows. A range or a switch at its default
+    #: is left unsaid, so a widget that cannot bind it raises no note.
+    active: bool = False
+    #: What became of the value on its way in, such as a range clamped to its ends.
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -174,10 +183,22 @@ def _parameter(name: str, param, value: object, today: date) -> ResolvedParamete
         if value is _DEFAULT:
             value = param.default
         if param.multiple:
-            return ResolvedParameter(name=name, type=param.type, value=_values(name, param, value))
-        if isinstance(value, list | dict):
+            value = _values(name, param, value)
+        elif isinstance(value, list | dict):
             raise ParameterError(name, f"{name!r} holds one value of {param.dimension}.")
-        return ResolvedParameter(name=name, type=param.type, value=value)
+        return ResolvedParameter(name=name, type=param.type, value=value, active=value is not None)
+    if isinstance(param, RangeParameter):
+        return _range(name, param, value)
+    if isinstance(param, BooleanParameter):
+        if value is _DEFAULT:
+            value = param.default
+        if value is None:
+            value = False
+        if not isinstance(value, bool):
+            raise ParameterError(name, f"{name!r} is true or false, not {value!r}.")
+        return ResolvedParameter(
+            name=name, type=param.type, value=value, active=value != param.default
+        )
 
     if value is _DEFAULT:
         value = param.default
@@ -203,6 +224,51 @@ def _parameter(name: str, param, value: object, today: date) -> ResolvedParamete
         value=value,
         window=_window(window_in, today),
         requested=window_in,
+        active=True,
+    )
+
+
+def _range(name: str, param: RangeParameter, value: object) -> ResolvedParameter:
+    """A range's two ends, inside the file's min and max. A whole-number range keeps
+    whole numbers: an end between two is moved inward, since both ends are inclusive."""
+    default = tuple(param.default or (param.min, param.max))
+    if value is _DEFAULT:
+        lo, hi = default
+    elif value is None:
+        lo, hi = param.min, param.max
+    else:
+        if not (
+            isinstance(value, list)
+            and len(value) == 2
+            and all(isinstance(v, int | float) and not isinstance(v, bool) for v in value)
+        ):
+            raise ParameterError(name, f"{name!r} is a range: two numbers, [low, high].")
+        lo, hi = value
+        if lo > hi:
+            raise ParameterError(
+                name, f"{name!r} runs low to high; [{lo:g}, {hi:g}] runs backwards."
+            )
+    moved = []
+    for end, before in (("low", lo), ("high", hi)):
+        after = min(max(before, param.min), param.max)
+        if after != before:
+            moved.append(f"its {end} end {before:g} became {after:g}")
+    lo, hi = (min(max(n, param.min), param.max) for n in (lo, hi))
+    if param.whole:
+        lo, hi = math.ceil(lo), math.floor(hi)
+    note = None
+    if moved:
+        note = (
+            f"{param.label or name} runs from {param.min:g} to {param.max:g}, so "
+            f"{' and '.join(moved)}."
+        )
+    ends = (lo, hi)
+    return ResolvedParameter(
+        name=name,
+        type=param.type,
+        value=list(ends),
+        active=ends != default,
+        note=note,
     )
 
 
@@ -274,6 +340,10 @@ def _query_widget(
         for f in query.filters
     ]
     for name, spec_param in spec.parameters.items():
+        if isinstance(spec_param, RangeParameter | BooleanParameter):
+            if parameters[name].active:
+                skipped.append(Skipped(parameter=name, reason=SQL_ONLY))
+            continue
         if not isinstance(spec_param, DimensionParameter) or parameters[name].value is None:
             continue
         reason = _why_not(widget, spec_param, name, reachable)
@@ -365,6 +435,18 @@ def _sql_widget(
             )
             if param.window is not None and name not in applied:
                 applied.append(name)
+        elif param.type == "range":
+            whole = spec.parameters[name].whole
+            end = param.value[0 if part == "min" else 1]
+            bound[placeholder] = TypedParameter(
+                type="BIGINT" if whole else "DOUBLE", value=int(end) if whole else float(end)
+            )
+            if param.active and name not in applied:
+                applied.append(name)
+        elif param.type == "boolean":
+            bound[placeholder] = param.value
+            if param.active and name not in applied:
+                applied.append(name)
         elif getattr(spec.parameters[name], "multiple", False):
             # A list, so the SQL can ask list_contains($teams, team); NULL for every value.
             values = None if param.value is None else [str(v) for v in param.value]
@@ -379,8 +461,8 @@ def _sql_widget(
     named = {binding[1:].partition(".")[0] for binding in widget.params.values()}
     skipped = tuple(
         Skipped(parameter=name, reason=NOT_BOUND)
-        for name, param in spec.parameters.items()
-        if name not in named and parameters[name].value is not None
+        for name in spec.parameters
+        if name not in named and parameters[name].active
     )
     windows = [
         parameters[name].window

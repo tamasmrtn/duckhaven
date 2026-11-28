@@ -1432,6 +1432,44 @@ async def test_a_list_parameter_filters_sql_through_list_contains(as_owner, ws, 
     assert [r[0] for r in await rows({"params": {"status": ["void", "paid"]}})] == ["paid", "void"]
 
 
+async def test_a_range_and_a_switch_filter_sql_in_duckdb(as_owner, ws, agent):
+    widget = {
+        "id": "laps",
+        "type": "table",
+        "title": "Laps",
+        "sql": "SELECT range AS lap FROM range(1, 72) "
+        "WHERE lap BETWEEN $lo AND $hi AND (NOT $odd OR lap % 2 = 1) ORDER BY lap",
+        "params": {"lo": "$laps.min", "hi": "$laps.max", "odd": "$odd"},
+    }
+    parameters = {
+        "laps": {"type": "range", "min": 1, "max": 71, "default": [20, 40]},
+        "odd": {"type": "boolean"},
+    }
+    await _publish(as_owner, ws, spec(widget, parameters=parameters))
+
+    async def laps(params: dict) -> list:
+        events = await _view(as_owner, ws, {"params": params})
+        return [int(row[0]) for row in _widgets(events)["laps"]["rows"]["data"]]
+
+    assert (await laps({}))[::20] == [20, 40]
+    assert await laps({"laps": [69, 90], "odd": True}) == [69, 71]
+    start = (await _view(as_owner, ws, {"params": {"laps": [69, 90]}}))[0]
+    assert start["parameters"][0] == {
+        "name": "laps",
+        "type": "range",
+        "value": [69, 71],
+        "window": None,
+        "note": "laps runs from 1 to 71, so its high end 90 became 71.",
+    }
+
+    backwards = await as_owner.post(
+        f"/workspaces/{ws}/dashboards/sales-overview/run", json={"params": {"laps": [40, 20]}}
+    )
+    assert backwards.status_code == 422
+    assert backwards.json()["details"] == {"parameter": "laps"}
+    assert "runs backwards" in backwards.json()["message"]
+
+
 def test_a_line_draws_as_many_series_as_its_limit_allows():
     """22 drivers fit a limit of 24. The palette's 8 colours go to the largest; the
     rest draw grey, and the widget says so."""

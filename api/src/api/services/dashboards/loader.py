@@ -341,7 +341,10 @@ _PATTERN_HINTS = {
     spec_module.NAME_PATTERN: "Use lowercase letters, digits, - and _, starting with a letter.",
     spec_module.IDENTIFIER_PATTERN: "Use lowercase letters, digits and _, starting with a letter.",
     spec_module.PARAM_REF_PATTERN: "Refer to a parameter as $name.",
-    spec_module.BINDING_PATTERN: "Bind a parameter as $name, $name.start or $name.end.",
+    spec_module.BINDING_PATTERN: (
+        "Bind a parameter as $name, a window's $name.start or $name.end, or a range's "
+        "$name.min or $name.max."
+    ),
 }
 
 

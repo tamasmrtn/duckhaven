@@ -11,6 +11,7 @@ from api.services.dashboards.resolve import (
     NOT_BOUND,
     OTHER_MODEL,
     OWN_DIMENSION,
+    SQL_ONLY,
     UNREACHABLE,
     ParameterError,
     Skipped,
@@ -242,6 +243,94 @@ def test_list_values_that_do_not_fit_are_refused(value, message):
     with pytest.raises(ParameterError) as caught:
         run(spec(kpi(), parameters=TEAMS), {"region": value})
     assert message in str(caught.value)
+
+
+LAPS = {
+    "laps": {"type": "range", "label": "Laps", "min": 1, "max": 71},
+    "smooth": {"type": "boolean"},
+}
+BY_LAP = {
+    "id": "s",
+    "type": "table",
+    "title": "S",
+    "sql": "SELECT * FROM laps WHERE lap BETWEEN $lo AND $hi AND smooth = $smooth",
+    "params": {"lo": "$laps.min", "hi": "$laps.max", "smooth": "$smooth"},
+}
+
+
+def ends(widget) -> tuple:
+    return widget.sql_params["lo"], widget.sql_params["hi"]
+
+
+def test_a_range_binds_its_inclusive_ends_and_a_switch_its_state():
+    dashboard = spec(BY_LAP, parameters=LAPS)
+    every = run(dashboard).widgets["s"]
+    assert ends(every) == (
+        TypedParameter(type="BIGINT", value=1),
+        TypedParameter(type="BIGINT", value=71),
+    )
+    assert every.sql_params["smooth"] is False
+    # The whole range and a switch left off filter nothing worth saying.
+    assert every.applied == ()
+
+    chosen = run(dashboard, {"laps": [20, 40], "smooth": True}).widgets["s"]
+    assert [p.value for p in ends(chosen)] == [20, 40]
+    assert chosen.sql_params["smooth"] is True
+    assert chosen.applied == ("laps", "smooth")
+
+
+def test_a_range_past_its_ends_is_clamped_and_says_so():
+    resolved = run(spec(BY_LAP, parameters=LAPS), {"laps": [0, 90]})
+    assert resolved.parameters["laps"].value == [1, 71]
+    assert resolved.parameters["laps"].note == (
+        "Laps runs from 1 to 71, so its low end 0 became 1 and its high end 90 became 71."
+    )
+
+
+def test_a_whole_number_range_moves_a_fractional_end_inward():
+    widget = run(spec(BY_LAP, parameters=LAPS), {"laps": [20.5, 40.5]}).widgets["s"]
+    assert [p.value for p in ends(widget)] == [21, 40]
+
+
+def test_a_fractional_range_binds_doubles():
+    share = {"laps": {"type": "range", "min": 0, "max": 1, "step": 0.05}, "smooth": LAPS["smooth"]}
+    widget = run(spec(BY_LAP, parameters=share), {"laps": [0.25, 0.5]}).widgets["s"]
+    assert ends(widget) == (
+        TypedParameter(type="DOUBLE", value=0.25),
+        TypedParameter(type="DOUBLE", value=0.5),
+    )
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"laps": [40, 20]}, "'laps' runs low to high; [40, 20] runs backwards"),
+        ({"laps": "20-40"}, "'laps' is a range: two numbers, [low, high]"),
+        ({"laps": [1, True]}, "is a range"),
+        ({"smooth": "yes"}, "'smooth' is true or false, not 'yes'"),
+    ],
+)
+def test_range_and_switch_values_that_do_not_fit_are_refused(values, message):
+    with pytest.raises(ParameterError) as caught:
+        run(spec(BY_LAP, parameters=LAPS), values)
+    assert message in str(caught.value)
+
+
+def test_a_widget_that_cannot_bind_a_range_says_so_only_once_it_is_set():
+    other_sql = {**BY_LAP, "id": "o", "params": {}}
+    dashboard = spec(kpi(), other_sql, parameters=LAPS)
+    assert run(dashboard).widgets["k"].skipped == ()
+    assert run(dashboard).widgets["o"].skipped == ()
+
+    narrowed = run(dashboard, {"laps": [20, 40], "smooth": True})
+    assert narrowed.widgets["k"].skipped == (
+        Skipped(parameter="laps", reason=SQL_ONLY),
+        Skipped(parameter="smooth", reason=SQL_ONLY),
+    )
+    assert narrowed.widgets["o"].skipped == (
+        Skipped(parameter="laps", reason=NOT_BOUND),
+        Skipped(parameter="smooth", reason=NOT_BOUND),
+    )
 
 
 def test_the_default_value_applies_until_the_viewer_changes_it():

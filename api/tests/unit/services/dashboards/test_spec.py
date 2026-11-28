@@ -469,6 +469,59 @@ def test_a_reference_must_name_a_declared_parameter_of_the_right_kind():
     assert "not a parameter" in found["rows[0].widgets[0].params.c"]
 
 
+LAPS = {"type": "range", "label": "Laps", "min": 1, "max": 71}
+
+
+def test_a_range_and_a_switch_are_parameters():
+    params = {
+        **BASE["parameters"],
+        "laps": {**LAPS, "default": [20, 40]},
+        "smooth": {"type": "boolean"},
+    }
+    dashboard = DashboardSpec.model_validate(doc(parameters=params))
+    assert dashboard.parameters["laps"].default == [20, 40]
+    assert dashboard.parameters["laps"].whole is True
+    assert dashboard.parameters["smooth"].default is False
+
+
+@pytest.mark.parametrize(
+    ("laps", "message"),
+    [
+        ({**LAPS, "min": 71, "max": 1}, "A range's min (71) must be below its max (1)"),
+        ({**LAPS, "default": [40, 20]}, "[40, 20] runs backwards"),
+        ({**LAPS, "default": [0, 20]}, "lies between its min (1) and max (71); [0, 20] does not"),
+        ({**LAPS, "default": [20]}, "at least 2 items"),
+        ({**LAPS, "step": 0}, "greater than 0"),
+    ],
+)
+def test_a_range_is_checked(laps, message):
+    params = {**BASE["parameters"], "laps": laps}
+    assert any(message in m for m in errors(doc(parameters=params)))
+
+
+def test_a_range_and_a_switch_are_bound_by_their_parts():
+    params = {**BASE["parameters"], "laps": LAPS, "smooth": {"type": "boolean"}}
+    sql = {
+        "id": "w",
+        "type": "table",
+        "title": "W",
+        "sql": "select 1",
+        "params": {"a": "$laps", "b": "$smooth.start", "c": "$period.min", "d": "$laps.max"},
+    }
+    found = {p: m for p, m, _ in _problems(doc(sql, parameters=params))}
+    at = "rows[0].widgets[0].params."
+    assert found[at + "a"] == "$laps is a range; bind $laps.min or $laps.max, both inclusive."
+    assert found[at + "b"] == "$smooth is true or false; bind $smooth, without .start."
+    assert found[at + "c"] == "$period is a window; bind $period.start or $period.end."
+    assert at + "d" not in found
+    unused = _problems(doc(kpi(time_range="$period"), parameters=params))
+    assert (
+        "parameters.smooth",
+        "No widget binds $smooth; bind it in an SQL widget's params.",
+        True,
+    ) in unused
+
+
 def test_widget_ids_are_unique():
     data = {**BASE, "rows": [{"widgets": [kpi(), kpi()]}]}
     assert (

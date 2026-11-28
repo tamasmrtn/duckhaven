@@ -114,7 +114,7 @@ TimePreset = Literal[
 NAME_PATTERN = r"^[a-z][a-z0-9_-]*$"
 IDENTIFIER_PATTERN = r"^[a-z][a-z0-9_]*$"
 PARAM_REF_PATTERN = r"^\$[a-z][a-z0-9_]*$"
-BINDING_PATTERN = r"^\$[a-z][a-z0-9_]*(\.(start|end))?$"
+BINDING_PATTERN = r"^\$[a-z][a-z0-9_]*(\.(start|end|min|max))?$"
 
 #: The dashboard's name: its address in the workspace and its file name.
 Name = Annotated[str, StringConstraints(pattern=NAME_PATTERN, max_length=64)]
@@ -697,7 +697,56 @@ class DimensionParameter(_Strict):
         return self
 
 
-Parameter = Annotated[TimeRangeParameter | DimensionParameter, Field(discriminator="type")]
+class RangeParameter(_Strict):
+    """Two numbers, both inclusive, that an SQL widget binds as $name.min and $name.max."""
+
+    type: Literal["range"]
+    label: str | None = Field(default=None, max_length=80)
+    min: float = Field(description="The lowest value the viewer can pick.")
+    max: float = Field(description="The highest value the viewer can pick.")
+    step: float = Field(default=1, gt=0, description="How far one notch of the slider moves.")
+    default: list[float] | None = Field(
+        default=None,
+        min_length=2,
+        max_length=2,
+        description="[low, high], both inclusive. Omitted: the whole range.",
+    )
+
+    @model_validator(mode="after")
+    def _check_range(self) -> RangeParameter:
+        if self.min >= self.max:
+            raise ValueError(f"A range's min ({self.min:g}) must be below its max ({self.max:g}).")
+        if self.default is not None:
+            lo, hi = self.default
+            if lo > hi:
+                raise ValueError(
+                    f"A range's default runs low to high; [{lo:g}, {hi:g}] runs backwards."
+                )
+            if lo < self.min or hi > self.max:
+                raise ValueError(
+                    f"A range's default lies between its min ({self.min:g}) and max "
+                    f"({self.max:g}); [{lo:g}, {hi:g}] does not."
+                )
+        return self
+
+    @property
+    def whole(self) -> bool:
+        """Whether the range counts in whole numbers, such as laps."""
+        return all(float(n).is_integer() for n in (self.min, self.max, self.step))
+
+
+class BooleanParameter(_Strict):
+    """A switch, true or false, that an SQL widget binds as $name."""
+
+    type: Literal["boolean"]
+    label: str | None = Field(default=None, max_length=80)
+    default: bool = False
+
+
+Parameter = Annotated[
+    TimeRangeParameter | DimensionParameter | RangeParameter | BooleanParameter,
+    Field(discriminator="type"),
+]
 
 
 # ── The dashboard ─────────────────────────────────────────────────────────────
@@ -791,6 +840,9 @@ def check(spec: DashboardSpec) -> list[Problem]:
             continue
         if isinstance(param, TimeRangeParameter):
             message = f"No widget uses ${name}; write time_range: ${name} in a widget's query."
+        elif not isinstance(param, DimensionParameter):
+            # A range or a switch reaches only the SQL that binds it.
+            message = f"No widget binds ${name}; bind it in an SQL widget's params."
         elif any(
             not isinstance(w, TextWidget) and w.query is not None and w.query.model == param.model
             for _, w in widgets
@@ -831,12 +883,24 @@ def _check_widget(
         where = f"{path}.params.{placeholder}"
         if kind is None:
             problems.append(Problem(where, _not_a(name, None, declared)))
-        elif kind == "time_range" and not part:
+        elif kind == "time_range" and part not in ("start", "end"):
             problems.append(
                 Problem(where, f"${name} is a window; bind ${name}.start or ${name}.end.")
             )
-        elif kind == "dimension" and part:
-            what = "a list of values" if declared[name].multiple else "one value"
+        elif kind == "range" and part not in ("min", "max"):
+            problems.append(
+                Problem(
+                    where, f"${name} is a range; bind ${name}.min or ${name}.max, both inclusive."
+                )
+            )
+        elif kind in ("dimension", "boolean") and part:
+            what = (
+                "true or false"
+                if kind == "boolean"
+                else "a list of values"
+                if declared[name].multiple
+                else "one value"
+            )
             problems.append(Problem(where, f"${name} is {what}; bind ${name}, without .{part}."))
     return problems
 

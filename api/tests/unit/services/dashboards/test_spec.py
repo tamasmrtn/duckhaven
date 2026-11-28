@@ -263,6 +263,44 @@ def test_a_series_limit_needs_series_to_limit(widget, message):
     assert any(message in m for m in errors(doc(widget)))
 
 
+LAP_TIME = {"label": "Lap time", "format": "duration", "style": "clock", "decimals": 3}
+
+
+def test_an_sql_widget_says_how_its_columns_read():
+    spec = DashboardSpec.model_validate(doc(_drivers(formats={"seconds": LAP_TIME})))
+    fmt = spec.rows[0].widgets[0].formats["seconds"]
+    assert (fmt.label, fmt.format, fmt.style, fmt.decimals) == ("Lap time", "duration", "clock", 3)
+
+
+@pytest.mark.parametrize(
+    ("fmt", "message"),
+    [
+        (
+            {"style": "clock"},
+            "style says how a duration reads, so the column needs format: duration",
+        ),
+        ({"format": "duration", "decimals": 3}, "add style: clock, or leave decimals out"),
+        ({"format": "bytes", "decimals": 1}, "Bytes pick their own unit and decimals"),
+        ({"format": "number", "decimals": 7}, "less than or equal to 6"),
+        ({"format": "currency"}, "A currency column needs a currency"),
+        ({"format": "percent", "unit": "pts"}, "a percent column shows its own"),
+        ({"format": "money"}, "Input should be 'number'"),
+        ({"label": "x" * 61}, "at most 60 characters"),
+        ({"colour": "red"}, "Extra inputs are not permitted"),
+    ],
+)
+def test_column_formats_are_checked(fmt, message):
+    assert any(message in m for m in errors(doc(_drivers(formats={"seconds": fmt}))))
+
+
+def test_a_query_widget_takes_its_format_from_its_metric():
+    widget = {**kpi(), "formats": {"revenue": {"decimals": 1}}}
+    assert any(
+        "formats is for SQL widgets; a query widget's columns follow their metrics" in m
+        for m in errors(doc(widget))
+    )
+
+
 PIT = {"when": "is_pit_out_lap", "size": "pit_duration", "tooltip": ["pit_duration"]}
 END = {"at": "last", "label": "acronym"}
 

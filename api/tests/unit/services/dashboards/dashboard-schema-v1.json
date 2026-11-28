@@ -54,6 +54,15 @@
           "default": null,
           "title": "Description"
         },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {lap_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
         "id": {
           "description": "Unique in the dashboard. Links and filters refer to it.",
           "maxLength": 64,
@@ -148,6 +157,107 @@
         "type"
       ],
       "title": "BarWidget",
+      "type": "object"
+    },
+    "ColumnFormat": {
+      "additionalProperties": false,
+      "description": "How one result column reads: the display rules a metric has, for SQL.",
+      "properties": {
+        "currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An ISO 4217 code, such as EUR, for format: currency.",
+          "title": "Currency"
+        },
+        "decimals": {
+          "anyOf": [
+            {
+              "maximum": 6,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Digits after the point. On a clock, the digits of a second's fraction.",
+          "title": "Decimals"
+        },
+        "format": {
+          "anyOf": [
+            {
+              "enum": [
+                "number",
+                "percent",
+                "currency",
+                "duration",
+                "bytes"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A percent is a ratio (0.25 reads 25%), a duration is in seconds.",
+          "title": "Format"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What headers, legends and tooltips call the column.",
+          "title": "Label"
+        },
+        "style": {
+          "anyOf": [
+            {
+              "enum": [
+                "units",
+                "clock"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How a duration reads: units, 1m 21s, or clock, 1:21.346.",
+          "title": "Style"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A plain number's unit, such as laps.",
+          "title": "Unit"
+        }
+      },
+      "title": "ColumnFormat",
       "type": "object"
     },
     "DashboardFilter": {
@@ -561,6 +671,15 @@
           "default": null,
           "title": "Description"
         },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {lap_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
         "id": {
           "description": "Unique in the dashboard. Links and filters refer to it.",
           "maxLength": 64,
@@ -749,6 +868,15 @@
           ],
           "default": null,
           "title": "Description"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {lap_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
         },
         "id": {
           "description": "Unique in the dashboard. Links and filters refer to it.",
@@ -984,6 +1112,15 @@
           ],
           "default": null,
           "title": "Description"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {lap_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
         },
         "id": {
           "description": "Unique in the dashboard. Links and filters refer to it.",

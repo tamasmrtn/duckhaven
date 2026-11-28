@@ -7,7 +7,8 @@ styling a file can ask for is an SQL line's series colour and line style, which
 its rows give in result columns.
 
 How numbers look comes from the metric in the semantic layer (format, unit,
-currency, polarity), so revenue reads the same on every dashboard. Series keys,
+currency, polarity), so revenue reads the same on every dashboard. An SQL
+widget's columns have no metric, so its file's formats say how they read. Series keys,
 their colour slots and their styles depend on the rows a run returns, so they
 are filled in when the widget runs.
 """
@@ -25,6 +26,7 @@ from api.services.dashboards.spec import (
     SERIES_COLOURS,
     TABLE_LIMIT,
     BarWidget,
+    ColumnFormat,
     DataWidget,
     EndLabel,
     KpiWidget,
@@ -60,6 +62,10 @@ class Measure(BaseModel):
     unit: str | None = None
     currency: str | None = None
     polarity: str | None = None
+    decimals: int | None = Field(default=None, description="Digits after the point, when fixed.")
+    style: Literal["units", "clock"] | None = Field(
+        default=None, description="How a duration reads: 1m 21s, or 1:21.346 as a clock."
+    )
 
 
 class Series(BaseModel):
@@ -193,15 +199,34 @@ def _from_query(widget: DataWidget, metrics: Mapping[str, Metric]) -> ChartSpec:
     return ChartSpec(type="table", y=y, limits=Limits(rows=query.limit or TABLE_LIMIT))
 
 
+def _column(name: str, fmt: ColumnFormat | None) -> Measure:
+    if fmt is None:
+        return Measure(field=name, label=name)
+    return Measure(
+        field=name,
+        label=fmt.label or name,
+        format=fmt.format,
+        unit=fmt.unit,
+        currency=fmt.currency,
+        decimals=fmt.decimals,
+        style=fmt.style,
+    )
+
+
 def _from_columns(widget: DataWidget) -> ChartSpec:
     columns = getattr(widget, "columns", None)
+    formats = widget.formats
     if isinstance(widget, KpiWidget):
-        return ChartSpec(type="kpi", y=[_measure(columns.value, None)], limits=Limits(rows=1))
+        return ChartSpec(
+            type="kpi",
+            y=[_column(columns.value, formats.get(columns.value))],
+            limits=Limits(rows=1),
+        )
     if isinstance(widget, LineWidget):
         return ChartSpec(
             type="line",
             x=Axis(field=columns.x, kind="time"),
-            y=[_measure(name, None) for name in columns.y],
+            y=[_column(name, formats.get(name)) for name in columns.y],
             series=Series(field=columns.series) if columns.series else None,
             markers=[_marker(m) for m in widget.markers],
             limits=Limits(rows=LINE_LIMIT, series=widget.series_limit),
@@ -210,7 +235,7 @@ def _from_columns(widget: DataWidget) -> ChartSpec:
         return ChartSpec(
             type="bar",
             x=Axis(field=columns.x, kind="category"),
-            y=[_measure(name, None) for name in columns.y],
+            y=[_column(name, formats.get(name)) for name in columns.y],
             orientation="horizontal",
             limits=Limits(rows=BAR_LIMIT),
         )

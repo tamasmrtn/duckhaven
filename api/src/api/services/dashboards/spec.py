@@ -43,6 +43,7 @@ from api.schemas.semantic import (
     OrderTermIn,
     TimeRangeIn,
 )
+from api.services.semantic.model import presentation_problem
 
 #: The version this server writes and documents.
 SPEC_VERSION = 1
@@ -215,6 +216,53 @@ class BarColumns(_Strict):
     y: list[str] = Field(min_length=1, max_length=10, description="One bar per column.")
 
 
+class ColumnFormat(_Strict):
+    """How one result column reads: the display rules a metric has, for SQL."""
+
+    label: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=60,
+        description="What headers, legends and tooltips call the column.",
+    )
+    format: Literal["number", "percent", "currency", "duration", "bytes"] | None = Field(
+        default=None,
+        description="A percent is a ratio (0.25 reads 25%), a duration is in seconds.",
+    )
+    unit: str | None = Field(default=None, description="A plain number's unit, such as laps.")
+    currency: str | None = Field(
+        default=None, description="An ISO 4217 code, such as EUR, for format: currency."
+    )
+    decimals: int | None = Field(
+        default=None,
+        ge=0,
+        le=6,
+        description="Digits after the point. On a clock, the digits of a second's fraction.",
+    )
+    style: Literal["units", "clock"] | None = Field(
+        default=None,
+        description="How a duration reads: units, 1m 21s, or clock, 1:21.346.",
+    )
+
+    @model_validator(mode="after")
+    def _check(self) -> ColumnFormat:
+        problem = presentation_problem(self.format, self.unit, self.currency, None, noun="column")
+        if problem is not None:
+            raise ValueError(problem)
+        if self.style is not None and self.format != "duration":
+            raise ValueError(
+                "style says how a duration reads, so the column needs format: duration."
+            )
+        if self.decimals is not None and self.format == "bytes":
+            raise ValueError("Bytes pick their own unit and decimals; leave decimals out.")
+        if self.decimals is not None and self.format == "duration" and self.style != "clock":
+            raise ValueError(
+                "decimals sets a clock's fraction of a second; add style: clock, or leave "
+                "decimals out."
+            )
+        return self
+
+
 class _Widget(_Strict):
     id: Identifier = Field(description="Unique in the dashboard. Links and filters refer to it.")
     title: str = Field(min_length=1, max_length=120)
@@ -245,6 +293,12 @@ class _DataWidget(_Widget):
         max_length=MAX_PARAMETERS,
         description="Dimension parameters this widget does not apply.",
     )
+    formats: dict[str, ColumnFormat] = Field(
+        default_factory=dict,
+        max_length=20,
+        description="How result columns read, by name, such as "
+        "{lap_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
+    )
 
     @model_validator(mode="after")
     def _check_source(self) -> _DataWidget:
@@ -259,6 +313,10 @@ class _DataWidget(_Widget):
             if getattr(self, "columns", None) is not None:
                 raise ValueError(
                     "columns is for SQL widgets; a query widget's chart follows from its query."
+                )
+            if self.formats:
+                raise ValueError(
+                    "formats is for SQL widgets; a query widget's columns follow their metrics."
                 )
             if self.query.compare is not None:
                 if self.type != "kpi":

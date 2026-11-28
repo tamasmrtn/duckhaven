@@ -1243,6 +1243,13 @@ def _laps_drawn(
     types: tuple[str, ...] = ("BIGINT", "VARCHAR", "DOUBLE"),
 ):
     """The chart and notes a view sends for an SQL line over laps."""
+    rows = _grid(drivers) if rows is None else rows
+    _, _, chart, notes = _drawn_all(widget, rows, names, types)
+    return chart, notes
+
+
+def _drawn_all(widget: dict, rows: list[list], names: tuple[str, ...], types: tuple[str, ...]):
+    """The columns, rows, chart and notes a view sends for an SQL widget."""
     from api.schemas.query import ColumnSchemaOut, RowsPageOut
     from api.services.dashboards.chart_spec import chart_spec
     from api.services.dashboards.spec import DashboardSpec
@@ -1251,7 +1258,6 @@ def _laps_drawn(
         {"version": 1, "name": "d", "title": "D", "rows": [{"widgets": [widget]}]}
     )
     parsed = spec.rows[0].widgets[0]
-    rows = _grid(drivers) if rows is None else rows
     page = RowsPageOut(
         rows=[dict(zip(names, row, strict=True)) for row in rows],
         columns=list(names),
@@ -1259,8 +1265,64 @@ def _laps_drawn(
         total=len(rows),
         column_schema=[ColumnSchemaOut(name=n, type=t) for n, t in zip(names, types, strict=True)],
     )
-    _, _, chart, notes = run_service.drawn(parsed, chart_spec(parsed), page)
-    return chart, notes
+    return run_service.drawn(parsed, chart_spec(parsed), page)
+
+
+LAP_TIME = {"label": "Lap time", "format": "duration", "style": "clock", "decimals": 3}
+
+
+def test_an_sql_widgets_formats_reach_its_chart_and_its_columns():
+    widget = {
+        **DRIVERS,
+        "formats": {"seconds": LAP_TIME, "driver": {"label": "Driver"}, "gone": {"decimals": 1}},
+    }
+    columns, _, chart, notes = _drawn_all(
+        widget, [[1, "VER", 81.346]], ("lap", "driver", "seconds"), ("BIGINT", "VARCHAR", "DOUBLE")
+    )
+
+    assert chart.y[0].model_dump(exclude_none=True) == {"field": "seconds", **LAP_TIME}
+    assert columns == [
+        {"name": "lap", "type": "BIGINT", "role": "dimension"},
+        {"name": "driver", "type": "VARCHAR", "role": "dimension", "label": "Driver"},
+        {
+            "name": "seconds",
+            "type": "DOUBLE",
+            "role": "measure",
+            "label": "Lap time",
+            "format": "duration",
+            "unit": None,
+            "currency": None,
+            "decimals": 3,
+            "style": "clock",
+        },
+    ]
+    assert notes == ["formats names gone, which the result does not have."]
+
+
+def test_an_sql_tables_columns_read_as_its_formats_say():
+    """A table draws no measures, so each column carries its own format."""
+    widget = {
+        "id": "t",
+        "type": "table",
+        "title": "T",
+        "sql": "SELECT team, share FROM shares",
+        "formats": {"share": {"label": "Share", "format": "percent", "decimals": 1}},
+    }
+    columns, *_ = _drawn_all(
+        widget, [["Red Bull", 0.125]], ("team", "share"), ("VARCHAR", "DOUBLE")
+    )
+
+    assert columns == [
+        {"name": "team", "type": "VARCHAR", "role": None},
+        {
+            "name": "share",
+            "type": "DOUBLE",
+            "role": None,
+            "label": "Share",
+            "format": "percent",
+            "decimals": 1,
+        },
+    ]
 
 
 def test_a_line_draws_as_many_series_as_its_limit_allows():

@@ -181,10 +181,10 @@ A data widget reads from exactly one of:
   on every dashboard and carries its own format, such as a currency.
 - `sql`: inline SQL, up to 20,000 characters, checked and granted like any other query.
 
-How a widget draws follows from its type and its query. The only styling a file sets is an SQL line's
-[series styles](#series-styles) and [markers](#markers), which its rows supply. Bars stack when every metric adds up (a
-`sum` or `count`) and shares one format, so the stack's height is a real total. Bars run horizontally, ranked, unless
-the query orders them by their own category.
+How a widget draws follows from its type and its query. A file can add [axis titles and ranges](#axes). An SQL widget
+can add [column formats](#formats), and an SQL line [series styles](#series-styles) and [markers](#markers), which its
+rows supply. Bars stack when every metric adds up (a `sum` or `count`) and shares one format, so the stack's height is a
+real total. Bars run horizontally, ranked, unless the query orders them by their own category.
 
 ### SQL widgets
 
@@ -219,12 +219,45 @@ A line's `x` axis follows its column's type:
 | Other text | Categories | As the SQL returns them, so give it an `ORDER BY` |
 
 A line's value axis runs from its lowest value to its highest, rounded out to whole steps, so lines far from zero keep
-their shape. A bar's value axis starts at zero, as a bar's length is its value.
+their shape. A bar's value axis starts at zero, as a bar's length is its value. `y_axis` can fix either: see
+[Axes](#axes).
 
 An SQL widget reads up to 5,000 rows for a line, 50 for a bar and 1,000 for a table. When the SQL returns more, a line
 or bar draws the first rows and says under the chart that it is incomplete. A query widget asks for no more than that
 in the first place: a line or bar whose query stops at that limit says the chart may be incomplete, unless the file set
 the `limit`.
+
+### Formats
+
+An SQL widget's columns have no metric to say how they read, so `formats` says it, by column name, for up to 20
+columns:
+
+| Key | Value |
+|---|---|
+| `label` | What headers, legends and tooltips call the column, up to 60 characters |
+| `format` | `number`, `percent` (a ratio: `0.25` reads 25%), `currency`, `duration` (in seconds) or `bytes` |
+| `unit` | A plain number's unit, such as `laps`, up to 32 characters |
+| `currency` | An ISO 4217 code, such as `EUR`, for `format: currency` |
+| `decimals` | 0 to 6 digits after the point, wherever the value is read in full. Axis ticks and compact figures, such as 12.9K, keep their own. |
+| `style` | How a `duration` reads: `units`, such as `1m 21s`, the default, or `clock`, such as `1:21.346` |
+
+A column's format follows a metric's rules. A `unit` belongs only to a plain number and a `currency` only to `format:
+currency`. `decimals` does not apply to `bytes`, and applies to a `duration` only with `style: clock`, where it counts
+the digits of a second's fraction. A clock shows hours from an hour up, such as `1:02:03.457`, and a value axis of clock
+values steps in seconds and minutes, such as every 10 seconds or every minute.
+
+A table formats each column `formats` names, and shows the rest as they came. A name the result does not have is named
+under the widget. A query widget's columns follow their metrics, so it takes no `formats`.
+
+```yaml
+- id: laps
+  type: table
+  title: Laps
+  sql: SELECT driver, lap_duration, share FROM f1.marts.laps;
+  formats:
+    lap_duration: {label: Lap time, format: duration, style: clock, decimals: 3}
+    share: {format: percent, decimals: 1}
+```
 
 ### Series styles
 
@@ -273,6 +306,33 @@ query widget's line takes no markers.
   markers:
     - {when: is_pit_out_lap, label: Pit stop, size: pit_duration, tooltip: [pit_duration]}
     - {at: last, label: name_acronym}
+```
+
+### Axes
+
+A `line` or `bar` can title its axes and fix its value axis:
+
+| Key | On a line | On a bar |
+|---|---|---|
+| `x_axis.title` | Under the x axis | By the category axis |
+| `x_axis.tick_interval` | The step between ticks on a number axis, such as `5` for every fifth lap. SQL lines only. | Not taken |
+| `y_axis.title` | Above the value axis | By the value axis |
+| `y_axis.tick_interval` | The step between value ticks | The step between value ticks |
+| `y_axis.min`, `y_axis.max` | Where the value axis starts and ends, instead of fitting the data. `min` must be below `max`. | `max` only, above zero, as a bar starts at zero |
+
+A bar's `x_axis` is its category axis and its `y_axis` its value axis, whichever way the bars run. A point or bar past a
+pinned end is cut off at the axis, and the widget says how many were. A `tick_interval` is left out, and the widget says
+so, when its axis is not a number or when it would put more than 50 ticks on the axis. A single series of 12 bars or
+fewer carries each value at its tip and draws no value axis, unless `y_axis` sets `max` or `tick_interval`.
+
+```yaml
+- id: laps
+  type: line
+  title: Lap times
+  sql: SELECT lap, lap_duration FROM f1.marts.laps;
+  columns: {x: lap, y: [lap_duration]}
+  x_axis: {title: Lap, tick_interval: 5}
+  y_axis: {title: Lap time, min: 75, max: 110}
 ```
 
 ### Text widgets

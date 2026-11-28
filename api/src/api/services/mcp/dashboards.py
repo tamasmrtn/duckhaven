@@ -140,6 +140,12 @@ column is true, `{when: <col>, label: Pit stop, size: <col>, tooltip: [<col>]}`,
 `{at: last, label: <col>}` names each line at its end instead of a legend. Pick colours with
 3:1 contrast on white and on near-black; `preview_dashboard` says which do not.
 
+`formats` says how an sql widget's columns read, by name:
+`{lap_time: {label: Lap time, format: duration, style: clock, decimals: 3}}` reads 1:21.346. Use
+it rather than formatting in SQL, which turns numbers into text a chart cannot draw. A line or
+bar takes `x_axis: {title}` and `y_axis: {title, tick_interval, min, max}`; a bar's y_axis takes
+no min, and only an sql line's x_axis takes a tick_interval.
+
 ## Parameters
 
 - `time_range`: a window, which a widget uses only where its query says `time_range: $name`.

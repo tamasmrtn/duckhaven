@@ -2,11 +2,18 @@ import { formatBytes } from "@/utils";
 import type { MetricFormat } from "@/types/semantic";
 import type { Cell } from "@/types/dashboard";
 
-/** How a value should read: a measure's format from its metric, or nothing. */
+/**
+ * How a value should read: a measure's format from its metric, an SQL column's
+ * from the dashboard file, or nothing.
+ */
 export interface ValueFormat {
   format?: MetricFormat | null;
   unit?: string | null;
   currency?: string | null;
+  /** Digits after the point, when the file fixes them. */
+  decimals?: number | null;
+  /** How a duration reads: `units`, 1m 21s, or `clock`, 1:21.346. */
+  style?: "units" | "clock" | null;
 }
 
 export interface FormatOptions {
@@ -55,6 +62,33 @@ function duration(seconds: number, signed: boolean): string {
 }
 
 /**
+ * Seconds as a clock reads them: 81.346 is 1:21.346 at three decimals, and an
+ * hour or more shows hours, 1:02:03.457. It rounds once, before splitting, so
+ * 119.9996 reads 2:00.000 and never 1:60.000. `trim` drops a fraction's
+ * trailing zeros, for an axis tick: 1:20, not 1:20.000.
+ */
+export function clock(
+  seconds: number,
+  decimals = 0,
+  { signed = false, trim = false }: { signed?: boolean; trim?: boolean } = {},
+): string {
+  const scale = 10 ** decimals;
+  const total = Math.round(Math.abs(seconds) * scale);
+  const sign =
+    total === 0 ? "" : seconds < 0 ? "−" : signed && seconds > 0 ? "+" : "";
+  const whole = Math.floor(total / scale);
+  let fraction =
+    decimals > 0 ? String(total % scale).padStart(decimals, "0") : "";
+  if (trim) fraction = fraction.replace(/0+$/, "");
+  const h = Math.floor(whole / 3600);
+  const m = Math.floor((whole % 3600) / 60);
+  const ss = String(whole % 60).padStart(2, "0");
+  const time =
+    h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+  return `${sign}${time}${fraction ? `.${fraction}` : ""}`;
+}
+
+/**
  * A value as a reader should see it, following its metric's format: a percent
  * is a ratio (0.25 reads 25%), a duration is in seconds, bytes are bytes. A
  * value that is not a number shows as it came.
@@ -74,11 +108,21 @@ export function formatValue(
   if (n === null) return String(value);
   const sign = signed ? ("exceptZero" as const) : ("auto" as const);
   compact = compact === "always" || (compact && Math.abs(n) >= COMPACT_FROM);
+  // A tick sits on a round step and a compact figure keeps one decimal, so
+  // the file's decimals are for values read in full.
+  const fixed =
+    fmt.decimals != null && !trim && !compact
+      ? {
+          minimumFractionDigits: fmt.decimals,
+          maximumFractionDigits: fmt.decimals,
+        }
+      : null;
   switch (fmt.format) {
     case "percent":
       if (signed) {
         const points = new Intl.NumberFormat(undefined, {
           maximumFractionDigits: 1,
+          ...fixed,
           signDisplay: sign,
         }).format(n * 100);
         return `${points} pts`;
@@ -86,6 +130,7 @@ export function formatValue(
       return new Intl.NumberFormat(undefined, {
         style: "percent",
         maximumFractionDigits: 1,
+        ...fixed,
         signDisplay: sign,
       }).format(n);
     case "currency":
@@ -96,11 +141,17 @@ export function formatValue(
           notation: compact ? "compact" : "standard",
           maximumFractionDigits: compact ? 1 : 2,
           ...(trim && { minimumFractionDigits: 0 }),
+          ...fixed,
           signDisplay: sign,
         }).format(n);
       }
       break;
     case "duration":
+      if (fmt.style === "clock") {
+        // A tick may fall between whole seconds, so it keeps what it needs.
+        const decimals = trim ? Math.max(fmt.decimals ?? 0, 3) : fmt.decimals;
+        return clock(n, decimals ?? 0, { signed, trim });
+      }
       return duration(n, signed);
     case "bytes": {
       const text = formatBytes(Math.abs(Math.round(n)));
@@ -110,6 +161,7 @@ export function formatValue(
   const text = new Intl.NumberFormat(undefined, {
     notation: compact ? "compact" : "standard",
     maximumFractionDigits: compact ? 1 : 2,
+    ...fixed,
     signDisplay: sign,
     useGrouping: grouping,
   }).format(n);

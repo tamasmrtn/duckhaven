@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  clockStep,
   niceDomain,
   niceStep,
   stepTicks,
@@ -38,6 +39,30 @@ describe("niceDomain", () => {
     expect(niceDomain(100, 100).domain).toEqual([90, 110]);
     // A count that never goes negative gets no negative range.
     expect(niceDomain(0, 0).domain).toEqual([0, 1]);
+  });
+});
+
+describe("clockStep", () => {
+  it("steps in the seconds, minutes and hours a clock reads", () => {
+    // Lap times from 78 to 102 seconds: every 10 s.
+    expect(clockStep(24)).toBe(10);
+    expect(clockStep(200)).toBe(60);
+    expect(clockStep(1000)).toBe(300);
+    expect(clockStep(20_000)).toBe(7200);
+  });
+
+  it("steps a second's fractions like any number, and days in whole days", () => {
+    expect(clockStep(2)).toBe(0.5);
+    expect(clockStep(10 * 86400)).toBe(2.5 * 86400);
+  });
+
+  it("gives a clock axis a domain on those steps", () => {
+    // 0:30, 1:00 … never the 25 s steps a plain number would take.
+    expect(niceDomain(40, 130, { clock: true })).toEqual({
+      domain: [30, 150],
+      step: 30,
+    });
+    expect(niceDomain(40, 130).step).toBe(25);
   });
 });
 

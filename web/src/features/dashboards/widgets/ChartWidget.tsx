@@ -76,7 +76,9 @@ function sharedFormat(series: ChartSeries[]): ValueFormat {
     (s) =>
       s.measure.format === first.measure.format &&
       s.measure.unit === first.measure.unit &&
-      s.measure.currency === first.measure.currency,
+      s.measure.currency === first.measure.currency &&
+      s.measure.decimals === first.measure.decimals &&
+      s.measure.style === first.measure.style,
   );
   return same ? first.measure : {};
 }
@@ -134,7 +136,7 @@ function ChartTooltip({
                   {" · "}
                   {d.name}{" "}
                   <span className="tabular-nums text-text-primary">
-                    {formatValue(d.value)}
+                    {formatValue(d.value, d.format)}
                   </span>
                 </span>
               ))}
@@ -200,7 +202,7 @@ function lastValues(data: Datum[], series: ChartSeries[]) {
 }
 
 /** The value range a line draws: its lowest to its highest value, on round steps. */
-function fitted(data: Datum[], series: ChartSeries[]) {
+function fitted(data: Datum[], series: ChartSeries[], clock: boolean) {
   let lo = Infinity;
   let hi = -Infinity;
   for (const d of data) {
@@ -212,7 +214,7 @@ function fitted(data: Datum[], series: ChartSeries[]) {
       }
     }
   }
-  return lo <= hi ? niceDomain(lo, hi) : null;
+  return lo <= hi ? niceDomain(lo, hi, { clock }) : null;
 }
 
 function describe(
@@ -373,7 +375,9 @@ export function ChartWidget({
     });
   // A line's value axis fits its data: lap times near 80 seconds drawn from
   // zero would be flat lines. A bar's length is its value, so bars keep zero.
-  const fit = chart.type === "line" ? fitted(data, series) : null;
+  // Lap times read as a clock step in seconds and minutes, never 25 s.
+  const clock = format.format === "duration" && format.style === "clock";
+  const fit = chart.type === "line" ? fitted(data, series, clock) : null;
   const valueTicks = fit ? stepTicks(fit.domain, fit.step) : [extreme];
   const valueWidth = Math.min(
     80,

@@ -137,7 +137,13 @@ describe("chartData", () => {
         layer: 0,
         label: "Pit stop",
         r: 3,
-        details: [{ name: "stop", value: 2 }],
+        details: [
+          {
+            name: "stop",
+            value: 2,
+            format: { name: "stop", type: "DOUBLE", role: null },
+          },
+        ],
       },
     ]);
     expect(marks.get("s0")?.get("2")?.[0].r).toBe(6);

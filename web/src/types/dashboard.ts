@@ -248,6 +248,10 @@ export interface RunColumn {
   format?: MetricFormat | null;
   unit?: string | null;
   currency?: string | null;
+  /** Digits after the point, from an SQL widget's formats. */
+  decimals?: number | null;
+  /** How a duration reads, from an SQL widget's formats. */
+  style?: "units" | "clock" | null;
 }
 
 /** A cell as JSON carries it. DECIMAL and wide integers arrive as strings. */
@@ -260,6 +264,8 @@ export interface ChartMeasure {
   unit?: string | null;
   currency?: string | null;
   polarity?: Polarity | null;
+  decimals?: number | null;
+  style?: "units" | "clock" | null;
 }
 
 /** Marked points, or a label at each line's last point, read from result columns. */

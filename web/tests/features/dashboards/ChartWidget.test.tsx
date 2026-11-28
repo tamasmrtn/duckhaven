@@ -263,6 +263,34 @@ describe("ChartWidget", () => {
     expect(keys).toEqual(["0 4", null]);
   });
 
+  it("reads lap times on a clock, in clock steps", () => {
+    const event = numbered("BIGINT", [
+      ["1", 78.2],
+      ["2", 101.9],
+      ["3", 80.4],
+    ]);
+    event.chart!.y = [
+      {
+        field: "seconds",
+        label: "Lap time",
+        format: "duration",
+        style: "clock",
+        decimals: 3,
+      },
+    ];
+    const { container } = render(
+      <ChartWidget event={event} label="Lap times" />,
+    );
+
+    expect(ticks(container, "left")).toEqual([
+      "1:10",
+      "1:20",
+      "1:30",
+      "1:40",
+      "1:50",
+    ]);
+  });
+
   it("reads an integer axis without thousands separators", () => {
     const { container } = render(
       <ChartWidget

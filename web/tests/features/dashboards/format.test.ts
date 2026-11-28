@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  clock,
   formatChange,
   formatTime,
   formatValue,
@@ -60,6 +61,31 @@ describe("formatValue", () => {
     expect(formatValue(2554, { format: "bytes" })).toBe("2.5 KB");
   });
 
+  it("reads a duration as a clock when its column says so", () => {
+    const lap = { format: "duration" as const, style: "clock" as const };
+    expect(formatValue(81.346, { ...lap, decimals: 3 })).toBe("1:21.346");
+    expect(formatValue("81.3", { ...lap, decimals: 3 })).toBe("1:21.300");
+    expect(formatValue(81.346, lap)).toBe("1:21");
+    // A tick keeps the fraction it has and no more.
+    expect(formatValue(80, { ...lap, decimals: 3 }, { trim: true })).toBe(
+      "1:20",
+    );
+    expect(formatValue(80.5, lap, { trim: true })).toBe("1:20.5");
+  });
+
+  it("fixes the decimals a column asks for, except on a tick", () => {
+    expect(formatValue(80, { decimals: 3 })).toBe("80.000");
+    expect(formatValue(0.125, { format: "percent", decimals: 2 })).toBe(
+      "12.50%",
+    );
+    expect(formatValue(5, { ...USD, decimals: 0 })).toBe("$5");
+    expect(formatValue(80, { decimals: 3 }, { trim: true })).toBe("80");
+    // A compact figure keeps its one decimal.
+    expect(formatValue(12_890, { decimals: 3 }, { compact: true })).toBe(
+      "12.9K",
+    );
+  });
+
   it("shows what is not a number as it came, and nothing as a dash", () => {
     expect(formatValue("NL")).toBe("NL");
     expect(formatValue(null, USD)).toBe("—");
@@ -73,5 +99,25 @@ describe("formatTime", () => {
     expect(formatTime("2026-05-18T09:30:00")).toBe("2026-05-18T09:30:00");
     expect(formatTime("2026-05-18")).toBe("2026-05-18");
     expect(formatTime(null)).toBe("—");
+  });
+});
+
+describe("clock", () => {
+  it("splits seconds into minutes and seconds, and hours when there are any", () => {
+    expect(clock(81.346, 3)).toBe("1:21.346");
+    expect(clock(21.346, 3)).toBe("0:21.346");
+    expect(clock(3723.4567, 3)).toBe("1:02:03.457");
+    expect(clock(59, 0)).toBe("0:59");
+  });
+
+  it("rounds before it splits, so a second never reads 60", () => {
+    expect(clock(119.9996, 3)).toBe("2:00.000");
+    expect(clock(59.6, 0)).toBe("1:00");
+  });
+
+  it("signs a change, and a zero never", () => {
+    expect(clock(-1.5, 1)).toBe("−0:01.5");
+    expect(clock(0.0001, 3, { signed: true })).toBe("0:00.000");
+    expect(clock(2.25, 3, { signed: true, trim: true })).toBe("+0:02.25");
   });
 });

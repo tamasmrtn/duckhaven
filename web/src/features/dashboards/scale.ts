@@ -14,6 +14,26 @@ export function niceStep(span: number, target = 4): number {
   return multiple * power;
 }
 
+/** Steps a clock reads well, in seconds: 10 s, 15 s, 1 min, 15 min, 1 h … */
+const CLOCK_STEPS = [
+  1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600,
+  43200, 86400,
+];
+
+/**
+ * The step for an axis of durations read as a clock. Under a second it steps
+ * in tenths and hundredths like any number; past a day, in whole days.
+ */
+export function clockStep(span: number, target = 4): number {
+  if (!(span > 0) || !Number.isFinite(span)) return 1;
+  const raw = span / target;
+  if (raw < 1) return niceStep(span, target);
+  return (
+    CLOCK_STEPS.find((step) => step >= raw) ??
+    niceStep(span / 86400, target) * 86400
+  );
+}
+
 /** `value` without the float noise a sum of steps picks up: 0.3, not 0.30000000000000004. */
 function clean(value: number, step: number): number {
   const decimals = Math.max(0, Math.ceil(-Math.log10(step)) + 1);
@@ -28,7 +48,7 @@ function clean(value: number, step: number): number {
 export function niceDomain(
   min: number,
   max: number,
-  target = 4,
+  { target = 4, clock = false }: { target?: number; clock?: boolean } = {},
 ): { domain: [number, number]; step: number } {
   const floor = min >= 0 ? 0 : -Infinity;
   if (min === max) {
@@ -36,7 +56,7 @@ export function niceDomain(
     min -= pad;
     max += pad;
   }
-  const step = niceStep(max - min, target);
+  const step = (clock ? clockStep : niceStep)(max - min, target);
   const lo = Math.max(floor, Math.floor(min / step) * step);
   const hi = Math.ceil(max / step) * step;
   return { domain: [clean(lo, step), clean(hi, step)], step };

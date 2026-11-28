@@ -27,8 +27,8 @@ export interface Mark {
   label: string;
   /** Radius in pixels, 3 to 6, larger for a larger size value. */
   r: number;
-  /** The layer's tooltip columns at this point. */
-  details: { name: string; value: Cell }[];
+  /** The layer's tooltip columns at this point, each read as its column's format says. */
+  details: { name: string; value: Cell; format: RunColumn }[];
 }
 
 /**
@@ -214,8 +214,9 @@ function marked(
           label: marker.label,
           r: n === null || !(hi > lo) ? 4 : 3 + (3 * (n - lo)) / (hi - lo),
           details: (marker.tooltip ?? []).map((name) => ({
-            name,
+            name: columns[at(name)].label ?? name,
             value: row[at(name)] ?? null,
+            format: columns[at(name)],
           })),
         };
         for (const key of owners(row)) {

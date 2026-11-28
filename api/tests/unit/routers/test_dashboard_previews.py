@@ -79,9 +79,11 @@ async def test_a_preview_runs_a_file_nobody_has_saved(as_owner, ws, agent):
     listed = await as_owner.get(f"/workspaces/{ws}/dashboards")
     assert listed.json()["items"] == []
     async with agent.sessions() as db:
-        [query] = (await db.scalars(sa.select(Query))).all()
-    assert query.origin == "dashboard"
-    assert query.tags["dashboard.preview"] == preview["id"]
+        queries = (await db.scalars(sa.select(Query))).all()
+    # The widget's query, and the one listing the country filter's values.
+    assert sorted(q.tags.get("dashboard.parameter", "") for q in queries) == ["", "country"]
+    assert {q.origin for q in queries} == {"dashboard"}
+    assert {q.tags["dashboard.preview"] for q in queries} == {preview["id"]}
 
 
 async def test_replacing_the_file_changes_what_the_preview_runs(as_owner, ws, agent):

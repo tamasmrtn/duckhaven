@@ -21,7 +21,9 @@ the view runs:
 
 What fills the filters runs with the view, as the viewer, after the widgets: a
 select's options, a range's bounds, and the values a dimension parameter takes.
-Each is sent as a ``parameter`` event when it finishes.
+Each is sent as a ``parameter`` event when it finishes. A required select with no
+value takes its first option: what binds it waits for that, then runs in the same
+stream.
 
 Closing the stream cancels every statement still queued or running.
 """
@@ -85,6 +87,7 @@ from api.services.dashboards.spec import (
     DimensionParameter,
     RangeParameter,
     SelectParameter,
+    SqlSource,
     TextWidget,
 )
 from api.services.grants import GrantDenied
@@ -159,6 +162,8 @@ class _Widget:
     state: str | None = None
     error: str | None = None
     sent: bool = False
+    #: Binds a required select whose first option is not in yet.
+    waiting: bool = False
 
     @property
     def id(self) -> str:
@@ -175,11 +180,15 @@ class _Source:
 
     name: str
     kind: str
+    query: SqlSource | None = None
+    limit: int = MAX_OPTIONS + 1
     current: _Statement | None = None
     #: Known before anything runs: ``error`` or ``no_access``.
     state: str | None = None
     error: str | None = None
     sent: bool = False
+    #: Its query binds a required select whose first option is not in yet.
+    waiting: bool = False
 
 
 @dataclass
@@ -198,6 +207,14 @@ class Plan:
     client: tuple[str | None, str | None]
     spec: DashboardSpec | None = None
     sources: list[_Source] = field(default_factory=list)
+    # What a required select's first option is planned with, once it is in.
+    values: Mapping[str, object] = field(default_factory=dict)
+    compare: str | None = None
+    models: dict[str, LoadedModel] = field(default_factory=dict)
+    unpublished: dict[str, str] = field(default_factory=dict)
+    #: The required selects still waiting for their first option, and what each took.
+    pending: set[str] = field(default_factory=set)
+    chosen: dict[str, object] = field(default_factory=dict)
 
 
 async def plan(
@@ -227,20 +244,18 @@ async def plan(
         data = [w for w in data if w.id in widget_ids]
 
     models, unpublished = await _models(db, spec, workspace, catalogs, user)
-
-    def reachable(slug: str, metric: str) -> list[str]:
-        try:
-            return legal_dimensions(models[slug], metric) if slug in models else []
-        except SemanticError:
-            return []
-
-    resolved = resolve(spec, values, today=today, reachable=reachable, compare=compare)
+    resolved = resolve(spec, values, today=today, reachable=_reachable(models), compare=compare)
+    pending = {name for name, p in resolved.parameters.items() if p.pending}
     widgets = [_Widget(widget=w, resolved=resolved.widgets[w.id]) for w in data]
     for w in widgets:
+        w.waiting = w.widget.sql is not None and bool(_binds(w.widget.params) & pending)
         _compile(w, models, unpublished, today)
     statements = _share(widgets, models, today)
-    # A view of some widgets, as a refresh asks, leaves the filters as they are.
-    sources = _sources(spec, resolved, models, unpublished) if widget_ids is None else []
+    sources = _sources(spec, resolved, models, unpublished, pending)
+    if widget_ids is not None:
+        # A view of some widgets, as a refresh asks, leaves the filters as they
+        # are, but still needs a required select's first option.
+        sources = [s for s in sources if s.name in pending]
     statements += [s.current for s in sources if s.current is not None]
     return Plan(
         run_id=uuid.uuid4(),
@@ -257,7 +272,54 @@ async def plan(
         client=client,
         spec=spec,
         sources=sources,
+        values=dict(values),
+        compare=compare,
+        models=models,
+        unpublished=unpublished,
+        pending=pending,
     )
+
+
+def _reachable(models: dict[str, LoadedModel]) -> Callable[[str, str], list[str]]:
+    def reachable(slug: str, metric: str) -> list[str]:
+        try:
+            return legal_dimensions(models[slug], metric) if slug in models else []
+        except SemanticError:
+            return []
+
+    return reachable
+
+
+def _binds(params: Mapping[str, str]) -> set[str]:
+    """The parameters ``params`` binds, without the part: race of $race, laps of $laps.min."""
+    return {binding[1:].partition(".")[0] for binding in params.values()}
+
+
+def _released(run: Plan, name: str, value: object) -> list[_Statement]:
+    """``name`` took ``value`` as its first option: what waited for it and waits
+    for nothing else now, planned with it."""
+    run.pending.discard(name)
+    run.chosen[name] = value
+    resolved = resolve(
+        run.spec,
+        {**run.values, **run.chosen},
+        today=run.today,
+        reachable=_reachable(run.models),
+        compare=run.compare,
+    )
+    ready = [w for w in run.widgets if w.waiting and not _binds(w.widget.params) & run.pending]
+    for w in ready:
+        w.waiting = False
+        w.resolved = resolved.widgets[w.id]
+        _compile(w, run.models, run.unpublished, run.today)
+    statements = _share(ready, run.models, run.today)
+    for source in run.sources:
+        if source.waiting and not _binds(source.query.params) & run.pending:
+            source.waiting = False
+            source.current = _source_statement(run.spec, source, resolved)
+            statements.append(source.current)
+    run.statements += statements
+    return statements
 
 
 async def _models(
@@ -348,7 +410,7 @@ def _share(widgets: list[_Widget], models: dict[str, LoadedModel], today: date) 
                 w.previous = statement(asked.compare["sql"], None, limit, w)
 
     for w in widgets:
-        if w.state is None and w.widget.sql is not None:
+        if w.state is None and w.widget.sql is not None and not w.waiting:
             w.current = statement(w.resolved.sql, dict(w.resolved.sql_params or {}), _limit(w), w)
     return list(by_sql.values())
 
@@ -358,8 +420,10 @@ def _sources(
     resolved: Resolved,
     models: dict[str, LoadedModel],
     unpublished: dict[str, str],
+    pending: set[str],
 ) -> list[_Source]:
-    """A source for each parameter whose control lists or narrows its choices."""
+    """A source for each parameter whose control lists or narrows its choices. One
+    whose query binds a ``pending`` select waits for its first option."""
     out: list[_Source] = []
     for name, param in spec.parameters.items():
         if isinstance(param, DimensionParameter):
@@ -391,19 +455,24 @@ def _sources(
             out.append(source)
             continue
         if isinstance(param, SelectParameter):
-            source, query, limit = (
-                _Source(name=name, kind="options"),
-                param.options,
-                MAX_OPTIONS + 1,
-            )
+            source = _Source(name=name, kind="options", query=param.options)
         elif isinstance(param, RangeParameter) and param.bounds is not None:
-            source, query, limit = _Source(name=name, kind="bounds"), param.bounds, 1
+            source = _Source(name=name, kind="bounds", query=param.bounds, limit=1)
         else:
             continue
-        bound, _ = bind(spec, query.params, resolved.parameters)
-        source.current = _Statement(sql=query.sql, parameters=bound, limit=limit, sources=[name])
+        if _binds(source.query.params) & pending:
+            source.waiting = True
+        else:
+            source.current = _source_statement(spec, source, resolved)
         out.append(source)
     return out
+
+
+def _source_statement(spec: DashboardSpec, source: _Source, resolved: Resolved) -> _Statement:
+    bound, _ = bind(spec, source.query.params, resolved.parameters)
+    return _Statement(
+        sql=source.query.sql, parameters=bound, limit=source.limit, sources=[source.name]
+    )
 
 
 def _filter(param: DimensionParameter, resolved: ResolvedParameter) -> DimensionFilter:
@@ -473,6 +542,7 @@ class _Runner:
         self.workspace: Workspace | None = None
         self.user: User | None = None
         self.prepared: query_submit.Prepared | None = None
+        self.rounds: asyncio.TaskGroup | None = None
 
     @contextlib.asynccontextmanager
     async def session(self) -> AsyncIterator[AsyncSession]:
@@ -494,7 +564,10 @@ class _Runner:
             for source in self.plan.sources:
                 if source.state is not None:
                     self._send_source(source)
-            await self._execute()
+            # A round for what the view plans now, and one more for whatever waits
+            # for a required select's first option, once it is in.
+            async with asyncio.TaskGroup() as self.rounds:
+                self.rounds.create_task(self._execute(list(self.plan.statements)))
             outcome = "done"
             self.emit(self._done())
         except asyncio.CancelledError:
@@ -508,9 +581,8 @@ class _Runner:
             record_dashboard_run(outcome, time.monotonic() - self.started)
             self.emit(None)
 
-    async def _execute(self) -> None:
-        statements = self.plan.statements
-        if statements:
+    async def _execute(self, statements: list[_Statement]) -> None:
+        if statements and self.prepared is None:
             async with self.session() as db:
                 self.workspace = await db.get(Workspace, self.plan.workspace_id)
                 self.user = await db.get(User, self.plan.user_id)
@@ -525,8 +597,9 @@ class _Runner:
             for statement in statements:
                 group.create_task(submit(statement))
 
-        if self.parked:
-            waiting = sorted({w for s in self.parked for w in s.widgets})
+        parked = [s for s in statements if s in self.parked]
+        if parked:
+            waiting = sorted({w for s in parked for w in s.widgets})
             self.emit({"type": "compute", "state": "starting", "widgets": waiting})
 
         sending: dict[uuid.UUID, list[_Statement]] = {}
@@ -536,7 +609,7 @@ class _Runner:
         async with asyncio.TaskGroup() as group:
             for agent_id, waiting in sending.items():
                 group.create_task(self._send_to(agent_id, waiting))
-            for statement in self.parked:
+            for statement in parked:
                 group.create_task(self._await_parked(statement))
 
     async def _submit(self, statement: _Statement) -> None:
@@ -716,7 +789,20 @@ class _Runner:
 
     def _send_source(self, source: _Source) -> None:
         source.sent = True
-        self.emit(_parameter_event(source, self.plan))
+        event = _parameter_event(source, self.plan)
+        if source.name not in self.plan.pending:
+            self.emit(event)
+            return
+        # A required select with no value takes its first option, or none at all.
+        first = (event["options"] or [{}])[0].get("value")
+        event["value"] = first if isinstance(first, str | int | float | bool) else None
+        self.emit(event)
+        statements = _released(self.plan, source.name, event["value"])
+        for w in self.plan.widgets:
+            if not w.sent and not w.waiting and w.state is not None:
+                self._send(w)
+        if statements:
+            self.rounds.create_task(self._execute(statements))
 
     def _send(self, w: _Widget) -> None:
         w.sent = True

@@ -192,7 +192,12 @@ def _parameter(name: str, param, value: object, today: date) -> ResolvedParamete
             raise ParameterError(name, f"{name!r} holds one {_value_of(param)}.")
         pending = isinstance(param, SelectParameter) and param.required and value is None
         return ResolvedParameter(
-            name=name, type=param.type, value=value, active=value is not None, pending=pending
+            name=name,
+            type=param.type,
+            value=value,
+            # Pending, it will hold a value by the time the widgets that bind it run.
+            active=value is not None or pending,
+            pending=pending,
         )
     if isinstance(param, RangeParameter):
         return _range(name, param, value)

@@ -1622,6 +1622,112 @@ async def test_a_refresh_of_some_widgets_lists_nothing(as_owner, ws, agent):
     assert _lists(events) == {}
 
 
+RACES = "SELECT * FROM (VALUES (1, 'Bahrain'), (2, 'Jeddah'), (3, 'Melbourne')) t(key, name)"
+ENTRIES = (
+    "SELECT * FROM (VALUES (1, 'VER'), (1, 'PER'), (2, 'HAM'), (3, 'SAI'), (3, 'LEC')) t(race, d)"
+)
+REQUIRED = {
+    "race": {
+        "type": "select",
+        "required": True,
+        "options": {"sql": f"SELECT key AS value, name AS label FROM ({RACES}) ORDER BY key DESC"},
+    },
+    "driver": {
+        "type": "select",
+        "required": True,
+        "options": {
+            "sql": f"SELECT d AS value FROM ({ENTRIES}) WHERE race = $r ORDER BY d",
+            "params": {"r": "$race"},
+        },
+    },
+    "laps": {
+        "type": "range",
+        "min": 1,
+        "max": 80,
+        "bounds": {"sql": "SELECT 1 AS min, $r * 10 AS max", "params": {"r": "$race"}},
+    },
+}
+WITH_PERIOD = {**REQUIRED, "period": {"type": "time_range", "default": "last_30_days"}}
+PICK = {
+    "id": "pick",
+    "type": "table",
+    "title": "Pick",
+    "sql": "SELECT $race AS race, $driver AS driver, $hi AS hi",
+    "params": {"race": "$race", "driver": "$driver", "hi": "$laps.max"},
+}
+
+
+async def _picked(client, ws: str, body: dict | None = None) -> tuple[list[dict], list]:
+    events = await _view(client, ws, body)
+    [row] = _widgets(events)["pick"]["rows"]["data"]
+    return events, row
+
+
+async def test_a_required_select_takes_its_first_option_before_what_binds_it_runs(
+    as_owner, ws, agent
+):
+    await _publish(as_owner, ws, spec(PICK, ORDERS_TABLE, parameters=WITH_PERIOD))
+
+    events, row = await _picked(as_owner, ws)
+
+    # The newest race, as its query orders them; then the first of its drivers,
+    # whose list waited for it, as did the range's bounds.
+    lists = _lists(events)
+    assert (lists["race"]["value"], lists["driver"]["value"]) == (3, "LEC")
+    assert [o["value"] for o in lists["driver"]["options"]] == ["LEC", "SAI"]
+    assert lists["laps"]["bounds"] == {"min": 1, "max": 30}
+    assert "value" not in lists["laps"]
+    # A whole range's ends are BIGINT, which reads as text to keep it exact.
+    assert row == [3, "LEC", "80"]
+    order = [e.get("name") or e.get("id") for e in events if e["type"] in ("parameter", "widget")]
+    assert order.index("race") < order.index("driver") < order.index("pick")
+    # Every widget is named at the start, and what bound nothing pending ran at once.
+    assert events[0]["widgets"] == ["pick", "orders"]
+    assert [p["value"] for p in events[0]["parameters"]][:3] == [None, None, [1, 80]]
+    widgets = _widgets(events)
+    assert widgets["pick"]["scope"]["applied"] == ["race", "driver"]
+    assert widgets["orders"]["scope"]["skipped"] == [
+        {"parameter": "race", "reason": "not_bound"},
+        {"parameter": "driver", "reason": "not_bound"},
+    ]
+    assert events[-1]["widgets"] == {"ok": 2}
+    assert events[-1]["statements"] == 5
+
+
+async def test_a_required_select_with_no_options_holds_none(as_owner, ws, agent):
+    parameters = copy.deepcopy(REQUIRED)
+    parameters["race"]["options"]["sql"] += " LIMIT 0"
+    await _publish(as_owner, ws, spec(PICK, parameters=parameters))
+
+    events, row = await _picked(as_owner, ws)
+
+    lists = _lists(events)
+    assert (lists["race"]["options"], lists["race"]["value"]) == ([], None)
+    assert (lists["driver"]["options"], lists["driver"]["value"]) == ([], None)
+    assert lists["laps"]["state"] == "error"
+    assert row == [None, None, "80"]
+
+
+async def test_a_required_select_given_a_value_waits_for_nothing(as_owner, ws, agent):
+    await _publish(as_owner, ws, spec(PICK, parameters=REQUIRED))
+
+    events, row = await _picked(as_owner, ws, {"params": {"race": 1}})
+
+    lists = _lists(events)
+    assert "value" not in lists["race"]
+    assert lists["driver"]["value"] == "PER"
+    assert row == [1, "PER", "80"]
+
+
+async def test_a_refresh_still_takes_a_required_selects_first_option(as_owner, ws, agent):
+    await _publish(as_owner, ws, spec(PICK, ORDERS_TABLE, parameters=WITH_PERIOD))
+
+    events, row = await _picked(as_owner, ws, {"widgets": ["pick"], "params": {"race": 2}})
+
+    assert list(_lists(events)) == ["driver"]
+    assert row == [2, "HAM", "80"]
+
+
 def test_a_line_draws_as_many_series_as_its_limit_allows():
     """22 drivers fit a limit of 24. The palette's 8 colours go to the largest; the
     rest draw grey, and the widget says so."""

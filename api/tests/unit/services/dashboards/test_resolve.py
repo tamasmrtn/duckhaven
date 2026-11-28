@@ -369,8 +369,11 @@ def test_a_select_binds_its_value_and_a_list_select_a_list_of_text():
 
 
 def test_a_required_select_with_no_value_waits_for_its_first_option():
-    resolved = run(spec(BY_RACE, parameters=RACES))
+    resolved = run(spec(BY_RACE, kpi(), parameters=RACES))
     assert resolved.parameters["race"].pending is True
+    # It will hold a value when what binds it runs, so a metric says it cannot use it.
+    assert resolved.parameters["race"].active is True
+    assert resolved.widgets["k"].skipped == (Skipped(parameter="race", reason=SQL_ONLY),)
     assert resolved.parameters["drivers"].pending is False
     assert run(spec(BY_RACE, parameters=RACES), {"race": 1}).parameters["race"].pending is False
 

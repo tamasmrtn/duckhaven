@@ -5,7 +5,7 @@ type: reference
 # Dashboard parameters
 
 A dashboard parameter is a filter above a dashboard's widgets, which they read as `$name`. This page lists each kind,
-its keys, where its choices come from and how an SQL widget binds it.
+its keys, where its choices come from, how an SQL widget binds it and how text shows its value.
 
 A [dashboard file](dashboard-spec.md) declares up to 8 parameters under `parameters`. A name is lowercase letters,
 digits and `_`, starting with a letter.
@@ -235,6 +235,34 @@ With the parameters above:
 
 `customer IN $customers` does not work: DuckDB reads `IN` with a list as one value to compare, and the query fails. A
 file that compares a list parameter with `IN` is refused, with the `list_contains` form in the message.
+
+## Parameter values in text
+
+`$name` in these shows the parameter's value in the view on screen:
+
+- the dashboard's `title` and `description`, which also name the browser tab;
+- a widget's `title` and `description`;
+- a [text widget's](dashboard-spec.md#text-widgets) `markdown`.
+
+```yaml
+title: Lap times, $race
+```
+
+With the race select on Melbourne, the page reads **Lap times, Melbourne**.
+
+| Kind | Shows |
+|---|---|
+| `dimension`, `select` | The value, or its `label` where the `options` query has one. A list names three values, then how many more: `Alonso, Hamilton, Norris and 2 more`. `All` while nothing is chosen. |
+| `range` | Both ends: `20–40` |
+| `boolean` | `On` or `Off` |
+| `time_range` | The window in words: `Last 30 days: 15 Oct – 13 Nov 2026` |
+
+- A value longer than 80 characters is cut short with `…`. A required select shows `…` until its first option arrives.
+- `$$` is a dollar sign: `$$5` shows `$5`. A `$` followed by anything but a lowercase letter shows as written.
+- A `$name` that is not one of the file's parameters shows as written, and validation warns about it.
+- In Markdown, code spans, code blocks and link targets show as written. A value is inserted as plain text, never as
+  formatting or a link.
+- Where no view runs, such as the list of dashboards, each `$name` shows as the parameter's `label`.
 
 ## Related
 

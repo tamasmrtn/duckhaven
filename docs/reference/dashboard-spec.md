@@ -93,8 +93,8 @@ host with your DuckHaven's.
 |---|---|---|
 | `version` | Yes | The format version, `1`. |
 | `name` | Yes | Unique in the workspace: lowercase letters, digits, `-` and `_`, starting with a letter, up to 64 characters. |
-| `title` | Yes | Up to 120 characters. |
-| `description` | No | Up to 2,000 characters. |
+| `title` | Yes | Up to 120 characters. `$name` shows a [parameter's value](dashboard-parameters.md#parameter-values-in-text). |
+| `description` | No | Up to 2,000 characters, with `$name` as in `title`. |
 | `labels` | No | Up to 20 short labels, for finding dashboards. |
 | `parameters` | No | Up to 8 [parameters](dashboard-parameters.md), by name. |
 | `rows` | Yes | 1 to 20 [rows](#rows-and-widths) of widgets. |
@@ -122,7 +122,8 @@ validation says so as a warning.
 ## Widgets
 
 Every widget has an `id`, unique in the dashboard, and a `type`. Data widgets also have a `title`, an optional
-`description` and an optional `width`.
+`description` and an optional `width`. A title or description can show a parameter's value as `$name`: see
+[parameter values in text](dashboard-parameters.md#parameter-values-in-text).
 
 | Type | With `query`, the query must have | It draws |
 |---|---|---|
@@ -289,7 +290,8 @@ fewer carries each value at its tip and draws no value axis, unless `y_axis` set
 ### Text widgets
 
 `markdown` is up to 4,000 characters. A text widget shows no images and no HTML. Links go to `https://` addresses or
-to a page of this DuckHaven, written as a path such as `/acme/catalog`.
+to a page of this DuckHaven, written as a path such as `/acme/catalog`. `$name` outside code shows a
+[parameter's value](dashboard-parameters.md#parameter-values-in-text).
 
 ## How the file is read
 

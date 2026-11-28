@@ -4,10 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { act, createWrapper, fireEvent, render, screen } from "@tests/utils";
 import { DashboardFilters } from "@/features/dashboards/DashboardFilters";
 import type { DashboardSearch } from "@/features/dashboards/params";
-import type { ParameterSpec } from "@/types/dashboard";
+import type { ParameterSpec, RunParameter } from "@/types/dashboard";
 
 const PARAMETERS: Record<string, ParameterSpec> = {
-  // The sales model lists free, pro and enterprise as its plans.
   plans: {
     type: "dimension",
     model: "sales",
@@ -15,7 +14,7 @@ const PARAMETERS: Record<string, ParameterSpec> = {
     label: "Plans",
     multiple: true,
   },
-  // A dimension the model does not list values for is typed instead.
+  // The viewer may not read its values, so they are typed instead.
   regions: {
     type: "dimension",
     model: "sales",
@@ -25,10 +24,57 @@ const PARAMETERS: Record<string, ParameterSpec> = {
   },
   weeks: { type: "range", label: "Weeks", min: 1, max: 52, default: [1, 26] },
   trials: { type: "boolean", label: "Include trials" },
+  race: {
+    type: "select",
+    label: "Race",
+    required: true,
+    options: { sql: "SELECT key AS value, name AS label FROM races" },
+  },
+  store: {
+    type: "select",
+    label: "Store",
+    options: { sql: "SELECT id AS value FROM stores" },
+  },
+};
+
+const list = (
+  name: string,
+  options: RunParameter["options"],
+  more: Partial<RunParameter> = {},
+): RunParameter => ({
+  type: "parameter",
+  name,
+  state: "ok",
+  options,
+  bounds: null,
+  truncated: false,
+  ...more,
+});
+
+/** What a run lists: the values the viewer may read, as the server sends them. */
+const LISTS: Record<string, RunParameter> = {
+  plans: list("plans", [
+    { value: "free" },
+    { value: "pro" },
+    { value: "enterprise" },
+  ]),
+  regions: list("regions", null, { state: "no_access" }),
+  race: list(
+    "race",
+    [
+      { value: 3, label: "Melbourne" },
+      { value: 2, label: "Jeddah" },
+    ],
+    { value: 3 },
+  ),
+  store: list("store", [{ value: "s1" }, { value: "s2" }], { truncated: true }),
 };
 
 /** The filter bar over a search it keeps, as the page keeps it in the URL. */
-function filters(initial: DashboardSearch = {}) {
+function filters(
+  initial: DashboardSearch = {},
+  lists: Record<string, RunParameter> = LISTS,
+) {
   const onChange = vi.fn();
   function Page() {
     const [search, setSearch] = useState(initial);
@@ -36,6 +82,7 @@ function filters(initial: DashboardSearch = {}) {
       <DashboardFilters
         ws="acme-analytics"
         parameters={PARAMETERS}
+        lists={lists}
         search={search}
         onChange={(next) => {
           onChange(next);
@@ -77,9 +124,63 @@ describe("DashboardFilters", () => {
     expect(trigger).toHaveTextContent("3 selected");
 
     await user.click(trigger);
-    await user.click(await screen.findByRole("option", { name: "legacy" }));
+    // One the list does not offer is applied as given, and says so.
+    const legacy = await screen.findByRole("option", { name: /legacy/ });
+    expect(legacy).toHaveTextContent("legacy not offered");
+    await user.click(legacy);
     await user.keyboard("{Escape}");
     expect(onChange).toHaveBeenCalledWith({ "p.plans": ["free", "pro"] });
+  });
+
+  it("says a list is loading until the run lists it", async () => {
+    const user = userEvent.setup();
+    filters({}, {});
+    await user.click(screen.getByRole("combobox", { name: "Plans" }));
+    expect(await screen.findByText("Loading…")).toBeInTheDocument();
+    // A required select with no value yet waits for the first option.
+    expect(screen.getByRole("combobox", { name: "Race" })).toHaveTextContent(
+      "Loading…",
+    );
+  });
+
+  it("shows the option a required select took, by its label, and offers no All", async () => {
+    const user = userEvent.setup();
+    const onChange = filters();
+    const race = screen.getByRole("combobox", { name: "Race" });
+    expect(race).toHaveTextContent("Melbourne");
+
+    await user.click(race);
+    expect(screen.queryByRole("option", { name: "All" })).toBeNull();
+    // Search finds an option by its label.
+    await user.type(screen.getByPlaceholderText("Search…"), "jed");
+    expect(screen.queryByRole("option", { name: "Melbourne" })).toBeNull();
+    await user.click(screen.getByRole("option", { name: "Jeddah" }));
+    // One value applies at once, as the option's own value.
+    expect(onChange).toHaveBeenLastCalledWith({ "p.race": 2 });
+  });
+
+  it("says when a list holds only its first thousand", async () => {
+    const user = userEvent.setup();
+    const onChange = filters();
+    await user.click(screen.getByRole("combobox", { name: "Store" }));
+    expect(
+      screen.getByText("The first 1,000 values; search finds only these."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "s2" }));
+    expect(onChange).toHaveBeenLastCalledWith({ "p.store": "s2" });
+  });
+
+  it("types one value where the viewer may not read the list", async () => {
+    const user = userEvent.setup();
+    const onChange = filters(
+      {},
+      { ...LISTS, store: list("store", null, { state: "no_access" }) },
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Store" }),
+      "s9{Enter}",
+    );
+    expect(onChange).toHaveBeenLastCalledWith({ "p.store": "s9" });
   });
 
   it("types values one at a time where there is no list", async () => {
@@ -123,6 +224,23 @@ describe("DashboardFilters", () => {
   it("keeps a range from the address inside the file's ends", () => {
     filters({ "p.weeks": [0, 90] });
     expect(screen.getByText("1–52")).toBeInTheDocument();
+  });
+
+  it("narrows a range to the bounds the run sent", () => {
+    const onChange = filters(
+      { "p.weeks": [4, 40] },
+      { weeks: list("weeks", null, { bounds: { min: 2, max: 30 } }) },
+    );
+    expect(screen.getByText("4–30")).toHaveAttribute(
+      "title",
+      "Weeks runs from 2 to 30 here.",
+    );
+    const to = screen.getByRole("slider", { name: "Weeks, to" });
+    expect(to).toHaveAttribute("aria-valuemax", "30");
+
+    act(() => to.focus());
+    fireEvent.keyDown(to, { key: "ArrowLeft" });
+    expect(onChange).toHaveBeenLastCalledWith({ "p.weeks": [4, 29] });
   });
 
   it("turns a switch on, and off again to the default", async () => {

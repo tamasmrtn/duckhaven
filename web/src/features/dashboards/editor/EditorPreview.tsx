@@ -20,7 +20,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { Cell, DashboardPreview, WidgetSpec } from "@/types/dashboard";
 import { DashboardFilters } from "../DashboardFilters";
-import { Row, RunBanners, RunStatus, useWidgetContext } from "../DashboardPage";
+import {
+  Row,
+  RunBanners,
+  RunStatus,
+  usePruning,
+  useWidgetContext,
+} from "../DashboardPage";
 import { runParams, withSelection, type DashboardSearch } from "../params";
 import { useDashboardRun } from "../useDashboardRun";
 import {
@@ -152,6 +158,7 @@ export function EditorPreview({
     preview ? { preview: preview.id, hash: preview.spec_hash } : null,
     request,
   );
+  usePruning(search, parameters, run, setSearch);
   const select = useCallback(
     (name: string, value: Cell | Exclude<Cell, null>[]) =>
       setSearch((s) => withSelection(s, parameters, name, value)),
@@ -212,6 +219,7 @@ export function EditorPreview({
         <DashboardFilters
           ws={ws}
           parameters={parameters ?? {}}
+          lists={run.parameters}
           search={search}
           onChange={setSearch}
         />

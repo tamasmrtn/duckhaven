@@ -67,6 +67,12 @@ export interface DimensionParameterSpec {
   multiple?: boolean;
 }
 
+/** A query a dashboard runs as its viewer, with the view, to fill a control. */
+export interface SqlSourceSpec {
+  sql: string;
+  params?: Record<string, string>;
+}
+
 /** Two numbers between `min` and `max`, both ends inclusive. */
 export interface RangeParameterSpec {
   type: "range";
@@ -75,6 +81,19 @@ export interface RangeParameterSpec {
   max: number;
   step?: number;
   default?: [number, number] | null;
+  /** A query whose min and max narrow the slider for the view. */
+  bounds?: SqlSourceSpec | null;
+}
+
+/** One value, or several, from the rows of the author's query. */
+export interface SelectParameterSpec {
+  type: "select";
+  label?: string | null;
+  options: SqlSourceSpec;
+  multiple?: boolean;
+  default?: string | number | boolean | (string | number | boolean)[] | null;
+  /** Never empty: with no value chosen, the view takes the first option. */
+  required?: boolean;
 }
 
 /** A switch, true or false. */
@@ -88,7 +107,8 @@ export type ParameterSpec =
   | TimeRangeParameterSpec
   | DimensionParameterSpec
   | RangeParameterSpec
-  | BooleanParameterSpec;
+  | BooleanParameterSpec
+  | SelectParameterSpec;
 
 export type ParameterType = ParameterSpec["type"];
 
@@ -246,6 +266,28 @@ export interface RunStart {
   }[];
   /** The widgets this run will answer, in file order. */
   widgets: string[];
+}
+
+/** A choice a filter lists: a value, and maybe the text to show for it. */
+export interface RunOption {
+  value: string | number | boolean;
+  label?: string;
+}
+
+/** What fills a filter, once its query has run as the viewer. */
+export interface RunParameter {
+  type: "parameter";
+  name: string;
+  state: "ok" | "error" | "no_access";
+  /** A list's choices, in order; null for a range, or a list that could not be read. */
+  options: RunOption[] | null;
+  /** A range's ends for this view, inside its min and max. */
+  bounds: { min: number; max: number } | null;
+  /** More choices than the 1,000 listed. */
+  truncated: boolean;
+  /** The first option, which a required select with no value took. */
+  value?: string | number | boolean | null;
+  error?: string;
 }
 
 export interface RunCompute {
@@ -419,4 +461,5 @@ export interface RunError {
   message: string;
 }
 
-export type RunEvent = RunStart | RunCompute | RunWidget | RunDone | RunError;
+export type RunEvent =
+  RunStart | RunCompute | RunParameter | RunWidget | RunDone | RunError;

@@ -5,6 +5,7 @@ import type {
   DashboardRunRequest,
   RunDone,
   RunEvent,
+  RunParameter,
   RunStart,
   RunWidget,
 } from "@/types/dashboard";
@@ -22,6 +23,13 @@ export interface RunView {
   widgets: Record<string, WidgetSlot>;
   /** The widgets waiting for compute to start. */
   waiting: string[];
+  /**
+   * What fills each filter, by parameter: the latest run's, or until it sends
+   * its own, the run's before, so a list does not empty while a run starts.
+   */
+  parameters: Record<string, RunParameter>;
+  /** The parameters this run has listed so far. */
+  listed: string[];
   done: RunDone | null;
   /** Why the view could not run, or stopped. */
   error: { message: string; code?: string } | null;
@@ -38,6 +46,8 @@ const INITIAL: RunView = {
   start: null,
   widgets: {},
   waiting: [],
+  parameters: {},
+  listed: [],
   done: null,
   error: null,
 };
@@ -59,6 +69,7 @@ export function reduce(view: RunView, action: Action): RunView {
       return {
         ...INITIAL,
         running: true,
+        parameters: view.parameters,
         widgets: Object.fromEntries(
           Object.entries(view.widgets).map(([id, slot]) => [
             id,
@@ -77,10 +88,21 @@ export function reduce(view: RunView, action: Action): RunView {
               pending: true,
             };
           }
-          return { ...view, start: event, widgets };
+          // A parameter the file no longer has lists nothing.
+          const names = new Set(event.parameters.map((p) => p.name));
+          const parameters = Object.fromEntries(
+            Object.entries(view.parameters).filter(([name]) => names.has(name)),
+          );
+          return { ...view, start: event, widgets, parameters };
         }
         case "compute":
           return { ...view, waiting: event.widgets };
+        case "parameter":
+          return {
+            ...view,
+            parameters: { ...view.parameters, [event.name]: event },
+            listed: [...view.listed, event.name],
+          };
         case "widget":
           return {
             ...view,

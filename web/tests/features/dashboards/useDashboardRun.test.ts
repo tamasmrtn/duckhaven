@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { reduce, type RunView } from "@/features/dashboards/useDashboardRun";
-import type { RunStart, RunWidget } from "@/types/dashboard";
+import type { RunParameter, RunStart, RunWidget } from "@/types/dashboard";
 
 const START: RunStart = {
   type: "start",
@@ -31,6 +31,8 @@ function after(...actions: Parameters<typeof reduce>[1][]): RunView {
     start: null,
     widgets: {},
     waiting: [],
+    parameters: {},
+    listed: [],
     done: null,
     error: null,
   };
@@ -128,4 +130,48 @@ describe("a run's view", () => {
     expect(dropped.error?.message).toMatch(/connection closed/);
     expect(finished.error).toBeNull();
   });
+
+  it("keeps what each filter lists across runs, until the file drops it", () => {
+    const listed = (name: string, value: string): RunParameter => ({
+      type: "parameter",
+      name,
+      state: "ok",
+      options: [{ value }],
+      bounds: null,
+      truncated: false,
+    });
+    const first = after(
+      { kind: "begin" },
+      {
+        kind: "event",
+        event: { ...START, parameters: [param("teams"), param("drivers")] },
+      },
+      { kind: "event", event: listed("teams", "T1") },
+      { kind: "event", event: listed("drivers", "VER") },
+    );
+    expect(first.listed).toEqual(["teams", "drivers"]);
+
+    // A new run keeps the lists on screen, but has listed nothing yet.
+    const again = reduce(first, { kind: "begin" });
+    expect(again.parameters.teams).toEqual(listed("teams", "T1"));
+    expect(again.listed).toEqual([]);
+
+    const dropped = after(
+      { kind: "begin" },
+      {
+        kind: "event",
+        event: { ...START, parameters: [param("teams"), param("drivers")] },
+      },
+      { kind: "event", event: listed("drivers", "VER") },
+      { kind: "begin" },
+      { kind: "event", event: { ...START, parameters: [param("teams")] } },
+      { kind: "event", event: listed("teams", "T2") },
+    );
+    expect(Object.keys(dropped.parameters)).toEqual(["teams"]);
+    expect(dropped.listed).toEqual(["teams"]);
+  });
 });
+
+function param(name: string): RunStart["parameters"][number] {
+  return { name, type: "dimension", value: null, window: null };
+}

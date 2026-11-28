@@ -31,6 +31,8 @@ import type {
   DimensionParameterSpec,
   ParameterSpec,
   RangeParameterSpec,
+  RunOption,
+  RunParameter,
   TimeRangeParameterSpec,
 } from "@/types/dashboard";
 import { cn } from "@/utils";
@@ -120,26 +122,65 @@ function DimensionFilter({
   ws,
   name,
   param,
+  list,
   value,
   onChange,
 }: {
   ws: string;
   name: string;
   param: DimensionParameterSpec;
+  list: RunParameter | undefined;
   value: Value | undefined;
   onChange: (value: Value | undefined) => void;
 }) {
   const { data: model } = useSemanticModel(ws, param.model);
   const dimension = model?.dimensions.find((d) => d.name === param.dimension);
-  const label = param.label ?? dimension?.display_name ?? name;
-  const effective = value === undefined ? (param.default ?? null) : value;
+  return (
+    <ListFilter
+      label={param.label ?? dimension?.display_name ?? name}
+      list={list}
+      multiple={param.multiple ?? false}
+      required={false}
+      value={value}
+      fallback={param.default ?? null}
+      onChange={onChange}
+    />
+  );
+}
+
+/**
+ * A filter whose choices the run lists, as the viewer: a dimension's values or
+ * a select's options. Until they come it says so; where the viewer may not
+ * read them, or they could not be read, a value is typed instead.
+ */
+function ListFilter({
+  label,
+  list,
+  multiple,
+  required,
+  value,
+  fallback,
+  onChange,
+}: {
+  label: string;
+  list: RunParameter | undefined;
+  multiple: boolean;
+  /** Never empty: with nothing chosen, it shows the first option, which the run took. */
+  required: boolean;
+  value: Value | undefined;
+  fallback: Value;
+  onChange: (value: Value | undefined) => void;
+}) {
+  const unset = value === undefined || (required && value === null);
+  const effective = unset ? (fallback ?? list?.value ?? null) : value;
   // Choosing what the file sets leaves the URL; anything else is written there.
   const choose = (next: Value) =>
-    onChange(sameChoice(next, param.default ?? null) ? undefined : next);
-  const [draft, setDraft] = useState<string | null>(null);
+    onChange(sameChoice(next, fallback) ? undefined : next);
+  const typed = list !== undefined && list.state !== "ok";
+  const options = list?.options ?? undefined;
+  const truncated = list?.truncated ?? false;
 
-  const values = dimension?.sample_values ?? [];
-  if (param.multiple) {
+  if (multiple) {
     const held: Scalar[] = Array.isArray(effective)
       ? effective
       : effective == null
@@ -147,60 +188,194 @@ function DimensionFilter({
         : [effective];
     const chooseAll = (next: Scalar[]) =>
       choose(next.length === 0 ? null : next);
-    return values.length === 0 ? (
+    return typed ? (
       <ChipInput label={label} values={held} onChange={chooseAll} />
     ) : (
       <MultiSelect
         label={label}
-        options={values}
+        options={options}
+        truncated={truncated}
         values={held}
         onChange={chooseAll}
       />
     );
   }
-  if (values.length === 0) {
-    // Nothing to list: type a value instead.
-    const commit = () => {
-      if (draft === null) return;
-      choose(draft.trim() === "" ? null : draft.trim());
-      setDraft(null);
-    };
-    return (
-      <label className="flex items-center gap-1.5 text-xs">
-        <span className="text-text-tertiary">{label}:</span>
-        <Input
-          value={draft ?? (effective == null ? "" : String(effective))}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => e.key === "Enter" && commit()}
-          placeholder="All"
-          aria-label={label}
-          className="h-7 w-32 text-xs"
-        />
-      </label>
-    );
-  }
+  const one = Array.isArray(effective) ? null : effective;
+  return typed ? (
+    <TextFilter label={label} value={one} onChange={choose} />
+  ) : (
+    <SingleSelect
+      label={label}
+      options={options}
+      truncated={truncated}
+      value={one}
+      all={!required}
+      onChange={choose}
+    />
+  );
+}
 
-  const current = effective == null ? ALL : String(effective);
-  const options =
-    values.includes(current) || current === ALL ? values : [current, ...values];
+/** One value typed in, where there is no list to pick from. */
+function TextFilter({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: Scalar | null;
+  onChange: (next: Value) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    onChange(draft.trim() === "" ? null : draft.trim());
+    setDraft(null);
+  };
   return (
-    <Select value={current} onValueChange={(v) => choose(v === ALL ? null : v)}>
-      <SelectTrigger aria-label={label} className="h-7 w-auto gap-1.5 text-xs">
-        <span className="text-text-tertiary">{label}:</span>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={ALL} className="text-xs">
-          All
-        </SelectItem>
-        {options.map((v) => (
-          <SelectItem key={v} value={v} className="text-xs">
-            {v}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <label className="flex items-center gap-1.5 text-xs">
+      <span className="text-text-tertiary">{label}:</span>
+      <Input
+        value={draft ?? (value == null ? "" : String(value))}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && commit()}
+        placeholder="All"
+        aria-label={label}
+        className="h-7 w-32 text-xs"
+      />
+    </label>
+  );
+}
+
+/** What a list shows for an option: its label, or its value. */
+const optionText = (o: RunOption) => o.label ?? String(o.value);
+
+/** Says a list holds only its first 1,000 choices. */
+function Truncated() {
+  return (
+    <p className="border-t px-2 py-1.5 text-2xs text-text-tertiary">
+      The first 1,000 values; search finds only these.
+    </p>
+  );
+}
+
+/** A value the address holds that the list does not offer: applied as given. */
+function NotOffered() {
+  return (
+    <span className="ml-auto pl-2 text-text-tertiary">{" not offered"}</span>
+  );
+}
+
+/** One value from a list, searchable. Choosing one applies it at once. */
+function SingleSelect({
+  label,
+  options,
+  truncated,
+  value,
+  all,
+  onChange,
+}: {
+  label: string;
+  /** Undefined until the run lists them. */
+  options: RunOption[] | undefined;
+  truncated: boolean;
+  value: Scalar | null;
+  /** Offer "All", for no filter. */
+  all: boolean;
+  onChange: (next: Value) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const current = value === null ? null : String(value);
+  const chosen = options?.find((o) => String(o.value) === current);
+  const pick = (next: Value) => {
+    setOpen(false);
+    onChange(next);
+  };
+  const shown =
+    current === null
+      ? all
+        ? "All"
+        : options === undefined
+          ? "Loading…"
+          : "None"
+      : chosen
+        ? optionText(chosen)
+        : current;
+  const mark = (on: boolean) => (
+    <Check
+      className={cn("size-3.5", on ? "opacity-100" : "opacity-0")}
+      aria-hidden
+    />
+  );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          aria-label={label}
+          className="h-7 max-w-64 gap-1.5 px-3 text-xs font-normal"
+        >
+          <span className="text-text-tertiary">{label}:</span>
+          <span className="truncate">{shown}</span>
+          <ChevronsUpDown
+            className="size-3.5 shrink-0 opacity-50"
+            aria-hidden
+          />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-60 p-0" align="start">
+        <Command>
+          <CommandInput placeholder="Search…" className="h-8 text-xs" />
+          <CommandList>
+            <CommandEmpty className="py-3 text-center text-xs">
+              {options === undefined ? "Loading…" : "No match."}
+            </CommandEmpty>
+            <CommandGroup>
+              {all && (
+                <CommandItem
+                  value="__all__"
+                  keywords={["all"]}
+                  onSelect={() => pick(null)}
+                  aria-checked={current === null}
+                  className="text-xs"
+                >
+                  {mark(current === null)}
+                  All
+                </CommandItem>
+              )}
+              {current !== null && !chosen && (
+                <CommandItem
+                  value={current}
+                  onSelect={() => pick(value)}
+                  aria-checked
+                  className="text-xs"
+                >
+                  {mark(true)}
+                  {current}
+                  <NotOffered />
+                </CommandItem>
+              )}
+              {(options ?? []).map((o) => (
+                <CommandItem
+                  key={String(o.value)}
+                  value={String(o.value)}
+                  keywords={o.label ? [o.label] : undefined}
+                  onSelect={() => pick(o.value)}
+                  aria-checked={String(o.value) === current}
+                  className="text-xs"
+                >
+                  {mark(String(o.value) === current)}
+                  {optionText(o)}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+          {truncated && <Truncated />}
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -217,20 +392,31 @@ function summary(values: string[]): string {
 function MultiSelect({
   label,
   options,
+  truncated,
   values,
   onChange,
 }: {
   label: string;
-  options: string[];
+  /** Undefined until the run lists them. */
+  options: RunOption[] | undefined;
+  truncated: boolean;
   values: Scalar[];
   onChange: (next: Scalar[]) => void;
 }) {
   const held = values.map(String);
   const [draft, setDraft] = useState<string[] | null>(null);
   const current = draft ?? held;
+  const offered = new Map((options ?? []).map((o) => [String(o.value), o]));
   // A value the address holds that the list lacks still shows, to take it out.
-  const listed = [...held.filter((v) => !options.includes(v)), ...options];
-  const original = new Map(values.map((v) => [String(v), v]));
+  const missing = held.filter((v) => !offered.has(v));
+  const original = new Map<string, Scalar>([
+    ...(options ?? []).map((o): [string, Scalar] => [String(o.value), o.value]),
+    ...values.map((v): [string, Scalar] => [String(v), v]),
+  ]);
+  const text = (v: string) => {
+    const o = offered.get(v);
+    return o ? optionText(o) : v;
+  };
   const toggle = (v: string) =>
     setDraft((d) => {
       const now = d ?? held;
@@ -246,6 +432,31 @@ function MultiSelect({
     }
     setDraft(null);
   };
+  const item = (
+    v: string,
+    shown: string,
+    lacking: boolean,
+    keywords?: string[],
+  ) => (
+    <CommandItem
+      key={v}
+      value={v}
+      keywords={keywords}
+      onSelect={() => toggle(v)}
+      aria-checked={current.includes(v)}
+      className="text-xs"
+    >
+      <Check
+        className={cn(
+          "size-3.5",
+          current.includes(v) ? "opacity-100" : "opacity-0",
+        )}
+        aria-hidden
+      />
+      {shown}
+      {lacking && <NotOffered />}
+    </CommandItem>
+  );
   return (
     <Popover open={draft !== null} onOpenChange={openChange}>
       <PopoverTrigger asChild>
@@ -257,7 +468,7 @@ function MultiSelect({
           className="h-7 max-w-64 gap-1.5 px-3 text-xs font-normal"
         >
           <span className="text-text-tertiary">{label}:</span>
-          <span className="truncate">{summary(current)}</span>
+          <span className="truncate">{summary(current.map(text))}</span>
           <ChevronsUpDown
             className="size-3.5 shrink-0 opacity-50"
             aria-hidden
@@ -269,7 +480,7 @@ function MultiSelect({
           <CommandInput placeholder="Search…" className="h-8 text-xs" />
           <CommandList>
             <CommandEmpty className="py-3 text-center text-xs">
-              No match.
+              {options === undefined ? "Loading…" : "No match."}
             </CommandEmpty>
             <CommandGroup>
               <CommandItem
@@ -287,26 +498,18 @@ function MultiSelect({
                 />
                 All
               </CommandItem>
-              {listed.map((v) => (
-                <CommandItem
-                  key={v}
-                  value={v}
-                  onSelect={() => toggle(v)}
-                  aria-checked={current.includes(v)}
-                  className="text-xs"
-                >
-                  <Check
-                    className={cn(
-                      "size-3.5",
-                      current.includes(v) ? "opacity-100" : "opacity-0",
-                    )}
-                    aria-hidden
-                  />
-                  {v}
-                </CommandItem>
-              ))}
+              {missing.map((v) => item(v, v, true))}
+              {(options ?? []).map((o) =>
+                item(
+                  String(o.value),
+                  optionText(o),
+                  false,
+                  o.label ? [o.label] : undefined,
+                ),
+              )}
             </CommandGroup>
           </CommandList>
+          {truncated && <Truncated />}
         </Command>
       </PopoverContent>
     </Popover>
@@ -381,15 +584,22 @@ function ChipInput({
 function RangeFilter({
   name,
   param,
+  list,
   value,
   onChange,
 }: {
   name: string;
   param: RangeParameterSpec;
+  list: RunParameter | undefined;
   value: Value | undefined;
   onChange: (value: Value | undefined) => void;
 }) {
   const label = param.label ?? name;
+  // A bounds query narrows the slider to what this view's data spans.
+  const bounds =
+    list?.bounds && list.bounds.min < list.bounds.max ? list.bounds : null;
+  const lo = bounds?.min ?? param.min;
+  const hi = bounds?.max ?? param.max;
   const whole: [number, number] = [param.min, param.max];
   const fallback = param.default ?? whole;
   const given =
@@ -400,8 +610,9 @@ function RangeFilter({
       : value === null
         ? whole
         : fallback;
-  // The server keeps an end inside min and max, and so does the slider.
-  const clamp = (n: number) => Math.min(Math.max(n, param.min), param.max);
+  // The server keeps an end inside min and max; the slider keeps it inside
+  // what the data spans too.
+  const clamp = (n: number) => Math.min(Math.max(n, lo), hi);
   const current = [clamp(given[0]), clamp(given[1])];
   // Where the thumbs are while a pointer drags them. A key commits each step
   // at once, so it needs none, and Radix reports a key's commit before its
@@ -414,8 +625,8 @@ function RangeFilter({
       <span className="text-text-tertiary">{label}:</span>
       <Slider
         className="w-32"
-        min={param.min}
-        max={param.max}
+        min={lo}
+        max={hi}
         step={param.step ?? 1}
         value={shown}
         onKeyDown={() => (keyed.current = true)}
@@ -426,12 +637,19 @@ function RangeFilter({
         onValueCommit={(v) => {
           setMoving(undefined);
           const next = [v[0], v[1]];
-          const same = next[0] === fallback[0] && next[1] === fallback[1];
+          const same =
+            (next[0] === fallback[0] && next[1] === fallback[1]) ||
+            // All that the data spans is the whole range, which a file with
+            // no default sets.
+            (param.default == null && next[0] === lo && next[1] === hi);
           onChange(same ? undefined : next);
         }}
         thumbLabels={[`${label}, from`, `${label}, to`]}
       />
-      <span className="tabular-nums text-text-secondary">
+      <span
+        className="tabular-nums text-text-secondary"
+        title={bounds ? `${label} runs from ${lo} to ${hi} here.` : undefined}
+      >
         {shown[0]}–{shown[1]}
       </span>
     </div>
@@ -478,11 +696,14 @@ function BooleanFilter({
 export function DashboardFilters({
   ws,
   parameters,
+  lists,
   search,
   onChange,
 }: {
   ws: string;
   parameters: Record<string, ParameterSpec>;
+  /** What the run listed for each filter, by parameter. */
+  lists?: Record<string, RunParameter>;
   search: DashboardSearch;
   onChange: (next: DashboardSearch) => void;
 }) {
@@ -494,6 +715,7 @@ export function DashboardFilters({
     <PageToolbar>
       {entries.map(([name, param]) => {
         const value = search[searchKey(name)];
+        const list = lists?.[name];
         const onChange = (v: Value | undefined) => set(name, v);
         switch (param.type) {
           case "time_range":
@@ -513,7 +735,21 @@ export function DashboardFilters({
                 ws={ws}
                 name={name}
                 param={param}
+                list={list}
                 value={value}
+                onChange={onChange}
+              />
+            );
+          case "select":
+            return (
+              <ListFilter
+                key={name}
+                label={param.label ?? name}
+                list={list}
+                multiple={param.multiple ?? false}
+                required={param.required ?? false}
+                value={value}
+                fallback={param.default ?? null}
                 onChange={onChange}
               />
             );
@@ -523,6 +759,7 @@ export function DashboardFilters({
                 key={name}
                 name={name}
                 param={param}
+                list={list}
                 value={value}
                 onChange={onChange}
               />

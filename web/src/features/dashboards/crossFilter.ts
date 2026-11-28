@@ -1,10 +1,18 @@
-import type { Cell, ChartSpec, RunColumn, WidgetSpec } from "@/types/dashboard";
+import type {
+  Cell,
+  ChartSpec,
+  ParameterType,
+  RunColumn,
+  WidgetSpec,
+} from "@/types/dashboard";
 
 /** A parameter as far as a click needs it. */
 export interface Selectable {
-  type: "time_range" | "dimension";
+  type: ParameterType;
   model?: string;
   dimension?: string;
+  /** Holds several values, so a click can add one to the others. */
+  multiple?: boolean;
 }
 
 /**

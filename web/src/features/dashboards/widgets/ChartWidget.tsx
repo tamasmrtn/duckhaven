@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type MouseEvent } from "react";
 import {
   Bar,
   BarChart,
@@ -41,9 +41,26 @@ import { placeLabels } from "./endLabels";
 /** The dimension parameter a click on a bar sets, and its value in this run. */
 export interface ChartSelection {
   label: string;
+  /** One value, a list of them, or null. */
   value: unknown;
+  /** Holds several values, so a Ctrl or Cmd click adds a bar to the others. */
+  multiple?: boolean;
   /** Sets the parameter, or clears it with null. */
-  onSelect: (value: Cell) => void;
+  onSelect: (value: Cell | Exclude<Cell, null>[]) => void;
+}
+
+/** The values a selection holds, as the chart keys its categories. */
+function chosenKeys(selection: ChartSelection | undefined): Set<string> {
+  const value = selection?.value;
+  if (value == null) return new Set();
+  return new Set((Array.isArray(value) ? value : [value]).map(String));
+}
+
+/** "A", "A and B", or "A, B and C". */
+function listed(items: string[]): string {
+  return items.length < 2
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
 /** How strongly the bars that are not chosen still show. */
@@ -234,7 +251,7 @@ function fitted(
 function describe(
   chart: ChartSpec,
   series: ChartSeries[],
-  chosen: string | null,
+  chosen: Set<string>,
   partial: string[],
 ): string {
   const measures =
@@ -249,7 +266,10 @@ function describe(
     chart.series && series.length > 1
       ? `, one ${chart.type === "line" ? "line" : "bar"} per ${chart.series.field}: ${series.map((s) => s.label).join(", ")}`
       : "";
-  const marked = chosen === null ? "" : ` ${chosen} is selected.`;
+  const marked =
+    chosen.size === 0
+      ? ""
+      : ` ${listed([...chosen])} ${chosen.size === 1 ? "is" : "are"} selected.`;
   const cut =
     partial.length === 0
       ? ""
@@ -268,8 +288,10 @@ function describe(
  * value is not comparable with the whole periods beside it.
  *
  * With a `selection`, a click on a bar filters the rest of the dashboard by
- * that bar's category, and a click on the chosen bar clears the filter. The
- * filter bar sets the same parameter, for anyone not using a pointer.
+ * that bar's category, and a click on the chosen bar clears the filter. For a
+ * parameter that holds several values, a Ctrl or Cmd click adds a bar to the
+ * chosen ones, or takes it out. The filter bar sets the same parameter, for
+ * anyone not using a pointer.
  */
 export function ChartWidget({
   event,
@@ -291,19 +313,43 @@ export function ChartWidget({
     () => categoryValues(chart, rows.columns, rows.data),
     [chart, rows],
   );
-  const chosen =
-    selection && selection.value != null ? String(selection.value) : null;
-  const pick = (d: Datum | undefined) => {
+  const chosen = chosenKeys(selection);
+  const pick = (d: Datum | undefined, toggle: boolean) => {
     // A row without a category names nothing a filter could hold.
     if (!selection || !d || d.x === "") return;
-    selection.onSelect(d.x === chosen ? null : (cells.get(d.x) ?? d.x));
+    const key = String(d.x);
+    const cell = cells.get(key) ?? d.x;
+    if (!selection.multiple) {
+      selection.onSelect(chosen.has(key) ? null : cell);
+      return;
+    }
+    const held = (
+      Array.isArray(selection.value)
+        ? selection.value
+        : selection.value == null
+          ? []
+          : [selection.value]
+    ) as Exclude<Cell, null>[];
+    if (toggle) {
+      const next = chosen.has(key)
+        ? held.filter((v) => String(v) !== key)
+        : [...held, cell as Exclude<Cell, null>];
+      selection.onSelect(next.length > 0 ? next : null);
+    } else {
+      const only = chosen.size === 1 && chosen.has(key);
+      selection.onSelect(only ? null : [cell as Exclude<Cell, null>]);
+    }
   };
-  const hint = (d: Datum | undefined) =>
-    !selection || !d || d.x === ""
-      ? undefined
-      : d.x === chosen
-        ? `Click to stop filtering by ${selection.label}`
-        : `Click to filter by ${selection.label}`;
+  const hint = (d: Datum | undefined) => {
+    if (!selection || !d || d.x === "") return undefined;
+    const key = String(d.x);
+    const only = chosen.has(key) && (chosen.size === 1 || !selection.multiple);
+    const click = only
+      ? `Click to stop filtering by ${selection.label}`
+      : `Click to filter by ${selection.label}`;
+    if (!selection.multiple) return click;
+    return `${click}; Ctrl- or ⌘-click to ${chosen.has(key) ? "take it out" : "add it"}`;
+  };
   const colors = useMemo(
     () =>
       series.map(
@@ -708,18 +754,19 @@ export function ChartWidget({
                     // The whole band answers a click, not only the thin bar.
                     background: { fill: "transparent" },
                     className: "cursor-pointer",
-                    onClick: (_: unknown, index: number) => pick(data[index]),
+                    onClick: (_: unknown, index: number, e: MouseEvent) =>
+                      pick(data[index], e.ctrlKey || e.metaKey),
                   }
                 : {})}
               // The chosen bar keeps its colour; the others recede.
               shape={
-                chosen === null
+                chosen.size === 0
                   ? undefined
                   : (props: BarShapeProps) => (
                       <Rectangle
                         {...props}
                         fillOpacity={
-                          (props.payload as Datum).x === chosen
+                          chosen.has(String((props.payload as Datum).x))
                             ? 1
                             : UNCHOSEN_OPACITY
                         }

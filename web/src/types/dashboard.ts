@@ -61,10 +61,36 @@ export interface DimensionParameterSpec {
   label?: string | null;
   model: string;
   dimension: string;
-  default?: string | number | boolean | null;
+  /** One value, or with `multiple` a list of them. */
+  default?: string | number | boolean | (string | number | boolean)[] | null;
+  /** Holds a list of values; a widget keeps the rows matching any. */
+  multiple?: boolean;
 }
 
-export type ParameterSpec = TimeRangeParameterSpec | DimensionParameterSpec;
+/** Two numbers between `min` and `max`, both ends inclusive. */
+export interface RangeParameterSpec {
+  type: "range";
+  label?: string | null;
+  min: number;
+  max: number;
+  step?: number;
+  default?: [number, number] | null;
+}
+
+/** A switch, true or false. */
+export interface BooleanParameterSpec {
+  type: "boolean";
+  label?: string | null;
+  default?: boolean;
+}
+
+export type ParameterSpec =
+  | TimeRangeParameterSpec
+  | DimensionParameterSpec
+  | RangeParameterSpec
+  | BooleanParameterSpec;
+
+export type ParameterType = ParameterSpec["type"];
 
 export interface DashboardFile {
   version: number;
@@ -212,9 +238,11 @@ export interface RunStart {
   timezone: string;
   parameters: {
     name: string;
-    type: "time_range" | "dimension";
+    type: ParameterType;
     value: unknown;
     window: RunWindow | null;
+    /** What became of the value on its way in, such as a range clamped to its ends. */
+    note?: string;
   }[];
   /** The widgets this run will answer, in file order. */
   widgets: string[];
@@ -228,7 +256,12 @@ export interface RunCompute {
 }
 
 export type SkipReason =
-  "ignored" | "own_dimension" | "other_model" | "unreachable" | "not_bound";
+  | "ignored"
+  | "own_dimension"
+  | "other_model"
+  | "unreachable"
+  | "not_bound"
+  | "sql_only";
 
 export interface WidgetScope {
   window: RunWindow | null;

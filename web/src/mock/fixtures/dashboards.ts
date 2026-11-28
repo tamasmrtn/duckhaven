@@ -437,6 +437,88 @@ export const CHURN_RUN: RunWidget[] = [
   }),
 ];
 
+/** A list, a range and a switch: the parameters that take more than one value. */
+const PLAN_FILE: DashboardFile = {
+  version: 1,
+  name: "plan-review",
+  title: "Plan review",
+  description: "Signups by plan, over the weeks chosen.",
+  labels: ["product"],
+  parameters: {
+    plans: {
+      type: "dimension",
+      model: "sales",
+      dimension: "plan",
+      label: "Plans",
+      multiple: true,
+    },
+    weeks: { type: "range", label: "Weeks", min: 1, max: 52, default: [1, 26] },
+    trials: { type: "boolean", label: "Include trials" },
+  },
+  rows: [
+    {
+      widgets: [
+        {
+          id: "signups_by_plan",
+          type: "bar",
+          title: "Signups by plan",
+          query: { model: "sales", dimensions: ["plan"] },
+        },
+        { id: "weekly_signups", type: "table", title: "Weekly signups" },
+      ],
+    },
+  ],
+};
+
+const NO_WINDOW: WidgetScope = {
+  window: null,
+  compare_window: null,
+  applied: [],
+  skipped: [],
+};
+
+export const PLAN_RUN: RunWidget[] = [
+  answered("signups_by_plan", 8, {
+    scope: NO_WINDOW,
+    rows: {
+      columns: [
+        { name: "plan", type: "VARCHAR", role: "dimension" },
+        { ...ORDERS, name: "signups", label: "Signups", unit: "signups" },
+      ],
+      data: [
+        ["pro", "420"],
+        ["free", "310"],
+        ["enterprise", "95"],
+      ],
+      truncated: false,
+      query_id: "",
+    },
+    chart: chart("bar", {
+      x: { field: "plan", kind: "category" },
+      y: [{ field: "signups", label: "Signups", unit: "signups" }],
+      orientation: "horizontal",
+      colors: { signups: 0 },
+      limits: { rows: 50, series: 8 },
+    }),
+  }),
+  answered("weekly_signups", 9, {
+    scope: { ...NO_WINDOW, applied: ["weeks"] },
+    rows: {
+      columns: [
+        { name: "week", type: "BIGINT", role: null },
+        { name: "signups", type: "BIGINT", role: null },
+      ],
+      data: [
+        ["1", "31"],
+        ["2", "44"],
+      ],
+      truncated: false,
+      query_id: "",
+    },
+    chart: chart("table", { limits: { rows: 1000, series: 8 } }),
+  }),
+];
+
 function dashboard(
   file: DashboardFile,
   changes: Partial<Dashboard>,
@@ -490,6 +572,7 @@ function initial(): Dashboard[] {
       published_by: null,
       version: 1,
     }),
+    dashboard(PLAN_FILE, {}),
   ];
 }
 
@@ -501,6 +584,7 @@ export const RUNS: Record<string, { widgets: RunWidget[]; cold?: string[] }> = {
   "sales-overview": { widgets: SALES_RUN },
   "finance-weekly": { widgets: FINANCE_RUN, cold: ["refunds"] },
   "churn-review": { widgets: CHURN_RUN },
+  "plan-review": { widgets: PLAN_RUN },
 };
 
 /** A draft saved over a published dashboard: its file, as it was sent. */

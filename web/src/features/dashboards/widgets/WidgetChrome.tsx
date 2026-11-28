@@ -22,9 +22,14 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useOpenInWorksheet } from "@/features/worksheet/openInWorksheet";
-import type { Cell, RunWidget, WidgetSpec } from "@/types/dashboard";
+import type {
+  Cell,
+  ParameterType,
+  RunWidget,
+  WidgetSpec,
+} from "@/types/dashboard";
 import { toCsv } from "../chartData";
-import { SKIP_REASONS } from "../params";
+import { SKIP_REASONS, valueText } from "../params";
 
 /** What a widget needs to know about the page it is on. */
 export interface WidgetContext {
@@ -38,17 +43,18 @@ export interface WidgetContext {
     string,
     {
       label: string;
-      type: "time_range" | "dimension";
+      type: ParameterType;
       value: unknown;
       model?: string;
       dimension?: string;
+      multiple?: boolean;
     }
   >;
   /**
-   * Sets a dimension parameter from a click on a bar, or clears it with null.
-   * Absent where a click filters nothing.
+   * Sets a dimension parameter from a click on a bar, to one value or a list,
+   * or clears it with null. Absent where a click filters nothing.
    */
-  select?: (parameter: string, value: Cell) => void;
+  select?: (parameter: string, value: Cell | Exclude<Cell, null>[]) => void;
   /** Asks the assistant about a widget. Absent where there is no assistant to ask. */
   ask?: (widget: string, title: string) => void;
   /** Off for a chart in the chat, which has no page of its own to link to. */
@@ -75,8 +81,8 @@ export function ScopeLine({
   }
   for (const name of event.scope.applied) {
     const p = context.parameters[name];
-    if (p?.type === "dimension" && p.value != null) {
-      parts.push(`${p.label}: ${String(p.value)}`);
+    if (p && p.type !== "time_range" && p.value != null) {
+      parts.push(`${p.label}: ${valueText(p.type, p.value)}`);
     }
   }
   // A filter nobody set has nothing to explain.

@@ -1,14 +1,35 @@
-import type { Cell, ParameterSpec, SkipReason } from "@/types/dashboard";
+import type {
+  Cell,
+  ParameterSpec,
+  ParameterType,
+  SkipReason,
+} from "@/types/dashboard";
+
+type Scalar = string | number | boolean;
+
+/** A parameter's value: one, a list of them, or null for no filter. */
+export type ParameterValue = Scalar | Scalar[] | null;
 
 /**
  * A dashboard's view as the URL holds it, so it can be bookmarked and shared:
  * each parameter as `?p.period=last_7_days`, where a value of null asks for no
  * filter where the file sets a default, and present mode as `?present=true`
- * with its refresh interval in minutes as `?refresh=15`.
+ * with its refresh interval in minutes as `?refresh=15`. A list, of several
+ * values or a range's two ends, is written as JSON: `?p.laps=[20,40]`.
  */
-export type DashboardSearch = Record<string, string | number | boolean | null>;
+export type DashboardSearch = Record<string, ParameterValue>;
 
 const PREFIX = "p.";
+/** The most values a list parameter holds, as the server takes them. */
+export const MAX_VALUES = 100;
+
+function isScalar(value: unknown): value is Scalar {
+  return (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  );
+}
 
 /** How often present mode can refresh, in minutes. */
 export const REFRESH_MINUTES = [5, 15, 30, 60];
@@ -30,11 +51,12 @@ export function parseDashboardSearch(
       continue;
     }
     if (!key.startsWith(PREFIX) || key.length === PREFIX.length) continue;
-    if (
-      value === null ||
-      typeof value === "string" ||
-      typeof value === "number" ||
-      typeof value === "boolean"
+    if (value === null || isScalar(value)) {
+      out[key] = value;
+    } else if (
+      Array.isArray(value) &&
+      value.length <= MAX_VALUES &&
+      value.every(isScalar)
     ) {
       out[key] = value;
     }
@@ -67,7 +89,7 @@ export function hasParameters(search: DashboardSearch): boolean {
 export function withParameter(
   search: DashboardSearch,
   name: string,
-  value: string | number | boolean | null | undefined,
+  value: ParameterValue | undefined,
 ): DashboardSearch {
   const next = { ...search };
   if (value === undefined) delete next[searchKey(name)];
@@ -76,18 +98,57 @@ export function withParameter(
 }
 
 /**
- * The search with a dimension parameter set from a click on a bar. Choosing
- * what the file sets leaves the URL, as the filter bar does.
+ * Whether two values of a dimension parameter choose the same rows: a list is
+ * a set, so its order does not count, and one value is a list of one.
+ */
+export function sameChoice(a: unknown, b: unknown): boolean {
+  if (!Array.isArray(a) && !Array.isArray(b)) return a === b;
+  const set = (v: unknown) =>
+    new Set((Array.isArray(v) ? v : v == null ? [] : [v]).map(String));
+  const x = set(a);
+  const y = set(b);
+  return x.size === y.size && [...x].every((v) => y.has(v));
+}
+
+/**
+ * The search with a dimension parameter set from a click on a bar, to one
+ * value or, for a parameter that holds several, a list. Choosing what the file
+ * sets leaves the URL, as the filter bar does.
  */
 export function withSelection(
   search: DashboardSearch,
   parameters: Record<string, ParameterSpec> | undefined,
   name: string,
-  value: Cell,
+  value: Cell | Scalar[],
 ): DashboardSearch {
   const param = parameters?.[name];
   const fallback = param?.type === "dimension" ? (param.default ?? null) : null;
-  return withParameter(search, name, value === fallback ? undefined : value);
+  return withParameter(
+    search,
+    name,
+    sameChoice(value, fallback) ? undefined : value,
+  );
+}
+
+/** How many of a list's values a line of text names before counting the rest. */
+const NAMED = 3;
+
+/**
+ * A parameter's value as a line of text reads it: a list as its first values
+ * and how many more, a range as its two ends, a switch as on or off.
+ */
+export function valueText(type: ParameterType, value: unknown): string {
+  if (type === "boolean") return value ? "on" : "off";
+  if (type === "range" && Array.isArray(value) && value.length === 2) {
+    return `${value[0]}–${value[1]}`;
+  }
+  if (Array.isArray(value)) {
+    const shown = value.slice(0, NAMED).map(String).join(", ");
+    return value.length > NAMED
+      ? `${shown} and ${value.length - NAMED} more`
+      : shown;
+  }
+  return String(value);
 }
 
 /** The search without its parameters; present mode and its refresh stay. */
@@ -121,4 +182,5 @@ export const SKIP_REASONS: Record<SkipReason, string> = {
   other_model: "this widget reads another model",
   unreachable: "this widget's metrics are not linked to it",
   not_bound: "this widget's SQL does not use it",
+  sql_only: "only an SQL widget can use it",
 };

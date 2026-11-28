@@ -3,9 +3,14 @@ import {
   hasParameters,
   parseDashboardSearch,
   runParams,
+  sameChoice,
+  SKIP_REASONS,
+  valueText,
   withoutParameters,
   withParameter,
+  withSelection,
 } from "@/features/dashboards/params";
+import type { ParameterSpec } from "@/types/dashboard";
 
 describe("dashboard search", () => {
   it("keeps only the parameters, as plain values", () => {
@@ -57,5 +62,60 @@ describe("dashboard search", () => {
       "p.country": null,
       present: true,
     });
+  });
+});
+
+describe("list values", () => {
+  it("keeps a list of plain values, up to a hundred, and drops anything else", () => {
+    const search = parseDashboardSearch({
+      "p.teams": ["Ferrari", "McLaren"],
+      "p.laps": [20, 40],
+      "p.nested": [["a"]],
+      "p.nulls": ["a", null],
+      "p.many": Array.from({ length: 101 }, (_, i) => `t${i}`),
+    });
+    expect(search).toEqual({ "p.teams": ["Ferrari", "McLaren"], "p.laps": [20, 40] });
+    expect(runParams(search)).toEqual({ teams: ["Ferrari", "McLaren"], laps: [20, 40] });
+  });
+
+  it("compares lists as sets, and one value as a list of one", () => {
+    expect(sameChoice(["a", "b"], ["b", "a"])).toBe(true);
+    expect(sameChoice(["a"], "a")).toBe(true);
+    expect(sameChoice([], null)).toBe(true);
+    expect(sameChoice(["a"], ["a", "b"])).toBe(false);
+    expect(sameChoice([2], ["2"])).toBe(true);
+    expect(sameChoice("a", "b")).toBe(false);
+  });
+
+  it("leaves the URL when a click chooses what the file sets", () => {
+    const parameters: Record<string, ParameterSpec> = {
+      teams: {
+        type: "dimension",
+        model: "f1",
+        dimension: "team",
+        multiple: true,
+        default: ["Ferrari", "McLaren"],
+      },
+    };
+    expect(
+      withSelection({ "p.teams": ["Ferrari"] }, parameters, "teams", ["McLaren", "Ferrari"]),
+    ).toEqual({});
+    expect(withSelection({}, parameters, "teams", ["Ferrari"])).toEqual({
+      "p.teams": ["Ferrari"],
+    });
+    expect(withSelection({}, parameters, "teams", null)).toEqual({ "p.teams": null });
+  });
+
+  it("reads a list, a range and a switch as text", () => {
+    expect(valueText("dimension", ["a", "b"])).toBe("a, b");
+    expect(valueText("dimension", ["a", "b", "c", "d", "e"])).toBe("a, b, c and 2 more");
+    expect(valueText("dimension", "NL")).toBe("NL");
+    expect(valueText("range", [20, 40])).toBe("20–40");
+    expect(valueText("boolean", true)).toBe("on");
+    expect(valueText("boolean", false)).toBe("off");
+  });
+
+  it("says why a query widget is not filtered by a range or a switch", () => {
+    expect(SKIP_REASONS.sql_only).toBe("only an SQL widget can use it");
   });
 });

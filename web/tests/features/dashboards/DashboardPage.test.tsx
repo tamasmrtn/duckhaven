@@ -171,6 +171,24 @@ describe("DashboardPage", () => {
     expect(await screen.findByText(/only writers can see it/)).toBeVisible();
   });
 
+  it("says when a range in the address was moved inside the file's ends", async () => {
+    const weeks = encodeURIComponent(JSON.stringify([0, 90]));
+    renderWithProviders({
+      initialRoute: `${ROUTE}/plan-review?p.weeks=${weeks}`,
+    });
+
+    expect(
+      await screen.findByText(
+        "Weeks runs from 1 to 52, so its ends became 1 and 52.",
+      ),
+    ).toBeVisible();
+    // The slider shows the ends the run used, and the switch its default.
+    expect(screen.getByText("1–52")).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: "Include trials" }),
+    ).not.toBeChecked();
+  });
+
   it("keeps the last answers on screen while a refresh runs", async () => {
     renderWithProviders({ initialRoute: `${ROUTE}/sales-overview` });
     await answered();

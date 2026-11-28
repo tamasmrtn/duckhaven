@@ -16,6 +16,7 @@ import {
 import {
   AlertTriangle,
   GitBranch,
+  Info,
   LayoutDashboard,
   Loader2,
   PenLine,
@@ -135,7 +136,7 @@ export function useWidgetContext(
   dashboard: string,
   parameters: Record<string, ParameterSpec> | undefined,
   run: RunView,
-  select?: (parameter: string, value: Cell) => void,
+  select?: (parameter: string, value: Cell | Exclude<Cell, null>[]) => void,
   ask?: (widget: string, title: string) => void,
 ): WidgetContext {
   return useMemo<WidgetContext>(() => {
@@ -153,7 +154,11 @@ export function useWidgetContext(
             type: p.type,
             value: values.get(name),
             ...(p.type === "dimension"
-              ? { model: p.model, dimension: p.dimension }
+              ? {
+                  model: p.model,
+                  dimension: p.dimension,
+                  multiple: p.multiple ?? false,
+                }
               : {}),
           },
         ]),
@@ -175,11 +180,13 @@ export function pageContext(
   widget: string | null,
 ): DashboardPageContext {
   const declared = Object.keys(dashboard.spec.parameters ?? {});
+  const fits = (value: unknown) =>
+    typeof value !== "string" || value.length <= 200;
   const params = Object.fromEntries(
     Object.entries(runParams(search)).filter(
       ([name, value]) =>
         declared.includes(name) &&
-        (typeof value !== "string" || value.length <= 200),
+        (Array.isArray(value) ? value.every(fits) : fits(value)),
     ),
   ) as DashboardPageContext["params"];
   return {
@@ -193,8 +200,15 @@ export function pageContext(
 
 /** Compute starting, and a run that could not go on. */
 export function RunBanners({ run }: { run: RunView }) {
+  const notes = (run.start?.parameters ?? []).filter((p) => p.note);
   return (
     <>
+      {notes.map((p) => (
+        <Banner key={p.name}>
+          <Info className="size-3.5 shrink-0" aria-hidden />
+          <span>{p.note}</span>
+        </Banner>
+      ))}
       {run.running && run.waiting.length > 0 && (
         <Banner>
           <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
@@ -303,7 +317,7 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
   // A click on a bar sets its parameter. Choosing what the file sets leaves
   // the URL, as the filter bar does.
   const select = useCallback(
-    (name: string, value: Cell) =>
+    (name: string, value: Cell | Exclude<Cell, null>[]) =>
       setSearch(withSelection(search, spec.parameters, name, value)),
     [spec.parameters, search, setSearch],
   );

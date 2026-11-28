@@ -1,6 +1,6 @@
 import { cloneElement, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@tests/utils";
+import { fireEvent, render, screen } from "@tests/utils";
 import { ChartWidget } from "@/features/dashboards/widgets/ChartWidget";
 import type { Cell, RunWidget } from "@/types/dashboard";
 
@@ -341,6 +341,59 @@ describe("ChartWidget", () => {
     // No value at each bar's tip; an axis from zero to the pinned 100.
     expect(xTicks(container)).toEqual(["0", "25", "50", "75", "100"]);
     expect(container.querySelector(".recharts-label-list")).toBeNull();
+  });
+
+  it("adds a bar to a list selection on a Ctrl or Cmd click", () => {
+    const event = numbered("VARCHAR", [
+      ["Ferrari", 120],
+      ["McLaren", 90],
+      ["Williams", 40],
+    ]);
+    event.chart = {
+      ...event.chart!,
+      type: "bar",
+      x: { field: "lap", kind: "category" },
+      orientation: "horizontal",
+    };
+    const onSelect = vi.fn();
+    const draw = (value: unknown) =>
+      render(
+        <ChartWidget
+          event={event}
+          label="Points"
+          selection={{ label: "Teams", value, multiple: true, onSelect }}
+        />,
+      );
+    const bands = (container: HTMLElement) =>
+      container.querySelectorAll(".recharts-bar-background-rectangle");
+
+    const one = draw(["Ferrari"]);
+    expect(
+      screen.getByRole("img", { name: /Ferrari is selected\.$/ }),
+    ).toBeInTheDocument();
+    fireEvent.click(bands(one.container)[1], { ctrlKey: true });
+    expect(onSelect).toHaveBeenLastCalledWith(["Ferrari", "McLaren"]);
+    fireEvent.click(bands(one.container)[1], { metaKey: true });
+    expect(onSelect).toHaveBeenLastCalledWith(["Ferrari", "McLaren"]);
+    // A plain click picks that bar alone; on the only one chosen, it clears.
+    fireEvent.click(bands(one.container)[1]);
+    expect(onSelect).toHaveBeenLastCalledWith(["McLaren"]);
+    fireEvent.click(bands(one.container)[0]);
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+    one.unmount();
+
+    const two = draw(["Ferrari", "McLaren"]);
+    expect(
+      screen.getByRole("img", { name: /Ferrari and McLaren are selected\.$/ }),
+    ).toBeInTheDocument();
+    fireEvent.click(bands(two.container)[0], { ctrlKey: true });
+    expect(onSelect).toHaveBeenLastCalledWith(["McLaren"]);
+    two.unmount();
+
+    // Taking out the last one chooses every value again.
+    const last = draw(["Williams"]);
+    fireEvent.click(bands(last.container)[2], { ctrlKey: true });
+    expect(onSelect).toHaveBeenLastCalledWith(null);
   });
 
   it("reads an integer axis without thousands separators", () => {

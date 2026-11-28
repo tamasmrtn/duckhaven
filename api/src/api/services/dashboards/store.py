@@ -114,9 +114,11 @@ def _layout(data: dict) -> list[list[str]]:
 def refs(spec: DashboardSpec) -> list[Ref]:
     """The models, metrics, dimensions and tables ``spec`` reads, sorted."""
     found: set[Ref] = set()
+    sqls: list[str] = []
     for param in spec.parameters.values():
         if isinstance(param, DimensionParameter):
             found |= {("model", None, param.model), ("dimension", param.model, param.dimension)}
+        sqls += [s.sql for s in (getattr(param, k, None) for k in ("options", "bounds")) if s]
     for _, widget in spec.widgets():
         if isinstance(widget, TextWidget):
             continue
@@ -127,8 +129,10 @@ def refs(spec: DashboardSpec) -> list[Ref]:
             dimensions = [*query.dimensions, *(f.dimension for f in query.filters)]
             found |= {("dimension", query.model, d) for d in dimensions}
             continue
+        sqls.append(widget.sql)
+    for sql in sqls:
         try:
-            tables = extract_table_refs(widget.sql)
+            tables = extract_table_refs(sql)
         except GrantDenied:
             continue  # unparseable; validation reports it
         for ref in tables:

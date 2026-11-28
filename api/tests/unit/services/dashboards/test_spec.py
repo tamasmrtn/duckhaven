@@ -549,6 +549,107 @@ def test_in_with_a_list_parameter_is_refused_with_the_idiom_that_works():
     assert not any(p.endswith(".sql") for p, _, _ in _problems(single))
 
 
+RACE = {
+    "type": "select",
+    "label": "Race",
+    "required": True,
+    "options": {"sql": "SELECT session_key AS value, name AS label FROM races ORDER BY day DESC"},
+}
+DRIVERS = {
+    "type": "select",
+    "multiple": True,
+    "options": {
+        "sql": "SELECT DISTINCT driver AS value FROM laps WHERE session_key = $race",
+        "params": {"race": "$race"},
+    },
+}
+
+
+def test_a_select_lists_the_rows_of_a_query_and_can_bind_one_above_it():
+    params = {**BASE["parameters"], "race": RACE, "drivers": DRIVERS}
+    sql = {
+        "id": "w",
+        "type": "table",
+        "title": "W",
+        "sql": "select 1",
+        "params": {"r": "$race", "d": "$drivers"},
+    }
+    data = doc(sql, parameters=params)
+    dashboard = DashboardSpec.model_validate(data)
+    assert dashboard.parameters["race"].required is True
+    assert not [p for p in _problems(data) if not p[2]]
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"multiple": True}, "can hold none, so it cannot be required"),
+        ({"required": False, "default": [1, 2]}, "A list default needs multiple: true"),
+        ({"options": {"sql": ""}}, "at least 1 character"),
+    ],
+)
+def test_a_select_is_checked(changes, message):
+    params = {**BASE["parameters"], "race": {**RACE, **changes}}
+    assert any(message in m for m in errors(doc(parameters=params)))
+
+
+def test_a_parameter_query_binds_others_in_any_order_but_never_itself():
+    # Declared before the race it follows: a stored file does not keep key order.
+    before = {**BASE["parameters"], "drivers": DRIVERS, "race": RACE}
+    assert not [p for p in _problems(doc(parameters=before)) if not p[2]]
+
+    itself = {**BASE["parameters"], "race": {**RACE, "options": DRIVERS["options"]}}
+    found = {p: m for p, m, _ in _problems(doc(parameters=itself))}
+    assert found["parameters.race.options.params"] == (
+        "$race's query binds $race itself, a value it is there to fill."
+    )
+
+    looped = {
+        **BASE["parameters"],
+        "race": {
+            **RACE,
+            "options": {"sql": "SELECT 1 AS value WHERE $d IS NULL", "params": {"d": "$drivers"}},
+        },
+        "drivers": DRIVERS,
+    }
+    found = {p: m for p, m, _ in _problems(doc(parameters=looped))}
+    assert found["parameters.race.options.params"] == (
+        "$race's query binds $drivers, which binds $race: a query cannot wait on its own value."
+    )
+    assert "parameters.drivers.options.params" in found
+
+
+def test_a_list_in_a_parameter_query_is_refused_with_in():
+    listed = {
+        **BASE["parameters"],
+        "teams": {**DRIVERS, "options": {"sql": "SELECT 1 AS value"}},
+        "drivers": {
+            **DRIVERS,
+            "options": {
+                "sql": "SELECT driver AS value FROM laps WHERE team IN $t",
+                "params": {"t": "$teams"},
+            },
+        },
+    }
+    found = {p: m for p, m, _ in _problems(doc(parameters=listed))}
+    assert "IN $t compares with a list" in found["parameters.drivers.options.sql"]
+
+
+def test_a_range_can_narrow_to_a_query():
+    laps = {
+        "type": "range",
+        "min": 1,
+        "max": 80,
+        "bounds": {
+            "sql": "SELECT min(lap) AS min, max(lap) AS max FROM laps WHERE session_key = $r",
+            "params": {"r": "$race"},
+        },
+    }
+    params = {**BASE["parameters"], "race": RACE, "laps": laps}
+    dashboard = DashboardSpec.model_validate(doc(parameters=params))
+    assert dashboard.parameters["laps"].bounds.params == {"r": "$race"}
+
+
 def test_widget_ids_are_unique():
     data = {**BASE, "rows": [{"widgets": [kpi(), kpi()]}]}
     assert (

@@ -48,6 +48,7 @@ from api.services.dashboards.spec import (
     KpiWidget,
     LineWidget,
     RangeParameter,
+    SelectParameter,
     TableWidget,
     TextWidget,
     TimeRangeParameter,
@@ -107,6 +108,9 @@ class ResolvedParameter:
     active: bool = False
     #: What became of the value on its way in, such as a range clamped to its ends.
     note: str | None = None
+    #: A required select with no value yet: the view takes its first option, and
+    #: what binds it waits for that.
+    pending: bool = False
 
 
 @dataclass(frozen=True)
@@ -179,14 +183,17 @@ _DEFAULT = object()
 
 
 def _parameter(name: str, param, value: object, today: date) -> ResolvedParameter:
-    if isinstance(param, DimensionParameter):
+    if isinstance(param, DimensionParameter | SelectParameter):
         if value is _DEFAULT:
             value = param.default
         if param.multiple:
             value = _values(name, param, value)
         elif isinstance(value, list | dict):
-            raise ParameterError(name, f"{name!r} holds one value of {param.dimension}.")
-        return ResolvedParameter(name=name, type=param.type, value=value, active=value is not None)
+            raise ParameterError(name, f"{name!r} holds one {_value_of(param)}.")
+        pending = isinstance(param, SelectParameter) and param.required and value is None
+        return ResolvedParameter(
+            name=name, type=param.type, value=value, active=value is not None, pending=pending
+        )
     if isinstance(param, RangeParameter):
         return _range(name, param, value)
     if isinstance(param, BooleanParameter):
@@ -272,7 +279,11 @@ def _range(name: str, param: RangeParameter, value: object) -> ResolvedParameter
     )
 
 
-def _values(name: str, param: DimensionParameter, value: object) -> tuple | None:
+def _value_of(param: DimensionParameter | SelectParameter) -> str:
+    return f"value of {param.dimension}" if isinstance(param, DimensionParameter) else "value"
+
+
+def _values(name: str, param: DimensionParameter | SelectParameter, value: object) -> tuple | None:
     """A list parameter's values, each once and in one order, so two views choosing
     the same values share a statement; None for every value. One value counts as a
     list of one."""
@@ -286,7 +297,7 @@ def _values(name: str, param: DimensionParameter, value: object) -> tuple | None
     unique: dict[str, object] = {}
     for item in items:
         if item is None or isinstance(item, list | dict):
-            raise ParameterError(name, f"{name!r} holds values of {param.dimension}, not {item!r}.")
+            raise ParameterError(name, f"{name!r} holds {_value_of(param)}s, not {item!r}.")
         if isinstance(item, str) and len(item) > MAX_VALUE_LENGTH:
             raise ParameterError(
                 name, f"A value of {name!r} is at most {MAX_VALUE_LENGTH} characters."
@@ -340,7 +351,7 @@ def _query_widget(
         for f in query.filters
     ]
     for name, spec_param in spec.parameters.items():
-        if isinstance(spec_param, RangeParameter | BooleanParameter):
+        if isinstance(spec_param, RangeParameter | BooleanParameter | SelectParameter):
             if parameters[name].active:
                 skipped.append(Skipped(parameter=name, reason=SQL_ONLY))
             continue
@@ -423,9 +434,36 @@ def _why_not(
 def _sql_widget(
     spec: DashboardSpec, widget: DataWidget, parameters: dict[str, ResolvedParameter]
 ) -> ResolvedWidget:
+    bound, applied = bind(spec, widget.params, parameters)
+    named = {binding[1:].partition(".")[0] for binding in widget.params.values()}
+    skipped = tuple(
+        Skipped(parameter=name, reason=NOT_BOUND)
+        for name in spec.parameters
+        if name not in named and parameters[name].active
+    )
+    windows = [
+        parameters[name].window
+        for name in named
+        if isinstance(spec.parameters[name], TimeRangeParameter) and parameters[name].window
+    ]
+    return ResolvedWidget(
+        id=widget.id,
+        sql=widget.sql,
+        sql_params=bound,
+        window=windows[0] if len(windows) == 1 else None,
+        applied=tuple(applied),
+        skipped=skipped,
+    )
+
+
+def bind(
+    spec: DashboardSpec, params: Mapping[str, str], parameters: dict[str, ResolvedParameter]
+) -> tuple[dict[str, object], list[str]]:
+    """The values ``params`` binds, by placeholder, and the parameters among them that
+    narrow what the SQL returns: a widget's, or a parameter's options or bounds."""
     bound: dict[str, object] = {}
     applied: list[str] = []
-    for placeholder, binding in widget.params.items():
+    for placeholder, binding in params.items():
         name, _, part = binding[1:].partition(".")
         param = parameters[name]
         if param.type == "time_range":
@@ -457,26 +495,7 @@ def _sql_widget(
             bound[placeholder] = param.value
             if param.value is not None and name not in applied:
                 applied.append(name)
-
-    named = {binding[1:].partition(".")[0] for binding in widget.params.values()}
-    skipped = tuple(
-        Skipped(parameter=name, reason=NOT_BOUND)
-        for name in spec.parameters
-        if name not in named and parameters[name].active
-    )
-    windows = [
-        parameters[name].window
-        for name in named
-        if isinstance(spec.parameters[name], TimeRangeParameter) and parameters[name].window
-    ]
-    return ResolvedWidget(
-        id=widget.id,
-        sql=widget.sql,
-        sql_params=bound,
-        window=windows[0] if len(windows) == 1 else None,
-        applied=tuple(applied),
-        skipped=skipped,
-    )
+    return bound, applied
 
 
 def _label(window_in: TimeRangeIn) -> str:

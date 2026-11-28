@@ -1331,6 +1331,18 @@
       "additionalProperties": false,
       "description": "Two numbers, both inclusive, that an SQL widget binds as $name.min and $name.max.",
       "properties": {
+        "bounds": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SqlSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A query whose first row's min and max columns narrow the slider for the view, such as the laps of the race chosen. Inside min and max."
+        },
         "default": {
           "anyOf": [
             {
@@ -1436,6 +1448,130 @@
         "widgets"
       ],
       "title": "Row",
+      "type": "object"
+    },
+    "SelectParameter": {
+      "additionalProperties": false,
+      "description": "One value, or several, from the rows of a query; an SQL widget binds it as $name.",
+      "properties": {
+        "default": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One value, or with multiple: true a list of them. Omitted: none.",
+          "title": "Default"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "multiple": {
+          "default": false,
+          "description": "Hold up to 100 values, bound as a VARCHAR[] list.",
+          "title": "Multiple",
+          "type": "boolean"
+        },
+        "options": {
+          "$ref": "#/$defs/SqlSource",
+          "description": "A query of the choices: a value column, and a label column to show in its place. Listed in the query's order, up to 1000."
+        },
+        "required": {
+          "default": false,
+          "description": "Never empty: with no value chosen, the view takes the first option.",
+          "title": "Required",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "select",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "options"
+      ],
+      "title": "SelectParameter",
+      "type": "object"
+    },
+    "SqlSource": {
+      "additionalProperties": false,
+      "description": "A query the dashboard runs as the viewer, with the view, to fill a control.",
+      "properties": {
+        "params": {
+          "description": "Its placeholders, each bound to another parameter, whose value it waits for.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "sql": {
+          "description": "One SELECT.",
+          "maxLength": 20000,
+          "minLength": 1,
+          "title": "Sql",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sql"
+      ],
+      "title": "SqlSource",
       "type": "object"
     },
     "TableWidget": {
@@ -1725,6 +1861,7 @@
               "boolean": "#/$defs/BooleanParameter",
               "dimension": "#/$defs/DimensionParameter",
               "range": "#/$defs/RangeParameter",
+              "select": "#/$defs/SelectParameter",
               "time_range": "#/$defs/TimeRangeParameter"
             },
             "propertyName": "type"
@@ -1741,6 +1878,9 @@
             },
             {
               "$ref": "#/$defs/BooleanParameter"
+            },
+            {
+              "$ref": "#/$defs/SelectParameter"
             }
           ]
         }

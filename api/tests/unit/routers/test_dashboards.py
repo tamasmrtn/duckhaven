@@ -604,6 +604,18 @@ async def test_validating_reports_what_publishing_would_refuse(as_owner, ws):
     assert (await as_owner.get(f"/workspaces/{ws}/dashboards")).json()["items"] == []
 
 
+async def test_validating_checks_a_parameter_querys_sql(as_owner, ws):
+    bad = spec()
+    bad["parameters"]["store"] = {
+        "type": "select",
+        "options": {"sql": "DELETE FROM sales.analytics.orders"},
+    }
+    resp = await as_owner.post(f"/workspaces/{ws}/dashboard-validations", json={"spec": bad})
+
+    assert resp.json()["valid"] is False
+    assert [e["path"] for e in resp.json()["errors"]] == ["parameters.store.options.sql"]
+
+
 async def test_validating_yaml_places_each_problem_on_its_line(as_owner, ws):
     text = YAML.replace("markdown: Revenue is net of refunds.", "markdown: Hi\n    widgets: 1")
 

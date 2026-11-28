@@ -76,6 +76,11 @@ async def problems(
 
     found: list[Diagnostic] = []
     for name, param in spec.parameters.items():
+        for key in ("options", "bounds"):
+            source = getattr(param, key, None)
+            message = source and _sql_problem(source.sql)
+            if message:
+                found.append(loaded.at(f"parameters.{name}.{key}.sql", message))
         if not isinstance(param, DimensionParameter):
             continue
         if param.model in missing:
@@ -128,7 +133,7 @@ def _sql_problem(sql: str) -> str | None:
     except Exception as exc:  # DuckDB's parser errors share no base class worth naming
         return f"SQL parse error: {exc}"
     if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
-        return "An SQL widget runs one SELECT statement."
+        return "This SQL runs one SELECT statement."
     try:
         sql_guard.assert_allowed(sql)
         extract_table_refs(sql)

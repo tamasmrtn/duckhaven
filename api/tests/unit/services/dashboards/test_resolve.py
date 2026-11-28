@@ -333,6 +333,54 @@ def test_a_widget_that_cannot_bind_a_range_says_so_only_once_it_is_set():
     )
 
 
+RACES = {
+    "race": {
+        "type": "select",
+        "required": True,
+        "options": {"sql": "SELECT key AS value FROM races"},
+    },
+    "drivers": {
+        "type": "select",
+        "multiple": True,
+        "options": {"sql": "SELECT driver AS value FROM laps"},
+    },
+}
+BY_RACE = {
+    "id": "s",
+    "type": "table",
+    "title": "S",
+    "sql": "SELECT * FROM laps WHERE key = $r AND ($d IS NULL OR list_contains($d, driver))",
+    "params": {"r": "$race", "d": "$drivers"},
+}
+
+
+def test_a_select_binds_its_value_and_a_list_select_a_list_of_text():
+    resolved = run(spec(BY_RACE, kpi(), parameters=RACES), {"race": 9158, "drivers": [44, "1"]})
+    assert resolved.widgets["s"].sql_params == {
+        "r": 9158,
+        "d": TypedParameter(type="VARCHAR[]", value=["1", "44"]),
+    }
+    assert resolved.widgets["s"].applied == ("race", "drivers")
+    # A metric widget cannot use either, and says so.
+    assert resolved.widgets["k"].skipped == (
+        Skipped(parameter="race", reason=SQL_ONLY),
+        Skipped(parameter="drivers", reason=SQL_ONLY),
+    )
+
+
+def test_a_required_select_with_no_value_waits_for_its_first_option():
+    resolved = run(spec(BY_RACE, parameters=RACES))
+    assert resolved.parameters["race"].pending is True
+    assert resolved.parameters["drivers"].pending is False
+    assert run(spec(BY_RACE, parameters=RACES), {"race": 1}).parameters["race"].pending is False
+
+
+def test_a_single_select_refuses_a_list():
+    with pytest.raises(ParameterError) as caught:
+        run(spec(BY_RACE, parameters=RACES), {"race": [1, 2]})
+    assert "'race' holds one value." in str(caught.value)
+
+
 def test_the_default_value_applies_until_the_viewer_changes_it():
     params = {
         "region": {"type": "dimension", "model": "orders", "dimension": "region", "default": "EU"}

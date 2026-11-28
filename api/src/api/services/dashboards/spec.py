@@ -78,6 +78,8 @@ SERIES_LIMIT = 24
 #: The most values a list parameter holds, and the longest a text value may be.
 MAX_VALUES = 100
 MAX_VALUE_LENGTH = 200
+#: The most choices a control lists; a longer list says it is cut.
+MAX_OPTIONS = 1_000
 
 #: Named time windows a parameter can default to, in the semantic layer's terms.
 TIME_PRESETS: dict[str, TimeRangeIn] = {
@@ -685,17 +687,32 @@ class DimensionParameter(_Strict):
 
     @model_validator(mode="after")
     def _check_default(self) -> DimensionParameter:
-        if not isinstance(self.default, list):
-            return self
-        if not self.multiple:
-            raise ValueError("A list default needs multiple: true.")
-        if len(self.default) > MAX_VALUES:
-            raise ValueError(
-                f"A default holds at most {MAX_VALUES} values; this one has {len(self.default)}."
-            )
-        if any(v is None for v in self.default):
-            raise ValueError("A list default holds values, not null; leave it out for every value.")
+        _list_default(self.default, self.multiple)
         return self
+
+
+def _list_default(default: object, multiple: bool) -> None:
+    if not isinstance(default, list):
+        return
+    if not multiple:
+        raise ValueError("A list default needs multiple: true.")
+    if len(default) > MAX_VALUES:
+        raise ValueError(
+            f"A default holds at most {MAX_VALUES} values; this one has {len(default)}."
+        )
+    if any(v is None for v in default):
+        raise ValueError("A list default holds values, not null; leave it out for every value.")
+
+
+class SqlSource(_Strict):
+    """A query the dashboard runs as the viewer, with the view, to fill a control."""
+
+    sql: str = Field(min_length=1, max_length=MAX_SQL_LENGTH, description="One SELECT.")
+    params: dict[Identifier, Binding] = Field(
+        default_factory=dict,
+        max_length=20,
+        description="Its placeholders, each bound to another parameter, whose value it waits for.",
+    )
 
 
 class RangeParameter(_Strict):
@@ -711,6 +728,11 @@ class RangeParameter(_Strict):
         min_length=2,
         max_length=2,
         description="[low, high], both inclusive. Omitted: the whole range.",
+    )
+    bounds: SqlSource | None = Field(
+        default=None,
+        description="A query whose first row's min and max columns narrow the slider for "
+        "the view, such as the laps of the race chosen. Inside min and max.",
     )
 
     @model_validator(mode="after")
@@ -744,8 +766,39 @@ class BooleanParameter(_Strict):
     default: bool = False
 
 
+class SelectParameter(_Strict):
+    """One value, or several, from the rows of a query; an SQL widget binds it as $name."""
+
+    type: Literal["select"]
+    label: str | None = Field(default=None, max_length=80)
+    options: SqlSource = Field(
+        description="A query of the choices: a value column, and a label column to show in "
+        f"its place. Listed in the query's order, up to {MAX_OPTIONS}."
+    )
+    multiple: bool = Field(
+        default=False, description=f"Hold up to {MAX_VALUES} values, bound as a VARCHAR[] list."
+    )
+    default: Scalar | list[Scalar] = Field(
+        default=None,
+        description="One value, or with multiple: true a list of them. Omitted: none.",
+    )
+    required: bool = Field(
+        default=False,
+        description="Never empty: with no value chosen, the view takes the first option.",
+    )
+
+    @model_validator(mode="after")
+    def _check_default(self) -> SelectParameter:
+        _list_default(self.default, self.multiple)
+        if self.required and self.multiple:
+            raise ValueError(
+                "A select that holds several values can hold none, so it cannot be required."
+            )
+        return self
+
+
 Parameter = Annotated[
-    TimeRangeParameter | DimensionParameter | RangeParameter | BooleanParameter,
+    TimeRangeParameter | DimensionParameter | RangeParameter | BooleanParameter | SelectParameter,
     Field(discriminator="type"),
 ]
 
@@ -831,6 +884,12 @@ def check(spec: DashboardSpec) -> list[Problem]:
             seen[widget.id] = path
 
     used: set[str] = set()
+    for name, param in spec.parameters.items():
+        source = _source_of(param)
+        if source is not None:
+            problems += _check_sql_source(spec.parameters, _source_path(name, param), source, used)
+    problems += _loops(spec)
+
     for path, widget in widgets:
         if isinstance(widget, TextWidget):
             continue
@@ -842,7 +901,7 @@ def check(spec: DashboardSpec) -> list[Problem]:
         if isinstance(param, TimeRangeParameter):
             message = f"No widget uses ${name}; write time_range: ${name} in a widget's query."
         elif not isinstance(param, DimensionParameter):
-            # A range or a switch reaches only the SQL that binds it.
+            # A range, a switch or a select reaches only the SQL that binds it.
             message = f"No widget binds ${name}; bind it in an SQL widget's params."
         elif any(
             not isinstance(w, TextWidget) and w.query is not None and w.query.model == param.model
@@ -878,22 +937,75 @@ def _check_widget(
             problems.append(Problem(f"{path}.ignore[{i}]", _not_a(name, "dimension", declared)))
 
     if widget.sql is not None:
-        for placeholder in dict.fromkeys(in_list_placeholders(widget.sql)):
-            binding = widget.params.get(placeholder, "")
-            param = declared.get(binding[1:])
-            if isinstance(param, DimensionParameter) and param.multiple:
-                problems.append(
-                    Problem(
-                        f"{path}.sql",
-                        f"IN ${placeholder} compares with a list, which DuckDB refuses; write "
-                        f"(${placeholder} IS NULL OR list_contains(${placeholder}, <column>)).",
-                    )
-                )
+        problems += _check_sql_source(declared, path, widget, used)
+    return problems
 
-    for placeholder, binding in widget.params.items():
+
+def _source_of(param) -> SqlSource | None:
+    """A select's options or a range's bounds: the query that fills its control."""
+    return getattr(param, "options", None) or getattr(param, "bounds", None)
+
+
+def _source_path(name: str, param) -> str:
+    return f"parameters.{name}.{'options' if isinstance(param, SelectParameter) else 'bounds'}"
+
+
+def _loops(spec: DashboardSpec) -> list[Problem]:
+    """A parameter's query may bind any other parameter, in whatever order the file
+    lists them (a stored file does not keep its keys' order), but never wait on its
+    own value, directly or through the queries of others."""
+    waits = {}
+    for name, param in spec.parameters.items():
+        source = _source_of(param)
+        bound = {b[1:].partition(".")[0] for b in source.params.values()} if source else set()
+        waits[name] = sorted(bound & set(spec.parameters))
+    problems: list[Problem] = []
+    for name, param in spec.parameters.items():
+        loop = _loop(name, waits)
+        if loop is None:
+            continue
+        if len(loop) == 2:
+            message = f"${name}'s query binds ${name} itself, a value it is there to fill."
+        else:
+            through = ", which binds ".join(f"${n}" for n in loop[1:])
+            message = f"${name}'s query binds {through}: a query cannot wait on its own value."
+        problems.append(Problem(f"{_source_path(name, param)}.params", message))
+    return problems
+
+
+def _loop(start: str, waits: dict[str, list[str]]) -> list[str] | None:
+    """The path from ``start`` back to itself through ``waits``, if there is one."""
+    stack, seen = [(start, [start])], {start}
+    while stack:
+        node, path = stack.pop()
+        for nxt in waits.get(node, ()):
+            if nxt == start:
+                return [*path, start]
+            if nxt not in seen:
+                seen.add(nxt)
+                stack.append((nxt, [*path, nxt]))
+    return None
+
+
+def _check_sql_source(declared: dict, path: str, source, used: set[str]) -> list[Problem]:
+    """``source``'s SQL and bindings: a widget's, or a parameter's options or bounds."""
+    problems: list[Problem] = []
+    for placeholder in dict.fromkeys(in_list_placeholders(source.sql)):
+        binding = source.params.get(placeholder, "")
+        param = declared.get(binding[1:])
+        if getattr(param, "multiple", False):
+            problems.append(
+                Problem(
+                    f"{path}.sql",
+                    f"IN ${placeholder} compares with a list, which DuckDB refuses; write "
+                    f"(${placeholder} IS NULL OR list_contains(${placeholder}, <column>)).",
+                )
+            )
+
+    for placeholder, binding in source.params.items():
         name, _, part = binding[1:].partition(".")
         used.add(name)
-        kind = kind_of(name)
+        kind = None if name not in declared else declared[name].type
         where = f"{path}.params.{placeholder}"
         if kind is None:
             problems.append(Problem(where, _not_a(name, None, declared)))
@@ -907,7 +1019,7 @@ def _check_widget(
                     where, f"${name} is a range; bind ${name}.min or ${name}.max, both inclusive."
                 )
             )
-        elif kind in ("dimension", "boolean") and part:
+        elif kind in ("dimension", "boolean", "select") and part:
             what = (
                 "true or false"
                 if kind == "boolean"

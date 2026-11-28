@@ -780,7 +780,9 @@ Every field is optional:
 
 - `params` holds values by parameter name. A parameter left out takes its default. A `time_range` parameter takes a
   preset such as `last_30_days` or a window such as `{"kind": "trailing", "grain": "month", "n": 6}`. A `dimension`
-  parameter takes one value, or `null` for every value.
+  parameter takes one value, or `null` for every value; with `multiple: true` it takes a list of up to 100, such as
+  `["acme", "globex"]`, where `[]` means every value. A `range` takes `[low, high]`, both inclusive. An end past the
+  file's `min` or `max` is moved to it, and `[high, low]` is refused. A `boolean` takes `true` or `false`.
 - `widgets` runs only these widgets, by id.
 - `draft: true` runs the draft, and needs `writer`.
 - `use_cache: false` runs every query even when the [result cache](../querying/result-cache.md) holds its answer.
@@ -795,7 +797,7 @@ The events, in order:
 
 | `type` | When | Holds |
 |---|---|---|
-| `start` | First | `run_id`; `dashboard` with its `name`, `version`, `spec_hash`, `draft` and `preview`; `today` and `timezone`; each parameter's `value` and resolved `window`; the `widgets` that will be answered |
+| `start` | First | `run_id`; `dashboard` with its `name`, `version`, `spec_hash`, `draft` and `preview`; `today` and `timezone`; each parameter's `value` and resolved `window`, with a `note` when its value was moved, such as a range end past `max`; the `widgets` that will be answered |
 | `compute` | When some queries wait for compute to start | `state` (`starting`) and the `widgets` waiting |
 | `widget` | Once per data widget, as soon as it is answered | See below |
 | `done` | Last | `elapsed_ms`, a count of widgets by state, the number of `statements` run, `cache_hits`, and `batch` with `used` and the number of `batches` |
@@ -815,6 +817,10 @@ parameters it `applied`, and the ones `skipped`, each with a `reason`:
 | `other_model` | The widget reads another model |
 | `unreachable` | A metric of the widget cannot be sliced by that dimension |
 | `not_bound` | An SQL widget's `params` does not bind it |
+| `sql_only` | It is a `range` or `boolean`, which only an SQL widget can bind |
+
+A parameter that filters nothing is not listed in `skipped`: a dimension left unset, or a range or boolean at its
+default.
 
 An answered widget also has:
 

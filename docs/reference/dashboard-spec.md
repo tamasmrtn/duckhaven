@@ -149,7 +149,53 @@ same `model`, with no extra YAML, except a widget that:
 - shows that dimension itself (a bar chart of regions keeps all its bars when a region is picked), or
 - has a metric that cannot reach that dimension.
 
-`multiple` is reserved and accepts only `false`.
+With `multiple: true` it holds a list of up to 100 values, and a widget keeps the rows matching any of them. Its
+`default` can then be a list:
+
+```yaml
+customers:
+  type: dimension
+  label: Customers
+  model: orders
+  dimension: customer
+  multiple: true
+  default: [acme, globex]
+```
+
+Each value is at most 200 characters, and their order does not matter.
+
+### Range parameters
+
+```yaml
+amount:
+  type: range
+  label: Order amount
+  min: 0
+  max: 500
+  step: 10
+  default: [0, 200]
+```
+
+A range holds two numbers, a low end and a high end, both inclusive, between `min` and `max`. `step` is how far one
+notch of the slider moves, 1 if left out. `default` is `[low, high]`; without one the range starts at its whole span.
+
+Only an [SQL widget](#sql-widgets) can use a range, by binding `$amount.min` and `$amount.max`. When `min`, `max` and
+`step` are whole numbers, both ends are whole numbers too. A value past `min` or `max` is moved to that end, and the
+dashboard says so above its widgets. A low end above the high end is refused.
+
+### Boolean parameters
+
+```yaml
+this_year:
+  type: boolean
+  label: This year only
+  default: false
+```
+
+A boolean is a switch, `true` or `false`, shown as a checkbox. `default` is `false` if left out. Only an
+[SQL widget](#sql-widgets) can use it, by binding `$this_year`.
+
+A query widget is never filtered by a range or a boolean, and says so once either is off its default.
 
 ## Rows and widths
 
@@ -194,11 +240,38 @@ dashboard parameter each placeholder takes:
 | Binding | Value |
 |---|---|
 | `$region` | The dimension parameter's value, or `NULL` while it is unset |
+| `$customers` | With `multiple: true`, the values as a `VARCHAR[]` list, or `NULL` while none is chosen |
 | `$period.start` | The first day of the window, a `DATE` |
 | `$period.end` | The first day after the window, a `DATE`, so compare with `<` |
+| `$amount.min`, `$amount.max` | A range's low and high ends, both inclusive and never `NULL`: a `BIGINT` for a whole-number range, a `DOUBLE` otherwise |
+| `$this_year` | A boolean's value, a `BOOLEAN` |
 
 While a time range is all time, both of its dates are `NULL`. Write the filter so that `NULL` means no filter, as the
 example does. An SQL widget is filtered only by what `params` binds, so it takes no `ignore`.
+
+A list compares with `list_contains`. Its values are text, so compare a number column as `CAST(order_id AS VARCHAR)`.
+With the three parameters above:
+
+```yaml
+- id: orders
+  type: table
+  title: Orders
+  sql: |
+    SELECT order_id, customer, amount, ordered_on
+    FROM sales.analytics.orders
+    WHERE ($customers IS NULL OR list_contains($customers, customer))
+      AND amount BETWEEN $low AND $high
+      AND (NOT $this_year OR year(ordered_on) = year(current_date))
+    ORDER BY amount DESC
+  params:
+    customers: $customers
+    low: $amount.min
+    high: $amount.max
+    this_year: $this_year
+```
+
+`customer IN $customers` does not work: DuckDB reads `IN` with a list as one value to compare, and the query fails. A
+file that compares a list parameter with `IN` is refused, with the `list_contains` form in the message.
 
 `kpi`, `line` and `bar` SQL widgets name the result columns to draw, in `columns`:
 

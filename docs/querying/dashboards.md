@@ -100,11 +100,17 @@ The event stream itself is described in the [REST API reference](../reference/re
 
 ## Filtering a dashboard in the app
 
-A dashboard's parameters appear as filters in a row above its widgets. A time window is picked from a list such as
-"Last 30 days" or "Month to date", and a dimension parameter's value from the values its semantic model lists, or typed
-when it lists none. Every choice is kept in the page's address as `?p.<parameter>=<value>`, such as
-`?p.period=last_7_days&p.channel=Web`, so a filtered view can be bookmarked or shared. Whoever opens the link sees the
-numbers their own access allows. In a signed-out browser the link shows the login page, then opens after sign-in.
+A dashboard's parameters appear as filters in a row above its widgets:
+
+- A time window is picked from a list such as "Last 30 days" or "Month to date".
+- A dimension parameter's value is picked from the values its semantic model lists, or typed when it lists none. Several
+  values are ticked in a list that runs the dashboard when it closes, or typed one at a time with Enter.
+- A range is a two-thumb slider that runs the dashboard when you let go, or at each arrow-key step.
+- A boolean is a checkbox.
+
+Every choice is kept in the page's address, such as `?p.period=last_7_days&p.amount=[0,200]`, so a filtered view can
+be bookmarked or shared. Whoever opens the link sees the numbers their own access allows. In a signed-out browser the
+link shows the login page, then opens after sign-in.
 
 Each widget's menu shows its rows as a table, shows the SQL it ran or opens it in a worksheet, and downloads its rows
 as CSV. **Copy link** copies a link that opens the dashboard at that widget. The info button beside the menu shows how
@@ -116,6 +122,7 @@ the page shows.
 
 A bar chart drawn by a dimension that a parameter filters on can set that parameter. Click the **Germany** bar and
 every other widget narrows to Germany, as if it had been picked in the filter row. Click it again to clear the filter.
+Where the parameter holds several values, Ctrl+click (⌘+click on a Mac) adds a bar to the choice or removes it.
 The bar chart itself keeps every bar and marks the chosen one, because a widget is never filtered by the dimension it
 breaks down by. This works for metric widgets whose model and dimension match the parameter's; the filter row sets the
 same value from the keyboard. Going back to an earlier filter is answered from the [result cache](result-cache.md)

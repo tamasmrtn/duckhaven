@@ -1409,6 +1409,29 @@ def test_an_sql_tables_columns_read_as_its_formats_say():
     ]
 
 
+STATUSES = "SELECT * FROM (VALUES ('paid', 1), ('open', 2), ('void', 3)) t(status, n)"
+
+
+async def test_a_list_parameter_filters_sql_through_list_contains(as_owner, ws, agent):
+    """The idiom the docs give runs in DuckDB: a NULL list keeps every row."""
+    widget = {
+        "id": "orders",
+        "type": "table",
+        "title": "Orders",
+        "sql": f"{STATUSES} WHERE $s IS NULL OR list_contains($s, status) ORDER BY n",
+        "params": {"s": "$status"},
+    }
+    status = {"type": "dimension", "model": "sales", "dimension": "country", "multiple": True}
+    await _publish(as_owner, ws, spec(widget, parameters={"status": status}))
+
+    async def rows(body: dict) -> list:
+        return _widgets(await _view(as_owner, ws, body))["orders"]["rows"]["data"]
+
+    assert len(await rows({})) == 3
+    assert len(await rows({"params": {"status": []}})) == 3
+    assert [r[0] for r in await rows({"params": {"status": ["void", "paid"]}})] == ["paid", "void"]
+
+
 def test_a_line_draws_as_many_series_as_its_limit_allows():
     """22 drivers fit a limit of 24. The palette's 8 colours go to the largest; the
     rest draw grey, and the widget says so."""

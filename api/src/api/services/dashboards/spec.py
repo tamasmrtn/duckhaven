@@ -74,6 +74,9 @@ LINE_LIMIT = 5_000
 SERIES_COLOURS = 8
 #: The most series a line draws: past SERIES_COLOURS, the rest are grey.
 SERIES_LIMIT = 24
+#: The most values a list parameter holds, and the longest a text value may be.
+MAX_VALUES = 100
+MAX_VALUE_LENGTH = 200
 
 #: Named time windows a parameter can default to, in the semantic layer's terms.
 TIME_PRESETS: dict[str, TimeRangeIn] = {
@@ -664,23 +667,34 @@ class TimeRangeParameter(_Strict):
 
 
 class DimensionParameter(_Strict):
-    """One value of a dimension, applied to every query widget that can use it."""
+    """Values of a dimension, applied to every query widget that can use them."""
 
     type: Literal["dimension"]
     label: str | None = Field(default=None, max_length=80)
     model: Identifier = Field(description="The semantic model the dimension belongs to.")
     dimension: str = Field(min_length=1, max_length=255)
-    default: Scalar = None
-    multiple: bool = Field(default=False, description="Reserved; only false is accepted.")
+    default: Scalar | list[Scalar] = Field(
+        default=None,
+        description="One value, or with multiple: true a list of them. Omitted: every value.",
+    )
+    multiple: bool = Field(
+        default=False,
+        description=f"Hold up to {MAX_VALUES} values; a widget keeps the rows matching any.",
+    )
 
-    @field_validator("multiple")
-    @classmethod
-    def _single(cls, value: bool) -> bool:
-        if value:
+    @model_validator(mode="after")
+    def _check_default(self) -> DimensionParameter:
+        if not isinstance(self.default, list):
+            return self
+        if not self.multiple:
+            raise ValueError("A list default needs multiple: true.")
+        if len(self.default) > MAX_VALUES:
             raise ValueError(
-                "A dimension parameter holds one value; multiple: true is not supported yet."
+                f"A default holds at most {MAX_VALUES} values; this one has {len(self.default)}."
             )
-        return value
+        if any(v is None for v in self.default):
+            raise ValueError("A list default holds values, not null; leave it out for every value.")
+        return self
 
 
 Parameter = Annotated[TimeRangeParameter | DimensionParameter, Field(discriminator="type")]
@@ -822,7 +836,8 @@ def _check_widget(
                 Problem(where, f"${name} is a window; bind ${name}.start or ${name}.end.")
             )
         elif kind == "dimension" and part:
-            problems.append(Problem(where, f"${name} is one value; bind ${name}, without .{part}."))
+            what = "a list of values" if declared[name].multiple else "one value"
+            problems.append(Problem(where, f"${name} is {what}; bind ${name}, without .{part}."))
     return problems
 
 

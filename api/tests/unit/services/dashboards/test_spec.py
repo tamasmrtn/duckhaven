@@ -407,9 +407,27 @@ def test_a_row_fits_twelve_columns_counting_one_for_each_unsized_widget():
     assert errors({**BASE, "rows": [{"widgets": row(*[None] * 9)}]})  # nine widgets in one row
 
 
-def test_a_dimension_parameter_holds_one_value():
-    params = {"region": {**BASE["parameters"]["region"], "multiple": True}}
-    assert any("holds one value" in m for m in errors(doc(parameters=params)))
+def test_a_dimension_parameter_can_hold_several_values():
+    region = {**BASE["parameters"]["region"], "multiple": True, "default": ["EU", "US"]}
+    dashboard = DashboardSpec.model_validate(
+        doc(parameters={**BASE["parameters"], "region": region})
+    )
+    assert dashboard.parameters["region"].default == ["EU", "US"]
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"default": ["EU"]}, "A list default needs multiple: true"),
+        ({"multiple": True, "default": ["x"] * 101}, "at most 100 values; this one has 101"),
+        ({"multiple": True, "default": ["EU", None]}, "holds values, not null"),
+    ],
+)
+def test_a_list_default_is_checked(changes, message):
+    region = {**BASE["parameters"]["region"], **changes}
+    assert any(
+        message in m for m in errors(doc(parameters={**BASE["parameters"], "region": region}))
+    )
 
 
 def test_a_time_parameter_defaults_to_a_preset_or_a_window():

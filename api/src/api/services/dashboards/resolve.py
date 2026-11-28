@@ -34,6 +34,8 @@ from api.schemas.semantic import TimeRangeIn
 from api.services.dashboards.spec import (
     BAR_LIMIT,
     LINE_LIMIT,
+    MAX_VALUE_LENGTH,
+    MAX_VALUES,
     TABLE_LIMIT,
     TIME_PRESETS,
     BarWidget,
@@ -171,6 +173,8 @@ def _parameter(name: str, param, value: object, today: date) -> ResolvedParamete
     if isinstance(param, DimensionParameter):
         if value is _DEFAULT:
             value = param.default
+        if param.multiple:
+            return ResolvedParameter(name=name, type=param.type, value=_values(name, param, value))
         if isinstance(value, list | dict):
             raise ParameterError(name, f"{name!r} holds one value of {param.dimension}.")
         return ResolvedParameter(name=name, type=param.type, value=value)
@@ -200,6 +204,29 @@ def _parameter(name: str, param, value: object, today: date) -> ResolvedParamete
         window=_window(window_in, today),
         requested=window_in,
     )
+
+
+def _values(name: str, param: DimensionParameter, value: object) -> tuple | None:
+    """A list parameter's values, each once and in one order, so two views choosing
+    the same values share a statement; None for every value. One value counts as a
+    list of one."""
+    if value is None:
+        return None
+    items = value if isinstance(value, list) else [value]
+    if len(items) > MAX_VALUES:
+        raise ParameterError(
+            name, f"{name!r} holds at most {MAX_VALUES} values; this has {len(items)}."
+        )
+    unique: dict[str, object] = {}
+    for item in items:
+        if item is None or isinstance(item, list | dict):
+            raise ParameterError(name, f"{name!r} holds values of {param.dimension}, not {item!r}.")
+        if isinstance(item, str) and len(item) > MAX_VALUE_LENGTH:
+            raise ParameterError(
+                name, f"A value of {name!r} is at most {MAX_VALUE_LENGTH} characters."
+            )
+        unique.setdefault(str(item), item)
+    return tuple(unique[key] for key in sorted(unique)) or None
 
 
 def _window(window_in: TimeRangeIn, today: date) -> Window:
@@ -253,10 +280,11 @@ def _query_widget(
         if reason:
             skipped.append(Skipped(parameter=name, reason=reason))
             continue
+        value = parameters[name].value
         filters.append(
-            DimensionFilter(
-                dimension=spec_param.dimension, op="eq", values=(parameters[name].value,)
-            )
+            DimensionFilter(dimension=spec_param.dimension, op="in", values=value)
+            if spec_param.multiple
+            else DimensionFilter(dimension=spec_param.dimension, op="eq", values=(value,))
         )
         applied.append(name)
 
@@ -336,6 +364,12 @@ def _sql_widget(
                 type="DATE", value=None if day is None else day.isoformat()
             )
             if param.window is not None and name not in applied:
+                applied.append(name)
+        elif getattr(spec.parameters[name], "multiple", False):
+            # A list, so the SQL can ask list_contains($teams, team); NULL for every value.
+            values = None if param.value is None else [str(v) for v in param.value]
+            bound[placeholder] = TypedParameter(type="VARCHAR[]", value=values)
+            if param.value is not None and name not in applied:
                 applied.append(name)
         else:
             bound[placeholder] = param.value

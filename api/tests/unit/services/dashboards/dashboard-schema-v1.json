@@ -634,7 +634,7 @@
     },
     "DimensionParameter": {
       "additionalProperties": false,
-      "description": "One value of a dimension, applied to every query widget that can use it.",
+      "description": "Values of a dimension, applied to every query widget that can use them.",
       "properties": {
         "default": {
           "anyOf": [
@@ -651,10 +651,33 @@
               "type": "boolean"
             },
             {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
+          "description": "One value, or with multiple: true a list of them. Omitted: every value.",
           "title": "Default"
         },
         "dimension": {
@@ -685,7 +708,7 @@
         },
         "multiple": {
           "default": false,
-          "description": "Reserved; only false is accepted.",
+          "description": "Hold up to 100 values; a widget keeps the rows matching any.",
           "title": "Multiple",
           "type": "boolean"
         },

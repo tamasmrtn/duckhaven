@@ -190,6 +190,60 @@ def test_a_dimension_parameter_filters_matching_widgets_with_no_yaml():
     assert widget.applied == ("region",)
 
 
+TEAMS = {
+    "region": {"type": "dimension", "model": "orders", "dimension": "region", "multiple": True}
+}
+
+
+def test_a_list_parameter_keeps_the_rows_matching_any_of_its_values():
+    widget = run(spec(kpi(), parameters=TEAMS), {"region": ["US", "EU", "US"]}).widgets["k"]
+    # Each value once, in one order, so equal choices share a statement.
+    assert widget.query.filters == (
+        DimensionFilter(dimension="region", op="in", values=("EU", "US")),
+    )
+    assert widget.applied == ("region",)
+
+
+def test_a_list_parameter_takes_one_value_as_a_list_of_one_and_none_as_every_value():
+    dashboard = spec(kpi(), parameters=TEAMS)
+    one = run(dashboard, {"region": "EU"}).widgets["k"]
+    assert one.query.filters == (DimensionFilter(dimension="region", op="in", values=("EU",)),)
+    for every in ([], None):
+        widget = run(dashboard, {"region": every}).widgets["k"]
+        assert (widget.query.filters, widget.applied) == ((), ())
+
+
+def test_a_list_parameter_binds_sql_as_a_list_of_text():
+    widget = {
+        "id": "s",
+        "type": "table",
+        "title": "S",
+        "sql": "SELECT region FROM r WHERE $r IS NULL OR list_contains($r, region)",
+        "params": {"r": "$region"},
+    }
+    dashboard = spec(widget, parameters=TEAMS)
+    chosen = run(dashboard, {"region": [2, "EU"]}).widgets["s"]
+    assert chosen.sql_params == {"r": TypedParameter(type="VARCHAR[]", value=["2", "EU"])}
+    assert run(dashboard).widgets["s"].sql_params == {
+        "r": TypedParameter(type="VARCHAR[]", value=None)
+    }
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (["x"] * 101, "holds at most 100 values; this has 101"),
+        (["EU", None], "not None"),
+        (["EU", ["US"]], "not ['US']"),
+        (["x" * 201], "at most 200 characters"),
+    ],
+)
+def test_list_values_that_do_not_fit_are_refused(value, message):
+    with pytest.raises(ParameterError) as caught:
+        run(spec(kpi(), parameters=TEAMS), {"region": value})
+    assert message in str(caught.value)
+
+
 def test_the_default_value_applies_until_the_viewer_changes_it():
     params = {
         "region": {"type": "dimension", "model": "orders", "dimension": "region", "default": "EU"}

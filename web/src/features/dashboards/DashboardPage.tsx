@@ -187,6 +187,7 @@ export function useWidgetContext(
             label: p.label ?? name,
             type: p.type,
             value: values.get(name),
+            window: started.get(name)?.window,
             ...(p.type === "dimension"
               ? {
                   model: p.model,

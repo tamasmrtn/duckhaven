@@ -7,7 +7,6 @@ import {
   type Listed,
   sameChoice,
   SKIP_REASONS,
-  valueText,
   withoutParameters,
   withParameter,
   withSelection,
@@ -117,17 +116,6 @@ describe("list values", () => {
     expect(withSelection({}, parameters, "teams", null)).toEqual({
       "p.teams": null,
     });
-  });
-
-  it("reads a list, a range and a switch as text", () => {
-    expect(valueText("dimension", ["a", "b"])).toBe("a, b");
-    expect(valueText("dimension", ["a", "b", "c", "d", "e"])).toBe(
-      "a, b, c and 2 more",
-    );
-    expect(valueText("dimension", "NL")).toBe("NL");
-    expect(valueText("range", [20, 40])).toBe("20–40");
-    expect(valueText("boolean", true)).toBe("on");
-    expect(valueText("boolean", false)).toBe("off");
   });
 
   it("says why a query widget is not filtered by a range or a switch", () => {

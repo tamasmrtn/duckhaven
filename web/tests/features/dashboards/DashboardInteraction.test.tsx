@@ -112,12 +112,13 @@ describe("cross-filtering", SLOW, () => {
     expect(screen.getByRole("combobox", { name: "Plans" })).toHaveTextContent(
       "pro, free",
     );
-    // The SQL widget names the range it reads.
+    // The filter bar names the range; the SQL widget that reads it repeats
+    // nothing.
     expect(
       within(
         screen.getByRole("region", { name: "Weekly signups" }) as HTMLElement,
-      ).getByTestId("widget-scope"),
-    ).toHaveTextContent("Weeks: 1–26");
+      ).queryByTestId("widget-scope"),
+    ).not.toBeInTheDocument();
   });
 
   it("sets nothing from a line chart", async () => {

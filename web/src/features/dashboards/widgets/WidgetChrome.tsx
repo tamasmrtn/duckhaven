@@ -26,19 +26,20 @@ import type {
   Cell,
   ParameterType,
   RunWidget,
+  RunWindow,
   WidgetSpec,
 } from "@/types/dashboard";
 import { toCsv } from "../chartData";
 import { filled } from "../interpolate";
-import { SKIP_REASONS, valueText } from "../params";
+import { SKIP_REASONS } from "../params";
 
 /** What a widget needs to know about the page it is on. */
 export interface WidgetContext {
   ws: string;
   dashboard: string;
   /**
-   * Each parameter's label, kind and value in this run, by name, and what a
-   * dimension parameter filters on.
+   * Each parameter's label, kind and value in this run, by name, a time
+   * range's window, and what a dimension parameter filters on.
    */
   parameters: Record<
     string,
@@ -46,6 +47,7 @@ export interface WidgetContext {
       label: string;
       type: ParameterType;
       value: unknown;
+      window?: RunWindow | null;
       model?: string;
       dimension?: string;
       multiple?: boolean;
@@ -68,9 +70,9 @@ export interface WidgetContext {
 }
 
 /**
- * What a widget's numbers cover: its window, the filters applied to it, and
- * any filter on the page that was not, with why. A KPI names its window
- * itself, beside its comparison.
+ * Where a widget's numbers differ from what the filter bar says: a window of
+ * its own, and any filter set on the page that it was not given, with why. A
+ * KPI names its window itself, beside its comparison.
  */
 export function ScopeLine({
   spec,
@@ -81,24 +83,24 @@ export function ScopeLine({
   event: RunWidget;
   context: WidgetContext;
 }) {
-  const parts: string[] = [];
-  if (spec.type !== "kpi" && event.scope.window) {
-    parts.push(event.scope.window.text);
-  }
-  for (const name of event.scope.applied) {
-    const p = context.parameters[name];
-    if (p && p.type !== "time_range" && p.value != null) {
-      parts.push(`${p.label}: ${valueText(p.type, p.value)}`);
-    }
-  }
+  // The window the filter bar shows needs no repeating.
+  const pageWindows = new Set(
+    Object.values(context.parameters).map((p) => p.window?.text),
+  );
+  const window =
+    spec.type !== "kpi" &&
+    event.scope.window &&
+    !pageWindows.has(event.scope.window.text)
+      ? event.scope.window.text
+      : null;
   // A filter nobody set has nothing to explain.
   const skipped = event.scope.skipped.filter(
     (s) => context.parameters[s.parameter]?.value != null,
   );
-  if (parts.length === 0 && skipped.length === 0) return null;
+  if (!window && skipped.length === 0) return null;
   return (
     <div className="text-2xs text-text-tertiary" data-testid="widget-scope">
-      {parts.length > 0 && <p>{parts.join(" · ")}</p>}
+      {window && <p>{window}</p>}
       {skipped.map((s) => (
         <p key={s.parameter}>
           Not filtered by{" "}

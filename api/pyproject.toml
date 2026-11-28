@@ -28,7 +28,7 @@ dependencies = [
     # Re-encodes a result's Parquet as an Arrow IPC stream for
     # GET /queries/{id}/result?format=arrow (decoding only; no SQL runs in the API).
     "pyarrow>=26.0.0",
-    "authlib>=1.9.5",
+    "authlib>=1.9.10",
     "ldap3>=2.9",
     "itsdangerous>=2.0",
     "boto3>=1.43.126",

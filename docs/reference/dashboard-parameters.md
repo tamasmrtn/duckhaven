@@ -252,7 +252,7 @@ With the season select on Summer, the page reads **Wait times, Summer**.
 
 | Kind | Shows |
 |---|---|
-| `dimension`, `select` | The value, or its `label` where the `options` query has one. A list names three values, then how many more: `Alonso, Hamilton, Norris and 2 more`. `All` while nothing is chosen. |
+| `dimension`, `select` | The value, or its `label` where the `options` query has one. A list names three values, then how many more: `Berlin, Lisbon, Paris and 2 more`. `All` while nothing is chosen. |
 | `range` | Both ends: `20–40` |
 | `boolean` | `On` or `Off` |
 | `time_range` | The window in words: `Last 30 days: 15 Oct – 13 Nov 2026` |

@@ -448,7 +448,7 @@ def _sql_widget(
             if param.active and name not in applied:
                 applied.append(name)
         elif getattr(spec.parameters[name], "multiple", False):
-            # A list, so the SQL can ask list_contains($teams, team); NULL for every value.
+            # A list, so the SQL can ask list_contains($regions, region); NULL for every value.
             values = None if param.value is None else [str(v) for v in param.value]
             bound[placeholder] = TypedParameter(type="VARCHAR[]", value=values)
             if param.value is not None and name not in applied:

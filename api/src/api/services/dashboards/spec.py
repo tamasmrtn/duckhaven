@@ -68,7 +68,7 @@ MAX_SQL_LENGTH = 20_000
 MAX_MARKDOWN_LENGTH = 4_000
 BAR_LIMIT = 50
 TABLE_LIMIT = 1_000
-#: A line reads more than a table shows: 22 cars over a 71-lap race is 1,562
+#: A line reads more than a table shows: 22 stores over 71 weeks is 1,562
 #: points. The semantic compiler caps a query at the same number.
 LINE_LIMIT = 5_000
 #: The palette's distinct colours, and so the series a line draws by default.
@@ -198,7 +198,7 @@ class KpiColumns(_Strict):
 
 class LineColumns(_Strict):
     x: str = Field(
-        description="The x column: a time, a number such as a lap, or a category, read from "
+        description="The x column: a time, a number such as a week, or a category, read from "
         "its type."
     )
     y: list[str] = Field(min_length=1, max_length=10, description="One line per column.")
@@ -230,7 +230,7 @@ class LineXAxis(_Axis):
     tick_interval: float | None = Field(
         default=None,
         gt=0,
-        description="The step between ticks on a number axis, such as 5 for every fifth lap.",
+        description="The step between ticks on a number axis, such as 5 for every fifth week.",
     )
 
 
@@ -285,7 +285,7 @@ class ColumnFormat(_Strict):
         default=None,
         description="A percent is a ratio (0.25 reads 25%), a duration is in seconds.",
     )
-    unit: str | None = Field(default=None, description="A plain number's unit, such as laps.")
+    unit: str | None = Field(default=None, description="A plain number's unit, such as weeks.")
     currency: str | None = Field(
         default=None, description="An ISO 4217 code, such as EUR, for format: currency."
     )
@@ -353,7 +353,7 @@ class _DataWidget(_Widget):
         default_factory=dict,
         max_length=20,
         description="How result columns read, by name, such as "
-        "{lap_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
+        "{wait_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
     )
 
     @model_validator(mode="after")
@@ -419,7 +419,7 @@ class KpiWidget(_DataWidget):
 
 
 class PointMarker(_Strict):
-    """Marks the points of a line where a result column is true, such as a pit stop."""
+    """Marks the points of a line where a result column is true, such as a promotion."""
 
     when: str = Field(description="A BOOLEAN column: a point is marked where it is true.")
     label: str | None = Field(
@@ -732,7 +732,7 @@ class RangeParameter(_Strict):
 
     @property
     def whole(self) -> bool:
-        """Whether the range counts in whole numbers, such as laps."""
+        """Whether the range counts in whole numbers, such as weeks."""
         return all(float(n).is_integer() for n in (self.min, self.max, self.step))
 
 

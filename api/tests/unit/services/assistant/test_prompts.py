@@ -459,12 +459,12 @@ def test_a_page_value_is_cut_short_in_the_instructions():
 
 
 def test_a_page_list_is_cut_short_in_the_instructions():
-    teams = [f"team {i}" for i in range(14)]
+    regions = [f"region {i}" for i in range(14)]
     block = build_instructions(
-        ctx(page=DashboardContext(page="dashboard", name="s", params={"teams": teams}))
+        ctx(page=DashboardContext(page="dashboard", name="s", params={"regions": regions}))
     )
-    assert '"team 9", "…and 4 more"]' in block
-    assert "team 10" not in block
+    assert '"region 9", "…and 4 more"]' in block
+    assert "region 10" not in block
 
 
 def test_a_worksheet_or_no_page_adds_nothing():

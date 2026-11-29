@@ -48,9 +48,9 @@ def test_a_dashboard_page_says_where_it_is_and_nothing_it_shows():
 
 
 def test_a_dashboard_page_sends_lists_and_ranges_as_lists():
-    params = {"teams": ["Ferrari", "McLaren"], "laps": [20, 40], "smooth": True}
+    params = {"regions": ["Central", "East"], "weeks": [20, 40], "smooth": True}
     page = TurnRequest(
-        prompt="hi", page_context={"page": "dashboard", "name": "f1", "params": params}
+        prompt="hi", page_context={"page": "dashboard", "name": "stores", "params": params}
     ).page_context
     assert page.params == params
 

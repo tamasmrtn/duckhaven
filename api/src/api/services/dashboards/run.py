@@ -787,7 +787,7 @@ def drawn(
     the query's order.
 
     An SQL line's axis kind follows its column's type, which only the result
-    knows: a lap number draws as numbers, a date as time, a name as categories."""
+    knows: a week number draws as numbers, a date as time, a name as categories."""
     chart = chart.model_copy(deep=True)
     if widget.sql is not None and chart.type == "line" and chart.x is not None:
         types = {c.name: c.type for c in page.column_schema or []}

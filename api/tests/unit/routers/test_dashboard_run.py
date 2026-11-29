@@ -1048,47 +1048,47 @@ async def test_a_line_over_a_window_that_cuts_its_weeks_says_so(as_owner, ws, ag
     ]
 
 
-def _laps(n: int) -> dict:
+def _weeks(n: int) -> dict:
     return {
-        "id": "laps",
+        "id": "weeks",
         "type": "line",
-        "title": "Laps",
-        "sql": f"SELECT range AS lap, range % 90 AS seconds FROM range({n}) ORDER BY lap",
-        "columns": {"x": "lap", "y": ["seconds"]},
+        "title": "Weeks",
+        "sql": f"SELECT range AS week, range % 90 AS seconds FROM range({n}) ORDER BY week",
+        "columns": {"x": "week", "y": ["seconds"]},
     }
 
 
 async def test_a_line_reads_past_a_tables_thousand_rows(as_owner, ws, agent):
-    """22 cars over a 71-lap race is 1,562 points, more than a table shows."""
-    await _publish(as_owner, ws, spec(_laps(1200)))
+    """22 stores over 71 weeks is 1,562 points, more than a table shows."""
+    await _publish(as_owner, ws, spec(_weeks(1200)))
 
-    laps = _widgets(await _view(as_owner, ws))["laps"]
+    weeks = _widgets(await _view(as_owner, ws))["weeks"]
 
-    assert len(laps["rows"]["data"]) == 1200
-    assert laps["rows"]["truncated"] is False
-    assert not [w for w in laps["warnings"] if "incomplete" in w]
+    assert len(weeks["rows"]["data"]) == 1200
+    assert weeks["rows"]["truncated"] is False
+    assert not [w for w in weeks["warnings"] if "incomplete" in w]
 
 
 async def test_a_line_cut_at_its_row_limit_says_so(as_owner, ws, agent):
-    await _publish(as_owner, ws, spec(_laps(6000)))
+    await _publish(as_owner, ws, spec(_weeks(6000)))
 
-    laps = _widgets(await _view(as_owner, ws))["laps"]
+    weeks = _widgets(await _view(as_owner, ws))["weeks"]
 
-    assert len(laps["rows"]["data"]) == 5000
-    assert laps["rows"]["truncated"] is True
-    assert "Showing the first 5,000 of 6,000 rows; the chart is incomplete." in laps["warnings"]
+    assert len(weeks["rows"]["data"]) == 5000
+    assert weeks["rows"]["truncated"] is True
+    assert "Showing the first 5,000 of 6,000 rows; the chart is incomplete." in weeks["warnings"]
 
 
 async def test_a_table_sharing_a_lines_sql_shows_its_own_thousand(as_owner, ws, agent):
-    table = {**_laps(1200), "id": "table", "type": "table"}
+    table = {**_weeks(1200), "id": "table", "type": "table"}
     del table["columns"]
-    await _publish(as_owner, ws, spec(_laps(1200), table))
+    await _publish(as_owner, ws, spec(_weeks(1200), table))
 
     events = await _view(as_owner, ws)
 
     widgets = _widgets(events)
     assert events[-1]["statements"] == 1
-    assert len(widgets["laps"]["rows"]["data"]) == 1200
+    assert len(widgets["weeks"]["rows"]["data"]) == 1200
     assert len(widgets["table"]["rows"]["data"]) == 1000
     assert widgets["table"]["rows"]["truncated"] is True
 
@@ -1347,20 +1347,20 @@ def test_an_sql_lines_numeric_axis_sorts_as_numbers():
     assert [row[0] for row in drawn] == [998, 2024, 2025]
 
 
-LAPS = {
-    "id": "laps",
+WEEKS = {
+    "id": "weeks",
     "type": "line",
-    "title": "Lap times",
-    "sql": "SELECT lap, seconds FROM laps",
-    "columns": {"x": "lap", "y": ["seconds"]},
+    "title": "Wait times",
+    "sql": "SELECT week, seconds FROM weeks",
+    "columns": {"x": "week", "y": ["seconds"]},
 }
 
 
 def test_an_sql_lines_axis_kind_follows_its_column_type():
-    """A BIGINT arrives as text to stay exact, and text sorts lap 10 before lap 9.
+    """A BIGINT arrives as text to stay exact, and text sorts week 10 before week 9.
     Read as its type says, the axis is numbers, smallest first."""
     data, chart = _shape(
-        LAPS, ["lap", "seconds"], [["9", 81.2], ["10", 80.9], ["2", 82.4]], ["BIGINT", "DOUBLE"]
+        WEEKS, ["week", "seconds"], [["9", 81.2], ["10", 80.9], ["2", 82.4]], ["BIGINT", "DOUBLE"]
     )
 
     assert chart.x.kind == "number"
@@ -1369,8 +1369,8 @@ def test_an_sql_lines_axis_kind_follows_its_column_type():
 
 def test_a_decimal_axis_reads_as_numbers_with_a_missing_value_last():
     data, chart = _shape(
-        LAPS,
-        ["lap", "seconds"],
+        WEEKS,
+        ["week", "seconds"],
         [["1.50", 1], [None, 2], ["-3.25", 3]],
         ["DECIMAL(9,2)", "INTEGER"],
     )
@@ -1382,20 +1382,20 @@ def test_a_decimal_axis_reads_as_numbers_with_a_missing_value_last():
 def test_a_text_axis_keeps_the_querys_order():
     """Names have no order of their own; the query's ORDER BY is the author's."""
     data, chart = _shape(
-        LAPS,
-        ["lap", "seconds"],
-        [["Out lap", 95.0], ["Flying lap", 80.1], ["In lap", 99.0]],
+        WEEKS,
+        ["week", "seconds"],
+        [["Opening week", 95.0], ["Regular week", 80.1], ["Closing week", 99.0]],
         ["VARCHAR", "DOUBLE"],
     )
 
     assert chart.x.kind == "category"
-    assert [row[0] for row in data] == ["Out lap", "Flying lap", "In lap"]
+    assert [row[0] for row in data] == ["Opening week", "Regular week", "Closing week"]
 
 
 def test_text_dates_stay_a_time_axis():
     data, chart = _shape(
-        LAPS,
-        ["lap", "seconds"],
+        WEEKS,
+        ["week", "seconds"],
         [["2026-03-02", 1], ["2026-03-01", 2]],
         ["VARCHAR", "INTEGER"],
     )
@@ -1405,7 +1405,7 @@ def test_text_dates_stay_a_time_axis():
 
 
 def test_a_date_axis_is_time():
-    _, chart = _shape(LAPS, ["lap", "seconds"], [["2026-03-01", 1]], ["DATE", "INTEGER"])
+    _, chart = _shape(WEEKS, ["week", "seconds"], [["2026-03-01", 1]], ["DATE", "INTEGER"])
 
     assert chart.x.kind == "time"
 

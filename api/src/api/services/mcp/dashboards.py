@@ -129,7 +129,7 @@ binds its `$name` placeholders to parameters, and `columns` says what to draw:
 
 `columns` is `{value: <col>}` for a kpi, `{x: <time or number>, y: [<col>], series: <col>}` for
 a line and `{x: <col>, y: [<col>]}` for a bar; a table takes none. A line's x draws by its
-type: a date as time, a number such as a lap to scale, other text in the SQL's order.
+type: a date as time, a number such as a week to scale, other text in the SQL's order.
 `$period.start` is the window's first day and `$period.end` the day after it. Both are NULL
 while the window is all time, so write filters where NULL means no filter.
 

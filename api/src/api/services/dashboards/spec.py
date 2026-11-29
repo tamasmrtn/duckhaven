@@ -66,7 +66,7 @@ MAX_SQL_LENGTH = 20_000
 MAX_MARKDOWN_LENGTH = 4_000
 BAR_LIMIT = 50
 TABLE_LIMIT = 1_000
-#: A line reads more than a table shows: 22 cars over a 71-lap race is 1,562
+#: A line reads more than a table shows: 22 stores over 71 weeks is 1,562
 #: points. The semantic compiler caps a query at the same number.
 LINE_LIMIT = 5_000
 
@@ -189,7 +189,7 @@ class KpiColumns(_Strict):
 
 class LineColumns(_Strict):
     x: str = Field(
-        description="The x column: a time, a number such as a lap, or a category, read from "
+        description="The x column: a time, a number such as a week, or a category, read from "
         "its type."
     )
     y: list[str] = Field(min_length=1, max_length=10, description="One line per column.")

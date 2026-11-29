@@ -78,6 +78,28 @@ describe("parameterText", () => {
     ).toBe("Last 7 days");
   });
 
+  it("keeps a range inside what its bounds query says the data spans, as the slider does", () => {
+    const laps: RunParameter = {
+      type: "parameter",
+      name: "laps",
+      state: "ok",
+      options: null,
+      bounds: { min: 1, max: 71 },
+      truncated: false,
+    };
+    expect(parameterText({ type: "range", value: [1, 100] }, laps)).toBe(
+      "1–71",
+    );
+    expect(parameterText({ type: "range", value: [10, 40] }, laps)).toBe(
+      "10–40",
+    );
+    // Bounds that span nothing leave the range as it is.
+    const flat = { ...laps, bounds: { min: 5, max: 5 } };
+    expect(parameterText({ type: "range", value: [1, 100] }, flat)).toBe(
+      "1–100",
+    );
+  });
+
   it("cuts a long value at 80 characters", () => {
     const text = parameterText({ type: "dimension", value: "x".repeat(200) });
     expect(text).toHaveLength(80);

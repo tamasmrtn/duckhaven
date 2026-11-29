@@ -158,16 +158,16 @@ def test_the_encoding_says_how_a_widget_draws_in_one_line():
     assert encoding(line) == "line: x=week, y=revenue, series=region"
     stacked = {"type": "bar", "x": {"field": "c"}, "y": [{"field": "a"}, {"field": "b"}]}
     assert encoding({**stacked, "stack": True}) == "bar: x=c, y=a, b, stacked"
-    laps = {
+    weeks = {
         **line,
-        "styles": {"VER": {"color": "#3671c6", "dash": "solid"}},
-        "markers": [{"type": "point", "label": "Pit stop"}, {"type": "end", "label": "acronym"}],
+        "styles": {"ROM": {"color": "#3671c6", "dash": "solid"}},
+        "markers": [{"type": "point", "label": "Promotion"}, {"type": "end", "label": "code"}],
     }
-    assert encoding(laps) == (
-        "line: x=week, y=revenue, series=region, styled from columns, marks=Pit stop, end labels"
+    assert encoding(weeks) == (
+        "line: x=week, y=revenue, series=region, styled from columns, marks=Promotion, end labels"
     )
-    assert encoding({**line, "facet": {"field": "team", "per_row": 3, "keys": []}}) == (
-        "line: x=week, y=revenue, series=region, a panel per team"
+    assert encoding({**line, "facet": {"field": "region", "per_row": 3, "keys": []}}) == (
+        "line: x=week, y=revenue, series=region, a panel per region"
     )
     assert encoding({"type": "kpi", "y": [{"field": "revenue"}]}) == "kpi: value=revenue"
     assert encoding({"type": "table", "y": []}) == "table: every column"
@@ -253,33 +253,33 @@ def _listed(name: str, **fields) -> dict:
 def test_a_run_reports_what_each_filter_lists():
     start = _start("a")
     start["parameters"] += [
-        {"name": "race", "type": "select", "value": None, "window": None},
-        {"name": "teams", "type": "dimension", "value": None, "window": None},
-        {"name": "laps", "type": "range", "value": [1, 71], "window": None, "note": "Clamped."},
+        {"name": "season", "type": "select", "value": None, "window": None},
+        {"name": "regions", "type": "dimension", "value": None, "window": None},
+        {"name": "weeks", "type": "range", "value": [1, 71], "window": None, "note": "Clamped."},
         {"name": "store", "type": "select", "value": None, "window": None},
     ]
-    races = [{"value": i, "label": f"Race {i}" + "!" * 100} for i in range(1000, 0, -1)]
+    seasons = [{"value": i, "label": f"Season {i}" + "!" * 100} for i in range(1000, 0, -1)]
     events = [
         start,
-        _listed("race", options=races, truncated=True, value=1000),
-        _listed("teams", options=[{"value": "T1"}, {"value": "T2"}]),
-        _listed("laps", bounds={"min": 1, "max": 44}),
+        _listed("season", options=seasons, truncated=True, value=1000),
+        _listed("regions", options=[{"value": "T1"}, {"value": "T2"}]),
+        _listed("weeks", bounds={"min": 1, "max": 44}),
         _listed("store", state="no_access", error="You cannot read what this reads."),
         _event("a"),
     ]
 
-    race, teams, laps, store = results(events, rows=5)["parameters"][1:]
+    season, regions, weeks, store = results(events, rows=5)["parameters"][1:]
 
     # The first option a required select took, and the first 20 of its options.
-    assert race["value"] == 1000
-    assert len(race["options"]) == MAX_OPTIONS
-    assert race["options"][0]["value"] == 1000
-    assert len(race["options"][0]["label"]) == CELL_CHARS
-    assert (race["more_options"], race["options_truncated"]) == (980, True)
-    assert teams["options"] == [{"value": "T1"}, {"value": "T2"}]
-    assert "more_options" not in teams and "options_truncated" not in teams
-    assert laps == {
-        "name": "laps",
+    assert season["value"] == 1000
+    assert len(season["options"]) == MAX_OPTIONS
+    assert season["options"][0]["value"] == 1000
+    assert len(season["options"][0]["label"]) == CELL_CHARS
+    assert (season["more_options"], season["options_truncated"]) == (980, True)
+    assert regions["options"] == [{"value": "T1"}, {"value": "T2"}]
+    assert "more_options" not in regions and "options_truncated" not in regions
+    assert weeks == {
+        "name": "weeks",
         "value": [1, 71],
         "window": None,
         "note": "Clamped.",

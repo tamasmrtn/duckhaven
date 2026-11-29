@@ -547,7 +547,7 @@ def compile_dimension_values(
     """The distinct values ``dimension`` takes, sorted, as a column ``value``: the
     choices a filter lists.
 
-    ``filters`` narrow it, so a driver list holds the drivers of the teams chosen.
+    ``filters`` narrow it, so a store list holds the stores of the regions chosen.
     A filter on a dimension the list's own dataset cannot reach is left out: a list
     too long is better than none."""
     dim = model.dimensions.get(dimension)

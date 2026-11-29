@@ -58,7 +58,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
           },
-          "description": "How result columns read, by name, such as {lap_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
           "maxProperties": 20,
           "title": "Formats",
           "type": "object"
@@ -385,7 +385,7 @@
             }
           ],
           "default": null,
-          "description": "A plain number's unit, such as laps.",
+          "description": "A plain number's unit, such as weeks.",
           "title": "Unit"
         }
       },
@@ -788,7 +788,7 @@
       "description": "Small multiples: a panel per value of a result column, on shared axes.",
       "properties": {
         "by": {
-          "description": "The column whose values each get a panel, such as a team.",
+          "description": "The column whose values each get a panel, such as a region.",
           "title": "By",
           "type": "string"
         },
@@ -854,7 +854,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
           },
-          "description": "How result columns read, by name, such as {lap_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
           "maxProperties": 20,
           "title": "Formats",
           "type": "object"
@@ -998,7 +998,7 @@
           "title": "Series"
         },
         "x": {
-          "description": "The x column: a time, a number such as a lap, or a category, read from its type.",
+          "description": "The x column: a time, a number such as a week, or a category, read from its type.",
           "title": "X",
           "type": "string"
         },
@@ -1064,7 +1064,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
           },
-          "description": "How result columns read, by name, such as {lap_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
           "maxProperties": 20,
           "title": "Formats",
           "type": "object"
@@ -1226,7 +1226,7 @@
             }
           ],
           "default": null,
-          "description": "The step between ticks on a number axis, such as 5 for every fifth lap.",
+          "description": "The step between ticks on a number axis, such as 5 for every fifth week.",
           "title": "Tick Interval"
         },
         "title": {
@@ -1312,7 +1312,7 @@
     },
     "PointMarker": {
       "additionalProperties": false,
-      "description": "Marks the points of a line where a result column is true, such as a pit stop.",
+      "description": "Marks the points of a line where a result column is true, such as a promotion.",
       "properties": {
         "label": {
           "anyOf": [
@@ -1377,7 +1377,7 @@
             }
           ],
           "default": null,
-          "description": "A query whose first row's min and max columns narrow the slider for the view, such as the laps of the race chosen. Inside min and max."
+          "description": "A query whose first row's min and max columns narrow the slider for the view, such as the weeks of the season chosen. Inside min and max."
         },
         "default": {
           "anyOf": [
@@ -1631,7 +1631,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
           },
-          "description": "How result columns read, by name, such as {lap_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
           "maxProperties": 20,
           "title": "Formats",
           "type": "object"

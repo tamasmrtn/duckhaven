@@ -130,8 +130,8 @@ def _placeholders(sql: str) -> list[_Placeholder]:
 
 
 def in_list_placeholders(sql: str) -> list[str]:
-    """The ``$name`` placeholders that ``IN`` compares with, as in ``team IN $teams`` or
-    ``team NOT IN ($teams)``. A bound list renders in parentheses, which DuckDB reads
+    """The ``$name`` placeholders that ``IN`` compares with, as in ``region IN $regions`` or
+    ``region NOT IN ($regions)``. A bound list renders in parentheses, which DuckDB reads
     as one value to cast, so such SQL fails once a list is bound. Strings, comments
     and quoted identifiers are skipped; SQL that cannot be read gives none."""
     try:

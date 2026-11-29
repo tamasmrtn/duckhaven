@@ -87,11 +87,11 @@ Each widget comes back with its rows and with what a reader needs to trust them:
   share a colour, the later in name order takes the next free one, which can change as the other comes and goes. Series
   come in name order, as does the legend; a line's tooltip lists them highest first. A line draws its 8 largest series,
   or up to 24 with `series_limit`, those past 8 in grey; its table view has them all. An SQL line can take each series'
-  colour and line style, and marks such as pit stops, from its rows, and split into panels. A line reads up to 5,000
+  colour and line style, and marks such as promotions, from its rows, and split into panels. A line reads up to 5,000
   rows and says so when cut short. Its value axis fits its data rather than starting at zero, unless the file pins its
-  ends, and an SQL line over a number, such as a lap, draws it to scale. A period the window holds only in part is drawn
-  dashed and named in a note: it covers fewer days than its neighbours, so a sum there reads low though nothing fell.
-  Only a metric widget's periods are checked; an SQL widget's buckets are its own.
+  ends, and an SQL line over a number, such as a week, draws it to scale. A period the window holds only in part is
+  drawn dashed and named in a note: it covers fewer days than its neighbours, so a sum there reads low though nothing
+  fell. Only a metric widget's periods are checked; an SQL widget's buckets are its own.
 - **A comparison**, for a number with `compare`: the earlier value, the change, and whether the change is good, which
   follows the metric's `polarity`.
 - **Where it came from:** whether the cache answered, the SQL that ran, and the query's id in History.

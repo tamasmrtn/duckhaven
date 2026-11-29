@@ -215,7 +215,7 @@ A line's `x` axis follows its column's type:
 | `x` column | Axis | Order |
 |---|---|---|
 | `DATE` or `TIMESTAMP`, or text that is all ISO dates such as `2026-03-01` | Time | Oldest first |
-| A number: an integer, `DECIMAL`, `DOUBLE`, `FLOAT` or `REAL`, such as a lap | Numbers, drawn to scale | Smallest first |
+| A number: an integer, `DECIMAL`, `DOUBLE`, `FLOAT` or `REAL`, such as a week | Numbers, drawn to scale | Smallest first |
 | Other text | Categories | As the SQL returns them, so give it an `ORDER BY` |
 
 A line's value axis runs from its lowest value to its highest, rounded out to whole steps, so lines far from zero keep
@@ -239,22 +239,22 @@ An SQL line can take each series' look from its rows instead:
 | `color` | Each series' colour | `#rrggbb` or `#rgb`, with or without the `#`, in either case |
 | `dash` | Each series' line style | `solid` or `dotted`. `dashed` is reserved for a period the window holds only in part. |
 
-A series draws in the first value its rows give. A series with its own colour takes no palette colour, so 22 drivers in
-their team colours all draw in colour, and two teammates in one colour stay apart when one is `dotted`. Colours are
+A series draws in the first value its rows give. A series with its own colour takes no palette colour, so 22 stores in
+their region colours all draw in colour, and two stores sharing a colour stay apart when one is `dotted`. Colours are
 drawn as given, in both themes. While you preview a file or view its draft, the widget names any colour under 3:1
 contrast on either theme's background. It also names two series in nearly one colour and the same line style. A value
 that is not a colour, a style other than `solid` or `dotted`, and a series whose value changes are named under the
 widget on every view.
 
 ```yaml
-- id: laps
+- id: wait_times
   type: line
-  title: Lap times
+  title: Wait times
   series_limit: 22
   sql: |
-    SELECT lap, driver, seconds, team_colour, IF(rank_in_team = 1, 'solid', 'dotted') AS style
-    FROM f1.marts.laps;
-  columns: {x: lap, y: [seconds], series: driver, color: team_colour, dash: style}
+    SELECT week, store, seconds, region_colour, IF(rank_in_region = 1, 'solid', 'dotted') AS style
+    FROM sales.analytics.waits;
+  columns: {x: week, y: [seconds], series: store, color: region_colour, dash: style}
 ```
 
 ### Markers
@@ -271,8 +271,8 @@ query widget's line takes no markers.
 
 ```yaml
   markers:
-    - {when: is_pit_out_lap, label: Pit stop, size: pit_duration, tooltip: [pit_duration]}
-    - {at: last, label: name_acronym}
+    - {when: on_promotion, label: Promotion, size: discount, tooltip: [discount]}
+    - {at: last, label: store_code}
 ```
 
 ### Text widgets

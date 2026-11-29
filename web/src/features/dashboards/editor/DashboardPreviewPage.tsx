@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { Eye, LayoutDashboard } from "lucide-react";
 import { ApiError } from "@/api/client";
@@ -6,7 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDashboardPreview } from "@/queries/dashboards";
-import { withLabels } from "../interpolate";
+import { interpolate, withLabels } from "../interpolate";
 import { EditorPreview } from "./EditorPreview";
 
 const ENDED =
@@ -22,6 +23,8 @@ export function DashboardPreviewPage() {
     from: "/$ws/dashboard-previews/$preview",
   });
   const { data, isLoading, error } = useDashboardPreview(ws, id);
+  // The run's values, once the preview below has them.
+  const [texts, setTexts] = useState<Record<string, string>>();
 
   if (isLoading) {
     return (
@@ -57,7 +60,11 @@ export function DashboardPreviewPage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title={withLabels(data.spec.title, data.spec.parameters)}
+        title={
+          texts
+            ? interpolate(data.spec.title, texts)
+            : withLabels(data.spec.title, data.spec.parameters)
+        }
         description={`A preview of ${data.spec.name}.dashboard.yml. It runs again each time the file is saved, and nothing here is stored as a dashboard.`}
         badge={
           <span className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] px-1.5 py-0.5 text-2xs font-medium text-text-secondary">
@@ -83,6 +90,7 @@ export function DashboardPreviewPage() {
           text={data.source_text ?? ""}
           onEdit={() => undefined}
           readOnly
+          onTexts={setTexts}
         />
       </div>
     </div>

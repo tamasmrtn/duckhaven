@@ -15,7 +15,7 @@ export type ParameterValue = Scalar | Scalar[] | null;
  * each parameter as `?p.period=last_7_days`, where a value of null asks for no
  * filter where the file sets a default, and present mode as `?present=true`
  * with its refresh interval in minutes as `?refresh=15`. A list, of several
- * values or a range's two ends, is written as JSON: `?p.laps=[20,40]`.
+ * values or a range's two ends, is written as JSON: `?p.weeks=[20,40]`.
  */
 export type DashboardSearch = Record<string, ParameterValue>;
 

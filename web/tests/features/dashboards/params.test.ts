@@ -68,14 +68,14 @@ describe("dashboard search", () => {
 describe("list values", () => {
   it("keeps a list of plain values, up to a hundred, and drops anything else", () => {
     const search = parseDashboardSearch({
-      "p.teams": ["Ferrari", "McLaren"],
-      "p.laps": [20, 40],
+      "p.regions": ["Central", "East"],
+      "p.weeks": [20, 40],
       "p.nested": [["a"]],
       "p.nulls": ["a", null],
       "p.many": Array.from({ length: 101 }, (_, i) => `t${i}`),
     });
-    expect(search).toEqual({ "p.teams": ["Ferrari", "McLaren"], "p.laps": [20, 40] });
-    expect(runParams(search)).toEqual({ teams: ["Ferrari", "McLaren"], laps: [20, 40] });
+    expect(search).toEqual({ "p.regions": ["Central", "East"], "p.weeks": [20, 40] });
+    expect(runParams(search)).toEqual({ regions: ["Central", "East"], weeks: [20, 40] });
   });
 
   it("compares lists as sets, and one value as a list of one", () => {
@@ -89,21 +89,21 @@ describe("list values", () => {
 
   it("leaves the URL when a click chooses what the file sets", () => {
     const parameters: Record<string, ParameterSpec> = {
-      teams: {
+      regions: {
         type: "dimension",
-        model: "f1",
-        dimension: "team",
+        model: "stores",
+        dimension: "region",
         multiple: true,
-        default: ["Ferrari", "McLaren"],
+        default: ["Central", "East"],
       },
     };
     expect(
-      withSelection({ "p.teams": ["Ferrari"] }, parameters, "teams", ["McLaren", "Ferrari"]),
+      withSelection({ "p.regions": ["Central"] }, parameters, "regions", ["East", "Central"]),
     ).toEqual({});
-    expect(withSelection({}, parameters, "teams", ["Ferrari"])).toEqual({
-      "p.teams": ["Ferrari"],
+    expect(withSelection({}, parameters, "regions", ["Central"])).toEqual({
+      "p.regions": ["Central"],
     });
-    expect(withSelection({}, parameters, "teams", null)).toEqual({ "p.teams": null });
+    expect(withSelection({}, parameters, "regions", null)).toEqual({ "p.regions": null });
   });
 
   it("reads a list, a range and a switch as text", () => {

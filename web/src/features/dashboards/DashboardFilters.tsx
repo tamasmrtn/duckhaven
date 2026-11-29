@@ -212,7 +212,7 @@ function summary(values: string[]): string {
 
 /**
  * Several values from a list, searchable. Ticking them changes nothing until
- * the list closes, so choosing five teams runs the dashboard once.
+ * the list closes, so choosing five regions runs the dashboard once.
  */
 function MultiSelect({
   label,

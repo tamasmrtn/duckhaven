@@ -7,13 +7,13 @@ import {
 } from "@/features/dashboards/interpolate";
 import type { ParameterSpec, RunParameter } from "@/types/dashboard";
 
-const RACES: RunParameter = {
+const SEASONS: RunParameter = {
   type: "parameter",
-  name: "race",
+  name: "season",
   state: "ok",
   options: [
-    { value: 3, label: "Melbourne" },
-    { value: 2, label: "Jeddah" },
+    { value: 3, label: "Summer" },
+    { value: 2, label: "Spring" },
     { value: 1 },
   ],
   bounds: null,
@@ -21,17 +21,17 @@ const RACES: RunParameter = {
 };
 
 describe("interpolate", () => {
-  const values = { race: "Melbourne", period: "Last 30 days" };
+  const values = { season: "Summer", period: "Last 30 days" };
 
   it("fills each name it holds, and leaves the rest as written", () => {
-    expect(interpolate("Laps, $race ($period)", values)).toBe(
-      "Laps, Melbourne (Last 30 days)",
+    expect(interpolate("Weeks, $season ($period)", values)).toBe(
+      "Weeks, Summer (Last 30 days)",
     );
-    expect(interpolate("$Race, $teams, $5", values)).toBe("$Race, $teams, $5");
+    expect(interpolate("$Season, $regions, $5", values)).toBe("$Season, $regions, $5");
   });
 
   it("reads $$ as a dollar sign", () => {
-    expect(interpolate("$$race costs $$5", values)).toBe("$race costs $5");
+    expect(interpolate("$$season costs $$5", values)).toBe("$season costs $5");
   });
 
   it("does not read a name off the object prototype", () => {
@@ -41,16 +41,16 @@ describe("interpolate", () => {
 
 describe("parameterText", () => {
   it("names a choice by its label, or its value when it has none", () => {
-    expect(parameterText({ type: "select", value: "3" }, RACES)).toBe(
-      "Melbourne",
+    expect(parameterText({ type: "select", value: "3" }, SEASONS)).toBe(
+      "Summer",
     );
-    expect(parameterText({ type: "select", value: 1 }, RACES)).toBe("1");
+    expect(parameterText({ type: "select", value: 1 }, SEASONS)).toBe("1");
     expect(parameterText({ type: "dimension", value: "NL" })).toBe("NL");
   });
 
   it("names three of a list and counts the rest", () => {
-    expect(parameterText({ type: "select", value: ["3", "2"] }, RACES)).toBe(
-      "Melbourne, Jeddah",
+    expect(parameterText({ type: "select", value: ["3", "2"] }, SEASONS)).toBe(
+      "Summer, Spring",
     );
     expect(
       parameterText({ type: "dimension", value: ["a", "b", "c", "d", "e"] }),
@@ -87,17 +87,17 @@ describe("parameterText", () => {
 
 describe("withLabels", () => {
   const parameters: Record<string, ParameterSpec> = {
-    race: { type: "select", label: "Race", options: { sql: "SELECT 1" } },
-    teams: { type: "dimension", model: "f1", dimension: "team" },
+    season: { type: "select", label: "Season", options: { sql: "SELECT 1" } },
+    regions: { type: "dimension", model: "stores", dimension: "region" },
   };
 
   it("names each parameter by its label, or its name", () => {
-    expect(withLabels("Laps, $race, $teams, $other", parameters)).toBe(
-      "Laps, Race, teams, $other",
+    expect(withLabels("Weeks, $season, $regions, $other", parameters)).toBe(
+      "Weeks, Season, regions, $other",
     );
   });
 
   it("uses names where the parameters are not known", () => {
-    expect(withLabels("Laps, $race, $$5")).toBe("Laps, race, $5");
+    expect(withLabels("Weeks, $season, $$5")).toBe("Weeks, season, $5");
   });
 });

@@ -6,30 +6,30 @@ describe("TableWidget", () => {
   it("reads a column as its format says, under its label", () => {
     render(
       <TableWidget
-        label="Laps"
+        label="Weeks"
         truncated={false}
         columns={[
-          { name: "driver", type: "VARCHAR", role: null },
+          { name: "store", type: "VARCHAR", role: null },
           {
-            name: "lap_duration",
+            name: "wait_time",
             type: "DOUBLE",
             role: null,
-            label: "Lap time",
+            label: "Wait time",
             format: "duration",
             style: "clock",
             decimals: 3,
           },
           { name: "share", type: "DOUBLE", role: null, decimals: 1 },
         ]}
-        data={[["VER", 81.346, 0.25]]}
+        data={[["ROM", 81.346, 0.25]]}
       />,
     );
 
     expect(
       screen.getAllByRole("columnheader").map((th) => th.textContent),
-    ).toEqual(["driver", "Lap time", "share"]);
+    ).toEqual(["store", "Wait time", "share"]);
     expect(screen.getAllByRole("cell").map((td) => td.textContent)).toEqual([
-      "VER",
+      "ROM",
       "1:21.346",
       "0.3",
     ]);

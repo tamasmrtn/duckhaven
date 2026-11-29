@@ -34,7 +34,7 @@ describe("formatValue", () => {
   });
 
   it("drops thousands separators for a number that names a thing", () => {
-    // A lap or a year: 2024, not 2,024.
+    // A week or a year: 2024, not 2,024.
     expect(formatValue(2024, {}, { grouping: false })).toBe("2024");
     expect(formatValue(2024, {})).toBe("2,024");
   });
@@ -62,15 +62,15 @@ describe("formatValue", () => {
   });
 
   it("reads a duration as a clock when its column says so", () => {
-    const lap = { format: "duration" as const, style: "clock" as const };
-    expect(formatValue(81.346, { ...lap, decimals: 3 })).toBe("1:21.346");
-    expect(formatValue("81.3", { ...lap, decimals: 3 })).toBe("1:21.300");
-    expect(formatValue(81.346, lap)).toBe("1:21");
+    const week = { format: "duration" as const, style: "clock" as const };
+    expect(formatValue(81.346, { ...week, decimals: 3 })).toBe("1:21.346");
+    expect(formatValue("81.3", { ...week, decimals: 3 })).toBe("1:21.300");
+    expect(formatValue(81.346, week)).toBe("1:21");
     // A tick keeps the fraction it has and no more.
-    expect(formatValue(80, { ...lap, decimals: 3 }, { trim: true })).toBe(
+    expect(formatValue(80, { ...week, decimals: 3 }, { trim: true })).toBe(
       "1:20",
     );
-    expect(formatValue(80.5, lap, { trim: true })).toBe("1:20.5");
+    expect(formatValue(80.5, week, { trim: true })).toBe("1:20.5");
   });
 
   it("fixes the decimals a column asks for, except on a tick", () => {

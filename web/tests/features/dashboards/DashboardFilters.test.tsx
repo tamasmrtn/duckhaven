@@ -24,11 +24,11 @@ const PARAMETERS: Record<string, ParameterSpec> = {
   },
   weeks: { type: "range", label: "Weeks", min: 1, max: 52, default: [1, 26] },
   trials: { type: "boolean", label: "Include trials" },
-  race: {
+  season: {
     type: "select",
-    label: "Race",
+    label: "Season",
     required: true,
-    options: { sql: "SELECT key AS value, name AS label FROM races" },
+    options: { sql: "SELECT key AS value, name AS label FROM seasons" },
   },
   store: {
     type: "select",
@@ -59,11 +59,11 @@ const LISTS: Record<string, RunParameter> = {
     { value: "enterprise" },
   ]),
   regions: list("regions", null, { state: "no_access" }),
-  race: list(
-    "race",
+  season: list(
+    "season",
     [
-      { value: 3, label: "Melbourne" },
-      { value: 2, label: "Jeddah" },
+      { value: 3, label: "Summer" },
+      { value: 2, label: "Spring" },
     ],
     { value: 3 },
   ),
@@ -138,7 +138,7 @@ describe("DashboardFilters", () => {
     await user.click(screen.getByRole("combobox", { name: "Plans" }));
     expect(await screen.findByText("Loading…")).toBeInTheDocument();
     // A required select with no value yet waits for the first option.
-    expect(screen.getByRole("combobox", { name: "Race" })).toHaveTextContent(
+    expect(screen.getByRole("combobox", { name: "Season" })).toHaveTextContent(
       "Loading…",
     );
   });
@@ -146,17 +146,17 @@ describe("DashboardFilters", () => {
   it("shows the option a required select took, by its label, and offers no All", async () => {
     const user = userEvent.setup();
     const onChange = filters();
-    const race = screen.getByRole("combobox", { name: "Race" });
-    expect(race).toHaveTextContent("Melbourne");
+    const season = screen.getByRole("combobox", { name: "Season" });
+    expect(season).toHaveTextContent("Summer");
 
-    await user.click(race);
+    await user.click(season);
     expect(screen.queryByRole("option", { name: "All" })).toBeNull();
     // Search finds an option by its label.
-    await user.type(screen.getByPlaceholderText("Search…"), "jed");
-    expect(screen.queryByRole("option", { name: "Melbourne" })).toBeNull();
-    await user.click(screen.getByRole("option", { name: "Jeddah" }));
+    await user.type(screen.getByPlaceholderText("Search…"), "spr");
+    expect(screen.queryByRole("option", { name: "Summer" })).toBeNull();
+    await user.click(screen.getByRole("option", { name: "Spring" }));
     // One value applies at once, as the option's own value.
-    expect(onChange).toHaveBeenLastCalledWith({ "p.race": 2 });
+    expect(onChange).toHaveBeenLastCalledWith({ "p.season": 2 });
   });
 
   it("says when a list holds only its first thousand", async () => {

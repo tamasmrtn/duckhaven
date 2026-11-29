@@ -22,7 +22,7 @@ describe("niceStep", () => {
 
 describe("niceDomain", () => {
   it("fits the values, not zero", () => {
-    // Lap times sit far from zero; a zero-based axis flattens every line.
+    // Wait times sit far from zero; a zero-based axis flattens every line.
     expect(niceDomain(81.2, 99.7)).toEqual({ domain: [80, 100], step: 5 });
   });
 

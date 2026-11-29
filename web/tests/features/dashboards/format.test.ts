@@ -33,7 +33,7 @@ describe("formatValue", () => {
   });
 
   it("drops thousands separators for a number that names a thing", () => {
-    // A lap or a year: 2024, not 2,024.
+    // A week or a year: 2024, not 2,024.
     expect(formatValue(2024, {}, { grouping: false })).toBe("2024");
     expect(formatValue(2024, {})).toBe("2,024");
   });

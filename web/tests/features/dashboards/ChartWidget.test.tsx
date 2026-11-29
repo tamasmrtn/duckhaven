@@ -18,16 +18,16 @@ vi.mock("recharts", async (importOriginal) => {
   };
 });
 
-/** An SQL line over a number axis: a lap, or a year. */
+/** An SQL line over a number axis: a week, or a year. */
 function numbered(type: string, data: Cell[][]): RunWidget {
   return {
     type: "widget",
-    id: "laps",
+    id: "weeks",
     state: "ok",
     scope: { window: null, compare_window: null, applied: [], skipped: [] },
     rows: {
       columns: [
-        { name: "lap", type, role: "dimension" },
+        { name: "week", type, role: "dimension" },
         { name: "seconds", type: "DOUBLE", role: "measure" },
       ],
       data,
@@ -36,7 +36,7 @@ function numbered(type: string, data: Cell[][]): RunWidget {
     },
     chart: {
       type: "line",
-      x: { field: "lap", kind: "number" },
+      x: { field: "week", kind: "number" },
       y: [{ field: "seconds", label: "seconds" }],
       series: null,
       stack: false,
@@ -47,25 +47,25 @@ function numbered(type: string, data: Cell[][]): RunWidget {
   };
 }
 
-/** Two drivers over laps, one pit stop each, each named at the end of its line. */
-function racing(data: Cell[][]): RunWidget {
+/** Two stores over weeks, one promotion each, each named at the end of its line. */
+function stores(data: Cell[][]): RunWidget {
   const event = numbered("BIGINT", data);
   event.rows!.columns = [
-    { name: "lap", type: "BIGINT", role: "dimension" },
-    { name: "driver", type: "VARCHAR", role: "dimension" },
+    { name: "week", type: "BIGINT", role: "dimension" },
+    { name: "store", type: "VARCHAR", role: "dimension" },
     { name: "seconds", type: "DOUBLE", role: "measure" },
-    { name: "pit", type: "BOOLEAN", role: null },
-    { name: "stop", type: "DOUBLE", role: null },
-    { name: "acronym", type: "VARCHAR", role: null },
+    { name: "promo", type: "BOOLEAN", role: null },
+    { name: "discount", type: "DOUBLE", role: null },
+    { name: "code", type: "VARCHAR", role: null },
   ];
   event.chart = {
     ...event.chart!,
-    series: { field: "driver", keys: ["PER", "VER"] },
-    colors: { PER: 0 },
-    styles: { VER: { color: "#3671c6" } },
+    series: { field: "store", keys: ["MAD", "ROM"] },
+    colors: { MAD: 0 },
+    styles: { ROM: { color: "#3671c6" } },
     markers: [
-      { type: "point", when: "pit", label: "Pit stop", size: "stop" },
-      { type: "end", label: "acronym" },
+      { type: "point", when: "promo", label: "Promotion", size: "discount" },
+      { type: "end", label: "code" },
     ],
   };
   return event;
@@ -116,7 +116,7 @@ function weekly(partial: string[]): RunWidget {
 
 describe("ChartWidget", () => {
   it("draws a number axis to scale, smallest first", () => {
-    // Wide integers arrive as text, which would put lap 10 before lap 9.
+    // Wide integers arrive as text, which would put week 10 before week 9.
     const { container } = render(
       <ChartWidget
         event={numbered("BIGINT", [
@@ -124,11 +124,11 @@ describe("ChartWidget", () => {
           ["10", 80.9],
           ["2", 82.4],
         ])}
-        label="Lap times"
+        label="Wait times"
       />,
     );
 
-    // A tick a lap, smallest first, with lap 10 after lap 9.
+    // A tick a week, smallest first, with week 10 after week 9.
     expect(xTicks(container)).toEqual([
       "2",
       "3",
@@ -149,7 +149,7 @@ describe("ChartWidget", () => {
           ["1", 81.2],
           ["2", 99.7],
         ])}
-        label="Lap times"
+        label="Wait times"
       />,
     );
 
@@ -158,28 +158,28 @@ describe("ChartWidget", () => {
 
   it("draws a series in the colour its rows gave, in either theme", () => {
     const event = numbered("BIGINT", [
-      ["1", "VER", 80.1],
-      ["1", "PER", 80.9],
+      ["1", "ROM", 80.1],
+      ["1", "MAD", 80.9],
     ]);
     event.rows!.columns.splice(1, 0, {
-      name: "driver",
+      name: "store",
       type: "VARCHAR",
       role: "dimension",
     });
     event.rows!.data = [
-      ["1", "VER", 80.1],
-      ["1", "PER", 80.9],
-      ["2", "VER", 79.8],
-      ["2", "PER", 80.4],
+      ["1", "ROM", 80.1],
+      ["1", "MAD", 80.9],
+      ["2", "ROM", 79.8],
+      ["2", "MAD", 80.4],
     ];
     event.chart = {
       ...event.chart!,
-      series: { field: "driver", keys: ["PER", "VER"] },
-      colors: { PER: 0 },
-      styles: { VER: { color: "#3671c6" } },
+      series: { field: "store", keys: ["MAD", "ROM"] },
+      colors: { MAD: 0 },
+      styles: { ROM: { color: "#3671c6" } },
     };
     const { container } = render(
-      <ChartWidget event={event} label="Lap times" />,
+      <ChartWidget event={event} label="Wait times" />,
     );
 
     const strokes = [
@@ -189,19 +189,19 @@ describe("ChartWidget", () => {
   });
 
   it("marks a line only where the marker column is true", () => {
-    const event = racing([
-      ["1", "VER", 80.1, false, null, "VER"],
-      ["2", "VER", 99.3, true, 2.4, "VER"],
-      ["3", "VER", 80.4, false, null, "VER"],
-      ["1", "PER", 80.9, false, null, "PER"],
-      ["2", "PER", 80.6, false, null, "PER"],
-      ["3", "PER", 98.8, true, 3.1, "PER"],
+    const event = stores([
+      ["1", "ROM", 80.1, false, null, "ROM"],
+      ["2", "ROM", 99.3, true, 2.4, "ROM"],
+      ["3", "ROM", 80.4, false, null, "ROM"],
+      ["1", "MAD", 80.9, false, null, "MAD"],
+      ["2", "MAD", 80.6, false, null, "MAD"],
+      ["3", "MAD", 98.8, true, 3.1, "MAD"],
     ]);
     const { container } = render(
-      <ChartWidget event={event} label="Lap times" />,
+      <ChartWidget event={event} label="Wait times" />,
     );
 
-    // One mark each, ink ringed in its line's colour, the slower stop larger.
+    // One mark each, ink ringed in its line's colour, the deeper discount larger.
     const marks = [...container.querySelectorAll("circle")].map((c) => [
       c.getAttribute("stroke"),
       Number(c.getAttribute("r")),
@@ -213,13 +213,13 @@ describe("ChartWidget", () => {
   });
 
   it("names each line at its end in place of a legend", () => {
-    const event = racing([
-      ["1", "VER", 80.1, false, null, "VER"],
-      ["2", "VER", 80.0, false, null, "VER"],
-      ["1", "PER", 80.9, false, null, "PER"],
-      ["2", "PER", 80.6, false, null, "PER"],
+    const event = stores([
+      ["1", "ROM", 80.1, false, null, "ROM"],
+      ["2", "ROM", 80.0, false, null, "ROM"],
+      ["1", "MAD", 80.9, false, null, "MAD"],
+      ["2", "MAD", 80.6, false, null, "MAD"],
     ]);
-    render(<ChartWidget event={event} label="Lap times" />);
+    render(<ChartWidget event={event} label="Wait times" />);
 
     const plot = screen.getByTestId("widget-chart");
     expect(plot.querySelectorAll("text")).not.toHaveLength(0);
@@ -227,28 +227,28 @@ describe("ChartWidget", () => {
       [...plot.querySelectorAll("g[aria-hidden] text")].map(
         (t) => t.textContent,
       ),
-    ).toEqual(["PER", "VER"]);
+    ).toEqual(["MAD", "ROM"]);
     // The names say what the legend would.
     expect(screen.queryByRole("list")).toBeNull();
   });
 
   it("draws a dotted series in round dots, and its legend key the same", () => {
-    const event = racing([
-      ["1", "VER", 80.1, false, null, "VER"],
-      ["2", "VER", 80.0, false, null, "VER"],
-      ["1", "PER", 80.9, false, null, "PER"],
-      ["2", "PER", 80.6, false, null, "PER"],
+    const event = stores([
+      ["1", "ROM", 80.1, false, null, "ROM"],
+      ["2", "ROM", 80.0, false, null, "ROM"],
+      ["1", "MAD", 80.9, false, null, "MAD"],
+      ["2", "MAD", 80.6, false, null, "MAD"],
     ]);
     event.chart = {
       ...event.chart!,
       styles: {
-        VER: { color: "#3671c6" },
-        PER: { color: "#3671c6", dash: "dotted" },
+        ROM: { color: "#3671c6" },
+        MAD: { color: "#3671c6", dash: "dotted" },
       },
       markers: [],
     };
     const { container } = render(
-      <ChartWidget event={event} label="Lap times" />,
+      <ChartWidget event={event} label="Wait times" />,
     );
 
     const dashes = [

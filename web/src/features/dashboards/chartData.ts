@@ -20,7 +20,7 @@ export interface ChartSeries {
   measure: ChartMeasure;
 }
 
-/** A point marked by a marker layer, such as a pit stop. */
+/** A point marked by a marker layer, such as a promotion. */
 export interface Mark {
   /** The layer's place among the point layers, which sets how it is drawn. */
   layer: number;
@@ -135,8 +135,8 @@ export function chartData(
     // ISO dates and timestamps sort as text.
     data.sort((a, b) => (a.x < b.x ? -1 : a.x > b.x ? 1 : 0));
   } else if (chart.x?.kind === "number") {
-    // Wide integers and decimals arrive as text, which would put lap 10 before
-    // lap 9. A row with no number there has no place on the axis; the table
+    // Wide integers and decimals arrive as text, which would put week 10 before
+    // week 9. A row with no number there has no place on the axis; the table
     // view still has it.
     data = data.flatMap((d) => {
       const n = toNumber(d.x);

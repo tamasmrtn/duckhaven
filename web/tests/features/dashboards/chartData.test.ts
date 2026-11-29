@@ -103,41 +103,41 @@ describe("chartData", () => {
   it("marks the points a marker column picks, sized by another", () => {
     const { marks, series } = chartData(
       spec({
-        x: { field: "lap", kind: "number" },
-        series: { field: "driver", keys: ["PER", "VER"] },
+        x: { field: "week", kind: "number" },
+        series: { field: "store", keys: ["MAD", "ROM"] },
         markers: [
           {
             type: "point",
-            when: "pit",
-            label: "Pit stop",
-            size: "stop",
-            tooltip: ["stop"],
+            when: "promo",
+            label: "Promotion",
+            size: "discount",
+            tooltip: ["discount"],
           },
-          { type: "end", label: "acronym" },
+          { type: "end", label: "code" },
         ],
       }),
       [
-        { name: "lap", type: "BIGINT", role: "dimension" },
-        { name: "driver", type: "VARCHAR", role: "dimension" },
+        { name: "week", type: "BIGINT", role: "dimension" },
+        { name: "store", type: "VARCHAR", role: "dimension" },
         { name: "revenue", type: "DOUBLE", role: "measure" },
-        { name: "pit", type: "BOOLEAN", role: null },
-        { name: "stop", type: "DOUBLE", role: null },
-        { name: "acronym", type: "VARCHAR", role: null },
+        { name: "promo", type: "BOOLEAN", role: null },
+        { name: "discount", type: "DOUBLE", role: null },
+        { name: "code", type: "VARCHAR", role: null },
       ],
       [
-        ["1", "VER", 80, false, null, null],
-        ["2", "VER", 99, true, 2, "VER"],
-        ["2", "PER", 98, true, 4, "PER"],
+        ["1", "ROM", 80, false, null, null],
+        ["2", "ROM", 99, true, 2, "ROM"],
+        ["2", "MAD", 98, true, 4, "MAD"],
       ],
     );
 
-    expect(series.map((s) => s.endLabel)).toEqual(["PER", "VER"]);
+    expect(series.map((s) => s.endLabel)).toEqual(["MAD", "ROM"]);
     expect(marks.get("s1")?.get("2")).toEqual([
       {
         layer: 0,
-        label: "Pit stop",
+        label: "Promotion",
         r: 3,
-        details: [{ name: "stop", value: 2 }],
+        details: [{ name: "discount", value: 2 }],
       },
     ]);
     expect(marks.get("s0")?.get("2")?.[0].r).toBe(6);
@@ -184,9 +184,9 @@ describe("chartData", () => {
 
   it("draws a number axis smallest first, as numbers", () => {
     const { data } = chartData(
-      spec({ x: { field: "lap", kind: "number" } }),
+      spec({ x: { field: "week", kind: "number" } }),
       [
-        { name: "lap", type: "BIGINT", role: "dimension" },
+        { name: "week", type: "BIGINT", role: "dimension" },
         { name: "revenue", type: "DOUBLE", role: "measure" },
       ],
       [
@@ -197,7 +197,7 @@ describe("chartData", () => {
       ],
     );
 
-    // As text, "10" sorts before "9". A row with no lap has no place on the
+    // As text, "10" sorts before "9". A row with no week has no place on the
     // axis, and the table view keeps it.
     expect(data.map((d) => d.xn)).toEqual([2, 9, 10]);
     expect(data.map((d) => d.x)).toEqual(["2", "9", "10"]);
@@ -205,19 +205,19 @@ describe("chartData", () => {
 
   it("keeps a category axis in the query's order", () => {
     const { data } = chartData(
-      spec({ x: { field: "lap", kind: "category" } }),
+      spec({ x: { field: "week", kind: "category" } }),
       [
-        { name: "lap", type: "VARCHAR", role: "dimension" },
+        { name: "week", type: "VARCHAR", role: "dimension" },
         { name: "revenue", type: "DOUBLE", role: "measure" },
       ],
       [
-        ["Out lap", 95],
-        ["Flying lap", 80],
-        ["In lap", 99],
+        ["Opening week", 95],
+        ["Regular week", 80],
+        ["Closing week", 99],
       ],
     );
 
-    expect(data.map((d) => d.x)).toEqual(["Out lap", "Flying lap", "In lap"]);
+    expect(data.map((d) => d.x)).toEqual(["Opening week", "Regular week", "Closing week"]);
   });
 
   it("draws one series per measure when nothing splits the chart", () => {

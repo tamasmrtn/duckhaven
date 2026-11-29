@@ -1,7 +1,8 @@
-import { useMemo, type CSSProperties, type MouseEvent } from "react";
+import { useMemo, useState, type CSSProperties, type MouseEvent } from "react";
 import {
   Bar,
   BarChart,
+  Brush,
   CartesianGrid,
   LabelList,
   Line,
@@ -79,6 +80,9 @@ const LEADER = 16;
 const CHART_HEIGHT = 224;
 /** A facet panel: small enough that three fit a row and a few rows a screen. */
 const PANEL_HEIGHT = 160;
+/** The zoom brush under a number axis, for a line of more than ZOOM_POINTS. */
+const BRUSH_HEIGHT = 24;
+const ZOOM_POINTS = 10;
 
 /** Bars with this many or fewer carry their value at the tip. */
 const LABELLED_BARS = 12;
@@ -321,6 +325,21 @@ export function ChartWidget({
         : { ...chartData(chart, rows.columns, rows.data), panels: null },
     [chart, rows, faceted],
   );
+  // A line over numbers, such as laps, zooms with a brush under its axis.
+  // The zoom is the reader's own: it resets when the rows change and stays
+  // out of the address.
+  const brushable =
+    chart.type === "line" &&
+    chart.x?.kind === "number" &&
+    !faceted &&
+    data.length > ZOOM_POINTS;
+  const [zoom, setZoom] = useState<[number, number] | null>(null);
+  const [zoomed, setZoomed] = useState(data);
+  if (zoomed !== data) {
+    setZoomed(data);
+    setZoom(null);
+  }
+  const shown = brushable && zoom ? data.slice(zoom[0], zoom[1] + 1) : data;
   const cells = useMemo(
     () => categoryValues(chart, rows.columns, rows.data),
     [chart, rows],
@@ -424,7 +443,7 @@ export function ChartWidget({
     chart.type === "line" &&
     own.length > 0 &&
     own.every((s) => s.endLabel !== null)
-      ? lastValues(data, own).flatMap((y, i) =>
+      ? lastValues(shown, own).flatMap((y, i) =>
           y === null
             ? []
             : [{ y, text: own[i].endLabel!, color: colorOf.get(own[i].key)! }],
@@ -439,9 +458,9 @@ export function ChartWidget({
     ...panelEnds.map((e) => e?.length ?? 0),
   );
   const base = panels ? PANEL_HEIGHT : CHART_HEIGHT;
-  const height = labelled
-    ? Math.max(base, LABEL_GAP * (tallest - 1) + 48)
-    : base;
+  const height =
+    (labelled ? Math.max(base, LABEL_GAP * (tallest - 1) + 48) : base) +
+    (brushable ? BRUSH_HEIGHT + 8 : 0);
   const labelWidth = labelled
     ? Math.max(0, ...named.map((e) => textWidth(e.text))) + LEADER + 6
     : 0;
@@ -468,7 +487,7 @@ export function ChartWidget({
   const clock = format.format === "duration" && format.style === "clock";
   const fit =
     chart.type === "line" || chart.type === "bar"
-      ? fitted(data, series, {
+      ? fitted(shown, series, {
           clock,
           bar: chart.type === "bar",
           stacked: chart.stack,
@@ -584,8 +603,8 @@ export function ChartWidget({
               type: "number" as const,
               domain: ["dataMin", "dataMax"],
               ticks:
-                data.length > 0
-                  ? ticksWithin(data[0].xn!, data[data.length - 1].xn!, {
+                shown.length > 0
+                  ? ticksWithin(shown[0].xn!, shown[shown.length - 1].xn!, {
                       whole,
                       step: chart.x?.tick_interval,
                     })
@@ -695,6 +714,29 @@ export function ChartWidget({
         />
       ))}
       {plotEnds && <EndLabels items={plotEnds} />}
+      {brushable && (
+        <Brush
+          dataKey="xn"
+          height={BRUSH_HEIGHT}
+          travellerWidth={8}
+          stroke="var(--border-strong)"
+          fill="var(--bg-surface)"
+          // The axis ticks and the handles' name say the span; text beside
+          // a handle at the edge would be cut off.
+          tickFormatter={() => ""}
+          startIndex={zoom?.[0] ?? 0}
+          endIndex={zoom?.[1] ?? data.length - 1}
+          onChange={({ startIndex, endIndex }) =>
+            setZoom(
+              startIndex === 0 && endIndex === data.length - 1
+                ? null
+                : [startIndex, endIndex],
+            )
+          }
+          // Both handles take this name: what they zoom, and the span shown.
+          ariaLabel={`Zoom ${chart.x?.title ?? chart.x?.field}, ${numberTick(shown[0]?.xn)} to ${numberTick(shown[shown.length - 1]?.xn)}`}
+        />
+      )}
     </LineChart>
   );
 

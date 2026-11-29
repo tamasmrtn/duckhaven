@@ -180,6 +180,36 @@ describe("ChartWidget", () => {
     ]);
   });
 
+  it("zooms a number axis with the brush under it, from the keyboard too", () => {
+    const laps = Array.from({ length: 12 }, (_, i): Cell[] => [
+      String(i + 1),
+      80 + i,
+    ]);
+    const { container } = render(
+      <ChartWidget event={numbered("BIGINT", laps)} label="Lap times" />,
+    );
+    const [from] = screen.getAllByRole("slider");
+    expect(from).toHaveAccessibleName("Zoom lap, 1 to 12");
+    expect(xTicks(container)[0]).toBe("2");
+
+    for (let i = 0; i < 4; i++) fireEvent.keyDown(from, { key: "ArrowRight" });
+
+    expect(screen.getAllByRole("slider")[0]).toHaveAccessibleName(
+      "Zoom lap, 5 to 12",
+    );
+    expect(xTicks(container)[0]).toBe("5");
+    // The value axis fits the laps in view, 84 to 91 seconds.
+    expect(ticks(container, "left")).toEqual(["84", "86", "88", "90", "92"]);
+  });
+
+  it("offers no zoom where the axis is not a number, or the line is short", () => {
+    render(<ChartWidget event={weekly([])} label="Revenue" />);
+    expect(screen.queryByRole("slider")).toBeNull();
+    const ten = Array.from({ length: 10 }, (_, i): Cell[] => [String(i), 80]);
+    render(<ChartWidget event={numbered("BIGINT", ten)} label="Lap times" />);
+    expect(screen.queryByRole("slider")).toBeNull();
+  });
+
   it("splits a line into a panel per team, the other teams' lines in grey", () => {
     render(<ChartWidget event={teams()} label="Lap times" />);
 
@@ -202,6 +232,8 @@ describe("ChartWidget", () => {
     expect(screen.getByTestId("widget-chart")).toHaveAccessibleName(
       /In 2 panels, one per team: Ferrari, Red Bull\.$/,
     );
+    // Panels draw a shared axis, so none zooms alone.
+    expect(screen.queryByRole("slider")).toBeNull();
   });
 
   it("names each panel's own lines at their ends, with no legend", () => {

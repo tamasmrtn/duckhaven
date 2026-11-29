@@ -129,19 +129,19 @@ binds its `$name` placeholders to parameters, and `columns` says what to draw:
 
 `columns` is `{value: <col>}` for a kpi, `{x: <time or number>, y: [<col>], series: <col>}` for
 a line and `{x: <col>, y: [<col>]}` for a bar; a table takes none. A line's x draws by its
-type: a date as time, a number such as a lap to scale, other text in the SQL's order.
+type: a date as time, a number such as a week to scale, other text in the SQL's order.
 `$period.start` is the window's first day and `$period.end` the day after it. Both are NULL
 while the window is all time, so write filters where NULL means no filter.
 
 An sql line split by `series` draws its 8 largest series; `series_limit` (up to 24) draws more,
 and those past 8 are grey unless `columns.color` names a column of `#rrggbb` colours.
 `columns.dash` names a column of `solid` or `dotted`. `markers` marks points where a BOOLEAN
-column is true, `{when: <col>, label: Pit stop, size: <col>, tooltip: [<col>]}`, and
+column is true, `{when: <col>, label: Promotion, size: <col>, tooltip: [<col>]}`, and
 `{at: last, label: <col>}` names each line at its end instead of a legend. Pick colours with
 3:1 contrast on white and on near-black; `preview_dashboard` says which do not.
 
 `formats` says how an sql widget's columns read, by name:
-`{lap_time: {label: Lap time, format: duration, style: clock, decimals: 3}}` reads 1:21.346. Use
+`{wait_time: {label: Wait time, format: duration, style: clock, decimals: 3}}` reads 1:21.346. Use
 it rather than formatting in SQL, which turns numbers into text a chart cannot draw. A line or
 bar takes `x_axis: {title}` and `y_axis: {title, tick_interval, min, max}`; a bar's y_axis takes
 no min, and only an sql line's x_axis takes a tick_interval.

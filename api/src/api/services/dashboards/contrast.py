@@ -1,6 +1,6 @@
 """Whether a series' own colour can be seen and told apart.
 
-A colour a result column gives is drawn as given, so a team's yellow stays its
+A colour a result column gives is drawn as given, so a region's yellow stays its
 yellow. These checks are advice for whoever writes the dashboard: a preview, a
 draft, or a chart the assistant drew. A published view never shows them.
 
@@ -19,7 +19,7 @@ MIN_DELTA_E = 5.0
 
 
 def few(names: Iterable[str], noun: str = "") -> str:
-    """Up to three names, and how many more: "VER, PER, HAM and 2 more"."""
+    """Up to three names, and how many more: "ROM, MAD, DUB and 2 more"."""
     names = [n or "(none)" for n in names]
     if len(names) <= 3:
         return " and ".join(filter(None, [", ".join(names[:-1]), names[-1]])) if names else ""
@@ -64,7 +64,7 @@ def delta_e(a: str, b: str) -> float:
 def colour_problems(styles: Mapping[str, tuple[str, str]]) -> list[str]:
     """What makes the series in ``styles`` (key to colour and line style) hard to
     see or to tell apart: a colour under 3:1 on either theme's surface, and two
-    series in nearly one colour and the same line style. Teammates in one colour,
+    series in nearly one colour and the same line style. Two stores in one colour,
     one solid and one dotted, are told apart by their line."""
     notes = []
     for theme, surface in SURFACES.items():

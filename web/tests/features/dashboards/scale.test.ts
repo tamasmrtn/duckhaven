@@ -90,6 +90,15 @@ describe("ticksWithin", () => {
     expect(ticksWithin(0, 1)).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1]);
   });
 
+  it("steps a whole-number axis by whole numbers", () => {
+    expect(ticksWithin(10, 30, { whole: true })).toEqual([
+      10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30,
+    ]);
+    expect(ticksWithin(10, 30)).toEqual([
+      10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30,
+    ]);
+  });
+
   it("puts one tick on an axis with one value", () => {
     expect(ticksWithin(7, 7, { whole: true })).toEqual([7]);
   });

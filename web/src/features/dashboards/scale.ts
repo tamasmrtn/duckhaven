@@ -78,7 +78,8 @@ export function stepTicks([lo, hi]: [number, number], step: number): number[] {
 
 /**
  * Round ticks inside `[min, max]`, for an axis drawn edge to edge such as a
- * lap axis: 2, 4, 6 … 12 for laps 1 to 12. `whole` keeps the step at 1 or more.
+ * lap axis: 2, 4, 6 … 12 for laps 1 to 12. `whole` keeps the step a whole
+ * number, 1 or more: laps 10 to 30 tick every 2, never every 2.5.
  */
 export function ticksWithin(
   min: number,
@@ -92,7 +93,9 @@ export function ticksWithin(
   const step =
     asked && (max - min) / asked <= MAX_TICKS
       ? asked
-      : Math.max(whole ? 1 : 0, niceStep(max - min, target));
+      : whole
+        ? Math.max(1, Math.floor(niceStep(max - min, target)))
+        : niceStep(max - min, target);
   return inside(min, max, step);
 }
 

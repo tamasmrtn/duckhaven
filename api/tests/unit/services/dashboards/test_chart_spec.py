@@ -85,7 +85,7 @@ def test_a_line_plots_time_and_splits_by_its_dimension():
 
 
 def test_an_sql_line_reads_up_to_five_thousand_rows():
-    chart = chart_spec(widget("line", sql="select 1", columns={"x": "lap", "y": ["seconds"]}))
+    chart = chart_spec(widget("line", sql="select 1", columns={"x": "week", "y": ["seconds"]}))
     assert chart.limits.rows == 5000
 
 

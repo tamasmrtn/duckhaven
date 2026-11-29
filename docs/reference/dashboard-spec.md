@@ -249,7 +249,7 @@ An SQL line's `markers` list, of up to 4, marks points and names lines from resu
 | Marker | Keys | Draws |
 |---|---|---|
 | A point layer | `when`, a `BOOLEAN` column; optional `label`, `size` (a number column) and `tooltip` (up to 5 columns) | A dot on each line wherever `when` is true, from 3 to 6 pixels across as `size` grows. The tooltip names the layer's `label`, or the column, and lists the `tooltip` columns. |
-| An end label | `at: last` and `label`, a column; at most one, and the line needs `series` | Each series' first `label` value beside its last point, nudged apart so none overlap. The labels replace the legend, and the chart grows until they fit. |
+| An end label | `at: last` and `label`, a column; at most one, and the line needs `series` | Each series' first `label` value right of the plot, level with the series' last value and nudged apart so none overlap. A line that stops early, such as a car that retired, is named at the same edge. The labels replace the legend, and the chart grows until they fit. |
 
 A marker whose column the result lacks, or whose `when` is not `BOOLEAN`, is left out and named under the widget. A
 query widget's line takes no markers.

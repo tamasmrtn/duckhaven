@@ -260,6 +260,30 @@ query widget's line takes no markers.
     - {at: last, label: name_acronym}
 ```
 
+### Facets
+
+An SQL line's `facet` draws a panel per value of a result column, such as one per team, in place of one crowded chart:
+
+| Key | Required | Meaning |
+|---|---|---|
+| `by` | Yes | The column whose values each get a panel. |
+| `per_row` | No | Panels side by side on a wide page, 1 to 6, 3 if left out. A phone shows one a row. |
+
+The panels come in name order, with a missing value last, up to 24. Past that, the widget says so and its table view
+has every row. All panels share the x axis and the value range, so their lines compare by eye. Each panel draws its own
+series in colour, and the other panels' lines thin and grey behind them; its tooltip lists only its own. With an
+`at: last` marker each panel names its own lines, and otherwise one legend serves every panel. A `by` column the result
+lacks draws the line whole, and the widget says so. A query widget's line takes no `facet`.
+
+```yaml
+- id: by_team
+  type: line
+  title: Lap times by team
+  sql: SELECT lap, driver, team_name, lap_duration FROM f1.marts.laps;
+  columns: {x: lap, y: [lap_duration], series: driver}
+  facet: {by: team_name, per_row: 4}
+```
+
 ### Axes
 
 A `line` or `bar` can title its axes and fix its value axis:

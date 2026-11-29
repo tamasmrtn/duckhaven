@@ -141,6 +141,8 @@ and those past 8 are grey unless `columns.color` names a column of `#rrggbb` col
 column is true, `{when: <col>, label: Pit stop, size: <col>, tooltip: [<col>]}`, and
 `{at: last, label: <col>}` names each line at its end instead of a legend. Pick colours with
 3:1 contrast on white and on near-black; `preview_dashboard` says which do not.
+`facet: {by: <col>, per_row: 3}` splits an sql line into a panel per value, up to 24, on shared
+axes, each drawing the other panels' lines in grey: lap times by team.
 
 `formats` says how an sql widget's columns read, by name:
 `{lap_time: {label: Lap time, format: duration, style: clock, decimals: 3}}` reads 1:21.346. Use

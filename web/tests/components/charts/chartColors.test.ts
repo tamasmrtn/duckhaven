@@ -58,9 +58,9 @@ describe('chart colors', () => {
   })
 
   it('names a line in its own colour where that reads, and in a deeper shade where it does not', () => {
-    // Red Bull's blue reads on both surfaces as it is.
+    // A mid blue reads on both surfaces as it is.
     expect(legible('#3671c6', false)).toBe('#3671c6')
-    // Mercedes' teal is 1.3:1 on the light surface: it deepens toward the ink
+    // A pale teal is 1.3:1 on the light surface: it deepens toward the ink
     // until it reads, and keeps its own hue rather than turning grey.
     const teal = legible('#27f4d2', false)
     expect(contrast(teal, '#f8fafc')).toBeGreaterThanOrEqual(4.5)

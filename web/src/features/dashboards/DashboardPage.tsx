@@ -206,7 +206,7 @@ export function useWidgetContext(
 
 /**
  * Takes out of the search the values a narrowed list stops offering, once the
- * run lists what it offers: drivers of a team no longer chosen.
+ * run lists what it offers: stores of a region no longer chosen.
  */
 export function usePruning(
   search: DashboardSearch,

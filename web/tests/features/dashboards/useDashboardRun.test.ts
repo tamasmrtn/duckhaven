@@ -144,31 +144,31 @@ describe("a run's view", () => {
       { kind: "begin" },
       {
         kind: "event",
-        event: { ...START, parameters: [param("teams"), param("drivers")] },
+        event: { ...START, parameters: [param("regions"), param("stores")] },
       },
-      { kind: "event", event: listed("teams", "T1") },
-      { kind: "event", event: listed("drivers", "VER") },
+      { kind: "event", event: listed("regions", "T1") },
+      { kind: "event", event: listed("stores", "ROM") },
     );
-    expect(first.listed).toEqual(["teams", "drivers"]);
+    expect(first.listed).toEqual(["regions", "stores"]);
 
     // A new run keeps the lists on screen, but has listed nothing yet.
     const again = reduce(first, { kind: "begin" });
-    expect(again.parameters.teams).toEqual(listed("teams", "T1"));
+    expect(again.parameters.regions).toEqual(listed("regions", "T1"));
     expect(again.listed).toEqual([]);
 
     const dropped = after(
       { kind: "begin" },
       {
         kind: "event",
-        event: { ...START, parameters: [param("teams"), param("drivers")] },
+        event: { ...START, parameters: [param("regions"), param("stores")] },
       },
-      { kind: "event", event: listed("drivers", "VER") },
+      { kind: "event", event: listed("stores", "ROM") },
       { kind: "begin" },
-      { kind: "event", event: { ...START, parameters: [param("teams")] } },
-      { kind: "event", event: listed("teams", "T2") },
+      { kind: "event", event: { ...START, parameters: [param("regions")] } },
+      { kind: "event", event: listed("regions", "T2") },
     );
-    expect(Object.keys(dropped.parameters)).toEqual(["teams"]);
-    expect(dropped.listed).toEqual(["teams"]);
+    expect(Object.keys(dropped.parameters)).toEqual(["regions"]);
+    expect(dropped.listed).toEqual(["regions"]);
   });
 });
 

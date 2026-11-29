@@ -417,16 +417,16 @@ describe("DashboardPage", () => {
 
 describe("a list narrowed by another filter", () => {
   const PARAMS: Record<string, ParameterSpec> = {
-    teams: { type: "dimension", model: "f1", dimension: "team" },
-    driver: { type: "dimension", model: "f1", dimension: "driver" },
+    regions: { type: "dimension", model: "stores", dimension: "region" },
+    store: { type: "dimension", model: "stores", dimension: "store" },
   };
-  const view = (drivers: string[], listed: string[]): RunView => ({
+  const view = (stores: string[], listed: string[]): RunView => ({
     running: true,
     start: {
       type: "start",
       run_id: "r",
       dashboard: {
-        name: "f1",
+        name: "stores",
         version: 1,
         spec_hash: "h",
         draft: false,
@@ -435,19 +435,19 @@ describe("a list narrowed by another filter", () => {
       today: "2026-11-28",
       timezone: "UTC",
       parameters: [
-        { name: "teams", type: "dimension", value: "T2", window: null },
-        { name: "driver", type: "dimension", value: "VER", window: null },
+        { name: "regions", type: "dimension", value: "T2", window: null },
+        { name: "store", type: "dimension", value: "ROM", window: null },
       ],
       widgets: [],
     },
     widgets: {},
     waiting: [],
     parameters: {
-      driver: {
+      store: {
         type: "parameter",
-        name: "driver",
+        name: "store",
         state: "ok",
-        options: drivers.map((value) => ({ value })),
+        options: stores.map((value) => ({ value })),
         bounds: null,
         truncated: false,
       },
@@ -459,15 +459,15 @@ describe("a list narrowed by another filter", () => {
 
   it("lets go of a value the run no longer offers, once it lists them", () => {
     const setSearch = vi.fn();
-    const search = { "p.teams": "T2", "p.driver": "VER" };
+    const search = { "p.regions": "T2", "p.store": "ROM" };
     const { rerender } = renderHook(
       ({ run }) => usePruning(search, PARAMS, run, setSearch),
       // A new run has listed nothing yet; the last run's list says nothing of it.
-      { initialProps: { run: view(["HAM"], []) } },
+      { initialProps: { run: view(["DUB"], []) } },
     );
     expect(setSearch).not.toHaveBeenCalled();
 
-    rerender({ run: view(["HAM"], ["driver"]) });
-    expect(setSearch).toHaveBeenCalledExactlyOnceWith({ "p.teams": "T2" });
+    rerender({ run: view(["DUB"], ["store"]) });
+    expect(setSearch).toHaveBeenCalledExactlyOnceWith({ "p.regions": "T2" });
   });
 });

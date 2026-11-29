@@ -78,8 +78,8 @@ export function stepTicks([lo, hi]: [number, number], step: number): number[] {
 
 /**
  * Round ticks inside `[min, max]`, for an axis drawn edge to edge such as a
- * lap axis: 2, 4, 6 … 12 for laps 1 to 12. `whole` keeps the step a whole
- * number, 1 or more: laps 10 to 30 tick every 2, never every 2.5.
+ * week axis: 2, 4, 6 … 12 for weeks 1 to 12. `whole` keeps the step a whole
+ * number, 1 or more: weeks 10 to 30 tick every 2, never every 2.5.
  */
 export function ticksWithin(
   min: number,

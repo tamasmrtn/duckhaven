@@ -86,7 +86,7 @@ export function contrast(a: string, b: string): number {
 /**
  * A series colour as text can take it: the colour itself where it reads at
  * 4.5:1 on the chart surface, otherwise mixed toward the theme's ink, a tenth
- * at a time, until it does. A pale team colour names its line in a deeper
+ * at a time, until it does. A pale series colour names its line in a deeper
  * shade of itself rather than in grey.
  */
 export function legible(color: string, dark: boolean): string {

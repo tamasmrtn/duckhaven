@@ -166,6 +166,9 @@ def test_the_encoding_says_how_a_widget_draws_in_one_line():
     assert encoding(laps) == (
         "line: x=week, y=revenue, series=region, styled from columns, marks=Pit stop, end labels"
     )
+    assert encoding({**line, "facet": {"field": "team", "per_row": 3, "keys": []}}) == (
+        "line: x=week, y=revenue, series=region, a panel per team"
+    )
     assert encoding({"type": "kpi", "y": [{"field": "revenue"}]}) == "kpi: value=revenue"
     assert encoding({"type": "table", "y": []}) == "table: every column"
 

@@ -75,6 +75,8 @@ LINE_LIMIT = 5_000
 SERIES_COLOURS = 8
 #: The most series a line draws: past SERIES_COLOURS, the rest are grey.
 SERIES_LIMIT = 24
+#: The most panels a faceted line draws; the table view has the rest.
+MAX_PANELS = 24
 #: The most values a list parameter holds, and the longest a text value may be.
 MAX_VALUES = 100
 MAX_VALUE_LENGTH = 200
@@ -459,6 +461,13 @@ Marker = Annotated[
 ]
 
 
+class Facet(_Strict):
+    """Small multiples: a panel per value of a result column, on shared axes."""
+
+    by: str = Field(description="The column whose values each get a panel, such as a team.")
+    per_row: int = Field(default=3, ge=1, le=6, description="Panels side by side on a wide page.")
+
+
 class LineWidget(_DataWidget):
     """Metrics over time: one line per metric, or per value of one dimension."""
 
@@ -481,10 +490,17 @@ class LineWidget(_DataWidget):
     y_axis: LineYAxis | None = Field(
         default=None, description="A title, a tick step, and ends that override the fit."
     )
+    facet: Facet | None = Field(
+        default=None,
+        description=f"One panel per value of a column, at most {MAX_PANELS}, on shared axes; "
+        "each draws the other panels' lines in grey. SQL lines only.",
+    )
 
     def _check_query(self, query: DashboardQuery) -> None:
         if query.grain is None:
             raise ValueError("A line plots over time, so it needs a grain: day, week, month...")
+        if self.facet is not None:
+            raise ValueError("facet splits by a result column, so it is for SQL lines.")
         if len(query.dimensions) > 1:
             raise ValueError("A line splits by at most one dimension.")
         if query.dimensions and len(query.metrics) > 1:

@@ -104,6 +104,16 @@ class EndLabels(BaseModel):
     label: str = Field(description="The column naming each series at its last point.")
 
 
+class ChartFacet(BaseModel):
+    field: str
+    per_row: int = 3
+    keys: list[str] = Field(
+        default_factory=list,
+        description="Filled when the widget runs: a panel per key, in name order, a missing "
+        "value last.",
+    )
+
+
 class Limits(BaseModel):
     rows: int | None = Field(description="Rows the widget reads; None leaves it to the compiler.")
     series: int = MAX_SERIES
@@ -132,6 +142,7 @@ class ChartSpec(BaseModel):
         "columns the result lacks is left out when the widget runs.",
     )
     y_axis: ValueAxis | None = None
+    facet: ChartFacet | None = None
     limits: Limits
 
 
@@ -252,6 +263,11 @@ def _from_columns(widget: DataWidget) -> ChartSpec:
             y=[_column(name, formats.get(name)) for name in columns.y],
             series=Series(field=columns.series) if columns.series else None,
             markers=[_marker(m) for m in widget.markers],
+            facet=(
+                ChartFacet(field=widget.facet.by, per_row=widget.facet.per_row)
+                if widget.facet
+                else None
+            ),
             limits=Limits(rows=LINE_LIMIT, series=widget.series_limit),
         )
     if isinstance(widget, BarWidget):

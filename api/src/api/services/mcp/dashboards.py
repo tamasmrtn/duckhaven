@@ -354,6 +354,8 @@ def encoding(chart: dict) -> str:
         parts.append(f"marks={', '.join(points)}")
     if any(m["type"] == "end" for m in markers):
         parts.append("end labels")
+    if chart.get("facet"):
+        parts.append(f"a panel per {chart['facet']['field']}")
     if chart.get("stack"):
         parts.append("stacked")
     if chart.get("orientation") == "horizontal":

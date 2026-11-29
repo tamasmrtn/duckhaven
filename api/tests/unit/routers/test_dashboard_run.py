@@ -1858,6 +1858,48 @@ PITS = {
 PIT_NAMES = ("lap", "driver", "seconds", "pit", "stop", "tyre", "acronym")
 
 
+TEAMS = ("lap", "driver", "seconds", "team")
+TEAM_TYPES = ("BIGINT", "VARCHAR", "DOUBLE", "VARCHAR")
+
+
+def test_a_faceted_line_has_a_panel_per_value_in_name_order():
+    chart, notes = _laps_drawn(
+        {**DRIVERS, "facet": {"by": "team", "per_row": 2}},
+        rows=[
+            [1, "VER", 80.0, "Red Bull"],
+            [1, "LEC", 81.0, "Ferrari"],
+            [1, "BOT", 90.0, None],
+            [2, "SAI", 81.5, "Ferrari"],
+        ],
+        names=TEAMS,
+        types=TEAM_TYPES,
+    )
+
+    assert chart.facet.model_dump() == {
+        "field": "team",
+        "per_row": 2,
+        "keys": ["Ferrari", "Red Bull", ""],
+    }
+    assert notes == []
+
+
+def test_a_faceted_line_draws_twenty_four_panels_and_says_so():
+    rows = [[1, f"d{n:02}", 80.0 + n, f"team {n:02}"] for n in range(30)]
+    chart, notes = _laps_drawn(
+        {**DRIVERS, "facet": {"by": "team"}}, rows=rows, names=TEAMS, types=TEAM_TYPES
+    )
+
+    assert chart.facet.keys == [f"team {n:02}" for n in range(24)]
+    assert "Showing 24 of 30 panels; the table view has them all." in notes
+
+
+def test_a_facet_column_the_result_lacks_draws_the_line_whole():
+    chart, notes = _laps_drawn({**DRIVERS, "facet": {"by": "team"}}, 3)
+
+    assert chart.facet is None
+    assert notes == ["The facet column team is not in the result; the line is drawn whole."]
+
+
 def test_a_lines_markers_are_kept_when_the_result_holds_their_columns():
     chart, notes = _laps_drawn(
         PITS,

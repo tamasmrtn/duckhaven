@@ -1,4 +1,4 @@
-import { useMemo, type MouseEvent } from "react";
+import { useMemo, type CSSProperties, type MouseEvent } from "react";
 import {
   Bar,
   BarChart,
@@ -28,10 +28,12 @@ import { useIsDark } from "@/hooks/useIsDark";
 import type { Cell, ChartSpec, RunWidget } from "@/types/dashboard";
 import {
   chartData,
+  facetData,
   formatPeriod,
   type ChartSeries,
   type Datum,
   type Mark,
+  type Panel,
 } from "../chartData";
 import { categoryValues } from "../crossFilter";
 import { formatValue, type ValueFormat } from "../format";
@@ -75,6 +77,8 @@ const LABEL_GAP = 12;
 const LEADER = 16;
 /** The plot's height when nothing asks for more: `h-56`. */
 const CHART_HEIGHT = 224;
+/** A facet panel: small enough that three fit a row and a few rows a screen. */
+const PANEL_HEIGHT = 160;
 
 /** Bars with this many or fewer carry their value at the tip. */
 const LABELLED_BARS = 12;
@@ -253,6 +257,7 @@ function describe(
   series: ChartSeries[],
   chosen: Set<string>,
   partial: string[],
+  panels: Panel[] | null,
 ): string {
   const measures =
     chart.y_axis?.title ??
@@ -264,8 +269,11 @@ function describe(
       : (chart.x?.field ?? ""));
   const split =
     chart.series && series.length > 1
-      ? `, one ${chart.type === "line" ? "line" : "bar"} per ${chart.series.field}: ${series.map((s) => s.label).join(", ")}`
+      ? `, one ${chart.type === "line" ? "line" : "bar"} per ${chart.series.field}: ${[...new Set(series.map((s) => s.label))].join(", ")}`
       : "";
+  const faceted = panels
+    ? ` In ${panels.length} panels, one per ${chart.facet!.field}: ${panels.map((p) => p.label).join(", ")}.`
+    : "";
   const marked =
     chosen.size === 0
       ? ""
@@ -274,7 +282,7 @@ function describe(
     partial.length === 0
       ? ""
       : ` The window holds only part of ${partial.join(" and ")}.`;
-  return `A ${chart.type} chart of ${measures} by ${by}${split}.${marked}${cut}`;
+  return `A ${chart.type} chart of ${measures} by ${by}${split}.${faceted}${marked}${cut}`;
 }
 
 /**
@@ -305,9 +313,13 @@ export function ChartWidget({
   const dark = useIsDark();
   const chart = event.chart!;
   const rows = event.rows!;
-  const { data, series, partial, marks } = useMemo(
-    () => chartData(chart, rows.columns, rows.data),
-    [chart, rows],
+  const faceted = chart.type === "line" && !!chart.facet;
+  const { data, series, partial, marks, panels } = useMemo(
+    () =>
+      faceted
+        ? facetData(chart, rows.columns, rows.data)
+        : { ...chartData(chart, rows.columns, rows.data), panels: null },
+    [chart, rows, faceted],
   );
   const cells = useMemo(
     () => categoryValues(chart, rows.columns, rows.data),
@@ -362,62 +374,76 @@ export function ChartWidget({
       ),
     [series, dark],
   );
+  const colorOf = new Map(series.map((s, i) => [s.key, colors[i]]));
   // A marked point: an ink dot ringed in its line's colour, or for a second
   // layer, a hollow ink ring. A function per line, made once per draw.
   const markDots = useMemo(
     () =>
-      series.map((s, i) => {
-        const byX = marks.get(s.key);
-        if (!byX) return null;
-        const MarkDot = (props: {
-          cx?: number;
-          cy?: number;
-          index: number;
-          payload: Datum;
-        }) => {
-          const here = byX.get(props.payload.x);
-          if (!here || props.cx == null || props.cy == null) {
-            return <g key={props.index} />;
-          }
-          return (
-            <g key={props.index}>
-              {here.map((mark) => (
-                <circle
-                  key={mark.layer}
-                  cx={props.cx}
-                  cy={props.cy}
-                  r={mark.r}
-                  fill={
-                    mark.layer % 2 ? "var(--bg-surface)" : "var(--text-primary)"
-                  }
-                  stroke={mark.layer % 2 ? "var(--text-primary)" : colors[i]}
-                  strokeWidth={1.5}
-                />
-              ))}
-            </g>
-          );
-        };
-        return MarkDot;
-      }),
+      new Map(
+        series.map((s, i) => {
+          const byX = marks.get(s.key);
+          if (!byX) return [s.key, null];
+          const MarkDot = (props: {
+            cx?: number;
+            cy?: number;
+            index: number;
+            payload: Datum;
+          }) => {
+            const here = byX.get(props.payload.x);
+            if (!here || props.cx == null || props.cy == null) {
+              return <g key={props.index} />;
+            }
+            return (
+              <g key={props.index}>
+                {here.map((mark) => (
+                  <circle
+                    key={mark.layer}
+                    cx={props.cx}
+                    cy={props.cy}
+                    r={mark.r}
+                    fill={
+                      mark.layer % 2
+                        ? "var(--bg-surface)"
+                        : "var(--text-primary)"
+                    }
+                    stroke={mark.layer % 2 ? "var(--text-primary)" : colors[i]}
+                    strokeWidth={1.5}
+                  />
+                ))}
+              </g>
+            );
+          };
+          return [s.key, MarkDot];
+        }),
+      ),
     [series, marks, colors],
   );
   // Every line named at its end takes the legend's place, and the plot grows
-  // until the names fit a line apart.
-  const ends =
+  // until the names fit a line apart. A facet panel names its own lines.
+  const endsOf = (own: ChartSeries[]) =>
     chart.type === "line" &&
-    series.length > 0 &&
-    series.every((s) => s.endLabel !== null)
-      ? lastValues(data, series).flatMap((y, i) =>
+    own.length > 0 &&
+    own.every((s) => s.endLabel !== null)
+      ? lastValues(data, own).flatMap((y, i) =>
           y === null
             ? []
-            : [{ y, text: series[i].endLabel!, color: colors[i] }],
+            : [{ y, text: own[i].endLabel!, color: colorOf.get(own[i].key)! }],
         )
       : null;
-  const height = ends
-    ? Math.max(CHART_HEIGHT, LABEL_GAP * (ends.length - 1) + 48)
-    : CHART_HEIGHT;
-  const labelWidth = ends
-    ? Math.max(0, ...ends.map((e) => textWidth(e.text))) + LEADER + 6
+  const ends = panels ? null : endsOf(series);
+  const panelEnds = panels?.map((p) => endsOf(p.series)) ?? [];
+  const named = [...(ends ?? []), ...panelEnds.flatMap((e) => e ?? [])];
+  const labelled = named.length > 0;
+  const tallest = Math.max(
+    ends?.length ?? 0,
+    ...panelEnds.map((e) => e?.length ?? 0),
+  );
+  const base = panels ? PANEL_HEIGHT : CHART_HEIGHT;
+  const height = labelled
+    ? Math.max(base, LABEL_GAP * (tallest - 1) + 48)
+    : base;
+  const labelWidth = labelled
+    ? Math.max(0, ...named.map((e) => textWidth(e.text))) + LEADER + 6
     : 0;
   const format = sharedFormat(series);
   const values = data.flatMap((d) =>
@@ -491,20 +517,24 @@ export function ChartWidget({
         ? formatValue(x, {}, { grouping: !whole })
         : x || "(none)";
   const cut = data.filter((d) => partial.has(d.x)).map((d) => xLabel(d.x));
+  // Panels share one legend, a line per label, unless each names its own.
+  const keyed = panels
+    ? [...new Map(series.map((s) => [s.label, s])).values()]
+    : series;
   const legend =
-    series.length > 1 && !ends ? (
+    keyed.length > 1 && !labelled ? (
       <Legend
         mark={chart.type === "line" ? "line" : "square"}
-        items={series.map((s, i) => ({
+        items={keyed.map((s) => ({
           label: s.label,
-          color: colors[i],
+          color: colorOf.get(s.key)!,
           dash: s.dash,
         }))}
       />
     ) : null;
   const tooltipTitle = (x: string) =>
     partial.has(x) ? `${xLabel(x)} (partial)` : xLabel(x);
-  const tooltip = (
+  const tooltip = (own: ChartSeries[]) => (
     <Tooltip
       {...TOOLTIP_PROPS}
       cursor={
@@ -516,8 +546,8 @@ export function ChartWidget({
         active ? (
           <ChartTooltip
             datum={payload?.[0]?.payload as Datum | undefined}
-            series={series}
-            colors={colors}
+            series={own}
+            colors={own.map((s) => colorOf.get(s.key)!)}
             title={tooltipTitle(
               String((payload?.[0]?.payload as Datum)?.x ?? ""),
             )}
@@ -529,126 +559,174 @@ export function ChartWidget({
     />
   );
 
-  let plot;
-  if (chart.type === "line") {
-    // One point has no line to draw, so it shows as a dot.
-    const dots = data.length === 1;
-    plot = (
-      <LineChart
-        data={data}
-        margin={{ top: 8, right: 12 + labelWidth, bottom: 0, left: 0 }}
-      >
-        <CartesianGrid {...GRID_PROPS} />
-        {/* A number axis draws each point at its value, so a lap missing
+  // One point has no line to draw, so it shows as a dot.
+  const dots = data.length === 1;
+  const context = resolve(NEUTRAL, dark);
+  // A line chart of `own` series, over `others` drawn thin and grey for
+  // context: the rest of a faceted line's panels.
+  const linePlot = (
+    own: ChartSeries[],
+    others: ChartSeries[],
+    plotEnds: typeof ends,
+  ) => (
+    <LineChart
+      data={data}
+      margin={{ top: 8, right: 12 + labelWidth, bottom: 0, left: 0 }}
+    >
+      <CartesianGrid {...GRID_PROPS} />
+      {/* A number axis draws each point at its value, so a lap missing
             from the data leaves a gap of its own width. */}
-        <XAxis
-          {...X_AXIS_PROPS}
-          {...(numeric
-            ? {
-                dataKey: "xn",
-                type: "number" as const,
-                domain: ["dataMin", "dataMax"],
-                ticks:
-                  data.length > 0
-                    ? ticksWithin(data[0].xn!, data[data.length - 1].xn!, {
-                        whole,
-                        step: chart.x?.tick_interval,
-                      })
-                    : undefined,
-                tickFormatter: numberTick,
-              }
-            : {
-                dataKey: "x",
-                tickFormatter: (x: string) => formatPeriod(x, grain),
-              })}
-          minTickGap={24}
+      <XAxis
+        {...X_AXIS_PROPS}
+        {...(numeric
+          ? {
+              dataKey: "xn",
+              type: "number" as const,
+              domain: ["dataMin", "dataMax"],
+              ticks:
+                data.length > 0
+                  ? ticksWithin(data[0].xn!, data[data.length - 1].xn!, {
+                      whole,
+                      step: chart.x?.tick_interval,
+                    })
+                  : undefined,
+              tickFormatter: numberTick,
+            }
+          : {
+              dataKey: "x",
+              tickFormatter: (x: string) => formatPeriod(x, grain),
+            })}
+        minTickGap={24}
+      />
+      <YAxis
+        {...Y_AXIS_PROPS}
+        allowDecimals
+        width={valueWidth}
+        tickFormatter={tick}
+        {...valueProps}
+      />
+      {tooltip(own)}
+      {others.map((s) => (
+        <Line
+          key={s.key}
+          dataKey={s.key}
+          stroke={context}
+          strokeWidth={1}
+          dot={false}
+          activeDot={false}
+          tooltipType="none"
+          isAnimationActive={false}
         />
-        <YAxis
-          {...Y_AXIS_PROPS}
-          allowDecimals
-          width={valueWidth}
-          tickFormatter={tick}
-          {...valueProps}
-        />
-        {tooltip}
-        {/* A period the window cuts is a dashed piece under the solid line,
+      ))}
+      {/* A period the window cuts is a dashed piece under the solid line,
             joined to the whole period beside it. */}
-        {partial.size > 0 &&
-          series.map((s, i) => (
-            <Line
-              key={`${s.key}Partial`}
-              dataKey={`${s.key}Partial`}
-              name={s.label}
-              type="linear"
-              stroke={colors[i]}
-              strokeWidth={2}
-              strokeDasharray="4 4"
-              strokeLinecap="round"
-              dot={(props: {
-                cx?: number;
-                cy?: number;
-                index: number;
-                payload: Datum;
-              }) =>
-                partial.has(props.payload.x) &&
-                props.cx != null &&
-                props.cy != null ? (
-                  <circle
-                    key={props.index}
-                    cx={props.cx}
-                    cy={props.cy}
-                    r={4}
-                    fill="var(--bg-surface)"
-                    stroke={colors[i]}
-                    strokeWidth={2}
-                  />
-                ) : (
-                  <g key={props.index} />
-                )
-              }
-              activeDot={{
-                r: 4,
-                fill: colors[i],
-                stroke: "var(--bg-surface)",
-                strokeWidth: 2,
-              }}
-              isAnimationActive={false}
-            />
-          ))}
-        {series.map((s, i) => (
+      {partial.size > 0 &&
+        own.map((s) => (
           <Line
-            key={s.key}
-            dataKey={partial.size > 0 ? `${s.key}Whole` : s.key}
+            key={`${s.key}Partial`}
+            dataKey={`${s.key}Partial`}
             name={s.label}
             type="linear"
-            stroke={colors[i]}
+            stroke={colorOf.get(s.key)}
             strokeWidth={2}
-            // Round dots, unlike the dashes of a partial period.
-            strokeDasharray={s.dash === "dotted" ? "0 4" : undefined}
-            strokeLinejoin="round"
+            strokeDasharray="4 4"
             strokeLinecap="round"
-            dot={
-              markDots[i] ??
-              (dots
-                ? {
-                    r: 4,
-                    fill: colors[i],
-                    stroke: "var(--bg-surface)",
-                    strokeWidth: 2,
-                  }
-                : false)
+            dot={(props: {
+              cx?: number;
+              cy?: number;
+              index: number;
+              payload: Datum;
+            }) =>
+              partial.has(props.payload.x) &&
+              props.cx != null &&
+              props.cy != null ? (
+                <circle
+                  key={props.index}
+                  cx={props.cx}
+                  cy={props.cy}
+                  r={4}
+                  fill="var(--bg-surface)"
+                  stroke={colorOf.get(s.key)}
+                  strokeWidth={2}
+                />
+              ) : (
+                <g key={props.index} />
+              )
             }
             activeDot={{
               r: 4,
-              fill: colors[i],
+              fill: colorOf.get(s.key),
               stroke: "var(--bg-surface)",
               strokeWidth: 2,
             }}
             isAnimationActive={false}
           />
         ))}
-        {ends && <EndLabels items={ends} />}
-      </LineChart>
+      {own.map((s) => (
+        <Line
+          key={s.key}
+          dataKey={partial.size > 0 ? `${s.key}Whole` : s.key}
+          name={s.label}
+          type="linear"
+          stroke={colorOf.get(s.key)}
+          strokeWidth={2}
+          // Round dots, unlike the dashes of a partial period.
+          strokeDasharray={s.dash === "dotted" ? "0 4" : undefined}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          dot={
+            markDots.get(s.key) ??
+            (dots
+              ? {
+                  r: 4,
+                  fill: colorOf.get(s.key),
+                  stroke: "var(--bg-surface)",
+                  strokeWidth: 2,
+                }
+              : false)
+          }
+          activeDot={{
+            r: 4,
+            fill: colorOf.get(s.key),
+            stroke: "var(--bg-surface)",
+            strokeWidth: 2,
+          }}
+          isAnimationActive={false}
+        />
+      ))}
+      {plotEnds && <EndLabels items={plotEnds} />}
+    </LineChart>
+  );
+
+  let plot;
+  if (chart.type === "line") {
+    plot = panels ? (
+      <div
+        className="grid grid-cols-1 gap-3 sm:[grid-template-columns:repeat(var(--per-row),minmax(0,1fr))]"
+        style={{ "--per-row": chart.facet!.per_row } as CSSProperties}
+      >
+        {panels.map((panel, k) => {
+          const own = new Set(panel.series.map((s) => s.key));
+          return (
+            <div key={panel.key} className="min-w-0" data-testid="facet-panel">
+              <p className="truncate text-2xs font-medium text-text-secondary">
+                {panel.label}
+              </p>
+              <div style={{ height }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  {linePlot(
+                    panel.series,
+                    series.filter((s) => !own.has(s.key)),
+                    panelEnds[k],
+                  )}
+                </ResponsiveContainer>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    ) : (
+      linePlot(series, [], ends)
     );
   } else {
     const horizontal = chart.orientation === "horizontal";
@@ -726,7 +804,7 @@ export function ChartWidget({
             />
           </>
         )}
-        {tooltip}
+        {tooltip(series)}
         {series.map((s, i) => {
           // The data end is rounded and the baseline square; in a stack only the
           // top segment has a data end.
@@ -817,14 +895,18 @@ export function ChartWidget({
           alternative, and the table view lists every value. */}
       <div
         className="[&_*:focus:not(:focus-visible)]:outline-none"
-        style={{ height }}
+        style={panels ? undefined : { height }}
         role="img"
-        aria-label={`${label}. ${describe(chart, series, chosen, cut)}`}
+        aria-label={`${label}. ${describe(chart, series, chosen, cut, panels)}`}
         data-testid="widget-chart"
       >
-        <ResponsiveContainer width="100%" height="100%">
-          {plot}
-        </ResponsiveContainer>
+        {panels ? (
+          plot
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            {plot}
+          </ResponsiveContainer>
+        )}
       </div>
       {baseTitle && (
         <p className="text-center text-2xs text-text-tertiary">{baseTitle}</p>

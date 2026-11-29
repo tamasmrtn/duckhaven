@@ -82,6 +82,44 @@ function ticks(container: HTMLElement, side: "bottom" | "left"): string[] {
 
 const xTicks = (container: HTMLElement) => ticks(container, "bottom");
 
+/** Three drivers over three laps, a panel per team. */
+function teams(acronyms = false): RunWidget {
+  const rows: Cell[][] = [];
+  for (const [driver, team, base] of [
+    ["LEC", "Ferrari", 81],
+    ["SAI", "Ferrari", 82],
+    ["VER", "Red Bull", 80],
+  ] as const) {
+    for (const lap of [1, 2, 3]) {
+      rows.push([String(lap), driver, base + lap / 10, team, driver]);
+    }
+  }
+  const event = numbered("BIGINT", rows);
+  event.rows!.columns = [
+    { name: "lap", type: "BIGINT", role: "dimension" },
+    { name: "driver", type: "VARCHAR", role: "dimension" },
+    { name: "seconds", type: "DOUBLE", role: "measure" },
+    { name: "team", type: "VARCHAR", role: null },
+    { name: "acronym", type: "VARCHAR", role: null },
+  ];
+  event.chart = {
+    ...event.chart!,
+    series: { field: "driver", keys: ["LEC", "SAI", "VER"] },
+    colors: { LEC: 0, SAI: 1, VER: 2 },
+    markers: acronyms ? [{ type: "end", label: "acronym" }] : [],
+    facet: { field: "team", per_row: 2, keys: ["Ferrari", "Red Bull"] },
+  };
+  return event;
+}
+
+/** Each line a panel draws: its stroke and width, context lines first. */
+function lines(panel: HTMLElement): [string | null, string | null][] {
+  return [...panel.querySelectorAll("path.recharts-line-curve")].map((p) => [
+    p.getAttribute("stroke"),
+    p.getAttribute("stroke-width"),
+  ]);
+}
+
 function weekly(partial: string[]): RunWidget {
   return {
     type: "widget",
@@ -140,6 +178,44 @@ describe("ChartWidget", () => {
       "9",
       "10",
     ]);
+  });
+
+  it("splits a line into a panel per team, the other teams' lines in grey", () => {
+    render(<ChartWidget event={teams()} label="Lap times" />);
+
+    const panels = screen.getAllByTestId("facet-panel");
+    expect(panels.map((p) => p.querySelector("p")?.textContent)).toEqual([
+      "Ferrari",
+      "Red Bull",
+    ]);
+    const [ferrari, redBull] = panels.map(lines);
+    // Red Bull's driver is context in Ferrari's panel, and the other way.
+    expect(ferrari.map(([, w]) => w)).toEqual(["1", "2", "2"]);
+    expect(redBull.map(([, w]) => w)).toEqual(["1", "1", "2"]);
+    expect(ferrari[0][0]).toBe(redBull[0][0]);
+    expect(ferrari[1][0]).not.toBe(ferrari[0][0]);
+    // One value axis for all, and one legend.
+    expect(ticks(panels[0], "left")).toEqual(ticks(panels[1], "left"));
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(
+      ["LEC", "SAI", "VER"],
+    );
+    expect(screen.getByTestId("widget-chart")).toHaveAccessibleName(
+      /In 2 panels, one per team: Ferrari, Red Bull\.$/,
+    );
+  });
+
+  it("names each panel's own lines at their ends, with no legend", () => {
+    render(<ChartWidget event={teams(true)} label="Lap times" />);
+
+    const names = screen
+      .getAllByTestId("facet-panel")
+      .map((p) =>
+        [...p.querySelectorAll("g[aria-hidden] text")].map(
+          (t) => t.textContent,
+        ),
+      );
+    expect(names).toEqual([["LEC", "SAI"], ["VER"]]);
+    expect(screen.queryByRole("list")).toBeNull();
   });
 
   it("fits a line's value axis to its data rather than to zero", () => {

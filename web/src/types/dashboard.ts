@@ -390,7 +390,17 @@ export interface ChartSpec {
   markers?: ChartMarker[];
   /** The axis values read against: a line's y, or a bar's length. */
   y_axis?: AxisPin | null;
+  /** Small multiples: a panel per key of a column, on shared axes. */
+  facet?: ChartFacet | null;
   limits: { rows: number | null; series: number };
+}
+
+export interface ChartFacet {
+  field: string;
+  /** Panels side by side on a wide page. */
+  per_row: number;
+  /** One panel per key, in name order; "" stands for a missing value. */
+  keys: string[];
 }
 
 /** What a file fixes about a value axis; anything unset is fitted to the data. */

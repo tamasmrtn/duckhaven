@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   chartData,
+  facetData,
   formatPeriod,
   toCsv,
 } from "@/features/dashboards/chartData";
@@ -285,5 +286,48 @@ describe("toCsv", () => {
     expect(csv).toBe(
       'name,amount\r\n"Acme, ""Ltd""",-12.50\r\n\'=HYPERLINK(1),\r\n',
     );
+  });
+});
+
+describe("facetData", () => {
+  const columns: RunColumn[] = [
+    { name: "week", type: "DATE", role: "time" },
+    { name: "channel", type: "VARCHAR", role: "dimension" },
+    { name: "revenue", type: "DECIMAL(38,2)", role: "measure" },
+    { name: "region", type: "VARCHAR", role: null },
+  ];
+
+  it("gives each panel its own lines on one shared set of x values", () => {
+    const { data, series, panels } = facetData(
+      spec({
+        series: { field: "channel", keys: ["Partner", "Web"] },
+        colors: { Partner: 0, Web: 1 },
+        facet: { field: "region", per_row: 2, keys: ["EU", "US"] },
+      }),
+      columns,
+      [
+        ["2026-09-07", "Web", "10", "EU"],
+        ["2026-09-14", "Web", "12", "EU"],
+        ["2026-09-14", "Web", "30", "US"],
+        ["2026-09-07", "Partner", "5", "US"],
+        ["2026-09-07", "Web", "99", "APAC"],
+      ],
+    );
+
+    // Web runs through both panels, so it is a line in each, in one colour.
+    expect(panels.map((p) => [p.label, p.series.map((s) => s.key)])).toEqual([
+      ["EU", ["f0s1"]],
+      ["US", ["f1s0", "f1s1"]],
+    ]);
+    expect(series.map((s) => [s.label, s.slot])).toEqual([
+      ["Web", 1],
+      ["Partner", 0],
+      ["Web", 1],
+    ]);
+    // APAC, a panel the server did not keep, is left out.
+    expect(data).toEqual([
+      { x: "2026-09-07", f0s1: 10, f1s0: 5, f1s1: null },
+      { x: "2026-09-14", f0s1: 12, f1s0: null, f1s1: 30 },
+    ]);
   });
 });

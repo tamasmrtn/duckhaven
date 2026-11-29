@@ -17,9 +17,9 @@ import {
   type PanelContext,
 } from "./MonitoringCharts";
 import { RangeControl, bucketLabel } from "./RangeControl";
-import { rangeFromSearch } from "./range";
+import { MIN_ZOOM_MS, rangeFromSearch } from "./range";
 import { SummaryKpis } from "./SummaryKpis";
-import { release, selection, useZoom } from "./useZoom";
+import { release, selection, useZoom } from "@/components/charts/useZoom";
 
 // A range whose end is this close to "now" is live: its last bucket is still
 // filling in, and is drawn as such.
@@ -107,7 +107,8 @@ export function MonitoringTab({ ws, agent }: { ws: string; agent: Agent }) {
           dispatch({ type: "move", at: b.x >= zoom.anchor ? b.end : b.x });
         },
         onMouseUp: () => {
-          const outcome = release(zoom, null);
+          // Narrower than the API's smallest range is a click that wobbled.
+          const outcome = release(zoom, null, MIN_ZOOM_MS);
           dispatch({ type: "cancel" });
           if (outcome.kind === "zoom") {
             setSearch({

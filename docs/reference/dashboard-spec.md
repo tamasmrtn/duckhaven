@@ -214,7 +214,7 @@ A line's `x` axis follows its column's type:
 | `x` column | Axis | Order |
 |---|---|---|
 | `DATE` or `TIMESTAMP`, or text that is all ISO dates such as `2026-03-01` | Time | Oldest first |
-| A number: an integer, `DECIMAL`, `DOUBLE`, `FLOAT` or `REAL`, such as a lap | Numbers, drawn to scale | Smallest first |
+| A number: an integer, `DECIMAL`, `DOUBLE`, `FLOAT` or `REAL`, such as a week | Numbers, drawn to scale | Smallest first |
 | Other text | Categories | As the SQL returns them, so give it an `ORDER BY` |
 
 A line's value axis runs from its lowest value to its highest, rounded out to whole steps, so lines far from zero keep

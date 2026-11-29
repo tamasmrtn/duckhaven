@@ -162,7 +162,7 @@ customers:
   default: [acme, globex]
 ```
 
-Each value is at most 200 characters, and their order does not matter.
+Each value is at most 200 characters; their order does not matter.
 
 ### Range parameters
 
@@ -176,8 +176,8 @@ amount:
   default: [0, 200]
 ```
 
-A range holds two numbers, a low end and a high end, both inclusive, between `min` and `max`. `step` is how far one
-notch of the slider moves, 1 if left out. `default` is `[low, high]`; without one the range starts at its whole span.
+A range holds two numbers, a low end and a high end, both inclusive, between `min` and `max`. `step` is the slider's
+notch, 1 if left out. `default` is `[low, high]`; without one the range starts at its whole span.
 
 Only an [SQL widget](#sql-widgets) can use a range, by binding `$amount.min` and `$amount.max`. When `min`, `max` and
 `step` are whole numbers, both ends are whole numbers too. A value past `min` or `max` is moved to that end, and the

@@ -245,10 +245,10 @@ file that compares a list parameter with `IN` is refused, with the `list_contain
 - a [text widget's](dashboard-spec.md#text-widgets) `markdown`.
 
 ```yaml
-title: Lap times, $race
+title: Wait times, $season
 ```
 
-With the race select on Melbourne, the page reads **Lap times, Melbourne**.
+With the season select on Summer, the page reads **Wait times, Summer**.
 
 | Kind | Shows |
 |---|---|

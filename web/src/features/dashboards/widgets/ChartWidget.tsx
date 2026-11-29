@@ -390,9 +390,9 @@ export function ChartWidget({
       compact,
       trim: true,
     });
-  // A line's value axis fits its data: lap times near 80 seconds drawn from
+  // A line's value axis fits its data: wait times near 80 seconds drawn from
   // zero would be flat lines. A bar's length is its value, so bars keep zero.
-  // Lap times read as a clock step in seconds and minutes, never 25 s.
+  // Wait times read as a clock step in seconds and minutes, never 25 s.
   const clock = format.format === "duration" && format.style === "clock";
   const fit =
     chart.type === "line" || chart.type === "bar"
@@ -428,7 +428,7 @@ export function ChartWidget({
   );
   const grain = chart.x?.kind === "time" ? (chart.x.grain ?? null) : null;
   const numeric = chart.x?.kind === "number";
-  // A lap or a year names a thing, and 2,024 would read as an amount.
+  // A week or a year names a thing, and 2,024 would read as an amount.
   const whole = /INT/i.test(
     rows.columns.find((c) => c.name === chart.x?.field)?.type ?? "",
   );
@@ -493,7 +493,7 @@ export function ChartWidget({
         margin={{ top: 8, right: 12 + labelWidth, bottom: 0, left: 0 }}
       >
         <CartesianGrid {...GRID_PROPS} />
-        {/* A number axis draws each point at its value, so a lap missing
+        {/* A number axis draws each point at its value, so a week missing
             from the data leaves a gap of its own width. */}
         <XAxis
           {...X_AXIS_PROPS}

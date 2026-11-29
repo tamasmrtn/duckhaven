@@ -24,7 +24,7 @@ describe("niceStep", () => {
 
 describe("niceDomain", () => {
   it("fits the values, not zero", () => {
-    // Lap times sit far from zero; a zero-based axis flattens every line.
+    // Wait times sit far from zero; a zero-based axis flattens every line.
     expect(niceDomain(81.2, 99.7)).toEqual({ domain: [80, 100], step: 5 });
   });
 
@@ -45,7 +45,7 @@ describe("niceDomain", () => {
 
 describe("clockStep", () => {
   it("steps in the seconds, minutes and hours a clock reads", () => {
-    // Lap times from 78 to 102 seconds: every 10 s.
+    // Wait times from 78 to 102 seconds: every 10 s.
     expect(clockStep(24)).toBe(10);
     expect(clockStep(200)).toBe(60);
     expect(clockStep(1000)).toBe(300);

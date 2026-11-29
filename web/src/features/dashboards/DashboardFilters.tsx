@@ -315,7 +315,7 @@ function SingleSelect({
           role="combobox"
           aria-expanded={open}
           aria-label={label}
-          className="h-7 max-w-64 gap-1.5 px-3 text-xs font-normal"
+          className="h-7 max-w-80 gap-1.5 px-3 text-xs font-normal"
         >
           <span className="text-text-tertiary">{label}:</span>
           <span className="truncate">{shown}</span>
@@ -465,7 +465,7 @@ function MultiSelect({
           role="combobox"
           aria-expanded={draft !== null}
           aria-label={label}
-          className="h-7 max-w-64 gap-1.5 px-3 text-xs font-normal"
+          className="h-7 max-w-80 gap-1.5 px-3 text-xs font-normal"
         >
           <span className="text-text-tertiary">{label}:</span>
           <span className="truncate">{summary(current.map(text))}</span>
@@ -600,6 +600,7 @@ function RangeFilter({
     list?.bounds && list.bounds.min < list.bounds.max ? list.bounds : null;
   const lo = bounds?.min ?? param.min;
   const hi = bounds?.max ?? param.max;
+  const step = param.step ?? 1;
   const whole: [number, number] = [param.min, param.max];
   const fallback = param.default ?? whole;
   const given =
@@ -619,40 +620,116 @@ function RangeFilter({
   // change, which would leave a stale position behind.
   const [moving, setMoving] = useState<number[]>();
   const keyed = useRef(false);
+  const [open, setOpen] = useState(false);
   const shown = moving ?? current;
+  const commit = (next: number[]) => {
+    const same =
+      (next[0] === fallback[0] && next[1] === fallback[1]) ||
+      // All that the data spans is the whole range, which a file with
+      // no default sets.
+      (param.default == null && next[0] === lo && next[1] === hi);
+    onChange(same ? undefined : next);
+  };
+  const here = bounds ? `${label} runs from ${lo} to ${hi} here.` : undefined;
   return (
-    <div className="flex items-center gap-2 text-xs">
-      <span className="text-text-tertiary">{label}:</span>
-      <Slider
-        className="w-32"
-        min={lo}
-        max={hi}
-        step={param.step ?? 1}
-        value={shown}
-        onKeyDown={() => (keyed.current = true)}
-        onPointerDown={() => (keyed.current = false)}
-        onValueChange={(v) => {
-          if (!keyed.current) setMoving(v);
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          aria-label={label}
+          className="h-7 gap-1.5 px-3 text-xs font-normal"
+        >
+          <span className="text-text-tertiary">{label}:</span>
+          <span className="tabular-nums" title={here}>
+            {shown[0]}–{shown[1]}
+          </span>
+          <ChevronsUpDown
+            className="size-3.5 shrink-0 opacity-50"
+            aria-hidden
+          />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-72 space-y-3 p-3" align="start">
+        <div className="flex items-end gap-2">
+          <RangeEnd
+            label={`${label}, from`}
+            caption="From"
+            value={shown[0]}
+            onCommit={(n) => commit([Math.min(clamp(n), shown[1]), shown[1]])}
+          />
+          <span className="pb-1.5 text-xs text-text-tertiary">–</span>
+          <RangeEnd
+            label={`${label}, to`}
+            caption="To"
+            value={shown[1]}
+            onCommit={(n) => commit([shown[0], Math.max(clamp(n), shown[0])])}
+          />
+        </div>
+        <Slider
+          className="w-full"
+          min={lo}
+          max={hi}
+          step={step}
+          value={shown}
+          onKeyDown={() => (keyed.current = true)}
+          onPointerDown={() => (keyed.current = false)}
+          onValueChange={(v) => {
+            if (!keyed.current) setMoving(v);
+          }}
+          onValueCommit={(v) => {
+            setMoving(undefined);
+            commit([v[0], v[1]]);
+          }}
+          thumbLabels={[`${label}, from`, `${label}, to`]}
+        />
+        <div className="flex justify-between text-2xs tabular-nums text-text-tertiary">
+          <span>{lo}</span>
+          <span>{hi}</span>
+        </div>
+        {here && <p className="text-2xs text-text-tertiary">{here}</p>}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * One end of a range, typed: a value that is not a number goes back to what
+ * the range holds, and Enter or leaving the field applies it.
+ */
+function RangeEnd({
+  label,
+  caption,
+  value,
+  onCommit,
+}: {
+  label: string;
+  caption: string;
+  value: number;
+  onCommit: (value: number) => void;
+}) {
+  const [text, setText] = useState<string>();
+  const apply = () => {
+    const n = text === undefined || text.trim() === "" ? NaN : Number(text);
+    setText(undefined);
+    if (Number.isFinite(n) && n !== value) onCommit(n);
+  };
+  return (
+    <label className="flex flex-1 flex-col gap-1 text-2xs text-text-tertiary">
+      {caption}
+      <Input
+        type="number"
+        inputMode="decimal"
+        aria-label={label}
+        className="h-7 text-xs tabular-nums"
+        value={text ?? String(value)}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={apply}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") apply();
+          if (e.key === "Escape") setText(undefined);
         }}
-        onValueCommit={(v) => {
-          setMoving(undefined);
-          const next = [v[0], v[1]];
-          const same =
-            (next[0] === fallback[0] && next[1] === fallback[1]) ||
-            // All that the data spans is the whole range, which a file with
-            // no default sets.
-            (param.default == null && next[0] === lo && next[1] === hi);
-          onChange(same ? undefined : next);
-        }}
-        thumbLabels={[`${label}, from`, `${label}, to`]}
       />
-      <span
-        className="tabular-nums text-text-secondary"
-        title={bounds ? `${label} runs from ${lo} to ${hi} here.` : undefined}
-      >
-        {shown[0]}–{shown[1]}
-      </span>
-    </div>
+    </label>
   );
 }
 
@@ -672,8 +749,12 @@ function BooleanFilter({
   const fallback = param.default ?? false;
   const checked =
     typeof value === "boolean" ? value : value === null ? false : fallback;
+  // Boxed like the filters beside it, and the whole box takes the click.
   return (
-    <div className="flex items-center gap-1.5 text-xs">
+    <label
+      htmlFor={id}
+      className="flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs text-text-secondary hover:bg-accent"
+    >
       <Checkbox
         id={id}
         checked={checked}
@@ -682,10 +763,8 @@ function BooleanFilter({
           onChange(next === fallback ? undefined : next);
         }}
       />
-      <label htmlFor={id} className="text-text-secondary">
-        {param.label ?? name}
-      </label>
-    </div>
+      {param.label ?? name}
+    </label>
   );
 }
 

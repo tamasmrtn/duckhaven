@@ -149,16 +149,16 @@ def test_series_colours_that_are_hard_to_see_are_called_out():
     chart = {
         "y": [{"field": "seconds"}],
         "styles": {
-            "GAS": {"color": "#ffd700", "dash": None},
-            "VER": {"color": "#3671c6", "dash": "solid"},
-            "PER": {"color": "#3671c6", "dash": "dotted"},
+            "BER": {"color": "#ffd700", "dash": None},
+            "ROM": {"color": "#3671c6", "dash": "solid"},
+            "MAD": {"color": "#3671c6", "dash": "dotted"},
         },
     }
 
-    notes = lint({"type": "line", "title": "Lap times"}, _event(chart=chart))
+    notes = lint({"type": "line", "title": "Wait times"}, _event(chart=chart))
 
-    assert "On the light theme, GAS (1.3:1) fall under the 3:1 a line needs to be seen." in notes
-    # Teammates in one colour, one dotted, are told apart by their line.
+    assert "On the light theme, BER (1.3:1) fall under the 3:1 a line needs to be seen." in notes
+    # Two stores in one colour, one dotted, are told apart by their line.
     assert not [n for n in notes if "read as one line" in n]
 
 

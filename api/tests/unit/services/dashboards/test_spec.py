@@ -224,32 +224,32 @@ def test_sql_and_query_widgets_keep_to_their_own_keys(widget, message):
     assert any(message in m for m in errors(doc(widget)))
 
 
-def _drivers(**changes):
+def _stores(**changes):
     return {
         "id": "w",
         "type": "line",
         "title": "W",
         "sql": "select 1",
-        "columns": {"x": "lap", "y": ["seconds"], "series": "driver"},
+        "columns": {"x": "week", "y": ["seconds"], "series": "store"},
         **changes,
     }
 
 
 def test_an_sql_line_splits_into_panels_of_up_to_six_a_row():
-    assert DashboardSpec.model_validate(doc(_drivers(facet={"by": "team", "per_row": 6})))
+    assert DashboardSpec.model_validate(doc(_stores(facet={"by": "region", "per_row": 6})))
     assert any(
         "less than or equal to 6" in m
-        for m in errors(doc(_drivers(facet={"by": "t", "per_row": 7})))
+        for m in errors(doc(_stores(facet={"by": "t", "per_row": 7})))
     )
     assert any(
         "greater than or equal to 1" in m
-        for m in errors(doc(_drivers(facet={"by": "t", "per_row": 0})))
+        for m in errors(doc(_stores(facet={"by": "t", "per_row": 0})))
     )
     query_line = {
         "id": "w",
         "type": "line",
         "title": "W",
-        "facet": {"by": "team"},
+        "facet": {"by": "region"},
         "query": {"model": "o", "metrics": ["a"], "grain": "day"},
     }
     assert any(
@@ -259,16 +259,16 @@ def test_an_sql_line_splits_into_panels_of_up_to_six_a_row():
 
 
 def test_a_line_draws_up_to_twenty_four_series():
-    assert DashboardSpec.model_validate(doc(_drivers(series_limit=24)))
-    assert any("less than or equal to 24" in m for m in errors(doc(_drivers(series_limit=25))))
-    assert any("greater than or equal to 1" in m for m in errors(doc(_drivers(series_limit=0))))
+    assert DashboardSpec.model_validate(doc(_stores(series_limit=24)))
+    assert any("less than or equal to 24" in m for m in errors(doc(_stores(series_limit=25))))
+    assert any("greater than or equal to 1" in m for m in errors(doc(_stores(series_limit=0))))
 
 
 @pytest.mark.parametrize(
     ("widget", "message"),
     [
         (
-            _drivers(series_limit=12, columns={"x": "lap", "y": ["seconds"]}),
+            _stores(series_limit=12, columns={"x": "week", "y": ["seconds"]}),
             "so the line needs columns.series",
         ),
         (
@@ -287,13 +287,13 @@ def test_a_series_limit_needs_series_to_limit(widget, message):
     assert any(message in m for m in errors(doc(widget)))
 
 
-LAP_TIME = {"label": "Lap time", "format": "duration", "style": "clock", "decimals": 3}
+WAIT_TIME = {"label": "Wait time", "format": "duration", "style": "clock", "decimals": 3}
 
 
 def test_an_sql_widget_says_how_its_columns_read():
-    spec = DashboardSpec.model_validate(doc(_drivers(formats={"seconds": LAP_TIME})))
+    spec = DashboardSpec.model_validate(doc(_stores(formats={"seconds": WAIT_TIME})))
     fmt = spec.rows[0].widgets[0].formats["seconds"]
-    assert (fmt.label, fmt.format, fmt.style, fmt.decimals) == ("Lap time", "duration", "clock", 3)
+    assert (fmt.label, fmt.format, fmt.style, fmt.decimals) == ("Wait time", "duration", "clock", 3)
 
 
 @pytest.mark.parametrize(
@@ -314,7 +314,7 @@ def test_an_sql_widget_says_how_its_columns_read():
     ],
 )
 def test_column_formats_are_checked(fmt, message):
-    assert any(message in m for m in errors(doc(_drivers(formats={"seconds": fmt}))))
+    assert any(message in m for m in errors(doc(_stores(formats={"seconds": fmt}))))
 
 
 def test_a_query_widget_takes_its_format_from_its_metric():
@@ -331,27 +331,27 @@ def _bar(**changes):
         "type": "bar",
         "title": "W",
         "sql": "select 1",
-        "columns": {"x": "team", "y": ["points"]},
+        "columns": {"x": "region", "y": ["points"]},
         **changes,
     }
 
 
 def test_a_line_titles_its_axes_and_pins_its_y_range():
-    widget = _drivers(
-        x_axis={"title": "Lap", "tick_interval": 5},
-        y_axis={"title": "Lap time", "min": 75, "max": 110, "tick_interval": 5},
+    widget = _stores(
+        x_axis={"title": "Week", "tick_interval": 5},
+        y_axis={"title": "Wait time", "min": 75, "max": 110, "tick_interval": 5},
     )
     line = DashboardSpec.model_validate(doc(widget)).rows[0].widgets[0]
-    assert (line.x_axis.title, line.y_axis.min, line.y_axis.max) == ("Lap", 75, 110)
+    assert (line.x_axis.title, line.y_axis.min, line.y_axis.max) == ("Week", 75, 110)
 
 
 @pytest.mark.parametrize(
     ("widget", "message"),
     [
-        (_drivers(y_axis={"min": 100, "max": 80}), "y_axis min (100) must be below its max (80)"),
-        (_drivers(y_axis={"min": 80, "max": 80}), "must be below its max"),
-        (_drivers(x_axis={"tick_interval": 0}), "greater than 0"),
-        (_drivers(x_axis={"title": ""}), "at least 1 character"),
+        (_stores(y_axis={"min": 100, "max": 80}), "y_axis min (100) must be below its max (80)"),
+        (_stores(y_axis={"min": 80, "max": 80}), "must be below its max"),
+        (_stores(x_axis={"tick_interval": 0}), "greater than 0"),
+        (_stores(x_axis={"title": ""}), "at least 1 character"),
         (_bar(y_axis={"min": 0, "max": 100}), "A bar starts at zero"),
         (_bar(y_axis={"max": 0}), "greater than 0"),
         (_bar(x_axis={"tick_interval": 5}), "Extra inputs are not permitted"),
@@ -371,23 +371,23 @@ def test_axes_are_checked(widget, message):
     assert any(message in m for m in errors(doc(widget)))
 
 
-PIT = {"when": "is_pit_out_lap", "size": "pit_duration", "tooltip": ["pit_duration"]}
-END = {"at": "last", "label": "acronym"}
+PROMO = {"when": "on_promotion", "size": "discount", "tooltip": ["discount"]}
+END = {"at": "last", "label": "code"}
 
 
 def test_a_line_marks_points_and_labels_its_ends():
-    spec = DashboardSpec.model_validate(doc(_drivers(markers=[PIT, END])))
-    [pit, end] = spec.rows[0].widgets[0].markers
-    assert (pit.when, pit.size, end.label) == ("is_pit_out_lap", "pit_duration", "acronym")
+    spec = DashboardSpec.model_validate(doc(_stores(markers=[PROMO, END])))
+    [promo, end] = spec.rows[0].widgets[0].markers
+    assert (promo.when, promo.size, end.label) == ("on_promotion", "discount", "code")
 
 
 @pytest.mark.parametrize(
     ("widget", "message"),
     [
-        (_drivers(markers=[PIT] * 5), "at most 4 items"),
-        (_drivers(markers=[END, END]), "one at: last label"),
+        (_stores(markers=[PROMO] * 5), "at most 4 items"),
+        (_stores(markers=[END, END]), "one at: last label"),
         (
-            _drivers(markers=[END], columns={"x": "lap", "y": ["seconds"]}),
+            _stores(markers=[END], columns={"x": "week", "y": ["seconds"]}),
             "at: last labels each series, so the line needs a series column",
         ),
         (
@@ -395,13 +395,13 @@ def test_a_line_marks_points_and_labels_its_ends():
                 "id": "w",
                 "type": "line",
                 "title": "W",
-                "markers": [PIT],
+                "markers": [PROMO],
                 "query": {"model": "o", "metrics": ["a"], "grain": "day"},
             },
             "markers name result columns, so they are for SQL lines",
         ),
-        (_drivers(markers=[{**PIT, "colour": "red"}]), "Extra inputs are not permitted"),
-        (_drivers(markers=[{"at": "first", "label": "acronym"}]), "'last'"),
+        (_stores(markers=[{**PROMO, "colour": "red"}]), "Extra inputs are not permitted"),
+        (_stores(markers=[{"at": "first", "label": "code"}]), "'last'"),
     ],
 )
 def test_markers_are_checked(widget, message):
@@ -410,7 +410,7 @@ def test_markers_are_checked(widget, message):
 
 @pytest.mark.parametrize(("key", "message"), [("color", "colour"), ("dash", "line style")])
 def test_a_style_column_needs_series_to_style(key, message):
-    widget = _drivers(columns={"x": "lap", "y": ["seconds"], key: "c"})
+    widget = _stores(columns={"x": "week", "y": ["seconds"], key: "c"})
     assert any(
         f"{key} names each series' {message}, so the line needs a series column" in m
         for m in errors(doc(widget))
@@ -493,48 +493,48 @@ def test_a_reference_must_name_a_declared_parameter_of_the_right_kind():
     assert "not a parameter" in found["rows[0].widgets[0].params.c"]
 
 
-LAPS = {"type": "range", "label": "Laps", "min": 1, "max": 71}
+WEEKS = {"type": "range", "label": "Weeks", "min": 1, "max": 71}
 
 
 def test_a_range_and_a_switch_are_parameters():
     params = {
         **BASE["parameters"],
-        "laps": {**LAPS, "default": [20, 40]},
+        "weeks": {**WEEKS, "default": [20, 40]},
         "smooth": {"type": "boolean"},
     }
     dashboard = DashboardSpec.model_validate(doc(parameters=params))
-    assert dashboard.parameters["laps"].default == [20, 40]
-    assert dashboard.parameters["laps"].whole is True
+    assert dashboard.parameters["weeks"].default == [20, 40]
+    assert dashboard.parameters["weeks"].whole is True
     assert dashboard.parameters["smooth"].default is False
 
 
 @pytest.mark.parametrize(
-    ("laps", "message"),
+    ("weeks", "message"),
     [
-        ({**LAPS, "min": 71, "max": 1}, "A range's min (71) must be below its max (1)"),
-        ({**LAPS, "default": [40, 20]}, "[40, 20] runs backwards"),
-        ({**LAPS, "default": [0, 20]}, "lies between its min (1) and max (71); [0, 20] does not"),
-        ({**LAPS, "default": [20]}, "at least 2 items"),
-        ({**LAPS, "step": 0}, "greater than 0"),
+        ({**WEEKS, "min": 71, "max": 1}, "A range's min (71) must be below its max (1)"),
+        ({**WEEKS, "default": [40, 20]}, "[40, 20] runs backwards"),
+        ({**WEEKS, "default": [0, 20]}, "lies between its min (1) and max (71); [0, 20] does not"),
+        ({**WEEKS, "default": [20]}, "at least 2 items"),
+        ({**WEEKS, "step": 0}, "greater than 0"),
     ],
 )
-def test_a_range_is_checked(laps, message):
-    params = {**BASE["parameters"], "laps": laps}
+def test_a_range_is_checked(weeks, message):
+    params = {**BASE["parameters"], "weeks": weeks}
     assert any(message in m for m in errors(doc(parameters=params)))
 
 
 def test_a_range_and_a_switch_are_bound_by_their_parts():
-    params = {**BASE["parameters"], "laps": LAPS, "smooth": {"type": "boolean"}}
+    params = {**BASE["parameters"], "weeks": WEEKS, "smooth": {"type": "boolean"}}
     sql = {
         "id": "w",
         "type": "table",
         "title": "W",
         "sql": "select 1",
-        "params": {"a": "$laps", "b": "$smooth.start", "c": "$period.min", "d": "$laps.max"},
+        "params": {"a": "$weeks", "b": "$smooth.start", "c": "$period.min", "d": "$weeks.max"},
     }
     found = {p: m for p, m, _ in _problems(doc(sql, parameters=params))}
     at = "rows[0].widgets[0].params."
-    assert found[at + "a"] == "$laps is a range; bind $laps.min or $laps.max, both inclusive."
+    assert found[at + "a"] == "$weeks is a range; bind $weeks.min or $weeks.max, both inclusive."
     assert found[at + "b"] == "$smooth is true or false; bind $smooth, without .start."
     assert found[at + "c"] == "$period is a window; bind $period.start or $period.end."
     assert at + "d" not in found
@@ -573,34 +573,36 @@ def test_in_with_a_list_parameter_is_refused_with_the_idiom_that_works():
     assert not any(p.endswith(".sql") for p, _, _ in _problems(single))
 
 
-RACE = {
+SEASON = {
     "type": "select",
-    "label": "Race",
+    "label": "Season",
     "required": True,
-    "options": {"sql": "SELECT session_key AS value, name AS label FROM races ORDER BY day DESC"},
+    "options": {
+        "sql": "SELECT campaign_key AS value, name AS label FROM seasons ORDER BY day DESC"
+    },
 }
-DRIVERS = {
+STORES = {
     "type": "select",
     "multiple": True,
     "options": {
-        "sql": "SELECT DISTINCT driver AS value FROM laps WHERE session_key = $race",
-        "params": {"race": "$race"},
+        "sql": "SELECT DISTINCT store AS value FROM weeks WHERE campaign_key = $season",
+        "params": {"season": "$season"},
     },
 }
 
 
 def test_a_select_lists_the_rows_of_a_query_and_can_bind_one_above_it():
-    params = {**BASE["parameters"], "race": RACE, "drivers": DRIVERS}
+    params = {**BASE["parameters"], "season": SEASON, "stores": STORES}
     sql = {
         "id": "w",
         "type": "table",
         "title": "W",
         "sql": "select 1",
-        "params": {"r": "$race", "d": "$drivers"},
+        "params": {"r": "$season", "d": "$stores"},
     }
     data = doc(sql, parameters=params)
     dashboard = DashboardSpec.model_validate(data)
-    assert dashboard.parameters["race"].required is True
+    assert dashboard.parameters["season"].required is True
     assert not [p for p in _problems(data) if not p[2]]
 
 
@@ -613,65 +615,65 @@ def test_a_select_lists_the_rows_of_a_query_and_can_bind_one_above_it():
     ],
 )
 def test_a_select_is_checked(changes, message):
-    params = {**BASE["parameters"], "race": {**RACE, **changes}}
+    params = {**BASE["parameters"], "season": {**SEASON, **changes}}
     assert any(message in m for m in errors(doc(parameters=params)))
 
 
 def test_a_parameter_query_binds_others_in_any_order_but_never_itself():
-    # Declared before the race it follows: a stored file does not keep key order.
-    before = {**BASE["parameters"], "drivers": DRIVERS, "race": RACE}
+    # Declared before the season it follows: a stored file does not keep key order.
+    before = {**BASE["parameters"], "stores": STORES, "season": SEASON}
     assert not [p for p in _problems(doc(parameters=before)) if not p[2]]
 
-    itself = {**BASE["parameters"], "race": {**RACE, "options": DRIVERS["options"]}}
+    itself = {**BASE["parameters"], "season": {**SEASON, "options": STORES["options"]}}
     found = {p: m for p, m, _ in _problems(doc(parameters=itself))}
-    assert found["parameters.race.options.params"] == (
-        "$race's query binds $race itself, a value it is there to fill."
+    assert found["parameters.season.options.params"] == (
+        "$season's query binds $season itself, a value it is there to fill."
     )
 
     looped = {
         **BASE["parameters"],
-        "race": {
-            **RACE,
-            "options": {"sql": "SELECT 1 AS value WHERE $d IS NULL", "params": {"d": "$drivers"}},
+        "season": {
+            **SEASON,
+            "options": {"sql": "SELECT 1 AS value WHERE $d IS NULL", "params": {"d": "$stores"}},
         },
-        "drivers": DRIVERS,
+        "stores": STORES,
     }
     found = {p: m for p, m, _ in _problems(doc(parameters=looped))}
-    assert found["parameters.race.options.params"] == (
-        "$race's query binds $drivers, which binds $race: a query cannot wait on its own value."
+    assert found["parameters.season.options.params"] == (
+        "$season's query binds $stores, which binds $season: a query cannot wait on its own value."
     )
-    assert "parameters.drivers.options.params" in found
+    assert "parameters.stores.options.params" in found
 
 
 def test_a_list_in_a_parameter_query_is_refused_with_in():
     listed = {
         **BASE["parameters"],
-        "teams": {**DRIVERS, "options": {"sql": "SELECT 1 AS value"}},
-        "drivers": {
-            **DRIVERS,
+        "regions": {**STORES, "options": {"sql": "SELECT 1 AS value"}},
+        "stores": {
+            **STORES,
             "options": {
-                "sql": "SELECT driver AS value FROM laps WHERE team IN $t",
-                "params": {"t": "$teams"},
+                "sql": "SELECT store AS value FROM weeks WHERE region IN $t",
+                "params": {"t": "$regions"},
             },
         },
     }
     found = {p: m for p, m, _ in _problems(doc(parameters=listed))}
-    assert "IN $t compares with a list" in found["parameters.drivers.options.sql"]
+    assert "IN $t compares with a list" in found["parameters.stores.options.sql"]
 
 
 def test_a_range_can_narrow_to_a_query():
-    laps = {
+    weeks = {
         "type": "range",
         "min": 1,
         "max": 80,
         "bounds": {
-            "sql": "SELECT min(lap) AS min, max(lap) AS max FROM laps WHERE session_key = $r",
-            "params": {"r": "$race"},
+            "sql": "SELECT min(week) AS min, max(week) AS max FROM weeks WHERE campaign_key = $r",
+            "params": {"r": "$season"},
         },
     }
-    params = {**BASE["parameters"], "race": RACE, "laps": laps}
+    params = {**BASE["parameters"], "season": SEASON, "weeks": weeks}
     dashboard = DashboardSpec.model_validate(doc(parameters=params))
-    assert dashboard.parameters["laps"].bounds.params == {"r": "$race"}
+    assert dashboard.parameters["weeks"].bounds.params == {"r": "$season"}
 
 
 def test_widget_ids_are_unique():

@@ -293,7 +293,7 @@ def _reachable(models: dict[str, LoadedModel]) -> Callable[[str, str], list[str]
 
 
 def _binds(params: Mapping[str, str]) -> set[str]:
-    """The parameters ``params`` binds, without the part: race of $race, laps of $laps.min."""
+    """The parameters ``params`` binds, without the part: store of $store, weeks of $weeks.min."""
     return {binding[1:].partition(".")[0] for binding in params.values()}
 
 
@@ -1053,7 +1053,7 @@ def drawn(
     the query's order.
 
     An SQL line's axis kind follows its column's type, which only the result
-    knows: a lap number draws as numbers, a date as time, a name as categories.
+    knows: a week number draws as numbers, a date as time, a name as categories.
 
     While ``authoring``, a preview or a draft, it also says which of the series'
     own colours are hard to see or to tell apart."""

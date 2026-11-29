@@ -57,7 +57,7 @@ describe("dashboard widgets", () => {
     const trend = await widget("Revenue by month");
 
     expect(
-      within(trend).getByRole("img", {
+      within(trend).getByRole("figure", {
         name: "Revenue by month. A line chart of Revenue by month, one line per channel: Retail, Web.",
       }),
     ).toBeInTheDocument();
@@ -66,7 +66,7 @@ describe("dashboard widgets", () => {
     expect(within(trend).getByText("Retail")).toBeVisible();
 
     await action("Revenue by month", "View as table");
-    expect(within(trend).queryByRole("img")).not.toBeInTheDocument();
+    expect(within(trend).queryByRole("figure")).not.toBeInTheDocument();
     expect(within(trend).getByRole("table")).toBeVisible();
     expect(within(trend).getByText("12 rows")).toBeVisible();
   });

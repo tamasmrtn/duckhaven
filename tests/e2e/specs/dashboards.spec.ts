@@ -93,13 +93,13 @@ test("a published dashboard opens from the list and shows its widgets' data", as
 
     // A chart is a picture with a text alternative, and its rows a menu away.
     const bars = page.getByRole("region", { name: "Amount by id" });
-    await expect(bars.getByRole("img", { name: /A bar chart of amount by id/ })).toBeVisible();
+    await expect(bars.getByRole("figure", { name: /A bar chart of amount by id/ })).toBeVisible();
     await bars.getByRole("button", { name: "Actions for Amount by id" }).click();
     await page.getByRole("menuitem", { name: "View as table" }).click();
     await expect(bars.getByText("5 rows")).toBeVisible();
 
     const laps = page.getByRole("region", { name: "Amount by lap" });
-    await expect(laps.getByRole("img", { name: /A line chart of amount by lap/ })).toBeVisible();
+    await expect(laps.getByRole("figure", { name: /A line chart of amount by lap/ })).toBeVisible();
     const lapTicks = laps.locator('text.recharts-cartesian-axis-tick-value[orientation="bottom"]');
     await expect(lapTicks.first()).toHaveText("1");
     await expect(lapTicks.last()).toHaveText("5");
@@ -197,7 +197,7 @@ test("a click on a bar filters the other widgets, and a second click restores th
     await expect(page).toHaveURL(/p\.parity=even/);
     await expect(total).toHaveText("60", { timeout: 60_000 });
     // The chart keeps both bars and says which is chosen.
-    await expect(bars.getByRole("img", { name: /even is selected/ })).toBeVisible();
+    await expect(bars.getByRole("figure", { name: /even is selected/ })).toBeVisible();
     await expect(bars.locator(".recharts-bar-rectangle")).toHaveCount(2);
 
     await even.click();

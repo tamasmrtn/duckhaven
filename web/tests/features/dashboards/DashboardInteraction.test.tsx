@@ -76,7 +76,7 @@ describe("cross-filtering", SLOW, () => {
     // The chart keeps every country and marks the chosen one.
     await waitFor(() =>
       expect(
-        within(widget).getByRole("img", { name: /NL is selected\.$/ }),
+        within(widget).getByRole("figure", { name: /NL is selected\.$/ }),
       ).toBeInTheDocument(),
     );
     expect(bands(widget)).toHaveLength(5);
@@ -102,7 +102,7 @@ describe("cross-filtering", SLOW, () => {
     // A Ctrl+click adds to the choice the run holds, so wait for it.
     await waitFor(() =>
       expect(
-        within(plans()).getByRole("img", { name: /pro is selected\.$/ }),
+        within(plans()).getByRole("figure", { name: /pro is selected\.$/ }),
       ).toBeInTheDocument(),
     );
 
@@ -111,7 +111,7 @@ describe("cross-filtering", SLOW, () => {
     expect(runs[2].params).toEqual({ plans: ["pro", "free"] });
     await waitFor(() =>
       expect(
-        within(plans()).getByRole("img", { name: /pro and free are selected\.$/ }),
+        within(plans()).getByRole("figure", { name: /pro and free are selected\.$/ }),
       ).toBeInTheDocument(),
     );
     // The filter bar shows the same choice.

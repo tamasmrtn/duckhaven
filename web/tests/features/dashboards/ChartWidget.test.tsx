@@ -1,11 +1,28 @@
-import { cloneElement, type ReactElement } from "react";
+import {
+  cloneElement,
+  createElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@tests/utils";
+import { act, fireEvent, render, screen } from "@tests/utils";
+import { legible } from "@/components/charts/chartColors";
 import { ChartWidget } from "@/features/dashboards/widgets/ChartWidget";
 import type { Cell, RunWidget } from "@/types/dashboard";
 
+type Props = Record<string, unknown>;
+type Handler = (state: { activeTooltipIndex?: string }) => void;
+
+/** Each line chart's latest props, by its title, and the latest tooltip's. */
+const drawn = vi.hoisted(() => ({
+  charts: new Map<string, Record<string, unknown>>(),
+  tooltip: null as Record<string, unknown> | null,
+}));
+
 // jsdom lays nothing out, so a responsive chart never learns its size and
-// draws no axis. Give it one.
+// draws no axis. Give it one. Nor does a pointer ever land on a point, so a
+// test drags by calling a chart's own handlers with the points a drag would
+// reach, and reads a tooltip by drawing its content.
 vi.mock("recharts", async (importOriginal) => {
   const recharts = await importOriginal<typeof import("recharts")>();
   return {
@@ -15,8 +32,37 @@ vi.mock("recharts", async (importOriginal) => {
         width: 400,
         height: 224,
       }),
+    LineChart: (props: Record<string, unknown>) => {
+      drawn.charts.set(String(props.title), props);
+      return createElement(recharts.LineChart, props);
+    },
+    Tooltip: (props: Record<string, unknown>) => {
+      drawn.tooltip = props;
+      return createElement(recharts.Tooltip, props);
+    },
   };
 });
+
+/** Drags across a chart from one point to another, by their index in view. */
+function drag(title: string, from: number, to: number) {
+  const on = (name: string, at?: number) =>
+    act(() =>
+      (drawn.charts.get(title)![name] as Handler)({
+        activeTooltipIndex: at === undefined ? undefined : String(at),
+      }),
+    );
+  on("onMouseDown", from);
+  on("onMouseMove", to);
+  on("onMouseUp");
+}
+
+/** The tooltip as it shows over a chart's point, by its index in view. */
+function tooltipAt(title: string, index: number) {
+  const datum = (drawn.charts.get(title)!.data as Props[])[index];
+  const content = drawn.tooltip!.content as (p: Props) => ReactNode;
+  return render(<>{content({ active: true, payload: [{ payload: datum }] })}</>)
+    .container;
+}
 
 /** An SQL line over a number axis: a lap, or a year. */
 function numbered(type: string, data: Cell[][]): RunWidget {
@@ -83,14 +129,14 @@ function ticks(container: HTMLElement, side: "bottom" | "left"): string[] {
 const xTicks = (container: HTMLElement) => ticks(container, "bottom");
 
 /** Three drivers over three laps, a panel per team. */
-function teams(acronyms = false): RunWidget {
+function teams(acronyms = false, laps = 3): RunWidget {
   const rows: Cell[][] = [];
   for (const [driver, team, base] of [
     ["LEC", "Ferrari", 81],
     ["SAI", "Ferrari", 82],
     ["VER", "Red Bull", 80],
   ] as const) {
-    for (const lap of [1, 2, 3]) {
+    for (let lap = 1; lap <= laps; lap++) {
       rows.push([String(lap), driver, base + lap / 10, team, driver]);
     }
   }
@@ -180,7 +226,7 @@ describe("ChartWidget", () => {
     ]);
   });
 
-  it("zooms a number axis with the brush under it, from the keyboard too", () => {
+  it("zooms to the laps dragged across, and back", () => {
     const laps = Array.from({ length: 12 }, (_, i): Cell[] => [
       String(i + 1),
       80 + i,
@@ -188,26 +234,73 @@ describe("ChartWidget", () => {
     const { container } = render(
       <ChartWidget event={numbered("BIGINT", laps)} label="Lap times" />,
     );
-    const [from] = screen.getAllByRole("slider");
-    expect(from).toHaveAccessibleName("Zoom lap, 1 to 12");
     expect(xTicks(container)[0]).toBe("2");
+    const chart = () => drawn.charts.get("Lap times")!;
 
-    for (let i = 0; i < 4; i++) fireEvent.keyDown(from, { key: "ArrowRight" });
-
-    expect(screen.getAllByRole("slider")[0]).toHaveAccessibleName(
-      "Zoom lap, 5 to 12",
+    // A drag in flight shades the laps it would zoom to.
+    act(() => (chart().onMouseDown as Handler)({ activeTooltipIndex: "4" }));
+    act(() => (chart().onMouseMove as Handler)({ activeTooltipIndex: "11" }));
+    expect(container.querySelectorAll(".recharts-reference-area")).toHaveLength(
+      1,
     );
+    // The tooltip stands aside, so it does not cover the stretch.
+    expect(tooltipAt("Lap times", 6).textContent).toBe("");
+    act(() => (chart().onMouseUp as Handler)({}));
+
+    expect(screen.getByText("Zoomed to lap 5–12")).toBeVisible();
+    expect(container.querySelector(".recharts-reference-area")).toBeNull();
     expect(xTicks(container)[0]).toBe("5");
     // The value axis fits the laps in view, 84 to 91 seconds.
     expect(ticks(container, "left")).toEqual(["84", "86", "88", "90", "92"]);
+
+    // A second drag zooms further, counting from the laps in view.
+    drag("Lap times", 0, 3);
+    expect(screen.getByText("Zoomed to lap 5–8")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+    expect(screen.queryByText(/Zoomed to/)).toBeNull();
+    expect(xTicks(container)[0]).toBe("2");
+
+    // A double-click shows it all too.
+    drag("Lap times", 2, 9);
+    fireEvent.doubleClick(screen.getByTestId("widget-chart"));
+    expect(screen.queryByText(/Zoomed to/)).toBeNull();
   });
 
-  it("offers no zoom where the axis is not a number, or the line is short", () => {
-    render(<ChartWidget event={weekly([])} label="Revenue" />);
-    expect(screen.queryByRole("slider")).toBeNull();
+  it("takes a click, or a drag across fewer than three laps, as no zoom", () => {
+    const laps = Array.from({ length: 12 }, (_, i): Cell[] => [
+      String(i + 1),
+      80,
+    ]);
+    render(<ChartWidget event={numbered("BIGINT", laps)} label="Lap times" />);
+
+    drag("Lap times", 3, 3);
+    drag("Lap times", 3, 4);
+    expect(screen.queryByText(/Zoomed to/)).toBeNull();
+  });
+
+  it("does not zoom a line of 10 points or fewer", () => {
     const ten = Array.from({ length: 10 }, (_, i): Cell[] => [String(i), 80]);
     render(<ChartWidget event={numbered("BIGINT", ten)} label="Lap times" />);
-    expect(screen.queryByRole("slider")).toBeNull();
+    expect(drawn.charts.get("Lap times")!.onMouseDown).toBeUndefined();
+  });
+
+  it("lists the lines in its tooltip as they stack at that lap, under the lap's name", () => {
+    const event = racing([
+      ["1", "VER", 80.1, false, null, "VER"],
+      ["2", "VER", 80.0, false, null, "VER"],
+      ["1", "PER", 80.9, false, null, "PER"],
+      ["2", "PER", 80.6, false, null, "PER"],
+    ]);
+    event.chart = { ...event.chart!, x: { ...event.chart!.x!, title: "Lap" } };
+    render(<ChartWidget event={event} label="Lap times" />);
+
+    const tip = tooltipAt("Lap times", 1);
+    expect(tip.querySelector("p")?.textContent).toBe("Lap 2");
+    // PER's 80.6 is the higher line at lap 2, so it is listed first.
+    expect(
+      [...tip.querySelectorAll("li")].map((li) => li.lastChild?.textContent),
+    ).toEqual(["PER", "VER"]);
   });
 
   it("splits a line into a panel per team, the other teams' lines in grey", () => {
@@ -232,8 +325,23 @@ describe("ChartWidget", () => {
     expect(screen.getByTestId("widget-chart")).toHaveAccessibleName(
       /In 2 panels, one per team: Ferrari, Red Bull\.$/,
     );
-    // Panels draw a shared axis, so none zooms alone.
-    expect(screen.queryByRole("slider")).toBeNull();
+    // The other teams' lines recede behind a panel's own.
+    expect(
+      panels[0]
+        .querySelector("path.recharts-line-curve")
+        ?.getAttribute("stroke-opacity"),
+    ).toBe("0.4");
+  });
+
+  it("zooms every panel together, from a drag across any one of them", () => {
+    render(<ChartWidget event={teams(false, 12)} label="Lap times" />);
+
+    drag("Lap times, Red Bull", 5, 10);
+
+    expect(screen.getByText("Zoomed to lap 6–11")).toBeVisible();
+    for (const panel of screen.getAllByTestId("facet-panel")) {
+      expect(ticks(panel, "bottom")[0]).toBe("6");
+    }
   });
 
   it("names each panel's own lines at their ends, with no legend", () => {
@@ -309,9 +417,10 @@ describe("ChartWidget", () => {
       <ChartWidget event={event} label="Lap times" />,
     );
 
-    // One mark each, ink ringed in its line's colour, the slower stop larger.
+    // One mark each, in its line's colour inside an ink ring, the slower
+    // stop larger.
     const marks = [...container.querySelectorAll("circle")].map((c) => [
-      c.getAttribute("stroke"),
+      c.getAttribute("fill"),
       Number(c.getAttribute("r")),
     ]);
     expect(marks).toEqual([
@@ -338,6 +447,42 @@ describe("ChartWidget", () => {
     ).toEqual(["PER", "VER"]);
     // The names say what the legend would.
     expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("names each line in its own colour, and picks a line out when its name is pointed at", () => {
+    const event = racing([
+      ["1", "VER", 80.1, false, null, "VER"],
+      ["2", "VER", 80.0, false, null, "VER"],
+      ["1", "PER", 80.9, false, null, "PER"],
+      ["2", "PER", 80.6, true, 2.4, "PER"],
+    ]);
+    const { container } = render(
+      <ChartWidget event={event} label="Lap times" />,
+    );
+    const names = [
+      ...screen
+        .getByTestId("widget-chart")
+        .querySelectorAll("g[aria-hidden] text"),
+    ];
+    // PER takes palette blue, VER its own; each deepened only as text needs.
+    expect(names.map((t) => [t.textContent, t.getAttribute("fill")])).toEqual([
+      ["PER", legible("#2a78d6", false)],
+      ["VER", legible("#3671c6", false)],
+    ]);
+    const faded = () =>
+      [...container.querySelectorAll("g.recharts-line")]
+        .filter((g) => g.classList.contains("opacity-15"))
+        .map((g) => g.querySelector("path")?.getAttribute("stroke"));
+
+    fireEvent.mouseEnter(names[1].parentElement!);
+    expect(faded()).toEqual(["#2a78d6"]);
+    // PER's pit stop fades with its line.
+    expect(container.querySelector("circle")?.parentElement).toHaveClass(
+      "opacity-15",
+    );
+
+    fireEvent.mouseLeave(names[1].parentElement!.parentElement!);
+    expect(faded()).toEqual([]);
   });
 
   it("draws a dotted series in round dots, and its legend key the same", () => {
@@ -427,7 +572,7 @@ describe("ChartWidget", () => {
     expect(xTicks(container)).toEqual(["2", "4", "6"]);
     expect(screen.getByText("Lap time (s)")).toBeInTheDocument();
     expect(screen.getByText("Lap")).toBeInTheDocument();
-    expect(screen.getByRole("img")).toHaveAccessibleName(
+    expect(screen.getByRole("figure")).toHaveAccessibleName(
       /A line chart of Lap time \(s\) by Lap/,
     );
   });
@@ -477,7 +622,7 @@ describe("ChartWidget", () => {
 
     const one = draw(["Ferrari"]);
     expect(
-      screen.getByRole("img", { name: /Ferrari is selected\.$/ }),
+      screen.getByRole("figure", { name: /Ferrari is selected\.$/ }),
     ).toBeInTheDocument();
     fireEvent.click(bands(one.container)[1], { ctrlKey: true });
     expect(onSelect).toHaveBeenLastCalledWith(["Ferrari", "McLaren"]);
@@ -492,7 +637,9 @@ describe("ChartWidget", () => {
 
     const two = draw(["Ferrari", "McLaren"]);
     expect(
-      screen.getByRole("img", { name: /Ferrari and McLaren are selected\.$/ }),
+      screen.getByRole("figure", {
+        name: /Ferrari and McLaren are selected\.$/,
+      }),
     ).toBeInTheDocument();
     fireEvent.click(bands(two.container)[0], { ctrlKey: true });
     expect(onSelect).toHaveBeenLastCalledWith(["McLaren"]);
@@ -529,7 +676,7 @@ describe("ChartWidget", () => {
     );
 
     expect(
-      screen.getByRole("img", {
+      screen.getByRole("figure", {
         name: "Revenue by week. A line chart of Revenue by week. The window holds only part of Week of 17 Aug 2026 and Week of 9 Nov 2026.",
       }),
     ).toBeInTheDocument();
@@ -539,7 +686,7 @@ describe("ChartWidget", () => {
     render(<ChartWidget event={weekly([])} label="Revenue by week" />);
 
     expect(
-      screen.getByRole("img", {
+      screen.getByRole("figure", {
         name: "Revenue by week. A line chart of Revenue by week.",
       }),
     ).toBeInTheDocument();

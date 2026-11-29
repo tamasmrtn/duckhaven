@@ -700,7 +700,7 @@
           "title": "Series"
         },
         "x": {
-          "description": "The x column: a time, a number such as a lap, or a category, read from its type.",
+          "description": "The x column: a time, a number such as a week, or a category, read from its type.",
           "title": "X",
           "type": "string"
         },
@@ -872,7 +872,7 @@
     },
     "PointMarker": {
       "additionalProperties": false,
-      "description": "Marks the points of a line where a result column is true, such as a pit stop.",
+      "description": "Marks the points of a line where a result column is true, such as a promotion.",
       "properties": {
         "label": {
           "anyOf": [

@@ -865,15 +865,15 @@ async def test_a_writer_can_run_the_draft(as_owner, ws, agent):
 
 
 async def test_colours_hard_to_see_are_named_while_authoring_only(as_owner, ws, agent):
-    """A team's yellow is drawn as given. Whoever writes the dashboard hears that it
+    """A region's yellow is drawn as given. Whoever writes the dashboard hears that it
     is faint on the light theme; whoever reads the published one does not."""
     yellow = {
-        "id": "laps",
+        "id": "weeks",
         "type": "line",
-        "title": "Laps",
-        "sql": "SELECT range AS lap, 'GAS' AS driver, 80.0 AS seconds, '#ffd700' AS colour "
-        "FROM range(1, 4) ORDER BY lap",
-        "columns": {"x": "lap", "y": ["seconds"], "series": "driver", "color": "colour"},
+        "title": "Weeks",
+        "sql": "SELECT range AS week, 'BER' AS store, 80.0 AS seconds, '#ffd700' AS colour "
+        "FROM range(1, 4) ORDER BY week",
+        "columns": {"x": "week", "y": ["seconds"], "series": "store", "color": "colour"},
     }
     await _publish(as_owner, ws, spec(yellow))
     # An unpublished change makes a draft to view.
@@ -882,12 +882,12 @@ async def test_colours_hard_to_see_are_named_while_authoring_only(as_owner, ws, 
         json={"base_version": 2, "spec": spec(yellow, title="Sales, edited")},
     )
     assert patched.status_code == 200, patched.text
-    faint = "On the light theme, GAS (1.3:1) fall under the 3:1 a line needs to be seen."
+    faint = "On the light theme, BER (1.3:1) fall under the 3:1 a line needs to be seen."
 
-    published = _widgets(await _view(as_owner, ws))["laps"]
-    draft = _widgets(await _view(as_owner, ws, {"draft": True}))["laps"]
+    published = _widgets(await _view(as_owner, ws))["weeks"]
+    draft = _widgets(await _view(as_owner, ws, {"draft": True}))["weeks"]
 
-    assert published["chart"]["styles"] == {"GAS": {"color": "#ffd700", "dash": None}}
+    assert published["chart"]["styles"] == {"BER": {"color": "#ffd700", "dash": None}}
     assert faint not in published["warnings"]
     assert faint in draft["warnings"]
 
@@ -1076,47 +1076,47 @@ async def test_a_line_over_a_window_that_cuts_its_weeks_says_so(as_owner, ws, ag
     ]
 
 
-def _laps(n: int) -> dict:
+def _weeks(n: int) -> dict:
     return {
-        "id": "laps",
+        "id": "weeks",
         "type": "line",
-        "title": "Laps",
-        "sql": f"SELECT range AS lap, range % 90 AS seconds FROM range({n}) ORDER BY lap",
-        "columns": {"x": "lap", "y": ["seconds"]},
+        "title": "Weeks",
+        "sql": f"SELECT range AS week, range % 90 AS seconds FROM range({n}) ORDER BY week",
+        "columns": {"x": "week", "y": ["seconds"]},
     }
 
 
 async def test_a_line_reads_past_a_tables_thousand_rows(as_owner, ws, agent):
-    """22 cars over a 71-lap race is 1,562 points, more than a table shows."""
-    await _publish(as_owner, ws, spec(_laps(1200)))
+    """22 stores over 71 weeks is 1,562 points, more than a table shows."""
+    await _publish(as_owner, ws, spec(_weeks(1200)))
 
-    laps = _widgets(await _view(as_owner, ws))["laps"]
+    weeks = _widgets(await _view(as_owner, ws))["weeks"]
 
-    assert len(laps["rows"]["data"]) == 1200
-    assert laps["rows"]["truncated"] is False
-    assert not [w for w in laps["warnings"] if "incomplete" in w]
+    assert len(weeks["rows"]["data"]) == 1200
+    assert weeks["rows"]["truncated"] is False
+    assert not [w for w in weeks["warnings"] if "incomplete" in w]
 
 
 async def test_a_line_cut_at_its_row_limit_says_so(as_owner, ws, agent):
-    await _publish(as_owner, ws, spec(_laps(6000)))
+    await _publish(as_owner, ws, spec(_weeks(6000)))
 
-    laps = _widgets(await _view(as_owner, ws))["laps"]
+    weeks = _widgets(await _view(as_owner, ws))["weeks"]
 
-    assert len(laps["rows"]["data"]) == 5000
-    assert laps["rows"]["truncated"] is True
-    assert "Showing the first 5,000 of 6,000 rows; the chart is incomplete." in laps["warnings"]
+    assert len(weeks["rows"]["data"]) == 5000
+    assert weeks["rows"]["truncated"] is True
+    assert "Showing the first 5,000 of 6,000 rows; the chart is incomplete." in weeks["warnings"]
 
 
 async def test_a_table_sharing_a_lines_sql_shows_its_own_thousand(as_owner, ws, agent):
-    table = {**_laps(1200), "id": "table", "type": "table"}
+    table = {**_weeks(1200), "id": "table", "type": "table"}
     del table["columns"]
-    await _publish(as_owner, ws, spec(_laps(1200), table))
+    await _publish(as_owner, ws, spec(_weeks(1200), table))
 
     events = await _view(as_owner, ws)
 
     widgets = _widgets(events)
     assert events[-1]["statements"] == 1
-    assert len(widgets["laps"]["rows"]["data"]) == 1200
+    assert len(widgets["weeks"]["rows"]["data"]) == 1200
     assert len(widgets["table"]["rows"]["data"]) == 1000
     assert widgets["table"]["rows"]["truncated"] is True
 
@@ -1220,29 +1220,29 @@ def test_past_eight_series_the_largest_are_drawn():
     assert dropped == 2
 
 
-DRIVERS = {
-    "id": "laps",
+STORES = {
+    "id": "weeks",
     "type": "line",
-    "title": "Lap times",
-    "sql": "SELECT lap, driver, seconds FROM laps",
-    "columns": {"x": "lap", "y": ["seconds"], "series": "driver"},
+    "title": "Wait times",
+    "sql": "SELECT week, store, seconds FROM weeks",
+    "columns": {"x": "week", "y": ["seconds"], "series": "store"},
 }
 
 
-def _grid(drivers: int) -> list[list]:
-    """A lap per driver, driver ``d{n}`` with ``n`` seconds, so d21 is the largest."""
-    return [[1, f"d{n:02}", n] for n in range(drivers)]
+def _grid(stores: int) -> list[list]:
+    """A week per store, store ``d{n}`` with ``n`` seconds, so d21 is the largest."""
+    return [[1, f"d{n:02}", n] for n in range(stores)]
 
 
-def _laps_drawn(
+def _weeks_drawn(
     widget: dict,
-    drivers: int | None = None,
+    stores: int | None = None,
     *,
     rows: list[list] | None = None,
-    names: tuple[str, ...] = ("lap", "driver", "seconds"),
+    names: tuple[str, ...] = ("week", "store", "seconds"),
     types: tuple[str, ...] = ("BIGINT", "VARCHAR", "DOUBLE"),
 ):
-    """The chart and notes a view sends for an SQL line over laps."""
+    """The chart and notes a view sends for an SQL line over weeks."""
     from api.schemas.query import ColumnSchemaOut, RowsPageOut
     from api.services.dashboards.chart_spec import chart_spec
     from api.services.dashboards.spec import DashboardSpec
@@ -1251,7 +1251,7 @@ def _laps_drawn(
         {"version": 1, "name": "d", "title": "D", "rows": [{"widgets": [widget]}]}
     )
     parsed = spec.rows[0].widgets[0]
-    rows = _grid(drivers) if rows is None else rows
+    rows = _grid(stores) if rows is None else rows
     page = RowsPageOut(
         rows=[dict(zip(names, row, strict=True)) for row in rows],
         columns=list(names),
@@ -1264,9 +1264,9 @@ def _laps_drawn(
 
 
 def test_a_line_draws_as_many_series_as_its_limit_allows():
-    """22 drivers fit a limit of 24. The palette's 8 colours go to the largest; the
+    """22 stores fit a limit of 24. The palette's 8 colours go to the largest; the
     rest draw grey, and the widget says so."""
-    chart, notes = _laps_drawn({**DRIVERS, "series_limit": 24}, 22)
+    chart, notes = _weeks_drawn({**STORES, "series_limit": 24}, 22)
 
     assert chart.series.keys == [f"d{n:02}" for n in range(22)]
     assert sorted(chart.colors) == [f"d{n}" for n in range(14, 22)]
@@ -1278,7 +1278,7 @@ def test_a_line_draws_as_many_series_as_its_limit_allows():
 
 
 def test_past_its_series_limit_a_line_draws_the_largest():
-    chart, notes = _laps_drawn(DRIVERS, 12)
+    chart, notes = _weeks_drawn(STORES, 12)
 
     assert chart.series.keys == [f"d{n:02}" for n in range(4, 12)]
     assert len(chart.colors) == 8
@@ -1286,22 +1286,22 @@ def test_past_its_series_limit_a_line_draws_the_largest():
 
 
 STYLED = {
-    **DRIVERS,
+    **STORES,
     "series_limit": 24,
     "columns": {
-        "x": "lap",
+        "x": "week",
         "y": ["seconds"],
-        "series": "driver",
-        "color": "team_colour",
+        "series": "store",
+        "color": "region_colour",
         "dash": "style",
     },
 }
-STYLED_NAMES = ("lap", "driver", "seconds", "team_colour", "style")
+STYLED_NAMES = ("week", "store", "seconds", "region_colour", "style")
 STYLED_TYPES = ("BIGINT", "VARCHAR", "DOUBLE", "VARCHAR", "VARCHAR")
 
 
 def _styled(rows: list[list]):
-    return _laps_drawn(STYLED, rows=rows, names=STYLED_NAMES, types=STYLED_TYPES)
+    return _weeks_drawn(STYLED, rows=rows, names=STYLED_NAMES, types=STYLED_TYPES)
 
 
 def test_a_series_takes_its_colour_and_line_style_from_its_rows():
@@ -1309,139 +1309,144 @@ def test_a_series_takes_its_colour_and_line_style_from_its_rows():
     either case. Each is drawn as #rrggbb; a series with its own takes no slot."""
     chart, notes = _styled(
         [
-            [1, "VER", 80.1, "3671C6", "solid"],
-            [1, "PER", 80.9, "#3671c6", "dotted"],
-            [1, "HAM", 81.2, "#E8002D", "Solid"],
-            [1, "LEC", 81.0, "#f00", None],
-            [1, "BOT", 82.0, None, None],
+            [1, "ROM", 80.1, "3671C6", "solid"],
+            [1, "MAD", 80.9, "#3671c6", "dotted"],
+            [1, "DUB", 81.2, "#E8002D", "Solid"],
+            [1, "LIS", 81.0, "#f00", None],
+            [1, "AMS", 82.0, None, None],
         ]
     )
 
     assert {k: s.model_dump(exclude_none=True) for k, s in chart.styles.items()} == {
-        "VER": {"color": "#3671c6", "dash": "solid"},
-        "PER": {"color": "#3671c6", "dash": "dotted"},
-        "HAM": {"color": "#e8002d", "dash": "solid"},
-        "LEC": {"color": "#ff0000"},
+        "ROM": {"color": "#3671c6", "dash": "solid"},
+        "MAD": {"color": "#3671c6", "dash": "dotted"},
+        "DUB": {"color": "#e8002d", "dash": "solid"},
+        "LIS": {"color": "#ff0000"},
     }
-    assert list(chart.colors) == ["BOT"]
+    assert list(chart.colors) == ["AMS"]
     assert notes == []
 
 
 def test_a_series_whose_colour_changes_draws_in_its_first():
     chart, notes = _styled(
         [
-            [1, "VER", 80.1, "#3671c6", "solid"],
-            [2, "VER", 80.2, "#ff8000", "dotted"],
+            [1, "ROM", 80.1, "#3671c6", "solid"],
+            [2, "ROM", 80.2, "#ff8000", "dotted"],
         ]
     )
 
-    assert chart.styles["VER"].color == "#3671c6"
-    assert chart.styles["VER"].dash == "solid"
+    assert chart.styles["ROM"].color == "#3671c6"
+    assert chart.styles["ROM"].dash == "solid"
     assert notes == [
-        "VER take more than one colour from team_colour; each draws in its first.",
-        "VER take more than one line style from style; each draws in its first.",
+        "ROM take more than one colour from region_colour; each draws in its first.",
+        "ROM take more than one line style from style; each draws in its first.",
     ]
 
 
 def test_what_a_style_column_cannot_say_is_named_and_drawn_plain():
     rows = [[1, f"D{n}", 80.0 + n, "teal", "dashed"] for n in range(5)]
-    rows.append([1, "VER", 79.0, "#3671c6", "wavy"])
+    rows.append([1, "ROM", 79.0, "#3671c6", "wavy"])
 
     chart, notes = _styled(rows)
 
     assert {k: s.model_dump(exclude_none=True) for k, s in chart.styles.items()} == {
-        "VER": {"color": "#3671c6"}
+        "ROM": {"color": "#3671c6"}
     }
     assert sorted(chart.colors) == ["D0", "D1", "D2", "D3", "D4"]
     assert notes == [
-        "team_colour gives D0, D1, D2 and 2 more a colour that is not #rrggbb, so they keep "
+        "region_colour gives D0, D1, D2 and 2 more a colour that is not #rrggbb, so they keep "
         "a palette colour.",
         "dashed is reserved; use solid or dotted. D0, D1, D2 and 2 more draw solid.",
-        "style gives VER a line style other than solid or dotted, so they draw solid.",
+        "style gives ROM a line style other than solid or dotted, so they draw solid.",
     ]
 
 
 def test_a_style_column_missing_from_the_result_is_named():
-    chart, notes = _laps_drawn(
-        {**DRIVERS, "columns": {**DRIVERS["columns"], "color": "team_colour"}}, 2
+    chart, notes = _weeks_drawn(
+        {**STORES, "columns": {**STORES["columns"], "color": "region_colour"}}, 2
     )
 
     assert chart.styles == {}
-    assert notes == ["The color column team_colour is not in the result."]
+    assert notes == ["The color column region_colour is not in the result."]
 
 
 def test_past_the_palette_series_without_a_colour_column_value_are_grey():
     rows = [[1, f"d{n:02}", n, None, None] for n in range(12)]
-    rows.append([1, "VER", 99, "#3671c6", None])
+    rows.append([1, "ROM", 99, "#3671c6", None])
 
     chart, notes = _styled(rows)
 
-    assert len(chart.colors) == 8 and "VER" not in chart.colors
+    assert len(chart.colors) == 8 and "ROM" not in chart.colors
     assert notes == [
-        "Colours go to the 8 largest of the 12 series team_colour gives no colour; the rest "
+        "Colours go to the 8 largest of the 12 series region_colour gives no colour; the rest "
         "are grey."
     ]
 
 
-PITS = {
-    **DRIVERS,
+PROMOS = {
+    **STORES,
     "markers": [
-        {"when": "pit", "label": "Pit stop", "size": "stop", "tooltip": ["stop", "tyre"]},
-        {"at": "last", "label": "acronym"},
+        {
+            "when": "promo",
+            "label": "Promotion",
+            "size": "discount",
+            "tooltip": ["discount", "channel"],
+        },
+        {"at": "last", "label": "code"},
     ],
 }
-PIT_NAMES = ("lap", "driver", "seconds", "pit", "stop", "tyre", "acronym")
+PROMO_NAMES = ("week", "store", "seconds", "promo", "discount", "channel", "code")
 
 
 def test_a_lines_markers_are_kept_when_the_result_holds_their_columns():
-    chart, notes = _laps_drawn(
-        PITS,
-        rows=[[1, "VER", 80.0, True, 2.4, "HARD", "VER"]],
-        names=PIT_NAMES,
+    chart, notes = _weeks_drawn(
+        PROMOS,
+        rows=[[1, "ROM", 80.0, True, 2.4, "WEB", "ROM"]],
+        names=PROMO_NAMES,
         types=("BIGINT", "VARCHAR", "DOUBLE", "BOOLEAN", "DECIMAL(5,2)", "VARCHAR", "VARCHAR"),
     )
 
     assert [m.model_dump() for m in chart.markers] == [
         {
             "type": "point",
-            "when": "pit",
-            "label": "Pit stop",
-            "size": "stop",
-            "tooltip": ["stop", "tyre"],
+            "when": "promo",
+            "label": "Promotion",
+            "size": "discount",
+            "tooltip": ["discount", "channel"],
         },
-        {"type": "end", "label": "acronym"},
+        {"type": "end", "label": "code"},
     ]
     assert notes == []
 
 
 def test_a_marker_the_result_cannot_draw_is_left_out_and_named():
-    chart, notes = _laps_drawn(
-        PITS,
-        rows=[[1, "VER", 80.0, 1, "slow", "HARD"]],
-        names=PIT_NAMES[:6],
+    chart, notes = _weeks_drawn(
+        PROMOS,
+        rows=[[1, "ROM", 80.0, 1, "slow", "WEB"]],
+        names=PROMO_NAMES[:6],
         types=("BIGINT", "VARCHAR", "DOUBLE", "INTEGER", "VARCHAR", "VARCHAR"),
     )
 
     assert chart.markers == []
     assert notes == [
-        "A marker needs pit to be BOOLEAN; it is INTEGER.",
-        "The label column acronym is not in the result.",
+        "A marker needs promo to be BOOLEAN; it is INTEGER.",
+        "The label column code is not in the result.",
     ]
 
 
 def test_a_markers_size_and_tooltip_columns_are_cut_to_what_the_result_holds():
-    chart, notes = _laps_drawn(
-        PITS,
-        rows=[[1, "VER", 80.0, True, "slow", "VER"]],
-        names=("lap", "driver", "seconds", "pit", "stop", "acronym"),
+    chart, notes = _weeks_drawn(
+        PROMOS,
+        rows=[[1, "ROM", 80.0, True, "slow", "ROM"]],
+        names=("week", "store", "seconds", "promo", "discount", "code"),
         types=("BIGINT", "VARCHAR", "DOUBLE", "BOOLEAN", "VARCHAR", "VARCHAR"),
     )
 
-    [pit, _] = chart.markers
-    assert (pit.size, pit.tooltip) == (None, ["stop"])
+    [promo, _] = chart.markers
+    assert (promo.size, promo.tooltip) == (None, ["discount"])
     assert notes == [
-        "A marker's size needs stop to be a number; it is VARCHAR.",
-        "The tooltip column tyre is not in the result.",
+        "A marker's size needs discount to be a number; it is VARCHAR.",
+        "The tooltip column channel is not in the result.",
     ]
 
 
@@ -1605,20 +1610,20 @@ def test_an_sql_lines_numeric_axis_sorts_as_numbers():
     assert [row[0] for row in drawn] == [998, 2024, 2025]
 
 
-LAPS = {
-    "id": "laps",
+WEEKS = {
+    "id": "weeks",
     "type": "line",
-    "title": "Lap times",
-    "sql": "SELECT lap, seconds FROM laps",
-    "columns": {"x": "lap", "y": ["seconds"]},
+    "title": "Wait times",
+    "sql": "SELECT week, seconds FROM weeks",
+    "columns": {"x": "week", "y": ["seconds"]},
 }
 
 
 def test_an_sql_lines_axis_kind_follows_its_column_type():
-    """A BIGINT arrives as text to stay exact, and text sorts lap 10 before lap 9.
+    """A BIGINT arrives as text to stay exact, and text sorts week 10 before week 9.
     Read as its type says, the axis is numbers, smallest first."""
     data, chart = _shape(
-        LAPS, ["lap", "seconds"], [["9", 81.2], ["10", 80.9], ["2", 82.4]], ["BIGINT", "DOUBLE"]
+        WEEKS, ["week", "seconds"], [["9", 81.2], ["10", 80.9], ["2", 82.4]], ["BIGINT", "DOUBLE"]
     )
 
     assert chart.x.kind == "number"
@@ -1627,8 +1632,8 @@ def test_an_sql_lines_axis_kind_follows_its_column_type():
 
 def test_a_decimal_axis_reads_as_numbers_with_a_missing_value_last():
     data, chart = _shape(
-        LAPS,
-        ["lap", "seconds"],
+        WEEKS,
+        ["week", "seconds"],
         [["1.50", 1], [None, 2], ["-3.25", 3]],
         ["DECIMAL(9,2)", "INTEGER"],
     )
@@ -1640,20 +1645,20 @@ def test_a_decimal_axis_reads_as_numbers_with_a_missing_value_last():
 def test_a_text_axis_keeps_the_querys_order():
     """Names have no order of their own; the query's ORDER BY is the author's."""
     data, chart = _shape(
-        LAPS,
-        ["lap", "seconds"],
-        [["Out lap", 95.0], ["Flying lap", 80.1], ["In lap", 99.0]],
+        WEEKS,
+        ["week", "seconds"],
+        [["Opening week", 95.0], ["Regular week", 80.1], ["Closing week", 99.0]],
         ["VARCHAR", "DOUBLE"],
     )
 
     assert chart.x.kind == "category"
-    assert [row[0] for row in data] == ["Out lap", "Flying lap", "In lap"]
+    assert [row[0] for row in data] == ["Opening week", "Regular week", "Closing week"]
 
 
 def test_text_dates_stay_a_time_axis():
     data, chart = _shape(
-        LAPS,
-        ["lap", "seconds"],
+        WEEKS,
+        ["week", "seconds"],
         [["2026-03-02", 1], ["2026-03-01", 2]],
         ["VARCHAR", "INTEGER"],
     )
@@ -1663,7 +1668,7 @@ def test_text_dates_stay_a_time_axis():
 
 
 def test_a_date_axis_is_time():
-    _, chart = _shape(LAPS, ["lap", "seconds"], [["2026-03-01", 1]], ["DATE", "INTEGER"])
+    _, chart = _shape(WEEKS, ["week", "seconds"], [["2026-03-01", 1]], ["DATE", "INTEGER"])
 
     assert chart.x.kind == "time"
 

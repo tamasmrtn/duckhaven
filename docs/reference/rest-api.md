@@ -822,8 +822,8 @@ A `parameter` event fills one filter, read as you: a `dimension`'s values, a `se
 
 ```json
 {
-  "type": "parameter", "name": "race", "state": "ok",
-  "options": [{"value": 9165, "label": "Jeddah"}, {"value": 9158, "label": "Bahrain"}],
+  "type": "parameter", "name": "season", "state": "ok",
+  "options": [{"value": 9165, "label": "Spring"}, {"value": 9158, "label": "Autumn"}],
   "bounds": null, "truncated": false, "value": 9165
 }
 ```

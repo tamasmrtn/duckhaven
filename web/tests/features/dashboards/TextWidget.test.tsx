@@ -6,24 +6,24 @@ describe("TextWidget", () => {
   it("fills parameter values into its text", () => {
     render(
       <TextWidget
-        markdown={"Laps of **$race**, $$5 entry, $other"}
-        texts={{ race: "Melbourne" }}
+        markdown={"Weeks of **$season**, $$5 entry, $other"}
+        texts={{ season: "Summer" }}
       />,
     );
-    expect(screen.getByText("Melbourne").tagName).toBe("STRONG");
+    expect(screen.getByText("Summer").tagName).toBe("STRONG");
     expect(screen.getByText(/\$5 entry, \$other/)).toBeVisible();
   });
 
   it("leaves code and where a link goes as written", () => {
     render(
       <TextWidget
-        markdown={"Write `$race`. See [the $race page](https://x.test/$race)."}
-        texts={{ race: "Melbourne" }}
+        markdown={"Write `$season`. See [the $season page](https://x.test/$season)."}
+        texts={{ season: "Summer" }}
       />,
     );
-    expect(screen.getByText("$race").tagName).toBe("CODE");
-    const link = screen.getByRole("link", { name: "the Melbourne page" });
-    expect(link).toHaveAttribute("href", "https://x.test/$race");
+    expect(screen.getByText("$season").tagName).toBe("CODE");
+    const link = screen.getByRole("link", { name: "the Summer page" });
+    expect(link).toHaveAttribute("href", "https://x.test/$season");
   });
 
   it("shows a value as text, never as Markdown or a link", () => {
@@ -40,7 +40,7 @@ describe("TextWidget", () => {
   });
 
   it("shows names as written where there are no values", () => {
-    render(<TextWidget markdown="Laps of $race" />);
-    expect(screen.getByText("Laps of $race")).toBeVisible();
+    render(<TextWidget markdown="Weeks of $season" />);
+    expect(screen.getByText("Weeks of $season")).toBeVisible();
   });
 });

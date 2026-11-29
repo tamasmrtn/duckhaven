@@ -215,7 +215,7 @@ A line's `x` axis follows its column's type:
 | `x` column | Axis | Order |
 |---|---|---|
 | `DATE` or `TIMESTAMP`, or text that is all ISO dates such as `2026-03-01` | Time | Oldest first |
-| A number: an integer, `DECIMAL`, `DOUBLE`, `FLOAT` or `REAL`, such as a lap | Numbers, drawn to scale | Smallest first |
+| A number: an integer, `DECIMAL`, `DOUBLE`, `FLOAT` or `REAL`, such as a week | Numbers, drawn to scale | Smallest first |
 | Other text | Categories | As the SQL returns them, so give it an `ORDER BY` |
 
 A line's value axis runs from its lowest value to its highest, rounded out to whole steps, so lines far from zero keep
@@ -236,7 +236,7 @@ columns:
 |---|---|
 | `label` | What headers, legends and tooltips call the column, up to 60 characters |
 | `format` | `number`, `percent` (a ratio: `0.25` reads 25%), `currency`, `duration` (in seconds) or `bytes` |
-| `unit` | A plain number's unit, such as `laps`, up to 32 characters |
+| `unit` | A plain number's unit, such as `weeks`, up to 32 characters |
 | `currency` | An ISO 4217 code, such as `EUR`, for `format: currency` |
 | `decimals` | 0 to 6 digits after the point, wherever the value is read in full. Axis ticks and compact figures, such as 12.9K, keep their own. |
 | `style` | How a `duration` reads: `units`, such as `1m 21s`, the default, or `clock`, such as `1:21.346` |
@@ -250,12 +250,12 @@ A table formats each column `formats` names, and shows the rest as they came. A 
 under the widget. A query widget's columns follow their metrics, so it takes no `formats`.
 
 ```yaml
-- id: laps
+- id: wait_times
   type: table
-  title: Laps
-  sql: SELECT driver, lap_duration, share FROM f1.marts.laps;
+  title: Wait times
+  sql: SELECT store, wait_time, share FROM sales.analytics.waits;
   formats:
-    lap_duration: {label: Lap time, format: duration, style: clock, decimals: 3}
+    wait_time: {label: Wait time, format: duration, style: clock, decimals: 3}
     share: {format: percent, decimals: 1}
 ```
 
@@ -272,22 +272,22 @@ An SQL line can take each series' look from its rows instead:
 | `color` | Each series' colour | `#rrggbb` or `#rgb`, with or without the `#`, in either case |
 | `dash` | Each series' line style | `solid` or `dotted`. `dashed` is reserved for a period the window holds only in part. |
 
-A series draws in the first value its rows give. A series with its own colour takes no palette colour, so 22 drivers in
-their team colours all draw in colour, and two teammates in one colour stay apart when one is `dotted`. Colours are
+A series draws in the first value its rows give. A series with its own colour takes no palette colour, so 22 stores in
+their region colours all draw in colour, and two stores sharing a colour stay apart when one is `dotted`. Colours are
 drawn as given, in both themes. While you preview a file or view its draft, the widget names any colour under 3:1
 contrast on either theme's background. It also names two series in nearly one colour and the same line style. A value
 that is not a colour, a style other than `solid` or `dotted`, and a series whose value changes are named under the
 widget on every view.
 
 ```yaml
-- id: laps
+- id: wait_times
   type: line
-  title: Lap times
+  title: Wait times
   series_limit: 22
   sql: |
-    SELECT lap, driver, seconds, team_colour, IF(rank_in_team = 1, 'solid', 'dotted') AS style
-    FROM f1.marts.laps;
-  columns: {x: lap, y: [seconds], series: driver, color: team_colour, dash: style}
+    SELECT week, store, seconds, region_colour, IF(rank_in_region = 1, 'solid', 'dotted') AS style
+    FROM sales.analytics.waits;
+  columns: {x: week, y: [seconds], series: store, color: region_colour, dash: style}
 ```
 
 ### Markers
@@ -304,8 +304,8 @@ query widget's line takes no markers.
 
 ```yaml
   markers:
-    - {when: is_pit_out_lap, label: Pit stop, size: pit_duration, tooltip: [pit_duration]}
-    - {at: last, label: name_acronym}
+    - {when: on_promotion, label: Promotion, size: discount, tooltip: [discount]}
+    - {at: last, label: store_code}
 ```
 
 ### Axes
@@ -315,7 +315,7 @@ A `line` or `bar` can title its axes and fix its value axis:
 | Key | On a line | On a bar |
 |---|---|---|
 | `x_axis.title` | Under the x axis | By the category axis |
-| `x_axis.tick_interval` | The step between ticks on a number axis, such as `5` for every fifth lap. SQL lines only. | Not taken |
+| `x_axis.tick_interval` | The step between ticks on a number axis, such as `5` for every fifth week. SQL lines only. | Not taken |
 | `y_axis.title` | Above the value axis | By the value axis |
 | `y_axis.tick_interval` | The step between value ticks | The step between value ticks |
 | `y_axis.min`, `y_axis.max` | Where the value axis starts and ends, instead of fitting the data. `min` must be below `max`. | `max` only, above zero, as a bar starts at zero |
@@ -326,13 +326,13 @@ so, when its axis is not a number or when it would put more than 50 ticks on the
 fewer carries each value at its tip and draws no value axis, unless `y_axis` sets `max` or `tick_interval`.
 
 ```yaml
-- id: laps
+- id: wait_times
   type: line
-  title: Lap times
-  sql: SELECT lap, lap_duration FROM f1.marts.laps;
-  columns: {x: lap, y: [lap_duration]}
-  x_axis: {title: Lap, tick_interval: 5}
-  y_axis: {title: Lap time, min: 75, max: 110}
+  title: Wait times
+  sql: SELECT week, wait_time FROM sales.analytics.waits;
+  columns: {x: week, y: [wait_time]}
+  x_axis: {title: Week, tick_interval: 5}
+  y_axis: {title: Wait time, min: 75, max: 110}
 ```
 
 ### Text widgets

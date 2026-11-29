@@ -18,16 +18,16 @@ vi.mock("recharts", async (importOriginal) => {
   };
 });
 
-/** An SQL line over a number axis: a lap, or a year. */
+/** An SQL line over a number axis: a week, or a year. */
 function numbered(type: string, data: Cell[][]): RunWidget {
   return {
     type: "widget",
-    id: "laps",
+    id: "weeks",
     state: "ok",
     scope: { window: null, compare_window: null, applied: [], skipped: [] },
     rows: {
       columns: [
-        { name: "lap", type, role: "dimension" },
+        { name: "week", type, role: "dimension" },
         { name: "seconds", type: "DOUBLE", role: "measure" },
       ],
       data,
@@ -36,7 +36,7 @@ function numbered(type: string, data: Cell[][]): RunWidget {
     },
     chart: {
       type: "line",
-      x: { field: "lap", kind: "number" },
+      x: { field: "week", kind: "number" },
       y: [{ field: "seconds", label: "seconds" }],
       series: null,
       stack: false,
@@ -92,7 +92,7 @@ function weekly(partial: string[]): RunWidget {
 
 describe("ChartWidget", () => {
   it("draws a number axis to scale, smallest first", () => {
-    // Wide integers arrive as text, which would put lap 10 before lap 9.
+    // Wide integers arrive as text, which would put week 10 before week 9.
     const { container } = render(
       <ChartWidget
         event={numbered("BIGINT", [
@@ -100,11 +100,11 @@ describe("ChartWidget", () => {
           ["10", 80.9],
           ["2", 82.4],
         ])}
-        label="Lap times"
+        label="Wait times"
       />,
     );
 
-    // A tick a lap, smallest first, with lap 10 after lap 9.
+    // A tick a week, smallest first, with week 10 after week 9.
     expect(xTicks(container)).toEqual([
       "2",
       "3",
@@ -125,7 +125,7 @@ describe("ChartWidget", () => {
           ["1", 81.2],
           ["2", 99.7],
         ])}
-        label="Lap times"
+        label="Wait times"
       />,
     );
 

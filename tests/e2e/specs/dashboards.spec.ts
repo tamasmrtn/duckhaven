@@ -60,11 +60,11 @@ test("a published dashboard opens from the list and shows its widgets' data", as
             {
               // An integer x draws as a number axis, smallest first, whatever
               // order the SQL returns.
-              id: "by_lap",
+              id: "by_week",
               type: "line",
-              title: "Amount by lap",
-              sql: `SELECT id AS lap, amount FROM ${table} ORDER BY lap DESC`,
-              columns: { x: "lap", y: ["amount"] },
+              title: "Amount by week",
+              sql: `SELECT id AS week, amount FROM ${table} ORDER BY week DESC`,
+              columns: { x: "week", y: ["amount"] },
             },
             { id: "note", type: "text", markdown: "Made by the **e2e** suite." },
           ],
@@ -98,11 +98,11 @@ test("a published dashboard opens from the list and shows its widgets' data", as
     await page.getByRole("menuitem", { name: "View as table" }).click();
     await expect(bars.getByText("5 rows")).toBeVisible();
 
-    const laps = page.getByRole("region", { name: "Amount by lap" });
-    await expect(laps.getByRole("img", { name: /A line chart of amount by lap/ })).toBeVisible();
-    const lapTicks = laps.locator('text.recharts-cartesian-axis-tick-value[orientation="bottom"]');
-    await expect(lapTicks.first()).toHaveText("1");
-    await expect(lapTicks.last()).toHaveText("5");
+    const weeks = page.getByRole("region", { name: "Amount by week" });
+    await expect(weeks.getByRole("img", { name: /A line chart of amount by week/ })).toBeVisible();
+    const weekTicks = weeks.locator('text.recharts-cartesian-axis-tick-value[orientation="bottom"]');
+    await expect(weekTicks.first()).toHaveText("1");
+    await expect(weekTicks.last()).toHaveText("5");
     expect(violations).toEqual([]);
   } finally {
     await page.request.delete(`/api/workspaces/${WS_SLUG}/dashboards/${name}`);

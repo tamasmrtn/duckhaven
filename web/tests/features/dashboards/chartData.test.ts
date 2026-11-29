@@ -120,9 +120,9 @@ describe("chartData", () => {
 
   it("draws a number axis smallest first, as numbers", () => {
     const { data } = chartData(
-      spec({ x: { field: "lap", kind: "number" } }),
+      spec({ x: { field: "week", kind: "number" } }),
       [
-        { name: "lap", type: "BIGINT", role: "dimension" },
+        { name: "week", type: "BIGINT", role: "dimension" },
         { name: "revenue", type: "DOUBLE", role: "measure" },
       ],
       [
@@ -133,7 +133,7 @@ describe("chartData", () => {
       ],
     );
 
-    // As text, "10" sorts before "9". A row with no lap has no place on the
+    // As text, "10" sorts before "9". A row with no week has no place on the
     // axis, and the table view keeps it.
     expect(data.map((d) => d.xn)).toEqual([2, 9, 10]);
     expect(data.map((d) => d.x)).toEqual(["2", "9", "10"]);
@@ -141,19 +141,19 @@ describe("chartData", () => {
 
   it("keeps a category axis in the query's order", () => {
     const { data } = chartData(
-      spec({ x: { field: "lap", kind: "category" } }),
+      spec({ x: { field: "week", kind: "category" } }),
       [
-        { name: "lap", type: "VARCHAR", role: "dimension" },
+        { name: "week", type: "VARCHAR", role: "dimension" },
         { name: "revenue", type: "DOUBLE", role: "measure" },
       ],
       [
-        ["Out lap", 95],
-        ["Flying lap", 80],
-        ["In lap", 99],
+        ["Opening week", 95],
+        ["Regular week", 80],
+        ["Closing week", 99],
       ],
     );
 
-    expect(data.map((d) => d.x)).toEqual(["Out lap", "Flying lap", "In lap"]);
+    expect(data.map((d) => d.x)).toEqual(["Opening week", "Regular week", "Closing week"]);
   });
 
   it("draws one series per measure when nothing splits the chart", () => {

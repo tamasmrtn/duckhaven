@@ -26,7 +26,7 @@ export interface FormatOptions {
   trim?: boolean;
   /**
    * Thousands separators, on by default. Off for a count that names a thing
-   * rather than an amount, such as a lap or a year: 2024, not 2,024.
+   * rather than an amount, such as a week or a year: 2024, not 2,024.
    */
   grouping?: boolean;
 }

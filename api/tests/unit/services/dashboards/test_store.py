@@ -124,37 +124,37 @@ TRENDS = {
     ],
 }
 #: SQL widgets of each charted type, one split into series.
-LAPS = {
+WEEKS = {
     "version": 1,
-    "name": "laps",
-    "title": "Lap times",
-    "parameters": {"race": {"type": "dimension", "model": "f1", "dimension": "race"}},
+    "name": "weeks",
+    "title": "Wait times",
+    "parameters": {"season": {"type": "dimension", "model": "stores", "dimension": "season"}},
     "rows": [
         {
             "widgets": [
                 {
-                    "id": "laps",
+                    "id": "weeks",
                     "type": "line",
-                    "title": "Lap times",
-                    "description": "Seconds per lap, one line per driver.",
-                    "sql": "SELECT lap, driver, seconds FROM f1.marts.laps WHERE race = $race",
-                    "params": {"race": "$race"},
-                    "columns": {"x": "lap", "y": ["seconds"], "series": "driver"},
+                    "title": "Wait times",
+                    "description": "Seconds per week, one line per store.",
+                    "sql": "SELECT week, store, seconds FROM ops.waits WHERE season = $season",
+                    "params": {"season": "$season"},
+                    "columns": {"x": "week", "y": ["seconds"], "series": "store"},
                 },
                 {
                     "id": "best",
                     "type": "kpi",
-                    "title": "Fastest lap",
-                    "sql": "SELECT min(seconds) AS best FROM f1.marts.laps WHERE race = $race",
-                    "params": {"race": "$race"},
+                    "title": "Fastest week",
+                    "sql": "SELECT min(seconds) AS best FROM ops.waits WHERE season = $season",
+                    "params": {"season": "$season"},
                     "columns": {"value": "best"},
                 },
                 {
-                    "id": "teams",
+                    "id": "regions",
                     "type": "bar",
-                    "title": "Laps by team",
-                    "sql": "SELECT team, count(*) AS laps FROM f1.marts.laps GROUP BY team",
-                    "columns": {"x": "team", "y": ["laps"]},
+                    "title": "Weeks by region",
+                    "sql": "SELECT region, count(*) AS weeks FROM ops.waits GROUP BY region",
+                    "columns": {"x": "region", "y": ["weeks"]},
                 },
             ]
         }
@@ -167,9 +167,9 @@ LAPS = {
     [
         (BASE, "a538f8271fdf16c9de113ddc2d2c2623b42bd02ebd2891eabbf0f1621bf94902"),
         (TRENDS, "9da07399172c9c2228cd959c9861a6d9d1631f438c2f57436ce1649c9c1da0f7"),
-        (LAPS, "cafd979e1aab406101172c29712b89b8b853a007becb1e7c9c225fb9c1943324"),
+        (WEEKS, "02b9a1b52d3a4e88fa6566b6f45e1c6c2e4e65d031ce3d03446559af0314f676"),
     ],
-    ids=["base", "trends", "laps"],
+    ids=["base", "trends", "weeks"],
 )
 def test_stored_files_keep_their_hash(data, expected):
     """A version 1 file means what it meant when it was written, and hashes the same.
@@ -196,18 +196,18 @@ def test_refs_name_every_model_metric_dimension_and_table():
 
 def test_refs_name_the_tables_a_parameter_query_reads():
     data = copy.deepcopy(BASE)
-    data["parameters"]["race"] = {
+    data["parameters"]["season"] = {
         "type": "select",
-        "options": {"sql": "SELECT key AS value FROM f1.marts.races"},
+        "options": {"sql": "SELECT key AS value FROM ops.seasons"},
     }
-    data["parameters"]["laps"] = {
+    data["parameters"]["weeks"] = {
         "type": "range",
         "min": 1,
         "max": 80,
-        "bounds": {"sql": "SELECT 1 AS min, max(lap) AS max FROM f1.marts.laps"},
+        "bounds": {"sql": "SELECT 1 AS min, max(week) AS max FROM ops.waits"},
     }
     tables = [r[2] for r in refs(_spec(data)) if r[0] == "table"]
-    assert tables == ["f1.marts.laps", "f1.marts.races", "sales.analytics.refunds"]
+    assert tables == ["ops.seasons", "ops.waits", "sales.analytics.refunds"]
 
 
 def test_sql_that_does_not_parse_has_no_table_refs():

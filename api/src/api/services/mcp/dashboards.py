@@ -131,19 +131,19 @@ binds its `$name` placeholders to parameters, and `columns` says what to draw:
 
 `columns` is `{value: <col>}` for a kpi, `{x: <time or number>, y: [<col>], series: <col>}` for
 a line and `{x: <col>, y: [<col>]}` for a bar; a table takes none. A line's x draws by its
-type: a date as time, a number such as a lap to scale, other text in the SQL's order.
+type: a date as time, a number such as a week to scale, other text in the SQL's order.
 `$period.start` is the window's first day and `$period.end` the day after it. Both are NULL
 while the window is all time, so write filters where NULL means no filter.
 
 An sql line split by `series` draws its 8 largest series; `series_limit` (up to 24) draws more,
 and those past 8 are grey unless `columns.color` names a column of `#rrggbb` colours.
 `columns.dash` names a column of `solid` or `dotted`. `markers` marks points where a BOOLEAN
-column is true, `{when: <col>, label: Pit stop, size: <col>, tooltip: [<col>]}`, and
+column is true, `{when: <col>, label: Promotion, size: <col>, tooltip: [<col>]}`, and
 `{at: last, label: <col>}` names each line at its end instead of a legend. Pick colours with
 3:1 contrast on white and on near-black; `preview_dashboard` says which do not.
 
 `formats` says how an sql widget's columns read, by name:
-`{lap_time: {label: Lap time, format: duration, style: clock, decimals: 3}}` reads 1:21.346. Use
+`{wait_time: {label: Wait time, format: duration, style: clock, decimals: 3}}` reads 1:21.346. Use
 it rather than formatting in SQL, which turns numbers into text a chart cannot draw. A line or
 bar takes `x_axis: {title}` and `y_axis: {title, tick_interval, min, max}`; a bar's y_axis takes
 no min, and only an sql line's x_axis takes a tick_interval.
@@ -158,22 +158,22 @@ no min, and only an sql line's x_axis takes a tick_interval.
   100. It filters every query widget over that model, except a widget that lists it under
   `ignore`, shows that dimension itself, or cannot reach it. An sql widget sees it only through
   `params`: a list binds as VARCHAR[], NULL for every value, so write
-  `($teams IS NULL OR list_contains($teams, team))`, never `IN $teams`.
+  `($regions IS NULL OR list_contains($regions, region))`, never `IN $regions`.
 - `range`: two numbers between its `min` and `max`, which an sql widget binds as `$name.min` and
-  `$name.max`, both inclusive: `lap BETWEEN $lo AND $hi`. `bounds: {sql, params}` narrows the
-  slider to the first row's `min` and `max` columns, such as the laps of the race chosen.
+  `$name.max`, both inclusive: `week BETWEEN $lo AND $hi`. `bounds: {sql, params}` narrows the
+  slider to the first row's `min` and `max` columns, such as the weeks of the season chosen.
 - `boolean`: a switch, true or false, bound as `$name`.
 - `select`: one value, or with `multiple: true` a list, from the rows of `options: {sql, params}`:
   a `value` column and an optional `label` to show, in the query's order, up to 1,000.
   `required: true` takes the first option when none is chosen, so order it newest first for "the
-  latest race". An sql widget binds it as `$name`, a list as VARCHAR[].
+  latest season". An sql widget binds it as `$name`, a list as VARCHAR[].
 - A range, a switch and a select reach only sql widgets. The SQL of `options` and `bounds` can
-  bind other parameters, so a driver list can follow the team chosen, but never its own value,
+  bind other parameters, so a store list can follow the region chosen, but never its own value,
   directly or through another's query.
 - A run lists each filter's choices as the viewer reads them: `run_dashboard` reports a
   dimension's or a select's first 20, and a range's bounds.
-- A title, a description or a text widget shows a parameter's value as `$name`: "Lap times,
-  $race" names the race chosen, by its label. `$$` is a dollar sign; a name that is not a
+- A title, a description or a text widget shows a parameter's value as `$name`: "Wait times,
+  $season" names the season chosen, by its label. `$$` is a dollar sign; a name that is not a
   parameter shows as written, with a warning.
 
 ## Limits

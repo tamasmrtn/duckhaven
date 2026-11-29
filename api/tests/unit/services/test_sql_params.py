@@ -175,11 +175,11 @@ def test_a_bound_file_path_is_visible_to_the_checks():
 @pytest.mark.parametrize(
     ("sql", "names"),
     [
-        ("SELECT * FROM t WHERE team IN $teams", ["teams"]),
-        ("SELECT * FROM t WHERE team NOT IN ( $teams ) AND d IN ($days)", ["teams", "days"]),
-        ("SELECT * FROM t WHERE list_contains($teams, team)", []),
-        ("SELECT 'x IN $teams' -- IN $teams\nFROM t", []),
-        ("SELECT * FROM t WHERE team IN ('a', $b)", []),
+        ("SELECT * FROM t WHERE region IN $regions", ["regions"]),
+        ("SELECT * FROM t WHERE region NOT IN ( $regions ) AND d IN ($days)", ["regions", "days"]),
+        ("SELECT * FROM t WHERE list_contains($regions, region)", []),
+        ("SELECT 'x IN $regions' -- IN $regions\nFROM t", []),
+        ("SELECT * FROM t WHERE region IN ('a', $b)", []),
         ("SELECT * FROM 'unterminated", []),
     ],
 )

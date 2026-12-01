@@ -29,7 +29,12 @@ from dataclasses import dataclass
 import sqlglot
 from sqlglot import exp
 
-from api.services.grants import is_metadata_schema, is_system_catalog, target_tables
+from api.services.grants import (
+    is_metadata_schema,
+    is_system_catalog,
+    reads_cte,
+    target_tables,
+)
 from api.services.lineage.keys import AssetRef
 
 
@@ -118,7 +123,6 @@ def statement_refs(stmt: exp.Expression) -> tuple[list[ParsedRef], list[ParsedRe
     sources; a flattened list of refs from a multi-statement script cannot say
     which source fed which target.
     """
-    cte_names = {c.alias_or_name for c in stmt.find_all(exp.CTE)}
     targets = target_tables(stmt)
     target_ids = {id(t) for t in targets}
 
@@ -129,7 +133,7 @@ def statement_refs(stmt: exp.Expression) -> tuple[list[ParsedRef], list[ParsedRe
             continue  # table function, not a catalog object
         catalog = table.catalog or None
         schema = table.db or None
-        if catalog is None and schema is None and table.name in cte_names:
+        if id(table) not in target_ids and reads_cte(table):
             continue
         ref = ParsedRef(catalog=catalog, schema=schema, table=table.name)
         if id(table) in target_ids:

@@ -11,15 +11,14 @@ each widget reads, where the queries run, and what the [result cache](result-cac
 !!! note "What exists today"
     Dashboards are made, edited and published in the web app under **Dashboards**, through the
     [REST API](../reference/rest-api.md#dashboards), or [from git](manage-dashboards-in-git.md). A view is one request
-    that streams each widget's data as it arrives, so each widget fills in as its answer comes back.
+    that streams each widget's data as it arrives.
 
 ## Every widget runs as the viewer
 
 A dashboard holds no data and no credentials of its own. When you view one, each widget's query runs as **you**, with
 your [grants](../access/scoped-access.md), exactly as the same query would from a worksheet. Two people looking at one
 dashboard can see different numbers, or one of them can see a widget that says only "You don't have access to the data
-this widget reads". That message names no table, so a widget never reveals what it reads to someone who may not read
-it. A metric from a semantic model you cannot see answers the same way.
+this widget reads". The message names no table. A metric from a semantic model you cannot see answers the same way.
 
 There is no way to run a widget as its author. When a dashboard must show a figure that its viewers may not compute
 themselves, publish the figure instead of the access: see [Showing an aggregate to people who may not read the
@@ -88,11 +87,11 @@ Each widget comes back with its rows and with what a reader needs to trust them:
   share a colour, the later in name order takes the next free one, which can change as the other comes and goes. Series
   come in name order, as does the legend. A line draws its 8 largest series, or up to 24 with `series_limit`, those past
   8 in grey; its table view has them all. An SQL line can take each series' colour and line style, and marks such as
-  promo stops, from its rows. A line reads up to 5,000 rows and says so when cut short. Its value axis fits its data
-  rather than starting at zero, unless the file pins its ends, and an SQL line over a number, such as a week, draws it
-  to scale. A period the window holds only in part, such as the first week of the last 90 days, is drawn dashed and
-  named in a note: it covers fewer days than its neighbours, so a sum there reads low though nothing fell. Only a metric
-  widget's periods are checked; an SQL widget's buckets are its own.
+  promo stops, from its rows, and split into panels. A line reads up to 5,000 rows and says so when cut short. Its value
+  axis fits its data rather than starting at zero, unless the file pins its ends, and an SQL line over a number, such as
+  a week, draws it to scale. A period the window holds only in part, such as the first week of the last 90 days, is
+  drawn dashed and named in a note: it covers fewer days than its neighbours, so a sum there reads low though nothing
+  fell. Only a metric widget's periods are checked; an SQL widget's buckets are its own.
 - **A comparison**, for a number with `compare`: the earlier value, the change, and whether the change is good, which
   follows the metric's `polarity`.
 - **Where it came from:** whether the cache answered, the SQL that ran, and the query's id in History.
@@ -117,7 +116,8 @@ Each widget's menu shows its rows as a table, shows the SQL it ran or opens it i
 as CSV. **Copy link** copies a link that opens the dashboard at that widget. The info button beside the menu shows how
 the widget's metrics are defined. **Ask about this widget** opens the
 [assistant](../ai/assistant.md#dashboards-and-charts) to ask about that widget, which it runs as you, with the filters
-the page shows.
+the page shows. A line of more than 10 numbers, such as weeks, zooms with the brush under it, by dragging a handle or
+with the arrow keys.
 
 ### Filtering by clicking a bar
 
@@ -126,8 +126,7 @@ every other widget narrows to Germany, as if it had been picked in the filter ro
 Where the parameter holds several values, Ctrl+click (⌘+click on a Mac) adds a bar to the choice or removes it.
 The bar chart itself keeps every bar and marks the chosen one, as it is never filtered by its own dimension. This works
 for metric widgets whose model and dimension match the parameter's; the filter row sets the same value from the
-keyboard. Going back to an earlier filter is answered from the [result cache](result-cache.md)
-while the data has not changed.
+keyboard. An earlier filter, chosen again, comes from the [result cache](result-cache.md) while the data is unchanged.
 
 ### Presenting a dashboard
 

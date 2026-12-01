@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -132,6 +132,7 @@ export function EditorPreview({
   text,
   onEdit,
   readOnly,
+  onTexts,
 }: {
   ws: string;
   preview: DashboardPreview | null;
@@ -142,6 +143,8 @@ export function EditorPreview({
   text: string;
   onEdit: (next: string) => void;
   readOnly: boolean;
+  /** Takes each parameter's value as text, for a title above the preview. */
+  onTexts?: (texts: Record<string, string> | undefined) => void;
 }) {
   const [search, setSearch] = useState<DashboardSearch>({});
   const spec = preview?.spec;
@@ -175,6 +178,7 @@ export function EditorPreview({
     run,
     select,
   );
+  useEffect(() => onTexts?.(context.texts), [onTexts, context.texts]);
   // The controls change the file by widget id and row position, so they
   // wait until the preview holds the file as it stands.
   const locked = readOnly || !current;

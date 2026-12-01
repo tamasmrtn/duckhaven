@@ -1863,6 +1863,48 @@ PROMOS = {
 PROMO_NAMES = ("week", "store", "seconds", "promo", "discount", "channel", "code")
 
 
+REGIONS = ("week", "store", "seconds", "region")
+REGION_TYPES = ("BIGINT", "VARCHAR", "DOUBLE", "VARCHAR")
+
+
+def test_a_faceted_line_has_a_panel_per_value_in_name_order():
+    chart, notes = _weeks_drawn(
+        {**STORES, "facet": {"by": "region", "per_row": 2}},
+        rows=[
+            [1, "ROM", 80.0, "South"],
+            [1, "LIS", 81.0, "Central"],
+            [1, "AMS", 90.0, None],
+            [2, "PAR", 81.5, "Central"],
+        ],
+        names=REGIONS,
+        types=REGION_TYPES,
+    )
+
+    assert chart.facet.model_dump() == {
+        "field": "region",
+        "per_row": 2,
+        "keys": ["Central", "South", ""],
+    }
+    assert notes == []
+
+
+def test_a_faceted_line_draws_twenty_four_panels_and_says_so():
+    rows = [[1, f"d{n:02}", 80.0 + n, f"region {n:02}"] for n in range(30)]
+    chart, notes = _weeks_drawn(
+        {**STORES, "facet": {"by": "region"}}, rows=rows, names=REGIONS, types=REGION_TYPES
+    )
+
+    assert chart.facet.keys == [f"region {n:02}" for n in range(24)]
+    assert "Showing 24 of 30 panels; the table view has them all." in notes
+
+
+def test_a_facet_column_the_result_lacks_draws_the_line_whole():
+    chart, notes = _weeks_drawn({**STORES, "facet": {"by": "region"}}, 3)
+
+    assert chart.facet is None
+    assert notes == ["The facet column region is not in the result; the line is drawn whole."]
+
+
 def test_a_lines_markers_are_kept_when_the_result_holds_their_columns():
     chart, notes = _weeks_drawn(
         PROMOS,

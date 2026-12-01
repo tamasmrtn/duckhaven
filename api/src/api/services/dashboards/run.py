@@ -62,6 +62,7 @@ from api.services import query as query_service
 from api.services.agent_capabilities import agent_supports_feature
 from api.services.dashboards.chart_spec import (
     MAX_SERIES,
+    ChartFacet,
     ChartSpec,
     EndLabels,
     PointLayer,
@@ -81,6 +82,7 @@ from api.services.dashboards.resolve import (
 from api.services.dashboards.spec import (
     LINE_LIMIT,
     MAX_OPTIONS,
+    MAX_PANELS,
     TABLE_LIMIT,
     DashboardSpec,
     DataWidget,
@@ -1071,6 +1073,10 @@ def drawn(
         types = {c.name: c.type for c in page.column_schema or []}
         chart.markers, notes = _markers(chart.markers, names, types)
         left_out.extend(notes)
+    if chart.facet is not None:
+        chart.facet, note = _panels(chart.facet, names, data)
+        if note:
+            left_out.append(note)
     if chart.series is not None:
         ranked = _ranked(chart, names, data)
         chart.series.keys, dropped = _series(ranked, chart.limits.series)
@@ -1261,6 +1267,26 @@ def _ranked(chart: ChartSpec, names: list[str], data: list[list]) -> list[str]:
         value = _number(row[measure]) if measure is not None else None
         totals[key] = totals.get(key, Decimal(0)) + (value or 0)
     return sorted(totals, key=lambda k: (-totals[k], k == "", k))
+
+
+def _panels(
+    facet: ChartFacet, names: list[str], data: list[list]
+) -> tuple[ChartFacet | None, str | None]:
+    """The panels a faceted line draws, a value of its column each, in name order with
+    a missing value last, at most MAX_PANELS; and what was left out."""
+    if facet.field not in names:
+        return (
+            None,
+            f"The facet column {facet.field} is not in the result; the line is drawn whole.",
+        )
+    at = names.index(facet.field)
+    keys = sorted(
+        {"" if row[at] is None else str(row[at]) for row in data}, key=lambda k: (k == "", k)
+    )
+    facet.keys = keys[:MAX_PANELS]
+    if len(keys) > MAX_PANELS:
+        return facet, f"Showing {MAX_PANELS} of {len(keys)} panels; the table view has them all."
+    return facet, None
 
 
 def _series(ranked: list[str], limit: int) -> tuple[list[str], int]:

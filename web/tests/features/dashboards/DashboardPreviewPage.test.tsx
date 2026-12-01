@@ -55,6 +55,28 @@ describe("DashboardPreviewPage", SLOW, () => {
     expect(screen.queryByRole("button", { name: /Move row/ })).toBeNull();
   });
 
+  it("names the run's parameter values in the title", async () => {
+    const held = await dashboardsApi.createPreview(
+      WS,
+      file("Sales, weeks $weeks").replace(
+        "rows:",
+        [
+          "parameters:",
+          "  weeks: {type: range, label: Weeks, min: 1, max: 52, default: [1, 26]}",
+          "rows:",
+        ].join("\n"),
+      ),
+    );
+    renderWithProviders({
+      initialRoute: `/${WS}/dashboard-previews/${held.id}`,
+    });
+    await answered();
+
+    expect(
+      await screen.findByRole("heading", { name: "Sales, weeks 1–26" }),
+    ).toBeVisible();
+  });
+
   it("follows the file as each save replaces it", async () => {
     const held = await dashboardsApi.createPreview(WS, file("Sales, weekly"));
     renderWithProviders({

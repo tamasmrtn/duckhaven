@@ -783,6 +783,30 @@
       "title": "EndLabel",
       "type": "object"
     },
+    "Facet": {
+      "additionalProperties": false,
+      "description": "Small multiples: a panel per value of a result column, on shared axes.",
+      "properties": {
+        "by": {
+          "description": "The column whose values each get a panel, such as a region.",
+          "title": "By",
+          "type": "string"
+        },
+        "per_row": {
+          "default": 3,
+          "description": "Panels side by side on a wide page.",
+          "maximum": 6,
+          "minimum": 1,
+          "title": "Per Row",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "by"
+      ],
+      "title": "Facet",
+      "type": "object"
+    },
     "KpiColumns": {
       "additionalProperties": false,
       "properties": {
@@ -1023,6 +1047,18 @@
           ],
           "default": null,
           "title": "Description"
+        },
+        "facet": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Facet"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One panel per value of a column, at most 24, on shared axes; each draws the other panels' lines in grey. SQL lines only."
         },
         "formats": {
           "additionalProperties": {

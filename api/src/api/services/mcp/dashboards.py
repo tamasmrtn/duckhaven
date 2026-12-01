@@ -141,6 +141,8 @@ and those past 8 are grey unless `columns.color` names a column of `#rrggbb` col
 column is true, `{when: <col>, label: Promotion, size: <col>, tooltip: [<col>]}`, and
 `{at: last, label: <col>}` names each line at its end instead of a legend. Pick colours with
 3:1 contrast on white and on near-black; `preview_dashboard` says which do not.
+`facet: {by: <col>, per_row: 3}` splits an sql line into a panel per value, up to 24, on shared
+axes, each drawing the other panels' lines in grey: wait times by region.
 
 `formats` says how an sql widget's columns read, by name:
 `{wait_time: {label: Wait time, format: duration, style: clock, decimals: 3}}` reads 1:21.346. Use
@@ -354,6 +356,8 @@ def encoding(chart: dict) -> str:
         parts.append(f"marks={', '.join(points)}")
     if any(m["type"] == "end" for m in markers):
         parts.append("end labels")
+    if chart.get("facet"):
+        parts.append(f"a panel per {chart['facet']['field']}")
     if chart.get("stack"):
         parts.append("stacked")
     if chart.get("orientation") == "horizontal":

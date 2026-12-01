@@ -37,9 +37,15 @@ export function parameterText(p: TextParameter, list?: RunParameter): string {
   if (type === "time_range") return cut(p.window?.text ?? PENDING);
   if (type === "boolean") return value ? "On" : "Off";
   if (type === "range") {
-    return Array.isArray(value) && value.length === 2
-      ? `${value[0]}–${value[1]}`
-      : PENDING;
+    if (!Array.isArray(value) || value.length !== 2) return PENDING;
+    // As the slider reads: inside what this view's data spans, when a bounds
+    // query says so.
+    const b =
+      list?.bounds && list.bounds.min < list.bounds.max ? list.bounds : null;
+    const [lo, hi] = value.map((n) =>
+      b ? Math.min(Math.max(Number(n), b.min), b.max) : n,
+    );
+    return `${lo}–${hi}`;
   }
   const values = Array.isArray(value) ? value : value == null ? [] : [value];
   if (values.length === 0) return p.required ? PENDING : "All";

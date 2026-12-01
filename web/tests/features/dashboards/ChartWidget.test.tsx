@@ -82,6 +82,44 @@ function ticks(container: HTMLElement, side: "bottom" | "left"): string[] {
 
 const xTicks = (container: HTMLElement) => ticks(container, "bottom");
 
+/** Three stores over three weeks, a panel per region. */
+function regions(codes = false): RunWidget {
+  const rows: Cell[][] = [];
+  for (const [store, region, base] of [
+    ["LIS", "Central", 81],
+    ["PAR", "Central", 82],
+    ["ROM", "South", 80],
+  ] as const) {
+    for (const week of [1, 2, 3]) {
+      rows.push([String(week), store, base + week / 10, region, store]);
+    }
+  }
+  const event = numbered("BIGINT", rows);
+  event.rows!.columns = [
+    { name: "week", type: "BIGINT", role: "dimension" },
+    { name: "store", type: "VARCHAR", role: "dimension" },
+    { name: "seconds", type: "DOUBLE", role: "measure" },
+    { name: "region", type: "VARCHAR", role: null },
+    { name: "code", type: "VARCHAR", role: null },
+  ];
+  event.chart = {
+    ...event.chart!,
+    series: { field: "store", keys: ["LIS", "PAR", "ROM"] },
+    colors: { LIS: 0, PAR: 1, ROM: 2 },
+    markers: codes ? [{ type: "end", label: "code" }] : [],
+    facet: { field: "region", per_row: 2, keys: ["Central", "South"] },
+  };
+  return event;
+}
+
+/** Each line a panel draws: its stroke and width, context lines first. */
+function lines(panel: HTMLElement): [string | null, string | null][] {
+  return [...panel.querySelectorAll("path.recharts-line-curve")].map((p) => [
+    p.getAttribute("stroke"),
+    p.getAttribute("stroke-width"),
+  ]);
+}
+
 function weekly(partial: string[]): RunWidget {
   return {
     type: "widget",
@@ -140,6 +178,76 @@ describe("ChartWidget", () => {
       "9",
       "10",
     ]);
+  });
+
+  it("zooms a number axis with the brush under it, from the keyboard too", () => {
+    const weeks = Array.from({ length: 12 }, (_, i): Cell[] => [
+      String(i + 1),
+      80 + i,
+    ]);
+    const { container } = render(
+      <ChartWidget event={numbered("BIGINT", weeks)} label="Wait times" />,
+    );
+    const [from] = screen.getAllByRole("slider");
+    expect(from).toHaveAccessibleName("Zoom week, 1 to 12");
+    expect(xTicks(container)[0]).toBe("2");
+
+    for (let i = 0; i < 4; i++) fireEvent.keyDown(from, { key: "ArrowRight" });
+
+    expect(screen.getAllByRole("slider")[0]).toHaveAccessibleName(
+      "Zoom week, 5 to 12",
+    );
+    expect(xTicks(container)[0]).toBe("5");
+    // The value axis fits the weeks in view, 84 to 91 seconds.
+    expect(ticks(container, "left")).toEqual(["84", "86", "88", "90", "92"]);
+  });
+
+  it("offers no zoom where the axis is not a number, or the line is short", () => {
+    render(<ChartWidget event={weekly([])} label="Revenue" />);
+    expect(screen.queryByRole("slider")).toBeNull();
+    const ten = Array.from({ length: 10 }, (_, i): Cell[] => [String(i), 80]);
+    render(<ChartWidget event={numbered("BIGINT", ten)} label="Wait times" />);
+    expect(screen.queryByRole("slider")).toBeNull();
+  });
+
+  it("splits a line into a panel per region, the other regions' lines in grey", () => {
+    render(<ChartWidget event={regions()} label="Wait times" />);
+
+    const panels = screen.getAllByTestId("facet-panel");
+    expect(panels.map((p) => p.querySelector("p")?.textContent)).toEqual([
+      "Central",
+      "South",
+    ]);
+    const [central, redBull] = panels.map(lines);
+    // South's store is context in Central's panel, and the other way.
+    expect(central.map(([, w]) => w)).toEqual(["1", "2", "2"]);
+    expect(redBull.map(([, w]) => w)).toEqual(["1", "1", "2"]);
+    expect(central[0][0]).toBe(redBull[0][0]);
+    expect(central[1][0]).not.toBe(central[0][0]);
+    // One value axis for all, and one legend.
+    expect(ticks(panels[0], "left")).toEqual(ticks(panels[1], "left"));
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(
+      ["LIS", "PAR", "ROM"],
+    );
+    expect(screen.getByTestId("widget-chart")).toHaveAccessibleName(
+      /In 2 panels, one per region: Central, South\.$/,
+    );
+    // Panels draw a shared axis, so none zooms alone.
+    expect(screen.queryByRole("slider")).toBeNull();
+  });
+
+  it("names each panel's own lines at their ends, with no legend", () => {
+    render(<ChartWidget event={regions(true)} label="Wait times" />);
+
+    const names = screen
+      .getAllByTestId("facet-panel")
+      .map((p) =>
+        [...p.querySelectorAll("g[aria-hidden] text")].map(
+          (t) => t.textContent,
+        ),
+      );
+    expect(names).toEqual([["LIS", "PAR"], ["ROM"]]);
+    expect(screen.queryByRole("list")).toBeNull();
   });
 
   it("fits a line's value axis to its data rather than to zero", () => {

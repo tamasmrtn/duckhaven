@@ -235,6 +235,29 @@ def _stores(**changes):
     }
 
 
+def test_an_sql_line_splits_into_panels_of_up_to_six_a_row():
+    assert DashboardSpec.model_validate(doc(_stores(facet={"by": "region", "per_row": 6})))
+    assert any(
+        "less than or equal to 6" in m
+        for m in errors(doc(_stores(facet={"by": "t", "per_row": 7})))
+    )
+    assert any(
+        "greater than or equal to 1" in m
+        for m in errors(doc(_stores(facet={"by": "t", "per_row": 0})))
+    )
+    query_line = {
+        "id": "w",
+        "type": "line",
+        "title": "W",
+        "facet": {"by": "region"},
+        "query": {"model": "o", "metrics": ["a"], "grain": "day"},
+    }
+    assert any(
+        "facet splits by a result column, so it is for SQL lines." in m
+        for m in errors(doc(query_line))
+    )
+
+
 def test_a_line_draws_up_to_twenty_four_series():
     assert DashboardSpec.model_validate(doc(_stores(series_limit=24)))
     assert any("less than or equal to 24" in m for m in errors(doc(_stores(series_limit=25))))

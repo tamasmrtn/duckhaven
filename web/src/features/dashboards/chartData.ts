@@ -158,6 +158,78 @@ export function chartData(
   return { data, series, partial, marks: marked(chart, columns, rows, series) };
 }
 
+/** One panel of a faceted line: its key, and the series its rows draw. */
+export interface Panel {
+  key: string;
+  label: string;
+  series: ChartSeries[];
+}
+
+/**
+ * A faceted line's rows as its panels draw them: each panel's rows pivoted as
+ * `chartData` pivots a whole chart, its series keyed `f<panel><series>`, so a
+ * series that runs through several panels is a line of its own in each. All
+ * panels share one data array, so they share the x axis and the value range.
+ */
+export function facetData(
+  chart: ChartSpec,
+  columns: RunColumn[],
+  rows: Cell[][],
+): ChartData & { panels: Panel[] } {
+  const facet = chart.facet!;
+  const at = columns.findIndex((c) => c.name === facet.field);
+  const groups = new Map(facet.keys.map((k) => [k, [] as Cell[][]]));
+  for (const row of rows) {
+    const raw = row[at];
+    // A panel past the 24th is left out; the table view has its rows.
+    groups.get(raw === null || raw === undefined ? "" : String(raw))?.push(row);
+  }
+  const byX = new Map<string, Datum>();
+  const series: ChartSeries[] = [];
+  const panels: Panel[] = [];
+  const partial = new Set<string>();
+  const marks = new Map<string, Map<string, Mark[]>>();
+  facet.keys.forEach((key, f) => {
+    const part = chartData(chart, columns, groups.get(key)!);
+    const named = (k: string) => `f${f}${k}`;
+    // Only the series this panel's rows hold are its own.
+    const held = part.series.filter((s) =>
+      part.data.some((d) => typeof d[s.key] === "number"),
+    );
+    const keys = new Set(held.map((s) => s.key));
+    for (const d of part.data) {
+      let merged = byX.get(d.x);
+      if (!merged) {
+        merged = {
+          x: d.x,
+          ...(d.xn === undefined ? {} : { xn: d.xn }),
+        } as Datum;
+        byX.set(d.x, merged);
+      }
+      for (const [k, v] of Object.entries(d)) {
+        if (keys.has(k.replace(/(Whole|Partial)$/, ""))) merged[named(k)] = v;
+      }
+    }
+    const own = held.map((s) => ({ ...s, key: named(s.key) }));
+    for (const [k, points] of part.marks) marks.set(named(k), points);
+    part.partial.forEach((x) => partial.add(x));
+    panels.push({ key, label: key === "" ? "(none)" : key, series: own });
+    series.push(...own);
+  });
+
+  const data = [...byX.values()];
+  const filled = series.flatMap((s) =>
+    partial.size > 0 ? [s.key, `${s.key}Whole`, `${s.key}Partial`] : [s.key],
+  );
+  for (const d of data) for (const k of filled) if (!(k in d)) d[k] = null;
+  if (chart.x?.kind === "time") {
+    data.sort((a, b) => (a.x < b.x ? -1 : a.x > b.x ? 1 : 0));
+  } else if (chart.x?.kind === "number") {
+    data.sort((a, b) => a.xn! - b.xn!);
+  }
+  return { data, series, partial, marks, panels };
+}
+
 /**
  * The points each marker layer marks, by series and x, and each series' end
  * label. A row marks the series it belongs to, or, with no series column,

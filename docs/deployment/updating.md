@@ -56,6 +56,53 @@ Moving to `api_version` 4 (v0.11.0 and later, and `:latest`) changes one status 
 **403** for an account with the `user` role. A script that creates workspaces needs an `admin` account. Clients that
 never call that route need no upgrade.
 
+## Move to DuckDB 2.0
+
+From v0.12.0 (and `:latest`), agents run DuckDB 2.0 unless told otherwise. DuckDB 1.5 stays
+[supported](../compute/runtimes.md), so you can move when it suits you, or [stay on 1.5](#stay-on-duckdb-15).
+
+1. **Find the SQL that changes.** Before updating, run
+   [`duckdb2-sql-check.py`](../reference/operator-scripts.md#duckdb2-sql-checkpy) from a checkout of the new release.
+   It lists the saved queries, worksheets, dashboards, semantic models, views and macros that may fail or return
+   something else. What changes is listed in [SQL on DuckDB 2.0](../compute/runtimes.md#sql-on-duckdb-20). SQL that
+   dbt, dlt or BI tools send is not stored, so check it there.
+2. **Check the agents' size.** A 2.0 agent holds
+   [fewer open connections](../compute/runtimes.md#concurrent-sessions-on-duckdb-20) than a 1.5 one (9 against 89 on 6
+   cores), and needs [more memory](../compute/runtimes.md#performance-on-duckdb-20) for wide joins.
+3. **Update** as above, control plane first.
+4. **Move what does not move by itself**, if you want it on 2.0:
+
+| What | After the update |
+|---|---|
+| Bundled agent | Runs 2.0 |
+| Elastic pool, and new compute | Run 2.0. Pool agents on 1.5 serve until they idle out |
+| Static agent run from `:latest`, `:X.Y.Z`, `:X.Y` or `:X` | Runs 2.0 once you pull: an agent tag without a `-duckdb` suffix is the default runtime's |
+| Static agent run from a `-duckdb1.5` tag | Stays on 1.5 |
+| Elastic compute created on 1.5 | Stays on 1.5, and starts and runs the work that names it. To move it, create compute on 2.0 and point the work there |
+| Work that names no agent | Prefers a 2.0 agent. Runs on 1.5 if only that is connected |
+| `AGENT_IMAGE` pinned to a 1.5 build | The elastic agents it starts are refused work as `runtime_unsupported`. Clear it, or set `DEFAULT_RUNTIME=1.5` |
+
+Whatever the agents run, the API parses SQL with DuckDB 2.0. On the
+[query path](../reference/sql-support.md) it accepts only `PRAGMA version`, `table_info`, `database_list` and
+`show_tables`, as a SQL session does. For the others, select from the function of that name, such as
+`SELECT * FROM pragma_storage_info('orders')`. DuckLake catalogs keep their format, and new ones are
+created in `1.0`, which both lines open.
+
+### Stay on DuckDB 1.5
+
+Set these in `.env` before updating, then `docker compose up -d`:
+
+```sh
+DEFAULT_RUNTIME=1.5
+```
+
+The bundled agent, the elastic pool and work that names no agent stay on 1.5. Run static agents from the `-duckdb1.5`
+tag, such as `:latest-duckdb1.5`. On Azure, set `default_runtime = "1.5"` and keep `"1.5"` in `agent_runtimes`. You can
+still create 2.0 compute to try it, and later remove the setting to move.
+
+To go back after moving, set the same variable. Data written on either line reads on the other, except
+[Iceberg views](../compute/runtimes.md#mixing-runtimes-on-the-same-data).
+
 ## One-time: updating past the Chainguard base image migration
 
 The `api` and `agent` images moved from a Debian-based base to Chainguard's distroless base, which runs as a fixed
@@ -88,7 +135,7 @@ known-good tag and `docker compose up -d`.
 Update each agent host independently (the protocol is forward-compatible):
 
 ```bash
-docker pull ghcr.io/tamasmrtn/duckhaven-agent:latest-duckdb1.5
+docker pull ghcr.io/tamasmrtn/duckhaven-agent:latest-duckdb2.0
 docker restart duckhaven-agent
 ```
 

@@ -65,13 +65,13 @@ lends it between statements, so a run that reads the same tables repeatedly, suc
 again. That memory is taken back the moment another query needs it.
 
 How many sessions an agent holds depends on the baseline: roughly the agent's memory budget divided by
-`SESSION_BASELINE_BYTES`, about 56 on a 4 GB agent. The container's process limit caps it too: 89 on a 6-core DuckDB 1.5
-agent (9 on 2.0) with the default limit of 512 (see
+`SESSION_BASELINE_BYTES`, about 56 on a 4 GB agent. The container's process limit caps it too: 9 on a 6-core DuckDB 2.0
+agent (89 on 1.5) with the default limit of 512 (see
 [Query execution](query-execution.md#when-the-agent-is-full)). Opens beyond that
 **queue** for capacity, and give up after `SESSION_QUEUED_TIMEOUT_S` with an error. If tools routinely open more
 sessions than an agent holds, add or enlarge agents; a longer timeout does not help.
 
-A session holds more threads while it opens than once it is open: about 30 more on DuckDB 1.5 and 85 on 2.0, and more
+A session holds more threads while it opens than once it is open: about 85 more on DuckDB 2.0 and 30 on 1.5, and more
 when several open at once. Near the process limit, an open **waits** until the container has room for it at that peak,
 counting the opens already under way, so a burst of opens close to the limit opens in turns instead of crashing the
 agent; an open that waits past `SESSION_QUEUED_TIMEOUT_S` fails. Away from the limit no open waits.

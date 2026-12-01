@@ -28,7 +28,8 @@ DuckDB 2.0, a benchmark conclusion reversed completely, so results never carry o
    every new catalog is created in, and accept it as `DUCKLAKE_VERSION` if it creates another by default. Check that
    DuckHaven's own SQL against the `ducklake_*` tables (`api/.../catalog_backends/ducklake.py`, `agent/.../runner.py`)
    still reads a catalog in the new format.
-6. **Across runtimes.** `make test-runtime-compat` covers six checks against the default runtime:
+6. **Across runtimes.** `make test-runtime-compat` covers six checks against the default runtime, and takes every
+   runtime still served, since they share catalogs for as long as they are:
    - Iceberg tables written by either runtime read on the other.
    - A table either runtime creates, changes and deletes from is read and changed further by the other, on Iceberg
      and on DuckLake, including DuckLake's inlined rows and DuckHaven's maintenance statements.
@@ -42,6 +43,14 @@ DuckDB 2.0, a benchmark conclusion reversed completely, so results never carry o
 7. **End to end with the image.** Run an agent from the image against a live stack. It should report the runtime,
    serve an explicitly targeted query, open a SQL session, and be skipped by auto-pick while in beta.
 8. **Benchmark** it against the default runtime (`benchmarks/tpch`), on the release build.
+9. **API unit tests on the line.** `make test-agent-runtime RUNTIME=<id> AGENT_TESTS=api/tests/unit`, whose virtualenv
+   has every package. The API parses SQL with the default runtime's DuckDB, so they show what the gates, the result
+   cache and describe would do once this line is the default. Compare three things between the lines by hand as well,
+   since a test can only hold what someone thought of: which statements parse and the type each gets, the stability
+   label of every function (`duckdb_functions()`), and how many threads a connection keeps.
+10. **SQL that changes.** Run the same statements on both lines and record each difference on the
+    [Runtimes](../compute/runtimes.md) page. Extend or replace `scripts/duckdb2-sql-check.py` for the ones that stored
+    SQL can hit.
 
 ## Changing the default runtime
 
@@ -53,24 +62,33 @@ build**, including the benchmark. For a new line `N` replacing `O`:
    run `uv lock`. The API parses SQL and decodes result pages with this DuckDB, so it moves too.
 2. Give `O` its own pin: `agent/runtimes/O.in` with its exact version, then `make runtimes-lock`. Remove `N.in` and
    `N.txt`, since `N` now comes from the lock.
-3. In `shared/src/duckhaven_shared/runtimes.py`, set `DEFAULT_RUNTIME_ID = "N"`, make `N` `ga`, and mark `O`
-   `deprecated`.
+3. In `shared/src/duckhaven_shared/runtimes.py`, set `DEFAULT_RUNTIME_ID = "N"` and make `N` `ga`. Keep `O` `ga` while
+   it is supported, or mark it `deprecated`.
 4. Change the defaults that name the runtime: `DEFAULT_RUNTIME` in `deploy/docker-compose.yml` and
    `deploy/docker-compose.ha.yml`, `default_runtime` and `agent_runtimes` in Terraform, and the `-duckdbN` e2e tag in
-   `.github/workflows/ci.yml`. `tests/deploy/test_compose_runtimes.py` fails until they agree with the manifest.
+   `.github/workflows/ci.yml`. `tests/deploy/test_compose_runtimes.py` fails until they agree with the manifest. Keep
+   `O` in `agent_runtimes` while it is served: elastic agents created on it stay on it.
 5. Leave `DUCKLAKE_CREATE_FORMAT` at a format every runtime still served opens, so `O` agents keep working on new
    catalogs. Raise it only once the last runtime that can't open the newer format is retired. Existing catalogs keep
    their format, since nothing migrates them.
-6. In the release notes, say that the unsuffixed `:latest` and `:X.Y.Z` agent tags now mean `N`. That affects any
+6. Keep the agent's base image on a Python that has wheels for every runtime still built. DuckDB 1.5 has none for Python
+   3.15, so the image stays on 3.14 while 1.5 is built, which a Dependabot digest bump can break.
+7. In the release notes, say that the unsuffixed `:latest` and `:X.Y.Z` agent tags now mean `N`. That affects any
    static agent run from them.
 
-One DuckHaven minor release later, retire `O`: set it to `retired` for one release, so an agent still running it is
-refused with that reason, and remove it from the manifest in the release after.
+## Deprecating and retiring a runtime
 
-## DuckDB 2.0 (beta)
+Mark a runtime `deprecated` some time after upstream stops supporting its line, and `retired` one DuckHaven minor
+release later, so an agent still running it is refused with that reason. Remove it from the manifest in the release
+after.
+
+When 1.5 is retired, also raise `DUCKLAKE_CREATE_FORMAT`, remove `agent/runtimes/1.5.*`, and lift the Python 3.14 limit
+on the base image.
+
+## DuckDB 2.0
 
 Qualified on 2026-12-01 against the release `v2.0.1` (PyPI `duckdb==2.0.1`, source `8d78114e90`), except for the
-benchmark, which was run on `v2.0.0`.
+benchmark, which was run on `v2.0.0`. It is the default runtime.
 
 | Check | Result |
 |---|---|
@@ -80,7 +98,7 @@ benchmark, which was run on `v2.0.0`.
 | Sandbox | `verified`. With the lock on, a statement can't set `lambda_syntax`, `error_on_division_by_zero`, `enable_legacy_parser` or `allow_extension_repositories`, although `duckdb_settings()` lists only the last of them on 2.0.1. |
 | DuckLake | Creates format `1.1`, opens `1.0` and `1.1`. It opens and writes a 1.0 catalog without migrating it. 1.5 cannot open a 1.1 catalog, so the API sends the format to create a catalog in (`1.0`) and the agent attaches with `DUCKLAKE_VERSION '1.0'`. That option changes nothing on a 1.0 catalog and is refused, also changing nothing, on a 1.1 one. 1.5 refuses the option itself, so the agent leaves it out there. An agent that doesn't report `ducklake_create_format` would ignore the format, so a 2.0 one may not create a catalog. DuckHaven's metadata SQL reads 1.1 unchanged: the format adds columns and a table, and renames columns only in the inlined-data tables, which DuckHaven never reads directly. |
 | Across runtimes | All pass. Each runtime reads and changes what the other wrote, on Iceberg and on a 1.0 DuckLake catalog. 2.0 inlines the rows of a small `MERGE`, which 1.5 writes to a file. |
-| End to end | All pass. The agent reports runtime `2.0`, engine `v2.0.1` and sandbox `verified`, serves a query that names it, and holds a SQL session. Auto-pick sent five queries and a session to the 1.5 agent beside it. |
+| End to end | All pass. The agent reports runtime `2.0`, engine `v2.0.1` and sandbox `verified`, serves a query that names it, and holds a SQL session. While it was in beta, auto-pick sent five queries and a session to the 1.5 agent beside it. |
 | Benchmark | Run on `v2.0.0` and not repeated on `v2.0.1`: TPC-H SF10 against 1.5.6, on an agent with 6 CPUs and 12 GiB. First reads 9% (Iceberg) and 24% (DuckLake) faster. Repeat reads equal on Iceberg, 9% faster on DuckLake. `CREATE TABLE AS` 14-26% faster, except a wide multi-join one on DuckLake, which took 85% longer because 2.0 spills at a memory limit where 1.5 doesn't. It needed about 1 GiB more. Iceberg deletes 7-12 times faster, narrow Iceberg inserts 30% slower, DuckLake DML equal. In a burst of 22 queries, 7 of 198 ran out of memory against 1 of 198. |
 
 Differences the agent absorbs, so they need no action from users:
@@ -109,7 +127,7 @@ Differences the API absorbs, because it parses SQL with the default runtime's Du
   refused as on 1.5.
 - **Every `PRAGMA` is typed `PRAGMA`**, and so are `IMPORT DATABASE` and `COPY FROM DATABASE`. The API admits a `PRAGMA`
   by name: `version`, `table_info`, `database_list` and `show_tables`. On 1.5 a one-shot query may run any
-  row-returning one, such as `PRAGMA storage_info`, and that ends when the API moves to 2.0.
+  row-returning one, such as `PRAGMA storage_info`.
 - **Some statements have no type.** `.type` raises for `CONNECT` and `UPDATE EXTENSIONS`. They are refused.
 - **2.0.1 labels every function of a `TIMESTAMP WITH TIME ZONE` as consistent only within a query**, including one form
   of `+` and `date_trunc`. The result cache ignores that label where only the time zone is behind it, and a test fails
@@ -117,9 +135,11 @@ Differences the API absorbs, because it parses SQL with the default runtime's Du
 - **A default connection keeps 39 threads on 8 cores**, where 1.5 keeps 7. The API opens its own with one thread of
   each kind.
 
+The API parses with 2.0, so SQL only 2.0 understands passes its checks and fails on a 1.5 agent.
+
 Differences users see are listed on the [Runtimes](../compute/runtimes.md#sql-on-duckdb-20) page.
 
-Open items. These don't block beta, since beta agents are only used when named, but they block promotion:
+Known limits:
 
 - **A connection costs 29 threads, so the cap is low.** A 2.0 connection keeps an async I/O pool of four threads per
   core on top of its workers. Under the 512-thread limit a 6-core 2.0 agent holds 9 connections (1.5 holds 89), and a
@@ -130,12 +150,13 @@ Open items. These don't block beta, since beta agents are only used when named, 
   needs another secret. The catalog-scoped fallback secret the API sends with every Iceberg catalog serves those
   reads, so the table-health probes work. For an external store that fallback is minted in the background, so the
   first dispatch after the API starts can lack it, and that probe gets a 403.
-- **The API parses SQL with 1.5.** SQL only 2.0 understands is refused before it reaches a 2.0 agent. The API's unit
-  tests pass on 2.0.1 as well, so it can move with the default runtime.
 - **More memory for wide joins.** See the benchmark. A statement that just fits in memory on 1.5 can spill on 2.0.
+- **Iceberg views.** 2.0 creates views in an Iceberg catalog, and 1.5 does not see them. The catalog tree and the schema
+  listing show tables only.
 
 Checked on 2.0.1 and unchanged from 1.5: `information_schema.columns` still returns a placeholder for an Iceberg table
-that the connection has not read, and DuckHaven still has to use `DESCRIBE`. Changed from 1.5: the profile has row-group
-counters (`row_groups_scanned`, `total_row_groups_to_scan`), which DuckHaven doesn't show yet. A scan also reports the
-rows it really read, where a 1.5 file scan counts them once per thread. The profile view divides only the 1.5 figure,
-and tells the two apart by the scan's name: 2.0 names every scan `TABLE_SCAN`.
+that the connection has not read, and DuckHaven still has to use `DESCRIBE`. Changed from 1.5: the profile has
+row-group counters (`row_groups_scanned`, `total_row_groups_to_scan`), which DuckHaven doesn't show yet. A 2.0 scan of
+files reports the rows left after its own filters, where 1.5 reports the relation's rows once per thread. So on 2.0
+the profile view shows no rows read for it and flags no scan blow-up. It divides only the 1.5 figure, and tells the
+two apart by the scan's name: 2.0 names every scan `TABLE_SCAN`.

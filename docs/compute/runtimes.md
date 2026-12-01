@@ -5,13 +5,15 @@ type: concept
 # Runtimes
 
 A **runtime** is the DuckDB an agent runs, together with the extensions baked into its image. Each runtime is one
-agent image that DuckHaven builds and tests, named after its DuckDB line: `1.5` is DuckDB 1.5.x with the standard
+agent image that DuckHaven builds and tests, named after its DuckDB line: `2.0` is DuckDB 2.0.x with the standard
 extensions (`httpfs`, `azure`, `iceberg`, `ducklake`, `postgres`).
 
 | Runtime | Status | Notes |
 |---|---|---|
-| DuckDB 1.5 | Generally available, the default | Upstream support ends 2027-03-01. |
-| DuckDB 2.0 | Beta | Upstream support ends 2027-10-22. See [performance](#performance-on-duckdb-20), [SQL on DuckDB 2.0](#sql-on-duckdb-20) and its [qualification record](../developer/runtime-qualification.md#duckdb-20-beta). |
+| DuckDB 2.0 | Generally available, the default | Upstream support ends 2027-10-22. See [performance](#performance-on-duckdb-20), [SQL on DuckDB 2.0](#sql-on-duckdb-20) and its [qualification record](../developer/runtime-qualification.md#duckdb-20). |
+| DuckDB 1.5 | Generally available | Built, tested and offered for new compute like 2.0. Upstream support ends 2027-03-01. |
+
+To run a deployment on 1.5, see [Stay on DuckDB 1.5](../deployment/updating.md#stay-on-duckdb-15).
 
 Runtimes exist because DuckDB versions are not interchangeable. A new line changes performance (sometimes for the
 better and sometimes not, depending on the workload), changes behaviour the agent relies on, and changes what it can
@@ -92,9 +94,10 @@ agent's own page also says whether its configuration lock applied.
 
 Agents on different runtimes can read and write the same catalogs, with limits:
 
-- **The API parses SQL with the default runtime's DuckDB.** Syntax that only a newer line understands is refused
-  (`sql_not_allowed`) even when it is sent to an agent on that newer line. This goes away once that line becomes
-  the default.
+- **The API parses SQL with DuckDB 2.0**, whatever `DEFAULT_RUNTIME` is. Syntax that only 2.0 understands passes the
+  API's checks and fails on a 1.5 agent.
+- **A view in an Iceberg catalog exists on 2.0 only.** A 2.0 agent creates it and reads it. On a 1.5 agent it fails with
+  `Catalog Error: Table with name … does not exist!`. DuckLake views work on both.
 - **DuckLake catalog formats move one way.** A DuckLake catalog's metadata format is tied to the `ducklake`
   extension's version. A newer extension can upgrade an older catalog, but the upgrade can't be undone, and an older
   runtime can't open the result. DuckHaven never asks for that upgrade. It also checks, on every dispatch, that the
@@ -109,16 +112,25 @@ Agents on different runtimes can read and write the same catalogs, with limits:
 
 ## Performance on DuckDB 2.0
 
-Measured on TPC-H at scale factor 10, against DuckDB 1.5.6 on an agent of the same size, reading and writing Iceberg
-tables through DuckHaven:
+Measured on TPC-H at scale factor 10 through DuckHaven, result cache off, on an agent with 6 CPUs and 12 GiB. DuckDB
+2.0.0 against 1.5.6; not repeated on 2.0.1. Less time is better:
 
-- **Writes are faster.** `CREATE TABLE … AS SELECT` takes about 29% less time.
-- **A first read is faster.** A query that reads its tables for the first time on a session is about 16% faster.
-- **A repeat read is slower.** A query whose data is already in the agent's file cache is about 12% slower. This is
-  DuckDB 2.0 itself: a plain 2.0 connection outside DuckHaven is just as slow.
+| Workload | Iceberg | DuckLake |
+|---|---|---|
+| First read of a table on an agent | 9% less time | 24% less |
+| Repeat reads | No difference | 9% less |
+| `CREATE TABLE … AS SELECT`, narrow table | 26% less | 14% less |
+| `CREATE TABLE … AS SELECT`, many joins and columns | 24% less | 85% more, because it ran out of memory and spilled |
+| `DELETE` | 7 to 12 times faster | No difference |
+| `INSERT`, narrow table | 30% more | No difference |
 
-On that workload, where most reads are repeats, queries are about 11% slower overall. So 2.0 favors writes and work
-that reads many different tables, and 1.5 favors queries that rerun over the same data, such as dashboards.
+Single queries differ from the average: of the 22 repeat reads on Iceberg, five took longer on 2.0, three of them 13% to
+19% longer, and four took less time.
+
+**Give a 2.0 agent about 1 GiB more memory** if it writes tables from wide joins of many tables. The statement that took
+85% longer needed 9 to 10 GiB on 2.0 and 8 to 9 GiB on 1.5 before it stopped spilling to disk. With enough memory both
+take the same time. In a burst of 22 queries at once on that 12 GiB agent, 7 of 198 ran out of memory on 2.0 and 1 of
+198 on 1.5.
 
 ## Concurrent sessions on DuckDB 2.0
 
@@ -126,13 +138,14 @@ A DuckDB 2.0 connection keeps an I/O thread pool of four threads per core, on to
 default process limit of 512 per agent, a 6-core 2.0 agent holds at most 9 connections open (sessions and running
 queries together) and the rest wait in the
 [admission queue](../querying/query-execution.md#admission-control-and-concurrency). A DuckDB 1.5 agent of the same
-size holds 89. The cap shrinks as cores grow, because the I/O pool does: a 24-core 2.0 agent holds 2. Elastic compute
-fixes the process limit at 512, so pick fewer cores for a 2.0 agent that must hold many sessions. A static agent takes
-its limit from the container (`pids_limit` in the compose file).
+size holds 89, so a 1.5 agent suits tools that hold many sessions. The cap shrinks as cores grow, because the I/O pool
+grows with them: a 24-core 2.0 agent holds 2. Elastic compute fixes the process limit at 512, so pick fewer cores for a
+2.0 agent that must hold many sessions, or add agents. A static agent takes its limit from the container (`pids_limit`
+in the compose file).
 
 ## SQL on DuckDB 2.0
 
-Some statements that work on DuckDB 1.5 fail or return something else on a 2.0 agent:
+Some statements behave differently on the two lines:
 
 | On 1.5 | On 2.0 | Write instead |
 |---|---|---|
@@ -143,6 +156,7 @@ Some statements that work on DuckDB 1.5 fail or return something else on a 2.0 a
 | `avg` of a `DATE` is a `TIMESTAMP`. | A `TIMESTAMP_NS`. | Cast the result to `TIMESTAMP`. |
 | An integer literal too large for `HUGEINT` is a `DOUBLE`. | A `BIGNUM`. | Cast the literal to `DOUBLE`. |
 | `sqrt(-1)`, `ln(0)`, `acos(2)` and other values outside a function's range fail. | Return `nan` or `inf`. | Filter the values out first. |
+| `CREATE VIEW` in an Iceberg catalog fails. | Works when the view's query names every table with its schema. `CREATE OR REPLACE VIEW` and `ALTER VIEW` fail. | `DROP VIEW IF EXISTS` and `CREATE VIEW`, as two statements. |
 | A column without an alias can be named `CAST(a AS "DATE")` or `main.list_value(1)`. | `CAST(a AS date)`, `list_value(1)`. | Give the column an alias wherever something refers to it by name. |
 
 On 2.0, `mode` can also pick another of several equally frequent values, and `approx_count_distinct` another estimate.

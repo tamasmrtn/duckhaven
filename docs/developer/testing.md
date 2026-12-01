@@ -48,8 +48,8 @@ The main virtualenv runs the default [runtime](../compute/runtimes.md)'s DuckDB,
 runtime gets its own virtualenv, `.venv-duckdb<id>`, with its pinned DuckDB installed over the locked environment:
 
 ```bash
-make test-agent-runtime RUNTIME=2.0                     # agent unit tests on DuckDB 2.0
-make test-agent-runtime RUNTIME=2.0 AGENT_TESTS=agent/tests/integration PYTEST_ARGS="-m integration"
+make test-agent-runtime RUNTIME=1.5                     # agent unit tests on DuckDB 1.5
+make test-agent-runtime RUNTIME=1.5 AGENT_TESTS=agent/tests/integration PYTEST_ARGS="-m integration"
 make test-runtime-compat                                # data written on one runtime, read on another
 ```
 

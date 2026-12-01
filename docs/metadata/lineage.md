@@ -36,7 +36,7 @@ Lineage comes from statements that **write** a dataset:
 | Statement | Recorded as |
 |---|---|
 | `CREATE TABLE … AS SELECT` | `create_table_as` |
-| `CREATE VIEW … AS SELECT` | `create_view` (not reachable — see below) |
+| `CREATE VIEW … AS SELECT` | `create_view` |
 | `INSERT INTO … SELECT` | `insert` |
 | `UPDATE …` with a source subquery | `update` |
 | `MERGE INTO … USING` | `merge` |
@@ -72,10 +72,9 @@ DuckDB names the tables a statement *reads* but never the table it *writes*, and
 tables, so a view could never appear as a node. Parsing gives both sides, and keeps every referenced object visible as
 itself.
 
-!!! note "Views cannot be created in a DuckHaven catalog yet"
-    DuckDB's Iceberg extension does not implement `CREATE VIEW` — it fails with *"Not implemented Error: Create View"* —
-    so no view can exist in a catalog to have lineage. DuckHaven's extractor already handles the statement, so views
-    will appear in the graph as their own nodes once the engine supports creating them.
+!!! note "Views in an Iceberg catalog need DuckDB 2.0"
+    An agent on [DuckDB 1.5](../compute/runtimes.md#sql-on-duckdb-20) cannot create a view in an Iceberg catalog, so a
+    view there gets into the graph only through a 2.0 agent. DuckLake views work on both.
 
 ## Where lineage lives
 

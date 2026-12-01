@@ -263,7 +263,7 @@ the *Add an agent* snippet, and the bundled compose agent runs the default runti
 
 | Variable | Default | Description |
 |---|---|---|
-| `DEFAULT_RUNTIME` | `1.5` | The runtime auto-provisioned compute runs, the one the create-compute dialog preselects, and the one the server prefers when it picks an agent itself. The API refuses to start if this names an unknown, beta or retired runtime. In the compose stack it also picks the bundled agent's image, so the two change together. |
+| `DEFAULT_RUNTIME` | `2.0` | The runtime auto-provisioned compute runs, the one the create-compute dialog preselects, and the one the server prefers when it picks an agent itself. The API refuses to start if this names an unknown, beta or retired runtime. In the compose stack it also picks the bundled agent's image, so the two change together. |
 | `AGENT_IMAGE_REPOSITORY` | `ghcr.io/tamasmrtn/duckhaven-agent` | Where agent images are pulled from. Point it at a private registry (for example your ACR) that holds every runtime you offer. |
 | `AGENT_IMAGE_TAG` | the API's own version | The release tag agent images are resolved at, so agents match the API that starts them. A development build (`0.0.0-dev`) uses `latest`. The compose stack sets it to `DUCKHAVEN_IMAGE_TAG`. |
 | `AGENT_IMAGE` | — | **Deprecated.** A full image reference that replaces the *default* runtime's image only, which was how a local or benchmark build was run before runtimes existed. Other runtimes always resolve from the two settings above. Empty means unset. |

@@ -163,8 +163,8 @@ keeps one fewer DuckDB worker thread than the agent has cores alive for as long 
 thread counts against the container's process limit (the cgroup's `pids.max`). An agent that runs past that limit
 crashes and drops every session on it, so admission caps open connections at the limit, less `PIDS_RESERVE` for the
 agent's own threads and for connections still opening, divided by the threads each connection keeps. With the default
-limit of 512 that is 89 connections on a 6-core DuckDB 1.5 agent, 19 on a 24-core one, and 9 on a 6-core DuckDB 2.0
-agent. The agent logs the cap when it starts. A connection past the cap **waits** in the same queue as one waiting for
+limit of 512 that is 9 connections on a 6-core DuckDB 2.0 agent, and 89 on a 6-core DuckDB 1.5 agent or 19 on a 24-core
+one. The agent logs the cap when it starts. A connection past the cap **waits** in the same queue as one waiting for
 memory, and a session open that waits longer than `SESSION_QUEUED_TIMEOUT_S` fails with an error that names the cap. A
 container with no process limit, or an agent with one core and no I/O pool, has no cap.
 

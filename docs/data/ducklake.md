@@ -181,7 +181,7 @@ once and forever.
 DuckHaven or outside it. (The reverse — DuckLake to Iceberg — is [supported](#exporting-to-iceberg).)
 
 DuckDB's `iceberg_to_ducklake()` is designed for exactly this — a metadata-only copy that carries snapshot history
-across without moving a byte of Parquet — but at the versions DuckHaven ships (DuckLake 1.0 on DuckDB 1.5.5) it
+across without moving a byte of Parquet — but at the versions DuckHaven ships (DuckLake on DuckDB 2.0 and 1.5) it
 refuses to run:
 
 ```text

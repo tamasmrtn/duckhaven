@@ -24,7 +24,7 @@ For agents that DuckHaven starts and stops itself, see [Elastic compute](elastic
 ```yaml
 services:
   duckhaven-agent:
-    image: ghcr.io/tamasmrtn/duckhaven-agent:0.9.0-duckdb1.5
+    image: ghcr.io/tamasmrtn/duckhaven-agent:0.12.0-duckdb2.0
     restart: unless-stopped
     environment:
       CONTROL_PLANE_URL: wss://duckhaven.example.com/agents/connect
@@ -41,7 +41,7 @@ volumes:
 
 - The token works once and expires after **24 hours**.
 - The control-plane address comes from your browser's request, so a deployment behind TLS gets `wss://`.
-- The image is the runtime's, at the control plane's own version: `-duckdb1.5` is the DuckDB 1.5 runtime. An agent on
+- The image is the runtime's, at the control plane's own version: `-duckdb2.0` is the DuckDB 2.0 runtime. An agent on
   a runtime the control plane does not know is refused work, so upgrade the control plane before introducing a new
   runtime.
 

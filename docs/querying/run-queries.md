@@ -38,7 +38,7 @@ The agent chip at the left of the toolbar shows where the next run goes. Open it
 | **Can't serve this workspace** | Up, but missing an extension a catalog needs, or on a [runtime](../compute/runtimes.md) DuckHaven does not send work to. The reason is shown |
 | **Unavailable** | Offline or failed, folded under **Show N unavailable** |
 
-Each agent shows its runtime and DuckDB version, such as *DuckDB 1.5 · v1.5.5*, and a **Beta** mark on a beta runtime.
+Each agent shows its runtime and DuckDB version, such as *DuckDB 2.0 · v2.0.1*, and a **Beta** mark on a beta runtime.
 With the `operate` tier on an elastic agent, its **⋯** menu can start or stop it.
 
 A worksheet keeps the agent it last ran on. When that agent cannot take a run, DuckHaven picks one: the workspace's

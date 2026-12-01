@@ -32,7 +32,9 @@ Each row is checked by a unit test against both gates, so this table is what the
 | Summarize | `SUMMARIZE sales.analytics.orders` | Yes | Yes |
 | List tables | `SHOW ALL TABLES` | Yes | Yes |
 | Row-returning `PRAGMA` | `PRAGMA table_info('sales.analytics.orders')` | Yes | Yes |
-| Other row-returning `PRAGMA` | `PRAGMA version` | Yes | Yes |
+| Version `PRAGMA` | `PRAGMA version` | Yes | Yes |
+| Listing `PRAGMA` | `PRAGMA show_tables` | Yes | Yes |
+| | `PRAGMA database_list` | Yes | Yes |
 | Pivot | `PIVOT sales.analytics.orders ON customer USING sum(amount)` | Yes | No |
 | List databases | `SHOW DATABASES` | Yes | No |
 | Set the catalog and schema | `USE sales.analytics` | No | Yes |
@@ -50,7 +52,7 @@ Notes on the rows above:
 - **`TRUNCATE`** is DuckDB's spelling of `DELETE FROM` without a `WHERE`, and runs the same plan. On Iceberg it is not
   the cheap metadata operation the name suggests elsewhere: emptying a table writes delete files in proportion to its
   size. To discard a large table, drop and recreate it.
-- **Introspection** (`DESCRIBE`, `SHOW`, `SUMMARIZE`, row-returning `PRAGMA`s) returns a result grid like a `SELECT`
+- **Introspection** (`DESCRIBE`, `SHOW`, `SUMMARIZE`, the listed `PRAGMA`s) returns a result grid like a `SELECT`
   and changes nothing. `SUMMARIZE` scans the table, so it needs read access to the rows, not just the schema.
 - **Session statements.** `SET` accepts only `timezone`, `search_path` and `schema`. `COPY` and file reads in a
   session are confined to the session's own staging prefix, in every spelling of a path: a function argument, a quoted
@@ -89,6 +91,7 @@ checks above are rejected on both paths:
 | Reset a setting | `RESET timezone` | No | No |
 | `PRAGMA` that sets something | `PRAGMA memory_limit = '1GB'` | No | No |
 | | `PRAGMA disable_verification` | No | No |
+| Other row-returning `PRAGMA` | `PRAGMA storage_info('sales.analytics.orders')` | No | No |
 | Call | `CALL pragma_version()` | No | No |
 | Vacuum | `VACUUM` | No | No |
 | Checkpoint | `CHECKPOINT` | No | No |

@@ -129,4 +129,4 @@
 - [SQL sessions API](https://tamasmrtn.github.io/duckhaven/reference/sql-sessions-api/): The endpoints a driver uses to open a SQL session, run statements in it, stage files and close it.
 - [API versions](https://tamasmrtn.github.io/duckhaven/reference/api-versions/): GET /api/version reports api_version, an integer that changes only when a change breaks existing API clients.
 - [Errors](https://tamasmrtn.github.io/duckhaven/reference/errors/): Every API error has an HTTP status and a stable error code; this page lists each code, what causes it and what to do.
-- [Operator scripts](https://tamasmrtn.github.io/duckhaven/reference/operator-scripts/): The helper scripts under scripts/ back up Postgres, check DuckLake catalogs, review the assistant's answers and wait for the stack to start.
+- [Operator scripts](https://tamasmrtn.github.io/duckhaven/reference/operator-scripts/): The helper scripts under scripts/ back up Postgres, check DuckLake catalogs and stored SQL, review the assistant's answers and wait for the stack to start.

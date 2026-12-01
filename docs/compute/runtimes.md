@@ -132,12 +132,24 @@ its limit from the container (`pids_limit` in the compose file).
 
 ## SQL on DuckDB 2.0
 
-A few statements that work on DuckDB 1.5 fail or return something else on a 2.0 agent:
+Some statements that work on DuckDB 1.5 fail or return something else on a 2.0 agent:
 
 | On 1.5 | On 2.0 | Write instead |
 |---|---|---|
 | `list_transform([1, 2], x -> x + 1)` works. | Fails with `Binder Error: Deprecated lambda arrow (->) detected.` | `list_transform([1, 2], lambda x: x + 1)`, which both lines accept. |
-| Integer division `7 // 0` and modulo `7 % 0` return `NULL`. | Fail with `Invalid Input Error: Division by zero in expression (7 // 0).` | `TRY(7 // 0)` returns `NULL` on both lines. |
+| Integer division `7 // 0` and modulo `7 % 0` return `NULL`, and so does an interval divided by 0. | Fail with `Invalid Input Error: Division by zero in expression (7 // 0).` | `TRY(7 // 0)` or `7 // NULLIF(n, 0)`, which return `NULL` on both lines. |
+| `'ab' ~ 'a'` is false: `~` and `!~` match the whole text. | True: they match any part of it. | `regexp_full_match('ab', 'a')` or `regexp_matches('ab', 'a')`. |
+| `struct_position(row(3, 0, 3), 3)` is 3, the last match. | 1, the first match. | – |
+| `avg` of a `DATE` is a `TIMESTAMP`. | A `TIMESTAMP_NS`. | Cast the result to `TIMESTAMP`. |
+| An integer literal too large for `HUGEINT` is a `DOUBLE`. | A `BIGNUM`. | Cast the literal to `DOUBLE`. |
+| `sqrt(-1)`, `ln(0)`, `acos(2)` and other values outside a function's range fail. | Return `nan` or `inf`. | Filter the values out first. |
+| A column without an alias can be named `CAST(a AS "DATE")` or `main.list_value(1)`. | `CAST(a AS date)`, `list_value(1)`. | Give the column an alias wherever something refers to it by name. |
+
+On 2.0, `mode` can also pick another of several equally frequent values, and `approx_count_distinct` another estimate.
+
+A view or macro keeps the function that `~` stood for when it was created, so an existing one keeps matching the whole
+text. To find the saved queries, worksheets, dashboards, semantic models, views and macros that use these, run
+[`duckdb2-sql-check.py`](../reference/operator-scripts.md#duckdb2-sql-checkpy).
 
 DuckDB has settings that restore the 1.5 behavior (`lambda_syntax`, `error_on_division_by_zero`), but no query or
 SQL session can change them on an agent, so change the SQL instead. Division with `/` returns `inf` on both lines.

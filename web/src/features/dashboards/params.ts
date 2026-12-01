@@ -1,7 +1,6 @@
 import type {
   Cell,
   ParameterSpec,
-  ParameterType,
   RunParameter,
   RunStart,
   SkipReason,
@@ -205,27 +204,6 @@ export function pruned(
     );
   }
   return next;
-}
-
-/** How many of a list's values a line of text names before counting the rest. */
-const NAMED = 3;
-
-/**
- * A parameter's value as a line of text reads it: a list as its first values
- * and how many more, a range as its two ends, a switch as on or off.
- */
-export function valueText(type: ParameterType, value: unknown): string {
-  if (type === "boolean") return value ? "on" : "off";
-  if (type === "range" && Array.isArray(value) && value.length === 2) {
-    return `${value[0]}–${value[1]}`;
-  }
-  if (Array.isArray(value)) {
-    const shown = value.slice(0, NAMED).map(String).join(", ");
-    return value.length > NAMED
-      ? `${shown} and ${value.length - NAMED} more`
-      : shown;
-  }
-  return String(value);
 }
 
 /** The search without its parameters; present mode and its refresh stay. */

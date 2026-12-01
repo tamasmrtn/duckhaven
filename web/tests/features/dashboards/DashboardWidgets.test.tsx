@@ -93,18 +93,23 @@ describe("dashboard widgets", () => {
     expect(column!.parentElement).toHaveClass("flex-wrap");
   });
 
-  it("says what a widget covers, and which filter it was not given and why", async () => {
+  it("says only where a widget differs from the filter bar, and why", async () => {
     const runs = recordRuns();
     renderWithProviders({ initialRoute: `${ROUTE}?p.country=NL` });
 
     const byCountry = await widget("Revenue by country");
     expect(runs[0].params).toEqual({ country: "NL" });
+    // Not "Country: NL" again, nor the page's window: the filter bar says both.
     expect(within(byCountry).getByTestId("widget-scope")).toHaveTextContent(
-      "Not filtered by Country: it is what this widget breaks down by.",
+      /^Not filtered by Country: it is what this widget breaks down by\.$/,
     );
+    // A window of its own is worth saying.
     expect(
       within(await widget("Revenue by month")).getByTestId("widget-scope"),
     ).toHaveTextContent("Last 6 months: Jun – Nov 2026");
+    expect(
+      within(await widget("Latest orders")).queryByTestId("widget-scope"),
+    ).not.toBeInTheDocument();
   });
 
   it("runs again for a window chosen in the filter bar", async () => {

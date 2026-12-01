@@ -4,6 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/utils";
 import type { RunWidget, WidgetSpec } from "@/types/dashboard";
 import { crossFilterParameter } from "../crossFilter";
+import { filled } from "../interpolate";
 import type { WidgetSlot } from "../useDashboardRun";
 import { ChartWidget } from "./ChartWidget";
 import { KpiWidget } from "./KpiWidget";
@@ -78,7 +79,7 @@ export function Answer({
     return (
       <ChartWidget
         event={event}
-        label={spec.title ?? spec.id}
+        label={filled(spec.title ?? spec.id, context.texts)}
         selection={
           parameter && select
             ? {
@@ -97,7 +98,7 @@ export function Answer({
       columns={event.rows!.columns}
       data={event.rows!.data}
       truncated={event.rows!.truncated}
-      label={spec.title ?? spec.id}
+      label={filled(spec.title ?? spec.id, context.texts)}
     />
   );
 }
@@ -138,10 +139,10 @@ export function WidgetCard({
   const heading = `widget-${spec.id}-title`;
   const stale = !!slot?.pending && !!slot.event;
   const event = slot?.event ?? undefined;
-  const title = spec.title ?? spec.id;
+  const title = filled(spec.title ?? spec.id, context.texts);
   let body: ReactNode;
   if (spec.type === "text") {
-    body = <TextWidget markdown={spec.markdown ?? ""} />;
+    body = <TextWidget markdown={spec.markdown ?? ""} texts={context.texts} />;
   } else if (!slot || (!slot.event && slot.pending)) {
     body = <Loading type={spec.type} />;
   } else if (!slot.event) {
@@ -178,11 +179,13 @@ export function WidgetCard({
                 id={heading}
                 className="truncate text-xs font-medium text-text-secondary"
               >
-                {spec.title}
+                {title}
               </h2>
             )}
             {spec.description && (
-              <p className="text-2xs text-text-tertiary">{spec.description}</p>
+              <p className="text-2xs text-text-tertiary">
+                {filled(spec.description, context.texts)}
+              </p>
             )}
             {event && <ScopeLine spec={spec} event={event} context={context} />}
           </div>

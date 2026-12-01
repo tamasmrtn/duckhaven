@@ -79,7 +79,8 @@ Each widget comes back with its rows and with what a reader needs to trust them:
 - **Its state:** `ok`, `empty` (the query returned no rows), `error`, or `no_access`. One failing widget does not stop
   the others.
 - **Its scope:** the window it covers, in words ("Last 30 days: 15 Oct – 13 Nov 2026"), which parameters filtered it,
-  and which did not and why. A bar chart of countries stays whole when a country is picked, and says so.
+  and which did not and why. The page shows only what differs from the filter bar. A bar chart of countries stays whole
+  when a country is picked, and says so.
 - **Its definitions:** for a metric widget, each metric's expression, description and caveat, as the semantic layer
   holds them.
 - **Its chart:** what to draw, decided by the server from the widget's type and its metrics' formats, such as currency
@@ -109,8 +110,8 @@ A dashboard's [parameters](../reference/dashboard-parameters.md) appear as filte
 - A boolean is a checkbox.
 
 Every choice is kept in the page's address, such as `?p.period=last_7_days&p.amount=[0,200]`, so a filtered view can
-be bookmarked or shared. Whoever opens the link sees the numbers their own access allows. In a signed-out browser the
-link shows the login page, then opens after sign-in.
+be bookmarked or shared. Whoever opens the link sees the numbers their own access allows. Signed out, the link opens
+after sign-in.
 
 Each widget's menu shows its rows as a table, shows the SQL it ran or opens it in a worksheet, and downloads its rows
 as CSV. **Copy link** copies a link that opens the dashboard at that widget. The info button beside the menu shows how
@@ -123,9 +124,9 @@ the page shows.
 A bar chart drawn by a dimension that a parameter filters on can set that parameter. Click the **Germany** bar and
 every other widget narrows to Germany, as if it had been picked in the filter row. Click it again to clear the filter.
 Where the parameter holds several values, Ctrl+click (⌘+click on a Mac) adds a bar to the choice or removes it.
-The bar chart itself keeps every bar and marks the chosen one, because a widget is never filtered by the dimension it
-breaks down by. This works for metric widgets whose model and dimension match the parameter's; the filter row sets the
-same value from the keyboard. Going back to an earlier filter is answered from the [result cache](result-cache.md)
+The bar chart itself keeps every bar and marks the chosen one, as it is never filtered by its own dimension. This works
+for metric widgets whose model and dimension match the parameter's; the filter row sets the same value from the
+keyboard. Going back to an earlier filter is answered from the [result cache](result-cache.md)
 while the data has not changed.
 
 ### Presenting a dashboard

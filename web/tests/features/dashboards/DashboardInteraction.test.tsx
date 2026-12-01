@@ -99,6 +99,12 @@ describe("cross-filtering", SLOW, () => {
     fireEvent.click(bands(plans())[0]);
     await waitFor(() => expect(runs).toHaveLength(2));
     expect(runs[1].params).toEqual({ plans: ["pro"] });
+    // A Ctrl+click adds to the choice the run holds, so wait for it.
+    await waitFor(() =>
+      expect(
+        within(plans()).getByRole("img", { name: /pro is selected\.$/ }),
+      ).toBeInTheDocument(),
+    );
 
     fireEvent.click(bands(plans())[1], { ctrlKey: true });
     await waitFor(() => expect(runs).toHaveLength(3));
@@ -112,12 +118,13 @@ describe("cross-filtering", SLOW, () => {
     expect(screen.getByRole("combobox", { name: "Plans" })).toHaveTextContent(
       "pro, free",
     );
-    // The SQL widget names the range it reads.
+    // The filter bar names the range; the SQL widget that reads it repeats
+    // nothing.
     expect(
       within(
         screen.getByRole("region", { name: "Weekly signups" }) as HTMLElement,
-      ).getByTestId("widget-scope"),
-    ).toHaveTextContent("Weeks: 1–26");
+      ).queryByTestId("widget-scope"),
+    ).not.toBeInTheDocument();
   });
 
   it("sets nothing from a line chart", async () => {

@@ -172,6 +172,9 @@ no min, and only an sql line's x_axis takes a tick_interval.
   directly or through another's query.
 - A run lists each filter's choices as the viewer reads them: `run_dashboard` reports a
   dimension's or a select's first 20, and a range's bounds.
+- A title, a description or a text widget shows a parameter's value as `$name`: "Wait times,
+  $season" names the season chosen, by its label. `$$` is a dollar sign; a name that is not a
+  parameter shows as written, with a warning.
 
 ## Limits
 

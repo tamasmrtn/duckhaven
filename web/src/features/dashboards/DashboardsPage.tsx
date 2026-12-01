@@ -16,6 +16,7 @@ import {
 import { useDashboards } from "@/queries/dashboards";
 import { relativeTime } from "@/utils/relativeTime";
 import { DashboardBadges } from "./DashboardBadges";
+import { withLabels } from "./interpolate";
 import { NewDashboardDialog } from "./NewDashboardDialog";
 
 /**
@@ -90,14 +91,14 @@ export function DashboardsPage() {
                       onClick={(e) => e.stopPropagation()}
                       className="font-medium hover:underline"
                     >
-                      {d.title}
+                      {withLabels(d.title)}
                     </Link>
                     <div className="font-mono text-2xs text-text-tertiary">
                       {d.name}
                     </div>
                     {d.description && (
                       <div className="text-xs text-text-tertiary">
-                        {d.description}
+                        {withLabels(d.description)}
                       </div>
                     )}
                   </TableCell>

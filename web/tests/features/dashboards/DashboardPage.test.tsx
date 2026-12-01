@@ -10,6 +10,7 @@ import {
   waitFor,
   within,
 } from "@tests/utils";
+import { DASHBOARDS } from "@/mock/fixtures/dashboards";
 import { validationError } from "@/mock/lib/errors";
 import { usePruning } from "@/features/dashboards/DashboardPage";
 import type { RunView } from "@/features/dashboards/useDashboardRun";
@@ -107,6 +108,39 @@ describe("DashboardPage", () => {
     expect(
       await screen.findByRole("link", { name: "the metric" }),
     ).toBeVisible();
+  });
+
+  it("names the filters' values in its title, a widget's title and a note", async () => {
+    const [sales] = DASHBOARDS.filter((d) => d.name === "sales-overview");
+    const rows = sales.spec.rows.map((row) => ({
+      widgets: row.widgets.map((w) =>
+        w.id === "notes"
+          ? { ...w, markdown: "Orders from **$country**, not `$country`." }
+          : w.id === "latest_orders"
+            ? { ...w, title: "Latest orders, $period" }
+            : w,
+      ),
+    }));
+    server.use(
+      http.get("/api/workspaces/:ws/dashboards/sales-overview", () =>
+        HttpResponse.json({
+          ...sales,
+          spec: { ...sales.spec, title: "Sales in $country", rows },
+        }),
+      ),
+    );
+    renderWithProviders({
+      initialRoute: `${ROUTE}/sales-overview?p.country=NL`,
+    });
+    await answered();
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Sales in NL" }),
+    ).toBeVisible();
+    expect(document.title).toBe("Sales in NL · DuckHaven");
+    await widget("Latest orders, Last 30 days: 15 Oct – 13 Nov 2026");
+    expect(screen.getByText("NL", { selector: "strong" })).toBeVisible();
+    expect(screen.getByText("$country", { selector: "code" })).toBeVisible();
   });
 
   it("says what each widget could not show, and why", async () => {

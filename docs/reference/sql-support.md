@@ -96,8 +96,15 @@ checks above are rejected on both paths:
 | | `EXECUTE p` | No | No |
 | Create or drop a secret | `CREATE SECRET s3_creds (TYPE s3, …)` | No | No |
 | | `DROP SECRET s3_creds` | No | No |
+| A write inside another statement | `WITH gone AS (DELETE FROM sales.analytics.orders RETURNING *) SELECT * FROM gone` | No | No |
+| A name with more than three parts | `SELECT * FROM sales.analytics.archive.orders` | No | No |
+| A schema inside a schema | `CREATE SCHEMA sales.analytics.archive` | No | No |
+| Create or drop a trigger | `DROP TRIGGER on_insert ON sales.analytics.orders` | No | No |
 
 The agent sets up the storage credentials each catalog needs, so a query cannot create or drop a secret of its own.
+
+Run a write as a statement of its own: an `INSERT`, `UPDATE`, `DELETE`, `MERGE` or `TRUNCATE` inside a query is rejected
+on every runtime, including those whose DuckDB accepts it.
 
 To see a query's plan, open its [profile](../querying/query-profiles.md) after it runs.
 
@@ -111,8 +118,8 @@ Some functions are rejected inside any statement, in every workspace, on both pa
   named inside a string cannot be checked. Name the table in the query instead.
 - **Functions that expose storage credentials**, such as `duckdb_secrets()` and `iceberg_load_table_response()`.
 - **Functions that change a catalog, or the engine every user of an agent shares**: `checkpoint()`, the Iceberg
-  property setters, DuckLake's `merge_adjacent_files()` and `set_option()` catalog methods, and the logging and
-  profiling switches.
+  property setters and its snapshot and rewrite functions, DuckLake's `merge_adjacent_files()` and `set_option()`
+  catalog methods, `setval()`, external resources, and the logging and profiling switches.
 - **Functions that reach another database**, such as `postgres_query()`, and DuckLake's `ducklake_*` maintenance
   functions.
 

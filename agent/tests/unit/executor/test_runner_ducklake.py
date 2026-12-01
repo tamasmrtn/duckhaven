@@ -439,3 +439,44 @@ def test_an_iceberg_catalog_without_a_fallback_attaches_as_before():
         conn, catalogs=[_iceberg_catalog()], active_catalog="ice", polaris=_POLARIS
     )
     assert "dh_dl_store_ice" not in conn.sql_text()
+
+
+# ── The format a new catalog is created in ────────────────────────────────────
+
+
+def _attach_sql(create_format: str | None, native: str | None, monkeypatch) -> str:
+    monkeypatch.setattr(runtime, "DUCKLAKE_FORMAT", native)
+    conn = FakeConn()
+    runner._attach_ducklake(conn, {**_ducklake_catalog(), "create_format": create_format})
+    return next(sql for sql, _ in conn.calls if sql.startswith("ATTACH"))
+
+
+@pytest.mark.parametrize("native", ["1.1", None])
+def test_a_catalog_is_created_in_the_format_the_api_names(monkeypatch, native):
+    assert _attach_sql("1.0", native, monkeypatch).endswith(
+        "CREATE_IF_NOT_EXISTS true, DUCKLAKE_VERSION '1.0')"
+    )
+
+
+@pytest.mark.parametrize(("create_format", "native"), [("1.0", "1.0"), (None, "1.1"), ("", "1.1")])
+def test_the_option_is_left_out_where_it_is_not_needed(monkeypatch, create_format, native):
+    """1.5, whose own format is 1.0, refuses an attach that has it."""
+    assert _attach_sql(create_format, native, monkeypatch).endswith("CREATE_IF_NOT_EXISTS true)")
+
+
+@pytest.mark.parametrize("value", ["1", "1.0'", "1.0\n", "latest", "1.0, ENCRYPTED true"])
+def test_only_a_format_is_written_into_the_attach(monkeypatch, value):
+    with pytest.raises(ValueError, match="not a DuckLake format"):
+        _attach_sql(value, "1.1", monkeypatch)
+
+
+def test_the_agent_says_it_creates_in_a_format_it_is_given():
+    from agent.control import channel as ch
+
+    assert "ducklake_create_format" in ch._PROTOCOL_FEATURES
+
+
+def test_the_engines_own_format_is_the_manifests():
+    from duckhaven_shared import runtimes
+
+    assert runtime.DUCKLAKE_FORMAT == runtimes.infer(runtime.ENGINE_VERSION).ducklake_format

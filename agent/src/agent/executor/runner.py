@@ -852,6 +852,23 @@ def _configure_ducklake(conn: duckdb.DuckDBPyConnection) -> None:
             logger.warning("Could not set %s: %s", name, exc)
 
 
+_DUCKLAKE_FORMAT = re.compile(r"[0-9]+\.[0-9]+")
+
+
+def _ducklake_version(create_format: str | None) -> str:
+    """The ATTACH option that creates a catalog in ``create_format``, if it needs one.
+
+    The format DuckLake would choose needs none, and 1.5 has no such option. On a
+    catalog that exists the option changes nothing: DuckLake refuses to attach one
+    in a newer format.
+    """
+    if not create_format or create_format == runtime.DUCKLAKE_FORMAT:
+        return ""
+    if not _DUCKLAKE_FORMAT.fullmatch(create_format):
+        raise ValueError(f"not a DuckLake format: {create_format!r}")
+    return f", DUCKLAKE_VERSION '{create_format}'"
+
+
 def _attach_ducklake(conn: duckdb.DuckDBPyConnection, cat: dict[str, Any]) -> None:
     """ATTACH one DuckLake catalog, with the credentials the API vended for it.
 
@@ -889,7 +906,8 @@ def _attach_ducklake(conn: duckdb.DuckDBPyConnection, cat: dict[str, Any]) -> No
     conn.execute(
         f"ATTACH '{dsn}' AS \"{alias}\" ("
         f"DATA_PATH '{data_path}', METADATA_SCHEMA '{metadata_schema}', "
-        f"META_SECRET '{_meta_secret(slug)}', CREATE_IF_NOT_EXISTS true)"
+        f"META_SECRET '{_meta_secret(slug)}', CREATE_IF_NOT_EXISTS true"
+        f"{_ducklake_version(cat.get('create_format'))})"
     )
     _apply_ducklake_options(conn, alias, cat.get("options") or {})
 

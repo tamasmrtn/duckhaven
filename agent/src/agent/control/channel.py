@@ -140,6 +140,7 @@ _PROTOCOL_FEATURES = [
     "exact_hugeint",
     "use_schema",
     "batch_dispatch",
+    "ducklake_create_format",
     SYSTEM_CATALOG_FEATURE,
     SYSTEM_CATALOG_ROW_FILTER_FEATURE,
 ]

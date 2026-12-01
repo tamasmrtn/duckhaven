@@ -49,8 +49,11 @@ def test_every_runtime_opens_the_ducklake_format_it_creates(runtime):
     assert runtime.ducklake_format in runtime.ducklake_formats
 
 
-@pytest.mark.parametrize("runtime", list(runtimes.RUNTIMES.values()), ids=lambda r: r.id)
-def test_every_runtime_opens_the_default_runtimes_catalogs(runtime):
-    """Otherwise it could never serve a catalog the default runtime created."""
-    default = runtimes.RUNTIMES[runtimes.DEFAULT_RUNTIME_ID]
-    assert default.ducklake_format in runtime.ducklake_formats
+@pytest.mark.parametrize(
+    "runtime",
+    [r for r in runtimes.RUNTIMES.values() if r.status != "retired"],
+    ids=lambda r: r.id,
+)
+def test_every_runtime_opens_the_format_new_catalogs_are_created_in(runtime):
+    """Otherwise it could serve no new DuckLake catalog."""
+    assert runtimes.DUCKLAKE_CREATE_FORMAT in runtime.ducklake_formats

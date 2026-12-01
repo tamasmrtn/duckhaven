@@ -20,7 +20,7 @@ function node(over: Partial<QueryProfileNode> = {}): QueryProfileNode {
     rows_produced: null,
     time_ms: null,
     result_bytes: null,
-    extra_info: {},
+    extra_info: { 'Total Files Read': '1' },
     children: [],
     ...over,
   }
@@ -58,10 +58,39 @@ describe('rowsReadByScan', () => {
   it('divides out the per-thread double count', () => {
     // DuckDB counts the whole relation once per participating thread, so a
     // 200k-row file read on 8 threads is reported as 1.6M.
-    // A file reader: no Table key, so the figure is rows x threads.
     const n = node({ rows_scanned: 1_600_000 })
     expect(rowsReadByScan(n, summary({ reserved_threads: 8 }))).toBe(200_000)
     expect(rowsReadByScan(n, summary({ reserved_threads: 1 }))).toBe(1_600_000)
+  })
+
+  it.each([
+    ['ICEBERG_SCAN', { Function: 'ICEBERG_SCAN', 'Total Files Read': '1' }],
+    ['DUCKLAKE_SCAN', { Table: 't', 'Total Files Read': '1' }],
+    ['READ_PARQUET', { Function: 'READ_PARQUET', 'Total Files Read': '1' }],
+  ])('divides a 1.5 %s, which reads files', (name, extra_info) => {
+    const n = node({ name, extra_info, rows_scanned: 800_000 })
+    expect(rowsReadByScan(n, summary({ reserved_threads: 4 }))).toBe(200_000)
+    expect(isRowsReadCorrected(n, summary({ reserved_threads: 4 }))).toBe(true)
+  })
+
+  it.each([
+    ['an Iceberg scan', { Function: 'ICEBERG_SCAN', 'Total Files Read': '1' }],
+    ['a DuckLake scan', { Table: 'lake.main.t', 'Total Files Read': '1' }],
+    ['a native scan', { Table: 'memory.main.t' }],
+  ])('leaves %s on DuckDB 2 alone: it reports the rows it read', (_, extra_info) => {
+    // 2.x names every scan TABLE_SCAN, where 1.5 names the reader.
+    const n = node({ name: 'TABLE_SCAN', extra_info, rows_scanned: 1_000 })
+    expect(rowsReadByScan(n, summary({ reserved_threads: 8 }))).toBe(1_000)
+    expect(isRowsReadCorrected(n, summary({ reserved_threads: 8 }))).toBe(false)
+  })
+
+  it('leaves a table function that reads no files alone', () => {
+    const n = node({
+      name: 'RANGE',
+      extra_info: { Function: 'RANGE' },
+      rows_scanned: 200_000,
+    })
+    expect(rowsReadByScan(n, summary({ reserved_threads: 8 }))).toBe(200_000)
   })
 
   it('leaves the figure alone when there is no thread count to divide by', () => {
@@ -135,6 +164,11 @@ describe('isScanBlowUp', () => {
       extra_info: { Table: 'memory.main.orders' },
     })
     expect(isScanBlowUp(native, summary({ reserved_threads: 8 }))).toBe(false)
+  })
+
+  it('flags a blow-up DuckDB 2 reports, at any thread count', () => {
+    const n = node({ name: 'TABLE_SCAN', rows_scanned: 1_000_000, rows_produced: 50_000 })
+    expect(isScanBlowUp(n, summary({ reserved_threads: 8 }))).toBe(true)
   })
 
   it('still flags a real blow-up on a many-threaded reservation', () => {

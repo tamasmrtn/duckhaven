@@ -72,11 +72,12 @@ For a selected scan the profile reports what DuckDB actually measured:
     needed rather than on ordinary aggregation.
 
 !!! note "Rows read is corrected before it is shown"
-    DuckDB reports a scan's row count *per thread*, counting the whole relation once for every thread that took part,
-    so the raw figure grows with the size of the agent the query happened to run on — the same scan of a 200,000-row
-    file reports 200,000 on one thread and 1,600,000 on eight. DuckHaven divides by the reservation's thread count
-    before showing it, so **Rows read** is what the scan actually read. Profiles captured before that thread count was
-    recorded are shown uncorrected.
+    DuckDB 1.5 reports the row count of a scan that reads files *per thread*, counting the whole relation once for
+    every thread that took part, so the raw figure grows with the size of the agent the query happened to run on — the
+    same scan of a 200,000-row file reports 200,000 on one thread and 1,600,000 on eight. DuckHaven divides by the
+    reservation's thread count before showing it, and the result still includes rows the filter let the scan skip
+    inside a file. Profiles captured before that thread count was recorded are shown uncorrected. DuckDB 2.0 reports the
+    rows a scan actually read, so its figure is shown as it is.
 
 !!! warning "What these do not tell you"
     DuckDB 1.5.5 reports **no byte-pruning figure and no row-group counters**, so DuckHaven shows none and never

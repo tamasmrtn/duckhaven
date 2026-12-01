@@ -40,6 +40,25 @@ def test_the_missing_catalog_is_named_for_every_statement_shape(sql):
     assert runner.missing_catalog(exc.value) == "other"
 
 
+@pytest.mark.parametrize(
+    ("message", "name"),
+    [
+        ('Catalog "ice" does not support nested schemas: other.analytics', "other"),
+        ('Catalog "ice" does not support nested schemas: "order".analytics', "order"),
+        ('Catalog "ice" does not support nested schemas: OTHER.analytics', "other"),
+        ('Catalog "ice" does not support nested schemas: other."My Schema"', "other"),
+        ('Schema with name "other_1" not found', "other_1"),
+        ("Schema with name other.main does not exist!", "other"),
+        ("DuckLake 1.0 does not support nested schemas", None),
+        ("Table with name t does not exist!", None),
+    ],
+)
+def test_what_duckdb_2_says_when_the_current_catalog_has_no_nested_schemas(message, name):
+    """2.0.1, with an Iceberg or DuckLake 1.0 catalog current. The engine itself is
+    in the integration tests, since both need an extension."""
+    assert runner.missing_catalog(duckdb.Error(message)) == name
+
+
 def test_a_missing_table_is_not_a_missing_catalog():
     conn = duckdb.connect()
     with pytest.raises(duckdb.Error) as exc:

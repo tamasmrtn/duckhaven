@@ -85,11 +85,11 @@ Each widget comes back with its rows and with what a reader needs to trust them:
 - **Its chart:** what to draw, decided by the server from the widget's type and its metrics' formats, such as currency
   and percent. A series' colour follows its value, not its rank, so it stays as filters change; of two values that would
   share a colour, the later in name order takes the next free one, which can change as the other comes and goes. Series
-  come in name order, as does the legend. A line draws its 8 largest series, or up to 24 with `series_limit`, those past
-  8 in grey; its table view has them all. An SQL line can take each series' colour and line style, and marks such as
-  promo stops, from its rows, and split into panels. A line reads up to 5,000 rows and says so when cut short. Its value
-  axis fits its data rather than starting at zero, unless the file pins its ends, and an SQL line over a number, such as
-  a week, draws it to scale. A period the window holds only in part, such as the first week of the last 90 days, is
+  come in name order, as does the legend; a line's tooltip lists them highest first. A line draws its 8 largest series,
+  or up to 24 with `series_limit`, those past 8 in grey; its table view has them all. An SQL line can take each series'
+  colour and line style, and marks such as promotions, from its rows, and split into panels. A line reads up to 5,000
+  rows and says so when cut short. Its value axis fits its data rather than starting at zero, unless the file pins its
+  ends, and an SQL line over a number, such as a week, draws it to scale. A period the window holds only in part is
   drawn dashed and named in a note: it covers fewer days than its neighbours, so a sum there reads low though nothing
   fell. Only a metric widget's periods are checked; an SQL widget's buckets are its own.
 - **A comparison**, for a number with `compare`: the earlier value, the change, and whether the change is good, which
@@ -105,7 +105,8 @@ A dashboard's [parameters](../reference/dashboard-parameters.md) appear as filte
 - A time window is picked from a list such as "Last 30 days" or "Month to date".
 - A dimension's or a select's value is picked from a searchable list of what the data holds, read as you, or typed
   where you may not read it. Several values are ticked in a list that runs the dashboard when it closes.
-- A range is a two-thumb slider that runs the dashboard when you let go, or at each arrow-key step.
+- A range opens to **From** and **To** fields and a two-thumb slider, and runs the dashboard on Enter or when you let
+  go.
 - A boolean is a checkbox.
 
 Every choice is kept in the page's address, such as `?p.period=last_7_days&p.amount=[0,200]`, so a filtered view can
@@ -116,8 +117,8 @@ Each widget's menu shows its rows as a table, shows the SQL it ran or opens it i
 as CSV. **Copy link** copies a link that opens the dashboard at that widget. The info button beside the menu shows how
 the widget's metrics are defined. **Ask about this widget** opens the
 [assistant](../ai/assistant.md#dashboards-and-charts) to ask about that widget, which it runs as you, with the filters
-the page shows. A line of more than 10 numbers, such as weeks, zooms with the brush under it, by dragging a handle or
-with the arrow keys.
+the page shows. Drag across a line of more than 10 points to zoom in; **Reset zoom** or a double-click zooms
+out.
 
 ### Filtering by clicking a bar
 

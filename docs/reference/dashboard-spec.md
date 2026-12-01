@@ -248,8 +248,8 @@ An SQL line's `markers` list, of up to 4, marks points and names lines from resu
 
 | Marker | Keys | Draws |
 |---|---|---|
-| A point layer | `when`, a `BOOLEAN` column; optional `label`, `size` (a number column) and `tooltip` (up to 5 columns) | A dot on each line wherever `when` is true, from 3 to 6 pixels across as `size` grows. The tooltip names the layer's `label`, or the column, and lists the `tooltip` columns. |
-| An end label | `at: last` and `label`, a column; at most one, and the line needs `series` | Each series' first `label` value right of the plot, level with the series' last value and nudged apart so none overlap. A line that stops early, such as a store that closed, is named at the same edge. The labels replace the legend, and the chart grows until they fit. |
+| A point layer | `when`, a `BOOLEAN` column; optional `label`, `size` (a number column) and `tooltip` (up to 5 columns) | A dot in the line's colour, ringed in ink, wherever `when` is true, from 3 to 6 pixels across as `size` grows; a second layer draws hollow rings. The tooltip names the layer's `label`, or the column, and lists the `tooltip` columns. |
+| An end label | `at: last` and `label`, a column; at most one, and the line needs `series` | Each series' first `label` value right of the plot, level with the series' last value and nudged apart so none overlap. A line that stops early, such as a store that closed, is named at the same edge. Each name takes its line's colour, deepened where text would not read it, and pointing at a name fades the other lines. The labels replace the legend, and the chart grows until they fit. |
 
 A marker whose column the result lacks, or whose `when` is not `BOOLEAN`, is left out and named under the widget. A
 query widget's line takes no markers.
@@ -271,8 +271,9 @@ An SQL line's `facet` draws a panel per value of a result column, such as one pe
 
 The panels come in name order, with a missing value last, up to 24. Past that, the widget says so and its table view
 has every row. All panels share the x axis and the value range, so their lines compare by eye. Each panel draws its own
-series in colour, and the other panels' lines thin and grey behind them; its tooltip lists only its own. With an
-`at: last` marker each panel names its own lines, and otherwise one legend serves every panel. A `by` column the result
+series in colour, and the other panels' lines thin and faint grey behind them; its tooltip lists only its own. With an
+`at: last` marker each panel names its own lines, and otherwise one legend serves every panel. A drag across any panel
+zooms them all. A `by` column the result
 lacks draws the line whole, and the widget says so. A query widget's line takes no `facet`.
 
 ```yaml

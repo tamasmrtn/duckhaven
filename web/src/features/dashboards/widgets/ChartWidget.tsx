@@ -1,13 +1,14 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent } from "react";
+import { RotateCcw } from "lucide-react";
 import {
   Bar,
   BarChart,
-  Brush,
   CartesianGrid,
   LabelList,
   Line,
   LineChart,
   Rectangle,
+  ReferenceArea,
   ResponsiveContainer,
   Tooltip,
   usePlotArea,
@@ -16,7 +17,12 @@ import {
   YAxis,
   type BarShapeProps,
 } from "recharts";
-import { NEUTRAL, resolve, SERIES } from "@/components/charts/chartColors";
+import {
+  legible,
+  NEUTRAL,
+  resolve,
+  SERIES,
+} from "@/components/charts/chartColors";
 import {
   GRID_PROPS,
   Legend,
@@ -25,8 +31,15 @@ import {
   X_AXIS_PROPS,
   Y_AXIS_PROPS,
 } from "@/components/charts/ChartFrame";
+import {
+  release,
+  selection as dragged,
+  useZoom,
+} from "@/components/charts/useZoom";
+import { Button } from "@/components/ui/button";
 import { useIsDark } from "@/hooks/useIsDark";
 import type { Cell, ChartSpec, RunWidget } from "@/types/dashboard";
+import { cn } from "@/utils";
 import {
   chartData,
   facetData,
@@ -80,9 +93,14 @@ const LEADER = 16;
 const CHART_HEIGHT = 224;
 /** A facet panel: small enough that three fit a row and a few rows a screen. */
 const PANEL_HEIGHT = 160;
-/** The zoom brush under a number axis, for a line of more than ZOOM_POINTS. */
-const BRUSH_HEIGHT = 24;
+/** A line of more than this many points zooms to a stretch dragged across it. */
 const ZOOM_POINTS = 10;
+/** A zoom spans at least this many steps between points, three points. */
+const ZOOM_MIN = 2;
+/** How strongly the other lines still show while a name is pointed at. */
+const FADED = "opacity-15";
+/** How strongly another panel's line shows behind a panel's own. */
+const CONTEXT_OPACITY = 0.4;
 
 /** Bars with this many or fewer carry their value at the tip. */
 const LABELLED_BARS = 12;
@@ -115,6 +133,7 @@ function ChartTooltip({
   title,
   hint,
   marks,
+  stacked,
 }: {
   datum: Datum | undefined;
   series: ChartSeries[];
@@ -123,8 +142,22 @@ function ChartTooltip({
   /** What a click on this point does. */
   hint?: string;
   marks?: Map<string, Map<string, Mark[]>>;
+  /** List the series as their lines stack at this x, highest first. */
+  stacked?: boolean;
 }) {
   if (!datum) return null;
+  const at = (s: ChartSeries) => {
+    const v = datum[s.key];
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  };
+  const rows = series.map((s, i) => ({ s, color: colors[i] }));
+  if (stacked) {
+    rows.sort((a, b) => {
+      const x = at(a.s);
+      const y = at(b.s);
+      return x === null ? (y === null ? 0 : 1) : y === null ? -1 : y - x;
+    });
+  }
   const marked = series.flatMap((s) =>
     (marks?.get(s.key)?.get(datum.x) ?? []).map((mark) => ({ s, mark })),
   );
@@ -136,9 +169,9 @@ function ChartTooltip({
       <p className="mb-1 text-text-secondary">{title}</p>
       {/* Every series at this x, so the pointer never has to find a line. */}
       <ul className="space-y-0.5">
-        {series.map((s, i) => (
+        {rows.map(({ s, color }) => (
           <li key={s.key} className="flex items-center gap-2">
-            <LineSwatch color={colors[i]} dash={s.dash} />
+            <LineSwatch color={color} dash={s.dash} />
             <span className="font-medium tabular-nums text-text-primary">
               {formatValue(datum[s.key] ?? null, s.measure)}
             </span>
@@ -176,12 +209,18 @@ function ChartTooltip({
 
 /**
  * Each line's name at its last value, in the margin right of the plot, nudged
- * apart so none overlap. A short leader joins each to its line's level.
+ * apart so none overlap. A short leader joins each to its line's level, and
+ * the name takes its line's colour, deepened where it would not read.
+ * Pointing at a name picks its line out of the rest.
  */
 function EndLabels({
   items,
+  dark,
+  onPoint,
 }: {
-  items: { y: number; text: string; color: string }[];
+  items: { key: string; y: number; text: string; color: string }[];
+  dark: boolean;
+  onPoint: (key: string | null) => void;
 }) {
   const yScale = useYAxisScale();
   const area = usePlotArea();
@@ -191,9 +230,9 @@ function EndLabels({
   if (!placed) return null;
   const edge = area.x + area.width;
   return (
-    <g aria-hidden>
+    <g aria-hidden onMouseLeave={() => onPoint(null)}>
       {items.map((item, i) => (
-        <g key={`${item.text}-${i}`}>
+        <g key={`${item.text}-${i}`} onMouseEnter={() => onPoint(item.key)}>
           <polyline
             points={`${edge},${wanted[i]} ${edge + 4},${wanted[i]} ${edge + LEADER},${placed[i]}`}
             fill="none"
@@ -205,7 +244,7 @@ function EndLabels({
             y={placed[i]}
             dy="0.35em"
             fontSize={11}
-            fill="var(--text-secondary)"
+            fill={legible(item.color, dark)}
           >
             {item.text}
           </text>
@@ -325,21 +364,61 @@ export function ChartWidget({
         : { ...chartData(chart, rows.columns, rows.data), panels: null },
     [chart, rows, faceted],
   );
-  // A line over numbers, such as weeks, zooms with a brush under its axis.
-  // The zoom is the reader's own: it resets when the rows change and stays
-  // out of the address.
-  const brushable =
-    chart.type === "line" &&
-    chart.x?.kind === "number" &&
-    !faceted &&
-    data.length > ZOOM_POINTS;
+  // A long line zooms to the stretch dragged across it, every panel of a
+  // faceted one together. The zoom is the reader's own: it resets when the
+  // rows change and stays out of the address.
+  const zoomable = chart.type === "line" && data.length > ZOOM_POINTS;
   const [zoom, setZoom] = useState<[number, number] | null>(null);
   const [zoomed, setZoomed] = useState(data);
   if (zoomed !== data) {
     setZoomed(data);
     setZoom(null);
   }
-  const shown = brushable && zoom ? data.slice(zoom[0], zoom[1] + 1) : data;
+  const [drag, dispatch] = useZoom();
+  const shown = zoomable && zoom ? data.slice(zoom[0], zoom[1] + 1) : data;
+  // The point under the pointer, as an index into every row.
+  const pointAt = (state: { activeTooltipIndex?: unknown }) => {
+    const raw = state.activeTooltipIndex;
+    const i = raw == null || raw === "" ? NaN : Number(raw);
+    return Number.isFinite(i) ? i + (zoom?.[0] ?? 0) : null;
+  };
+  const zoomHandlers = zoomable
+    ? {
+        onMouseDown: (state: { activeTooltipIndex?: unknown }) => {
+          const i = pointAt(state);
+          if (i !== null) dispatch({ type: "down", at: i });
+        },
+        onMouseMove: (state: { activeTooltipIndex?: unknown }) => {
+          const i = pointAt(state);
+          if (i !== null && drag.anchor !== null) {
+            dispatch({ type: "move", at: i });
+          }
+        },
+        onMouseUp: () => {
+          const outcome = release(drag, null, ZOOM_MIN);
+          dispatch({ type: "cancel" });
+          if (outcome.kind === "zoom") {
+            setZoom(
+              outcome.from === 0 && outcome.to === data.length - 1
+                ? null
+                : [outcome.from, outcome.to],
+            );
+          }
+        },
+        onMouseLeave: () => dispatch({ type: "cancel" }),
+      }
+    : {};
+  const dragging = dragged(drag);
+  // The line whose name the pointer is on, drawn over the rest.
+  const [pointed, setPointed] = useState<string | null>(null);
+  // While a name is pointed at, the other lines of its panel fade, marks too.
+  const faded = useMemo(() => {
+    if (pointed === null) return new Set<string>();
+    const peers =
+      panels?.find((p) => p.series.some((s) => s.key === pointed))?.series ??
+      series;
+    return new Set(peers.filter((s) => s.key !== pointed).map((s) => s.key));
+  }, [pointed, panels, series]);
   const cells = useMemo(
     () => categoryValues(chart, rows.columns, rows.data),
     [chart, rows],
@@ -394,8 +473,9 @@ export function ChartWidget({
     [series, dark],
   );
   const colorOf = new Map(series.map((s, i) => [s.key, colors[i]]));
-  // A marked point: an ink dot ringed in its line's colour, or for a second
-  // layer, a hollow ink ring. A function per line, made once per draw.
+  // A marked point: a dot in its line's colour inside a thin ink ring, which
+  // keeps a pale colour seen, or for a second layer, a hollow ink ring. A
+  // function per line, made once per draw.
   const markDots = useMemo(
     () =>
       new Map(
@@ -413,20 +493,19 @@ export function ChartWidget({
               return <g key={props.index} />;
             }
             return (
-              <g key={props.index}>
+              <g
+                key={props.index}
+                className={faded.has(s.key) ? FADED : undefined}
+              >
                 {here.map((mark) => (
                   <circle
                     key={mark.layer}
                     cx={props.cx}
                     cy={props.cy}
                     r={mark.r}
-                    fill={
-                      mark.layer % 2
-                        ? "var(--bg-surface)"
-                        : "var(--text-primary)"
-                    }
-                    stroke={mark.layer % 2 ? "var(--text-primary)" : colors[i]}
-                    strokeWidth={1.5}
+                    fill={mark.layer % 2 ? "var(--bg-surface)" : colors[i]}
+                    stroke="var(--text-primary)"
+                    strokeWidth={mark.layer % 2 ? 1.5 : 1}
                   />
                 ))}
               </g>
@@ -435,7 +514,7 @@ export function ChartWidget({
           return [s.key, MarkDot];
         }),
       ),
-    [series, marks, colors],
+    [series, marks, colors, faded],
   );
   // Every line named at its end takes the legend's place, and the plot grows
   // until the names fit a line apart. A facet panel names its own lines.
@@ -446,7 +525,14 @@ export function ChartWidget({
       ? lastValues(shown, own).flatMap((y, i) =>
           y === null
             ? []
-            : [{ y, text: own[i].endLabel!, color: colorOf.get(own[i].key)! }],
+            : [
+                {
+                  key: own[i].key,
+                  y,
+                  text: own[i].endLabel!,
+                  color: colorOf.get(own[i].key)!,
+                },
+              ],
         )
       : null;
   const ends = panels ? null : endsOf(series);
@@ -458,9 +544,9 @@ export function ChartWidget({
     ...panelEnds.map((e) => e?.length ?? 0),
   );
   const base = panels ? PANEL_HEIGHT : CHART_HEIGHT;
-  const height =
-    (labelled ? Math.max(base, LABEL_GAP * (tallest - 1) + 48) : base) +
-    (brushable ? BRUSH_HEIGHT + 8 : 0);
+  const height = labelled
+    ? Math.max(base, LABEL_GAP * (tallest - 1) + 48)
+    : base;
   const labelWidth = labelled
     ? Math.max(0, ...named.map((e) => textWidth(e.text))) + LEADER + 6
     : 0;
@@ -551,8 +637,17 @@ export function ChartWidget({
         }))}
       />
     ) : null;
-  const tooltipTitle = (x: string) =>
-    partial.has(x) ? `${xLabel(x)} (partial)` : xLabel(x);
+  // A number names what it counts: Week 44, not 44.
+  const tooltipTitle = (x: string) => {
+    const named =
+      numeric && chart.x?.title ? `${chart.x.title} ${xLabel(x)}` : xLabel(x);
+    return partial.has(x) ? `${named} (partial)` : named;
+  };
+  const zoomHint = !zoomable
+    ? undefined
+    : zoom
+      ? "Drag to zoom further; double-click to show it all"
+      : "Drag across the chart to zoom";
   const tooltip = (own: ChartSeries[]) => (
     <Tooltip
       {...TOOLTIP_PROPS}
@@ -561,8 +656,9 @@ export function ChartWidget({
           ? { stroke: "var(--border-strong)", strokeWidth: 1 }
           : TOOLTIP_PROPS.cursor
       }
+      // A drag in flight hides the tooltip, which would cover the stretch.
       content={({ active, payload }) =>
-        active ? (
+        active && !dragging ? (
           <ChartTooltip
             datum={payload?.[0]?.payload as Datum | undefined}
             series={own}
@@ -570,8 +666,9 @@ export function ChartWidget({
             title={tooltipTitle(
               String((payload?.[0]?.payload as Datum)?.x ?? ""),
             )}
-            hint={hint(payload?.[0]?.payload as Datum | undefined)}
+            hint={hint(payload?.[0]?.payload as Datum | undefined) ?? zoomHint}
             marks={marks}
+            stacked={chart.type === "line"}
           />
         ) : null
       }
@@ -583,14 +680,18 @@ export function ChartWidget({
   const context = resolve(NEUTRAL, dark);
   // A line chart of `own` series, over `others` drawn thin and grey for
   // context: the rest of a faceted line's panels.
+  const xOf = (d: Datum) => (numeric ? d.xn : d.x);
   const linePlot = (
     own: ChartSeries[],
     others: ChartSeries[],
     plotEnds: typeof ends,
+    title: string,
   ) => (
     <LineChart
-      data={data}
+      data={shown}
       margin={{ top: 8, right: 12 + labelWidth, bottom: 0, left: 0 }}
+      title={title}
+      {...zoomHandlers}
     >
       <CartesianGrid {...GRID_PROPS} />
       {/* A number axis draws each point at its value, so a week missing
@@ -631,6 +732,7 @@ export function ChartWidget({
           dataKey={s.key}
           stroke={context}
           strokeWidth={1}
+          strokeOpacity={CONTEXT_OPACITY}
           dot={false}
           activeDot={false}
           tooltipType="none"
@@ -681,14 +783,22 @@ export function ChartWidget({
             isAnimationActive={false}
           />
         ))}
-      {own.map((s) => (
+      {/* The line whose name is pointed at draws last, over the rest. */}
+      {(pointed && own.some((s) => s.key === pointed)
+        ? [
+            ...own.filter((s) => s.key !== pointed),
+            ...own.filter((s) => s.key === pointed),
+          ]
+        : own
+      ).map((s) => (
         <Line
           key={s.key}
           dataKey={partial.size > 0 ? `${s.key}Whole` : s.key}
           name={s.label}
           type="linear"
+          className={faded.has(s.key) ? FADED : undefined}
           stroke={colorOf.get(s.key)}
-          strokeWidth={2}
+          strokeWidth={pointed === s.key ? 3 : 2}
           // Round dots, unlike the dashes of a partial period.
           strokeDasharray={s.dash === "dotted" ? "0 4" : undefined}
           strokeLinejoin="round"
@@ -713,28 +823,19 @@ export function ChartWidget({
           isAnimationActive={false}
         />
       ))}
-      {plotEnds && <EndLabels items={plotEnds} />}
-      {brushable && (
-        <Brush
-          dataKey="xn"
-          height={BRUSH_HEIGHT}
-          travellerWidth={8}
-          stroke="var(--border-strong)"
-          fill="var(--bg-surface)"
-          // The axis ticks and the handles' name say the span; text beside
-          // a handle at the edge would be cut off.
-          tickFormatter={() => ""}
-          startIndex={zoom?.[0] ?? 0}
-          endIndex={zoom?.[1] ?? data.length - 1}
-          onChange={({ startIndex, endIndex }) =>
-            setZoom(
-              startIndex === 0 && endIndex === data.length - 1
-                ? null
-                : [startIndex, endIndex],
-            )
-          }
-          // Both handles take this name: what they zoom, and the span shown.
-          ariaLabel={`Zoom ${chart.x?.title ?? chart.x?.field}, ${numberTick(shown[0]?.xn)} to ${numberTick(shown[shown.length - 1]?.xn)}`}
+      {plotEnds && (
+        <EndLabels items={plotEnds} dark={dark} onPoint={setPointed} />
+      )}
+      {/* The stretch a drag in flight would zoom to. */}
+      {dragging && (
+        <ReferenceArea
+          x1={xOf(data[dragging[0]])}
+          x2={xOf(data[dragging[1]])}
+          fill="var(--text-tertiary)"
+          fillOpacity={0.12}
+          stroke="var(--text-tertiary)"
+          strokeOpacity={0.5}
+          ifOverflow="hidden"
         />
       )}
     </LineChart>
@@ -760,6 +861,7 @@ export function ChartWidget({
                     panel.series,
                     series.filter((s) => !own.has(s.key)),
                     panelEnds[k],
+                    `${label}, ${panel.label}`,
                   )}
                 </ResponsiveContainer>
               </div>
@@ -768,7 +870,7 @@ export function ChartWidget({
         })}
       </div>
     ) : (
-      linePlot(series, [], ends)
+      linePlot(series, [], ends, label)
     );
   } else {
     const horizontal = chart.orientation === "horizontal";
@@ -792,6 +894,7 @@ export function ChartWidget({
     plot = (
       <BarChart
         data={data}
+        title={label}
         layout={horizontal ? "vertical" : "horizontal"}
         barGap={2}
         margin={{
@@ -920,27 +1023,57 @@ export function ChartWidget({
   const xTitle = chart.x?.title ?? null;
   const yTitle = pin.title ?? null;
   const [sideTitle, baseTitle] = sideways ? [xTitle, yTitle] : [yTitle, xTitle];
+  const span =
+    zoom &&
+    `${chart.x?.title ?? chart.x?.field ?? ""} ${xLabel(data[zoom[0]].x)}–${xLabel(data[zoom[1]].x)}`.trim();
 
   return (
     <div className="flex flex-col gap-2">
-      {(legend || sideTitle) && (
-        <div className="flex items-end justify-between gap-3">
+      {(legend || sideTitle || span) && (
+        // As tall as Reset zoom, so the plot stays put when it shows.
+        <div
+          className={cn(
+            "flex items-end justify-between gap-3",
+            zoomable && "min-h-6",
+          )}
+        >
           {sideTitle ? (
             <p className="shrink-0 text-2xs text-text-tertiary">{sideTitle}</p>
           ) : (
             <span />
           )}
-          {legend}
+          <div className="flex min-w-0 items-center gap-3">
+            {legend}
+            {span && (
+              <span className="flex shrink-0 items-center gap-2 text-2xs text-text-secondary">
+                <span aria-live="polite">Zoomed to {span}</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-6 gap-1 px-2 text-2xs"
+                  onClick={() => setZoom(null)}
+                >
+                  <RotateCcw className="size-3" aria-hidden />
+                  Reset zoom
+                </Button>
+              </span>
+            )}
+          </div>
         </div>
       )}
-      {/* The plot is a picture; the label and description are its text
-          alternative, and the table view lists every value. */}
+      {/* The label and description are the chart's text alternative, and the
+          table view lists every value. A figure, not an image, so the plot's
+          keyboard reading of each point stays reachable inside it. */}
       <div
-        className="[&_*:focus:not(:focus-visible)]:outline-none"
+        className={cn(
+          "[&_*:focus:not(:focus-visible)]:outline-none",
+          zoomable && "cursor-crosshair select-none",
+        )}
         style={panels ? undefined : { height }}
-        role="img"
+        role="figure"
         aria-label={`${label}. ${describe(chart, series, chosen, cut, panels)}`}
         data-testid="widget-chart"
+        onDoubleClick={zoom ? () => setZoom(null) : undefined}
       >
         {panels ? (
           plot

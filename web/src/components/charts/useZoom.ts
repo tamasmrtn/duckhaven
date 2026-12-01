@@ -1,16 +1,15 @@
 import { useReducer } from "react";
-import { MIN_ZOOM_MS } from "./range";
 
 /**
- * Drag across any chart to zoom to that stretch of time; click a bar (no drag)
- * to select its bucket. One gesture model for every panel, so the stack reads as
- * one instrument.
+ * Drag across a chart to zoom to that stretch of its x axis; a click (no drag)
+ * selects the point under it. One gesture for every chart that zooms: the
+ * monitoring panels, over time, and a dashboard's lines, over their points.
  *
- * A pure reducer, so the gesture logic is tested without a rendered chart (jsdom
- * gives Recharts no size, so a DOM drag there exercises nothing).
+ * A pure reducer, so the gesture logic is tested without a rendered chart.
  */
 export interface ZoomState {
-  // Epoch ms of the pointer-down, and of the pointer's current position.
+  // Where on the x axis the pointer went down, and where it is now: epoch ms
+  // on a time axis, or a point's index.
   anchor: number | null;
   current: number | null;
 }
@@ -39,16 +38,19 @@ export function zoomReducer(state: ZoomState, action: ZoomAction): ZoomState {
 }
 
 /**
- * What releasing the pointer means. A drag narrower than the minimum zoom is a
- * click that wobbled, and selects rather than zooming into a sliver the API would
- * refuse.
+ * What releasing the pointer means. A drag narrower than `min` is a click that
+ * wobbled, and selects rather than zooming into a sliver.
  */
-export function release(state: ZoomState, at: number | null): ZoomOutcome {
+export function release(
+  state: ZoomState,
+  at: number | null,
+  min: number,
+): ZoomOutcome {
   if (state.anchor === null) return { kind: "none" };
   const end = at ?? state.current ?? state.anchor;
   const from = Math.min(state.anchor, end);
   const to = Math.max(state.anchor, end);
-  if (to - from >= MIN_ZOOM_MS) return { kind: "zoom", from, to };
+  if (to - from >= min) return { kind: "zoom", from, to };
   return { kind: "select", at: state.anchor };
 }
 

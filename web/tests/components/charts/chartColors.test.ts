@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { NEUTRAL, SERIES, resolve } from '@/components/charts/chartColors'
+import { NEUTRAL, SERIES, contrast, legible, resolve } from '@/components/charts/chartColors'
 
 // These lock in properties that were established by running the palette
 // validator (CVD separation, lightness bands, contrast against DuckHaven's own
@@ -55,5 +55,19 @@ describe('chart colors', () => {
   it('resolves by theme', () => {
     expect(resolve(SERIES[0], false)).toBe(SERIES[0].light)
     expect(resolve(SERIES[0], true)).toBe(SERIES[0].dark)
+  })
+
+  it('names a line in its own colour where that reads, and in a deeper shade where it does not', () => {
+    // A mid blue reads on both surfaces as it is.
+    expect(legible('#3671c6', false)).toBe('#3671c6')
+    // A pale teal is 1.3:1 on the light surface: it deepens toward the ink
+    // until it reads, and keeps its own hue rather than turning grey.
+    const teal = legible('#27f4d2', false)
+    expect(contrast(teal, '#f8fafc')).toBeGreaterThanOrEqual(4.5)
+    expect(parseInt(teal.slice(3, 5), 16)).toBeGreaterThan(parseInt(teal.slice(1, 3), 16))
+    // A dark navy lightens on the dark surface.
+    expect(contrast(legible('#1e1e5a', true), '#111827')).toBeGreaterThanOrEqual(4.5)
+    // Anything that is not a hex colour is left as it came.
+    expect(legible('var(--x)', false)).toBe('var(--x)')
   })
 })

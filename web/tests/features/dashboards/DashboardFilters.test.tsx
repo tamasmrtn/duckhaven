@@ -202,6 +202,8 @@ describe("DashboardFilters", () => {
   it("moves a range's end with the keyboard, and leaves the URL at the default", () => {
     const onChange = filters({ "p.weeks": [1, 27] });
     expect(screen.getByText("1–27")).toBeInTheDocument();
+    // The slider sits behind the filter's button, like a list's options.
+    fireEvent.click(screen.getByRole("button", { name: "Weeks" }));
     const to = screen.getByRole("slider", { name: "Weeks, to" });
     expect(to).toHaveAttribute("aria-valuenow", "27");
 
@@ -226,6 +228,37 @@ describe("DashboardFilters", () => {
     expect(screen.getByText("1–52")).toBeInTheDocument();
   });
 
+  it("takes a range's ends typed, kept inside its bounds and in order", async () => {
+    const user = userEvent.setup();
+    const onChange = filters({ "p.weeks": [4, 40] });
+    await user.click(screen.getByRole("button", { name: "Weeks" }));
+    const from = screen.getByRole("spinbutton", { name: "Weeks, from" });
+    const to = screen.getByRole("spinbutton", { name: "Weeks, to" });
+    expect(from).toHaveValue(4);
+    expect(to).toHaveValue(40);
+
+    await user.clear(to);
+    await user.type(to, "30{Enter}");
+    expect(onChange).toHaveBeenLastCalledWith({ "p.weeks": [4, 30] });
+    expect(screen.getByText("4–30")).toBeInTheDocument();
+
+    // Past the range's end, an end stops at it; past the other end, at that.
+    await user.clear(to);
+    await user.type(to, "99{Enter}");
+    expect(onChange).toHaveBeenLastCalledWith({ "p.weeks": [4, 52] });
+    await user.clear(from);
+    await user.type(from, "60");
+    await user.tab();
+    expect(onChange).toHaveBeenLastCalledWith({ "p.weeks": [52, 52] });
+
+    // What is not a number goes back to what the range holds.
+    const calls = onChange.mock.calls.length;
+    await user.clear(from);
+    await user.type(from, "{Enter}");
+    expect(onChange).toHaveBeenCalledTimes(calls);
+    expect(from).toHaveValue(52);
+  });
+
   it("narrows a range to the bounds the run sent", () => {
     const onChange = filters(
       { "p.weeks": [4, 40] },
@@ -235,6 +268,9 @@ describe("DashboardFilters", () => {
       "title",
       "Weeks runs from 2 to 30 here.",
     );
+    fireEvent.click(screen.getByRole("button", { name: "Weeks" }));
+    // The open filter says so too, beside the ends the slider runs between.
+    expect(screen.getByText("Weeks runs from 2 to 30 here.")).toBeVisible();
     const to = screen.getByRole("slider", { name: "Weeks, to" });
     expect(to).toHaveAttribute("aria-valuemax", "30");
 

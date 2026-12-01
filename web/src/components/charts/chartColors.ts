@@ -60,3 +60,50 @@ export const NEUTRAL: ChartColor = { light: "#7c8698", dark: "#6b7280" };
 export function resolve(color: ChartColor, dark: boolean): string {
   return dark ? color.dark : color.light;
 }
+
+/** The chart surface each theme draws on: `--bg-surface` in styles/tokens.css. */
+const SURFACE = { light: "#f8fafc", dark: "#111827" };
+/** The ink text takes there: `--text-primary`. */
+const INK = { light: "#0f172a", dark: "#f1f5f9" };
+
+function channels(hex: string): number[] {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+}
+
+/** WCAG 2 contrast between two `#rrggbb` colours. */
+export function contrast(a: string, b: string): number {
+  const luminance = (hex: string) => {
+    const [r, g, b] = channels(hex).map((v) => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * A series colour as text can take it: the colour itself where it reads at
+ * 4.5:1 on the chart surface, otherwise mixed toward the theme's ink, a tenth
+ * at a time, until it does. A pale series colour names its line in a deeper
+ * shade of itself rather than in grey.
+ */
+export function legible(color: string, dark: boolean): string {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return color;
+  const surface = resolve(SURFACE, dark);
+  const ink = channels(resolve(INK, dark));
+  const from = channels(color);
+  for (let step = 0; step <= 10; step++) {
+    const t = step / 10;
+    const mixed = `#${from
+      .map((v, i) =>
+        Math.round(v + (ink[i] - v) * t)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")}`;
+    if (contrast(mixed, surface) >= 4.5) return mixed;
+  }
+  return resolve(INK, dark);
+}

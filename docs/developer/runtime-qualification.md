@@ -92,7 +92,8 @@ Differences the agent absorbs, so they need no action from users:
 - **A `SELECT`'s runtime error surfaces when its rows are fetched, not when it runs.** The agent drains a script's
   final result.
 - **Nested schemas change the missing-catalog error.** 2.0 reads `other.main.t` with no catalog `other` as schema
-  `other.main`, and reports that schema missing. The agent reads the catalog from either form, so a view over a
+  `other.main`, and reports that schema missing. With an Iceberg or DuckLake 1.0 catalog current, 2.0.1 reports that
+  the current catalog has no nested schemas instead. The agent reads the catalog from every form, so a view over a
   catalog the statement doesn't name is still attached on demand.
 - **Every `PRAGMA` is typed `PRAGMA`.** 1.5 types the row-returning ones as `SELECT`. The API admits only those, so
   the agent materializes any `PRAGMA` it receives.

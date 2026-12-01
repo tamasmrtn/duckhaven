@@ -18,6 +18,8 @@ DuckDB 2.0, a benchmark conclusion reversed completely, so results never carry o
    profiling, `EXPLAIN` estimates, statement classification and result materialization.
 3. **Agent integration tests on the line.** Against Polaris, the object store and DuckLake:
    `make test-agent-runtime RUNTIME=<id> AGENT_TESTS=agent/tests/integration PYTEST_ARGS="-m integration"`.
+   `test_function_inventory.py` fails on any function the new build or its extensions add until it is either denied
+   or added to the reviewed list.
 4. **The sandbox locks.** A capability probe of the image must report `sandbox: verified`. The allowed-settings list
    is derived per engine, but any setting a new extension changes while the lock is on still has to be allowed by
    name.
@@ -25,8 +27,10 @@ DuckDB 2.0, a benchmark conclusion reversed completely, so results never carry o
    migrating. Record them as `ducklake_format` and `ducklake_formats`. Check that DuckHaven's own SQL against the
    `ducklake_*` tables (`api/.../catalog_backends/ducklake.py`, `agent/.../runner.py`) still reads a catalog in the
    new format.
-6. **Across runtimes.** `make test-runtime-compat` covers five checks against the default runtime:
+6. **Across runtimes.** `make test-runtime-compat` covers six checks against the default runtime:
    - Iceberg tables written by either runtime read on the other.
+   - A table either runtime creates, changes and deletes from is read and changed further by the other, on Iceberg
+     and on DuckLake, including DuckLake's inlined rows and DuckHaven's maintenance statements.
    - A DuckLake catalog the default runtime created is read and written by the new runtime without being migrated.
    - The format of a catalog the new runtime creates, and whether the default runtime opens it, match the manifest.
    - Result pages written on the new runtime decode on the default one.
@@ -63,23 +67,22 @@ refused with that reason, and remove it from the manifest in the release after.
 
 ## DuckDB 2.0 (beta)
 
-Qualified on 2026-10-21 against the release `v2.0.0` (PyPI `duckdb==2.0.0`, source `d54cbbe3df`).
+Qualified on 2026-12-01 against the release `v2.0.1` (PyPI `duckdb==2.0.1`, source `8d78114e90`), except for the
+benchmark, which was run on `v2.0.0`.
 
 | Check | Result |
 |---|---|
-| Build | Every extension loads (`httpfs`, `azure`, `iceberg`, `ducklake`, `postgres`). Image 425 MB against 349 MB for 1.5. |
+| Build | Every extension loads (`httpfs`, `azure`, `iceberg`, `ducklake`, `postgres`). Image 402 MB against 350 MB for 1.5. |
 | Unit tests | All pass. |
-| Integration tests | All pass. The replaced-vended-secret test skips: 2.0 has no such secret, see *vended credentials* below. |
-| Sandbox | `verified`. Quack server mode can't be installed, and the new settings (`allow_extension_repositories`, `enable_legacy_parser`, `lambda_syntax`, `error_on_division_by_zero`) are locked. |
+| Integration tests | All pass. The two replaced-vended-secret tests skip: 2.0 has no such secret, see *vended credentials* below. Every function 2.0.1 adds is denied or reviewed. |
+| Sandbox | `verified`. With the lock on, a statement can't set `lambda_syntax`, `error_on_division_by_zero`, `enable_legacy_parser` or `allow_extension_repositories`, although `duckdb_settings()` lists only the last of them on 2.0.1. |
 | DuckLake | Creates format `1.1`, opens `1.0` and `1.1`. It opens and writes a 1.0 catalog without migrating it. 1.5 cannot open a 1.1 catalog. The dispatch gate therefore keeps 2.0 agents from creating catalogs while 1.5 is the default. DuckHaven's metadata SQL reads 1.1 unchanged: the format adds columns and a table, and renames columns only in the inlined-data tables, which DuckHaven never reads directly. |
-| Across runtimes | All pass. |
-| End to end | All pass. The agent reports runtime `2.0`, engine `v2.0.0` and sandbox `verified`, serves a query that names it, and holds a SQL session. Auto-pick sent five queries and a session to the 1.5 agent beside it. The DuckLake refusal is covered by the integration tests. |
-| Benchmark | Run on TPC-H SF10 against 1.5.6. Raw DuckDB: 23% faster on local storage, 33% faster on Iceberg. Through DuckHaven: Iceberg writes 29% faster, first reads 16% faster, repeat reads 12% slower, all queries 11% slower. The repeat-read loss is in DuckDB 2.0 itself, so it blocks promotion until a patch release closes it. |
+| Across runtimes | All pass. Each runtime reads and changes what the other wrote, on Iceberg and on a 1.0 DuckLake catalog. 2.0 inlines the rows of a small `MERGE`, which 1.5 writes to a file. |
+| End to end | All pass. The agent reports runtime `2.0`, engine `v2.0.1` and sandbox `verified`, serves a query that names it, and holds a SQL session. Auto-pick sent five queries and a session to the 1.5 agent beside it. |
+| Benchmark | Run on `v2.0.0` and not repeated on `v2.0.1`: TPC-H SF10 against 1.5.6, on an agent with 6 CPUs and 12 GiB. First reads 9% (Iceberg) and 24% (DuckLake) faster. Repeat reads equal on Iceberg, 9% faster on DuckLake. `CREATE TABLE AS` 14-26% faster, except a wide multi-join one on DuckLake, which took 85% longer because 2.0 spills at a memory limit where 1.5 doesn't. It needed about 1 GiB more. Iceberg deletes 7-12 times faster, narrow Iceberg inserts 30% slower, DuckLake DML equal. In a burst of 22 queries, 7 of 198 ran out of memory against 1 of 198. |
 
 Differences the agent absorbs, so they need no action from users:
 
-- **`CREATE SECRET` refuses bind parameters.** The agent detects this and inlines escaped values instead, scrubbing
-  them from any error.
 - **Profiling moved to `tracked_metrics` with glob patterns, and the profile is regrouped.** Both are detected, and
   the profile is mapped back to the 1.5 shape.
 - **`custom_profiling_settings` is gone.** A fixed allowed-settings list would have left the sandbox unlocked, so the
@@ -109,10 +112,16 @@ Open items. These don't block beta, since beta agents are only used when named, 
   needs another secret. The catalog-scoped fallback secret the API sends with every Iceberg catalog serves those
   reads, so the table-health probes work. For an external store that fallback is minted in the background, so the
   first dispatch after the API starts can lack it, and that probe gets a 403.
-- **The API parses SQL with 1.5.** SQL only 2.0 understands is refused before it reaches a 2.0 agent. Once the API
-  parses with 2.0, it admits nested-schema DDL (`CREATE SCHEMA c.a.b`). DuckLake 1.1 records the parent in
-  `ducklake_schema.parent_schema_id`, which DuckHaven's metadata SQL ignores, so a nested schema would list as a
-  top-level one. The API also needs to type every `PRAGMA` itself, since 2.0 no longer marks the row-returning ones.
-- **Performance.** On the August and September alphas, reads through DuckHaven were 6% slower with warm caches,
-  while writes and cold reads were 30% faster. The release build decides whether 2.0 becomes the default.
-- **Patch release.** DuckDB advises critical deployments to wait for 2.0.1, planned for 2026-11-18.
+- **The API parses SQL with 1.5.** SQL only 2.0 understands is refused before it reaches a 2.0 agent. Run on 2.0.1,
+  the API's unit tests fail 15 times, in three places. A `PIVOT` without an `IN` list is one statement where 1.5 has
+  two, and a row-returning `PRAGMA` is no longer typed `SELECT`, so both are refused. 2.0.1 also marks common
+  functions such as `date_trunc` and `+` as consistent only within a query, so the result cache refuses them.
+- **Rows read in a profile is wrong.** A 1.5 file scan counts its rows once per thread, so the profile view divides by
+  the thread count. A 2.0 scan reports the rows it really read and is still divided, which understates it. The view
+  recognizes a file scan by the missing `Table`, which a DuckLake scan has, so on 1.5 a DuckLake scan is overstated.
+- **More memory for wide joins.** See the benchmark. A statement that just fits in memory on 1.5 can spill on 2.0.
+
+Checked on 2.0.1 and unchanged from 1.5: `information_schema.columns` still returns a placeholder for an Iceberg table
+that the connection has not read, and DuckHaven still has to use `DESCRIBE`. Changed from 1.5: the profile has row-group
+counters (`row_groups_scanned`, `total_row_groups_to_scan`), and a scan's row count falls with the filter. DuckHaven
+shows neither yet.

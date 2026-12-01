@@ -5,6 +5,9 @@ result pages with its own (default-runtime) DuckDB. These pin what that sharing
 may assume, against a live Polaris, object store and DuckLake metadata database:
 
 - Iceberg tables written by either runtime read on the other;
+- a table either runtime creates, changes and deletes from is read and changed
+  further by the other, on both catalog kinds, with DuckLake's inlined rows and
+  DuckHaven's maintenance statements included;
 - a DuckLake catalog the default runtime created is read and written by the other
   without being migrated, so the default can still open it afterwards;
 - a DuckLake catalog a newer runtime creates is one the default cannot open — the
@@ -30,6 +33,7 @@ from urllib.parse import urlsplit
 import pytest
 from testkit import polaris as dh_polaris
 
+from api.services.maintenance import verbs
 from duckhaven_shared.runtimes import DEFAULT_RUNTIME_ID, RUNTIMES
 
 pytestmark = pytest.mark.runtime_compat
@@ -142,6 +146,116 @@ def test_a_catalog_a_newer_runtime_creates_matches_its_declared_format(
     read = _run(DEFAULT_RUNTIME_ID, "ducklake_read", **lake)
     declared_open = RUNTIMES[other].ducklake_format in RUNTIMES[DEFAULT_RUNTIME_ID].ducklake_formats
     assert read["ok"] is declared_open, read
+
+
+BOTH_WAYS = pytest.mark.parametrize("direction", ["default-first", "other-first"])
+
+
+def _order(other: str, direction: str) -> tuple[str, str]:
+    """Which runtime goes first, and which second."""
+    runtimes = (DEFAULT_RUNTIME_ID, other)
+    return runtimes if direction == "default-first" else runtimes[::-1]
+
+
+# What the first runtime leaves behind, and what the second changes in it. Each
+# step touches rows the other wrote, and the first reads the result back.
+_READ = "SELECT id, label, amount FROM t ORDER BY id"
+_FIRST = [
+    "CREATE TABLE t AS SELECT i::INTEGER AS id, 'a' AS label, (i * 1.5)::DECIMAL(10, 2) AS amount "
+    "FROM range(5) r(i)",
+    "UPDATE t SET label = 'b' WHERE id = 1",
+    "DELETE FROM t WHERE id = 4",
+]
+_AFTER_FIRST = [["0", "a", "0.00"], ["1", "b", "1.50"], ["2", "a", "3.00"], ["3", "a", "4.50"]]
+_SECOND = [
+    "INSERT INTO t VALUES (10, 'c', 10.00)",
+    "UPDATE t SET label = 'd' WHERE id = 1",
+    "DELETE FROM t WHERE id = 0",
+    "MERGE INTO t USING (SELECT * FROM (VALUES (2, 'e'), (11, 'f')) v(id, label)) s ON t.id = s.id "
+    "WHEN MATCHED THEN UPDATE SET label = s.label "
+    "WHEN NOT MATCHED THEN INSERT VALUES (s.id, s.label, 11.00)",
+]
+_AFTER_SECOND = [
+    ["1", "d", "1.50"],
+    ["2", "e", "3.00"],
+    ["3", "a", "4.50"],
+    ["10", "c", "10.00"],
+    ["11", "f", "11.00"],
+]
+_ADD_COLUMN = "ALTER TABLE t ADD COLUMN note VARCHAR"
+
+
+@BOTH_WAYS
+@pytest.mark.parametrize("other", OTHERS)
+async def test_iceberg_changes_carry_across_runtimes(iceberg_catalog, other, direction):
+    first, second = _order(other, direction)
+
+    def run(runtime: str, *statements: str, read: str = _READ) -> list[list[str]]:
+        args = {"statements": statements, "read": read, **iceberg_catalog}
+        return _ok(_run(runtime, "iceberg_run", **args))["rows"]
+
+    assert run(first, *_FIRST) == _AFTER_FIRST
+    assert run(second) == _AFTER_FIRST
+    assert run(second, *_SECOND, _ADD_COLUMN) == _AFTER_SECOND
+    assert run(first) == _AFTER_SECOND
+    assert run(first, read="SELECT DISTINCT note FROM t") == [["None"]]
+
+
+@BOTH_WAYS
+@pytest.mark.parametrize("other", OTHERS)
+def test_ducklake_changes_carry_across_runtimes(ducklake_meta, tmp_path, other, direction):
+    """Rows this few stay inlined in the metadata database, in tables whose columns
+    the two formats name differently, until a maintenance statement writes them out."""
+    first, second = _order(other, direction)
+    lake = {
+        "meta": ducklake_meta,
+        "schema": f"rtc_{uuid.uuid4().hex[:8]}",
+        "data_path": f"{tmp_path}/",
+    }
+    use = 'USE "lake"."main"'
+
+    def run(runtime: str, *statements: str, read: str = _READ) -> dict:
+        args = {"statements": [use, *statements], "read": read, **lake}
+        return _ok(_run(runtime, "ducklake_run", **args))
+
+    def maintain(*kinds: str) -> list[str]:
+        return [
+            sql
+            for kind in kinds
+            for sql in verbs.render(
+                kind, catalog="lake", schema="main", table="t", retention_days=0
+            )
+        ]
+
+    # Created by the default, whose format every runtime opens.
+    run(DEFAULT_RUNTIME_ID, read="SELECT 1")
+
+    written = run(first, *_FIRST)
+    assert written["rows"] == _AFTER_FIRST
+    assert written["data_files"] == 0, "the rows were meant to be inlined"
+    assert run(second)["rows"] == _AFTER_FIRST
+    changed = run(second, *_SECOND, _ADD_COLUMN)
+    assert changed["rows"] == _AFTER_SECOND
+    assert run(first)["rows"] == _AFTER_SECOND
+
+    # Each writes out, compacts and cleans up what the other left.
+    flushed = run(first, *maintain("flush_inlined_data"))
+    assert flushed["rows"] == _AFTER_SECOND
+    # 2.0 inlines a small MERGE too; 1.5 writes it to a file.
+    assert flushed["data_files"] > changed["data_files"]
+    grown = run(second, "INSERT INTO t SELECT i, 'g', i, 'n' FROM range(100, 200) r(i)")
+    assert grown["data_files"] > flushed["data_files"]
+    rows = run(second, "DELETE FROM t WHERE id >= 100 AND id <> 150")["rows"]
+    assert rows == [*_AFTER_SECOND, ["150", "g", "150.00"]]
+    maintenance = maintain(
+        "rewrite_data_files", "compact_small_files", "expire_snapshots", "cleanup_orphans"
+    )
+    assert run(first, *maintenance)["rows"] == rows
+    assert run(second, *maintenance)["rows"] == rows
+
+    last = run(DEFAULT_RUNTIME_ID)
+    assert last["rows"] == rows
+    assert last["format"] == RUNTIMES[DEFAULT_RUNTIME_ID].ducklake_format, "it was migrated"
 
 
 @pytest.mark.parametrize("other", OTHERS)

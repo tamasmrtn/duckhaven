@@ -96,6 +96,30 @@ def ducklake_read(args: dict) -> dict:
     return {"rows": [list(r) for r in rows]}
 
 
+def _run_all(conn: duckdb.DuckDBPyConnection, args: dict) -> list[list[str]]:
+    """Run ``statements``, then ``read``; values as text, which every type has."""
+    for sql in args.get("statements") or []:
+        conn.execute(sql).fetchall()
+    return [[str(v) for v in row] for row in conn.execute(args["read"]).fetchall()]
+
+
+def iceberg_run(args: dict) -> dict:
+    return {"rows": _run_all(_iceberg(args), args)}
+
+
+def ducklake_run(args: dict) -> dict:
+    conn = _ducklake(args)
+    rows = _run_all(conn, args)
+    meta = f'"__ducklake_metadata_lake"."{args["schema"]}"'
+    sql = f"SELECT value FROM {meta}.ducklake_metadata WHERE key = 'version'"
+    files = f"SELECT count(*) FROM {meta}.ducklake_data_file WHERE end_snapshot IS NULL"
+    return {
+        "rows": rows,
+        "format": conn.execute(sql).fetchone()[0],
+        "data_files": conn.execute(files).fetchone()[0],
+    }
+
+
 # Types the agent materializes into result pages, including the ones its writer
 # is known to widen, so a reader on another line decodes what this line wrote.
 _RESULT_SQL = (

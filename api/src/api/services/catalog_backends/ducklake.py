@@ -133,10 +133,10 @@ _formats: dict[Any, str] = {}
 async def catalog_format(catalog: Catalog) -> str | None:
     """The format a DuckLake catalog's metadata is in, or None if it has none yet.
 
-    The ``ducklake_*`` tables are created by the extension on the first ATTACH, in
-    the format of whichever runtime attached first. None therefore means "not
-    created yet" — and, conservatively, "could not be read", which restricts the
-    catalog to runtimes whose own format the default runtime can open.
+    The ``ducklake_*`` tables are created by the extension on the first ATTACH. None
+    therefore means "not created yet" — and, conservatively, "could not be read": an
+    attach then asks for ``DUCKLAKE_CREATE_FORMAT``, which changes no catalog that
+    exists and fails on one in a newer format.
     """
     if (known := _formats.get(catalog.id)) is not None:
         return known

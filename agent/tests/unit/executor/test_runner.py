@@ -1207,6 +1207,15 @@ def test_set_and_transaction_are_still_cheap():
     assert is_cheap_statement("BEGIN TRANSACTION")
 
 
+def test_a_statement_without_a_type_is_neither_cheap_nor_a_select():
+    """DuckDB 2 raises for the type of a statement its binding has no name for."""
+    from agent.executor.runner import _is_single_select, is_cheap_statement
+
+    for sql in ("UPDATE EXTENSIONS", "CONNECT 'x'"):
+        assert not is_cheap_statement(sql)
+        assert not _is_single_select(sql)
+
+
 def test_a_select_is_not_cheap():
     from agent.executor.runner import is_cheap_statement
 

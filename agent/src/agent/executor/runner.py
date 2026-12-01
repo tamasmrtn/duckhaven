@@ -204,6 +204,14 @@ def _is_credential_error(exc: Exception) -> bool:
 _ROW_STATEMENT_TYPES = frozenset({duckdb.StatementType.SELECT, duckdb.StatementType.PRAGMA})
 
 
+def _statement_type(statement: duckdb.Statement) -> duckdb.StatementType | None:
+    """The statement's type. DuckDB 2.0 raises for one its Python binding can't name."""
+    try:
+        return statement.type
+    except ValueError:
+        return None
+
+
 def _is_single_select(sql: str) -> bool:
     """True when the body is exactly one row-producing statement — the only shape
     we materialize to Parquet. Everything else (DDL/DML, multi-statement scripts)
@@ -212,15 +220,15 @@ def _is_single_select(sql: str) -> bool:
     Note this is broader than a literal `SELECT`: DuckDB also reports `DESCRIBE`,
     `SHOW` and `SUMMARIZE` as `StatementType.SELECT`, and 1.5 the row-returning
     `PRAGMA`s too (a config-setting `PRAGMA x = y` is typed `SET`, not SELECT).
-    2.0 types every other `PRAGMA` as `PRAGMA`; the API admits only those its 1.5
-    parser types as SELECT, so one that gets here returns rows. They all return a
+    2.0 types every other `PRAGMA` as `PRAGMA`; the API admits only the ones that
+    report, so one that gets here returns rows. They all return a
     result grid, so they all belong on the materialize path — see
     `_run_one_statement` for why that path cannot use `COPY (…) TO`."""
     try:
         statements = duckdb.extract_statements(sql)
     except Exception:  # noqa: BLE001 - a parse failure surfaces when executed
         return False
-    return len(statements) == 1 and statements[0].type in _ROW_STATEMENT_TYPES
+    return len(statements) == 1 and _statement_type(statements[0]) in _ROW_STATEMENT_TYPES
 
 
 # Statement types that touch no data and need no memory beyond the connection
@@ -258,9 +266,10 @@ def is_cheap_statement(sql: str) -> bool:
     if len(statements) != 1:
         return False
     stmt = statements[0]
-    if stmt.type in _CHEAP_STATEMENT_TYPES:
+    kind = _statement_type(stmt)
+    if kind in _CHEAP_STATEMENT_TYPES:
         return True
-    return stmt.type == duckdb.StatementType.VACUUM and sql.strip().lower().startswith("analyze")
+    return kind == duckdb.StatementType.VACUUM and sql.strip().lower().startswith("analyze")
 
 
 def _safe_install_load(conn: duckdb.DuckDBPyConnection, name: str) -> bool:

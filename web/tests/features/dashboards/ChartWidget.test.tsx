@@ -47,6 +47,30 @@ function numbered(type: string, data: Cell[][]): RunWidget {
   };
 }
 
+/** Two stores over weeks, one promotion each, each named at the end of its line. */
+function stores(data: Cell[][]): RunWidget {
+  const event = numbered("BIGINT", data);
+  event.rows!.columns = [
+    { name: "week", type: "BIGINT", role: "dimension" },
+    { name: "store", type: "VARCHAR", role: "dimension" },
+    { name: "seconds", type: "DOUBLE", role: "measure" },
+    { name: "promo", type: "BOOLEAN", role: null },
+    { name: "discount", type: "DOUBLE", role: null },
+    { name: "code", type: "VARCHAR", role: null },
+  ];
+  event.chart = {
+    ...event.chart!,
+    series: { field: "store", keys: ["MAD", "ROM"] },
+    colors: { MAD: 0 },
+    styles: { ROM: { color: "#3671c6" } },
+    markers: [
+      { type: "point", when: "promo", label: "Promotion", size: "discount" },
+      { type: "end", label: "code" },
+    ],
+  };
+  return event;
+}
+
 function ticks(container: HTMLElement, side: "bottom" | "left"): string[] {
   return [
     // Recharts draws tick labels in a layer of their own, outside the axis.
@@ -130,6 +154,113 @@ describe("ChartWidget", () => {
     );
 
     expect(ticks(container, "left")).toEqual(["80", "85", "90", "95", "100"]);
+  });
+
+  it("draws a series in the colour its rows gave, in either theme", () => {
+    const event = numbered("BIGINT", [
+      ["1", "ROM", 80.1],
+      ["1", "MAD", 80.9],
+    ]);
+    event.rows!.columns.splice(1, 0, {
+      name: "store",
+      type: "VARCHAR",
+      role: "dimension",
+    });
+    event.rows!.data = [
+      ["1", "ROM", 80.1],
+      ["1", "MAD", 80.9],
+      ["2", "ROM", 79.8],
+      ["2", "MAD", 80.4],
+    ];
+    event.chart = {
+      ...event.chart!,
+      series: { field: "store", keys: ["MAD", "ROM"] },
+      colors: { MAD: 0 },
+      styles: { ROM: { color: "#3671c6" } },
+    };
+    const { container } = render(
+      <ChartWidget event={event} label="Wait times" />,
+    );
+
+    const strokes = [
+      ...container.querySelectorAll("path.recharts-line-curve"),
+    ].map((path) => path.getAttribute("stroke"));
+    expect(strokes).toEqual(["#2a78d6", "#3671c6"]);
+  });
+
+  it("marks a line only where the marker column is true", () => {
+    const event = stores([
+      ["1", "ROM", 80.1, false, null, "ROM"],
+      ["2", "ROM", 99.3, true, 2.4, "ROM"],
+      ["3", "ROM", 80.4, false, null, "ROM"],
+      ["1", "MAD", 80.9, false, null, "MAD"],
+      ["2", "MAD", 80.6, false, null, "MAD"],
+      ["3", "MAD", 98.8, true, 3.1, "MAD"],
+    ]);
+    const { container } = render(
+      <ChartWidget event={event} label="Wait times" />,
+    );
+
+    // One mark each, ink ringed in its line's colour, the deeper discount larger.
+    const marks = [...container.querySelectorAll("circle")].map((c) => [
+      c.getAttribute("stroke"),
+      Number(c.getAttribute("r")),
+    ]);
+    expect(marks).toEqual([
+      ["#2a78d6", 6],
+      ["#3671c6", 3],
+    ]);
+  });
+
+  it("names each line at its end in place of a legend", () => {
+    const event = stores([
+      ["1", "ROM", 80.1, false, null, "ROM"],
+      ["2", "ROM", 80.0, false, null, "ROM"],
+      ["1", "MAD", 80.9, false, null, "MAD"],
+      ["2", "MAD", 80.6, false, null, "MAD"],
+    ]);
+    render(<ChartWidget event={event} label="Wait times" />);
+
+    const plot = screen.getByTestId("widget-chart");
+    expect(plot.querySelectorAll("text")).not.toHaveLength(0);
+    expect(
+      [...plot.querySelectorAll("g[aria-hidden] text")].map(
+        (t) => t.textContent,
+      ),
+    ).toEqual(["MAD", "ROM"]);
+    // The names say what the legend would.
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("draws a dotted series in round dots, and its legend key the same", () => {
+    const event = stores([
+      ["1", "ROM", 80.1, false, null, "ROM"],
+      ["2", "ROM", 80.0, false, null, "ROM"],
+      ["1", "MAD", 80.9, false, null, "MAD"],
+      ["2", "MAD", 80.6, false, null, "MAD"],
+    ]);
+    event.chart = {
+      ...event.chart!,
+      styles: {
+        ROM: { color: "#3671c6" },
+        MAD: { color: "#3671c6", dash: "dotted" },
+      },
+      markers: [],
+    };
+    const { container } = render(
+      <ChartWidget event={event} label="Wait times" />,
+    );
+
+    const dashes = [
+      ...container.querySelectorAll("path.recharts-line-curve"),
+    ].map((path) => path.getAttribute("stroke-dasharray"));
+    expect(dashes).toEqual(["0 4", null]);
+    // Without end labels, the legend keys the dotted line as dotted.
+    const keys = [...screen.getByRole("list").querySelectorAll("li")].map(
+      (li) =>
+        li.querySelector("line")?.getAttribute("stroke-dasharray") ?? null,
+    );
+    expect(keys).toEqual(["0 4", null]);
   });
 
   it("reads an integer axis without thousands separators", () => {

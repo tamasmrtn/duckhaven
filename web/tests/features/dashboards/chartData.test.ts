@@ -80,6 +80,70 @@ describe("chartData", () => {
     ]);
   });
 
+  it("draws a series in the colour and line style its rows gave", () => {
+    const { series } = chartData(
+      spec({
+        series: { field: "channel", keys: ["Partner", "Web"] },
+        colors: { Web: 3 },
+        styles: { Partner: { color: "#3671c6", dash: "dotted" } },
+      }),
+      COLUMNS,
+      [
+        ["Web", "2026-05-18T00:00:00", "100"],
+        ["Partner", "2026-05-18T00:00:00", "80"],
+      ],
+    );
+
+    expect(series.map((s) => [s.label, s.slot, s.color, s.dash])).toEqual([
+      ["Partner", null, "#3671c6", "dotted"],
+      ["Web", 3, null, "solid"],
+    ]);
+  });
+
+  it("marks the points a marker column picks, sized by another", () => {
+    const { marks, series } = chartData(
+      spec({
+        x: { field: "week", kind: "number" },
+        series: { field: "store", keys: ["MAD", "ROM"] },
+        markers: [
+          {
+            type: "point",
+            when: "promo",
+            label: "Promotion",
+            size: "discount",
+            tooltip: ["discount"],
+          },
+          { type: "end", label: "code" },
+        ],
+      }),
+      [
+        { name: "week", type: "BIGINT", role: "dimension" },
+        { name: "store", type: "VARCHAR", role: "dimension" },
+        { name: "revenue", type: "DOUBLE", role: "measure" },
+        { name: "promo", type: "BOOLEAN", role: null },
+        { name: "discount", type: "DOUBLE", role: null },
+        { name: "code", type: "VARCHAR", role: null },
+      ],
+      [
+        ["1", "ROM", 80, false, null, null],
+        ["2", "ROM", 99, true, 2, "ROM"],
+        ["2", "MAD", 98, true, 4, "MAD"],
+      ],
+    );
+
+    expect(series.map((s) => s.endLabel)).toEqual(["MAD", "ROM"]);
+    expect(marks.get("s1")?.get("2")).toEqual([
+      {
+        layer: 0,
+        label: "Promotion",
+        r: 3,
+        details: [{ name: "discount", value: 2 }],
+      },
+    ]);
+    expect(marks.get("s0")?.get("2")?.[0].r).toBe(6);
+    expect(marks.get("s1")?.has("1")).toBe(false);
+  });
+
   it("draws a period the window cuts dashed, from the whole period beside it", () => {
     const { data, partial } = chartData(
       spec({

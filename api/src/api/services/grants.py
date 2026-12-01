@@ -39,7 +39,7 @@ from api.models.catalog_grant import CatalogGrant
 from api.models.workspace import WorkspaceMember
 from api.services.audit.events import record_grant_denied
 from api.services.delegation import principals_for
-from api.services.sql_denylist import function_name
+from api.services.sql_denylist import function_name, nested_writes
 from api.services.sql_parse import parse_duckdb
 from api.services.statement_policy import StatementNotAllowed, check_file_reads
 from duckhaven_shared.system_catalog import SYSTEM_CATALOG_ALIAS
@@ -365,11 +365,18 @@ _WRITE_NODES = (exp.Insert, exp.Update, exp.Delete, exp.Merge, exp.Create, exp.D
 
 
 def target_tables(stmt: exp.Expression) -> list[exp.Table]:
-    """The write target table(s) of a statement; empty for a pure read.
+    """The table(s) a statement writes, inside it included; empty for a pure read.
 
     Public because the lineage extractor (`services/lineage/extract.py`) needs
     the same target/source split this module already computes for grant checks.
     """
+    targets = _own_targets(stmt)
+    for write in nested_writes(stmt):
+        targets += _own_targets(write)
+    return targets
+
+
+def _own_targets(stmt: exp.Expression) -> list[exp.Table]:
     if isinstance(stmt, exp.TruncateTable):
         # TRUNCATE keeps its target(s) in `expressions` (`this` is None) and
         # destroys every row in them — a write, exactly like the DELETE that
@@ -550,6 +557,10 @@ _CATALOG_META_FUNCTIONS = frozenset(
         "duckdb_dependencies",
         # Lists the files the agent has cached, whose paths spell out table names.
         "duckdb_external_file_cache",
+        "duckdb_triggers",
+        "duckdb_external_resources",
+        # Reports the statements other connections are running.
+        "duckdb_live_query_metrics",
         # Not `duckdb_functions` / `duckdb_keywords` / `duckdb_types`: those list
         # no catalog objects, and editor autocomplete (`services/sql_metadata.py`)
         # runs them through this same check.
@@ -571,6 +582,16 @@ _STRING_NAMED_FUNCTIONS = frozenset(
         "iceberg_partition_stats",
         "iceberg_table_properties",
         "iceberg_schema_properties",
+        "iceberg_files",
+        "iceberg_history",
+        "iceberg_manifests",
+        "iceberg_partition_specs",
+        "iceberg_partitions",
+        "iceberg_refs",
+        "iceberg_scan_plan",
+        "iceberg_scan_tasks",
+        "iceberg_schemas",
+        "iceberg_view_metadata",
     }
 )
 
@@ -764,6 +785,28 @@ def file_read_reason(
     return None
 
 
+_UNMODELED_HINT = (
+    "cannot be checked against table grants, so it is not available in a workspace with a "
+    "scoped catalog."
+)
+
+
+def unmodeled_statement_reason(sql: str, scoped_slugs: list[str] | None = None) -> str | None:
+    """Why ``sql`` holds a statement whose tables cannot be seen, else ``None``.
+
+    sqlglot keeps what it cannot model as an ``exp.Command``, which is text: it has no
+    table refs, so nothing in it would be checked. Consulted, like
+    :func:`metadata_enumeration_reason`, whenever any attachment is scoped.
+
+    ``CALL`` is exempt: the platform's own maintenance statements are calls and pass
+    through this check, while both statement gates refuse every ``CALL`` a user sends.
+    """
+    for stmt in _parse_statements(sql):
+        if isinstance(stmt, exp.Command) and (verb := str(stmt.this).upper()) != "CALL":
+            return _with_cause(f"This {verb} {_UNMODELED_HINT}", scoped_slugs)
+    return None
+
+
 def is_system_catalog(name: str | None) -> bool:
     """Whether ``name`` is a built-in catalog. Case-insensitive, as DuckDB is."""
     return name is not None and name.lower() in SYSTEM_CATALOGS
@@ -845,6 +888,8 @@ async def assert_query_access(
     ) is not None:
         raise GrantDenied(reason)
     if (reason := file_read_reason(sql, staging_prefixes or [], scoped_slugs)) is not None:
+        raise GrantDenied(reason)
+    if (reason := unmodeled_statement_reason(sql, scoped_slugs)) is not None:
         raise GrantDenied(reason)
 
     by_slug = {c.slug: c for c in catalogs}

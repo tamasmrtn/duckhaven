@@ -246,6 +246,9 @@ def test_the_foreign_database_list_covers_the_postgres_extras() -> None:
         "SELECT * FROM postgres_attach('dbname=x')",
         "SELECT * FROM postgres_configure_pool(max_connections => 1)",
         "SELECT * FROM pg_clear_cache()",
+        "SELECT * FROM postgres_clear_cache()",
+        "SELECT postgres_pin_connection('x')",
+        "SELECT postgres_close_pinned_connection('x')",
     ):
         with pytest.raises(ForeignAccessDenied) as exc:
             check_sql(sql)

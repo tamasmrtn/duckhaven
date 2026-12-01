@@ -24,6 +24,12 @@ _NEWLY_CONFINED = (
     "parquet_full_metadata",
     "parquet_kv_metadata",
     "parquet_bloom_probe",
+    "parquet_page_index",
+    "avro_metadata",
+    "read_single_avro_file",
+    "read_single_csv_file",
+    "read_single_json_file",
+    "read_single_parquet_file",
 )
 
 

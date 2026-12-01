@@ -30,7 +30,7 @@ import re
 
 import duckdb
 
-from api.services.sql_denylist import ForeignAccessDenied, check_sql
+from api.services.sql_denylist import ForeignAccessDenied, check_sql, has_nested_write
 from api.services.statement_policy import (
     StatementNotAllowed,
     check_query_path_reads,
@@ -118,7 +118,7 @@ def _is_secret(statement: duckdb.Statement) -> bool:
 
 
 def is_read_only(sql: str) -> bool:
-    """True iff every statement is a ``SELECT`` (no writes/DDL).
+    """True iff every statement is a ``SELECT`` with no write inside it.
 
     Used by the catalog-migration freeze gate to keep reads flowing while a
     catalog is read-only mid-migration. Reuses the same lexical parse as
@@ -128,7 +128,11 @@ def is_read_only(sql: str) -> bool:
         statements = duckdb.extract_statements(sql)
     except Exception:  # noqa: BLE001 - parse failure -> not provably read-only
         return False
-    return bool(statements) and all(s.type == duckdb.StatementType.SELECT for s in statements)
+    return (
+        bool(statements)
+        and all(s.type == duckdb.StatementType.SELECT for s in statements)
+        and not has_nested_write(sql)
+    )
 
 
 def is_write(sql: str) -> bool:
@@ -149,4 +153,4 @@ def is_write(sql: str) -> bool:
         statements = duckdb.extract_statements(sql)
     except Exception:  # noqa: BLE001 - unparseable is not provably a write
         return False
-    return any(s.type in _WRITE_TYPES for s in statements)
+    return any(s.type in _WRITE_TYPES for s in statements) or has_nested_write(sql)

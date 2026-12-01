@@ -450,6 +450,9 @@ async def test_two_part_name_into_a_scoped_catalog_allowed_with_its_grant(
         "SELECT * FROM pragma_table_info('test-cat.analytics.leads')",
         "SELECT * FROM iceberg_snapshots('test-cat.analytics.leads')",
         "SELECT * FROM snapshots()",
+        "SELECT * FROM iceberg_files('test-cat.analytics.leads')",
+        "SELECT * FROM iceberg_scan_plan('test-cat.analytics.leads')",
+        "SELECT * FROM duckdb_live_query_metrics()",
     ],
 )
 async def test_string_named_readers_denied_even_with_a_grant(
@@ -476,6 +479,30 @@ async def test_string_named_readers_still_work_in_an_open_workspace(
 ):
     ws, _cat = await seed_workspace(db_session, user_id=user.id, slug="open-readers-ws")
     resp = await _run(authed_client, ws, connected_agent, sql)
+    assert resp.status_code == 202
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "ALTER TABLE analytics.leads SET SORTED BY (id)",
+        "CREATE TYPE analytics.e AS ENUM (SELECT name FROM analytics.leads)",
+        "SHOW analytics.leads",
+    ],
+)
+async def test_a_statement_whose_tables_cannot_be_seen_needs_an_open_workspace(
+    authed_client, scoped_ws, connected_agent, db_session, user, sql
+):
+    """sqlglot keeps these as text, so a grant check would find no table in them."""
+    ws, cat = scoped_ws
+    _grant(db_session, user, cat, "reader", table="leads")
+    await db_session.commit()
+    resp = await _run(authed_client, ws, connected_agent, sql)
+    assert resp.status_code == 403
+    assert resp.json()["error"] == "grant_denied"
+
+    open_ws, _cat = await seed_workspace(db_session, user_id=user.id, slug="open-text-ws")
+    resp = await _run(authed_client, open_ws, connected_agent, sql)
     assert resp.status_code == 202
 
 

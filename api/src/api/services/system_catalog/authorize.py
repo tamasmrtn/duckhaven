@@ -115,7 +115,11 @@ def _base_tables(node: Any, found: list[tuple[str, str, str]]) -> None:
         for item in node:
             _base_tables(item, found)
     elif isinstance(node, dict):
-        if node.get("type") == "BASE_TABLE":
+        # 2.0 parses longer names, and reports only their first and last two parts.
+        path = (node.get("qualified_name") or {}).get("path") or []
+        if node.get("type") == "BASE_TABLE" and len(path) > 3:
+            found.append((str(path[0]), ".".join(map(str, path[1:-1])), str(path[-1])))
+        elif node.get("type") == "BASE_TABLE":
             found.append(
                 tuple(str(node.get(k) or "") for k in ("catalog_name", "schema_name", "table_name"))
             )

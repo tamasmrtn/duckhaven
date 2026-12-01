@@ -106,6 +106,7 @@ def test_types_outside_the_grammar_are_refused(type_text):
         ("SELECT $a", [1], "as an object"),
         ("SELECT $a", {"a": 1, "b": 2}, "unused: \\['b'\\]"),
         ("SELECT ?; SELECT ?", [1, 2], "exactly one statement"),
+        ("SELECT * FROM (PIVOT t ON s USING sum(i)) WHERE i = ?", [1], "exactly one statement"),
         ("SELECT * FROM t ORDER BY ?", [1], "ORDER BY or GROUP BY item"),
         ("SELECT count(*) FROM t GROUP BY ?", [1], "ORDER BY or GROUP BY item"),
         ("SELECT ?", [float("nan")], "NaN"),

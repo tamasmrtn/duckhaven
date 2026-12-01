@@ -33,8 +33,8 @@ from api.schemas.query import (
     SavedQueryUpdate,
     SqlMetadataOut,
 )
+from api.services import duckdb_parser, query_history, query_submit, result_stream, sql_params
 from api.services import query as query_service
-from api.services import query_history, query_submit, result_stream, sql_params
 from api.services import sql_metadata as sql_metadata_service
 from api.services.agent_access import (
     assert_agent_use,
@@ -158,10 +158,11 @@ async def describe_query(
     await assert_workspace_member(db, workspace.id, user.id)
 
     try:
-        statements = duckdb.extract_statements(body.sql)
+        statements = duckdb_parser.extract_statements(body.sql)
     except duckdb.Error as exc:
         raise _not_describable(f"The SQL does not parse: {exc}") from exc
-    if len(statements) != 1:
+    kind = duckdb_parser.statement_type(statements[0]) if len(statements) == 1 else None
+    if len(statements) != 1 or kind == duckdb.StatementType.MULTI:
         # A PIVOT without an IN list counts too: DuckDB plans it as a CREATE TYPE
         # (which reads the pivoted values) followed by the query.
         raise _not_describable(
@@ -183,12 +184,12 @@ async def describe_query(
             detail={"error": "sql_not_allowed", "detail": str(exc)},
         ) from exc
 
-    statement_type = classify_statement(sql)
-    if statements[0].type != duckdb.StatementType.SELECT:
-        return DescribeOut(statement_type=statement_type, columns=None, parameter_names=names)
+    classified = classify_statement(sql)
     first = sqlglot.tokenize(sql, read="duckdb")[0].text.upper()
     if first in _NOT_DESCRIBABLE:
         raise _not_describable(f"{first} statements cannot be described.")
+    if kind != duckdb.StatementType.SELECT:
+        return DescribeOut(statement_type=classified, columns=None, parameter_names=names)
 
     agent = None
     if body.agent_id is not None:
@@ -247,7 +248,7 @@ async def describe_query(
         )
     page = await query_service.fetch_result_page(db, query, limit=1000)
     return DescribeOut(
-        statement_type=statement_type,
+        statement_type=classified,
         columns=[
             ColumnSchemaOut(name=row["column_name"], type=row["column_type"]) for row in page.rows
         ],

@@ -25,6 +25,7 @@ from fastapi import HTTPException, status
 from sqlglot import exp
 
 from api.schemas.query import TypedParameter
+from api.services.duckdb_parser import extract_statements, statement_type
 
 
 class InvalidParameters(ValueError):
@@ -85,10 +86,11 @@ def render(sql: str, parameters: list[Any] | dict[str, Any] | None) -> str:
     if parameters is None:
         return sql
     try:
-        statements = duckdb.extract_statements(sql)
+        statements = extract_statements(sql)
     except duckdb.Error as exc:
         raise InvalidParameters(f"Could not parse the SQL to place parameters: {exc}") from exc
-    if len(statements) != 1:
+    # A PIVOT without an IN list is several: 1.5 expands it, and 2 types it MULTI.
+    if len(statements) != 1 or statement_type(statements[0]) == duckdb.StatementType.MULTI:
         raise InvalidParameters("Parameters can only be used with exactly one statement.")
     placeholders = _placeholders(sql)
     if {p.key for p in placeholders} != set(statements[0].named_parameters):

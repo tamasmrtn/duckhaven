@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from api.services import sql_guard
 from api.services.sql_guard import SQLNotAllowed, assert_allowed, is_read_only, is_write
 
 ALLOWED = [
@@ -188,6 +189,102 @@ def test_is_write_false(sql: str) -> None:
 def test_every_write_is_also_not_read_only(sql: str) -> None:
     """The two agree wherever they overlap; they differ only outside it."""
     assert is_read_only(sql) is False
+
+
+# ── Statements DuckDB 1.5 and 2 type differently ──────────────────────────────
+#
+# A PIVOT without an IN list: 1.5 expands it into a CREATE and the query, 2 types it
+# MULTI. A row-returning PRAGMA: 1.5 types it SELECT, 2 types it PRAGMA. Every case
+# holds on both.
+
+PIVOT = "PIVOT t ON s USING count(*)"
+
+PIVOT_QUERIES = [
+    PIVOT,
+    f"/* note */ {PIVOT}",
+    f"({PIVOT})",
+    f"SELECT * FROM ({PIVOT})",
+    f"FROM ({PIVOT})",
+    f"WITH p AS ({PIVOT}) SELECT * FROM p",
+    f"DESCRIBE {PIVOT}",
+    f"VALUES ((SELECT count(*) FROM ({PIVOT})))",
+    "PIVOT t ON s USING sum(i) GROUP BY g ORDER BY g LIMIT 3",  # sqlglot can't parse it
+    f"SELECT 1; {PIVOT}; SELECT 2",
+]
+
+PIVOT_NOT_IN_A_QUERY = [
+    f"CREATE TABLE x AS {PIVOT}",
+    f"INSERT INTO x {PIVOT}",
+    f"WITH p AS ({PIVOT}) INSERT INTO x SELECT * FROM p",
+    f"UPDATE x SET a = (SELECT count(*) FROM ({PIVOT}))",
+    f"COPY ({PIVOT}) TO 'https://h/f.csv'",
+    f"EXPLAIN {PIVOT}",
+    f"PREPARE p AS {PIVOT}",
+]
+
+ROW_PRAGMAS = [
+    "PRAGMA version",
+    "/* c */ PRAGMA VERSION",
+    "PRAGMA table_info('t')",
+    "PRAGMA show_tables",
+]
+
+OTHER_PRAGMAS = [
+    "PRAGMA enable_profiling",
+    "PRAGMA disable_verification",
+    "PRAGMA version = 1",
+    "PRAGMA import_database('x')",
+    # Typed PRAGMA by 2.
+    "IMPORT DATABASE 'x'",
+    "COPY FROM DATABASE a TO b",
+]
+
+
+@pytest.mark.parametrize("sql", PIVOT_QUERIES)
+def test_a_pivot_query_is_allowed_and_counts_as_a_write(sql: str) -> None:
+    assert_allowed(sql)
+    assert is_read_only(sql) is False
+    assert is_write(sql) is True
+
+
+@pytest.mark.parametrize("sql", PIVOT_NOT_IN_A_QUERY)
+def test_a_pivot_in_anything_else_is_refused(sql: str) -> None:
+    with pytest.raises(SQLNotAllowed):
+        assert_allowed(sql)
+    assert is_read_only(sql) is False
+
+
+@pytest.mark.parametrize("sql", PIVOT_QUERIES[:-1])
+def test_a_multi_statement_is_judged_by_its_text(sql: str) -> None:
+    """What 2 relies on, on whichever line this runs."""
+    assert sql_guard._is_pivot_query(sql)
+
+
+@pytest.mark.parametrize("sql", [*PIVOT_NOT_IN_A_QUERY, "SELECT 1", "SELECT 'pivot'", ""])
+def test_other_multi_statements_are_not_queries(sql: str) -> None:
+    assert not sql_guard._is_pivot_query(sql)
+
+
+@pytest.mark.parametrize("sql", ROW_PRAGMAS)
+def test_a_pragma_that_reports_is_a_read(sql: str) -> None:
+    assert_allowed(sql)
+    assert is_read_only(sql) is True
+    assert is_write(sql) is False
+
+
+@pytest.mark.parametrize("sql", OTHER_PRAGMAS)
+def test_every_other_pragma_is_refused(sql: str) -> None:
+    with pytest.raises(SQLNotAllowed):
+        assert_allowed(sql)
+    assert is_read_only(sql) is False
+
+
+@pytest.mark.parametrize("sql", ["CONNECT 'x'", "DISCONNECT", "UPDATE EXTENSIONS"])
+def test_a_statement_without_a_type_is_refused(sql: str) -> None:
+    with pytest.raises(SQLNotAllowed):
+        assert_allowed(sql)
+    assert is_read_only(sql) is False
+    assert is_write(sql) is False
 
 
 # ── File reads by path on the query path ──────────────────────────────────────

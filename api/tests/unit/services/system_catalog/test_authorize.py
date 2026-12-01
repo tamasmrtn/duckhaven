@@ -142,6 +142,7 @@ async def test_the_name_outside_an_identifier_needs_no_permission(
             UNPARSEABLE,
         ),
         ("SELECT * FROM duckhaven.access.audit WHERE (;", UNPARSEABLE),
+        ("PRAGMA table_info(duckhaven.access.audit);", UNPARSEABLE),
     ],
 )
 async def test_any_other_use_is_refused_even_to_an_admin(db_session, workspace, admin, sql, reason):

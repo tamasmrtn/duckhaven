@@ -17,11 +17,15 @@ in every workspace: a filesystem path names the agent's own disk. The rule is
 `statement_policy.check_query_path_reads`, which walks the same file readers the
 session gate confines to its staging prefix.
 
-The control plane uses DuckDB *as a parser*: `duckdb.extract_statements`
+The control plane uses DuckDB *as a parser*: `duckdb_parser.extract_statements`
 is purely lexical/syntactic — no execution, no storage, no extensions
 loaded. D1's intent ("control plane does not run DuckDB") is preserved
-because we never construct a connection, never bind to a database, and
-never call `.execute()` on user SQL.
+because we never bind to a database, and never call `.execute()` on user SQL.
+
+Two kinds of statement are typed differently by each DuckDB line. A
+row-returning `PRAGMA` is a `SELECT` to 1.5 and a `PRAGMA` to 2. A `PIVOT` without
+an `IN` list first reads its values into a type: 1.5 expands it into that `CREATE`
+and the query, and 2 calls the whole a `MULTI`. Both are judged the same on either.
 """
 
 from __future__ import annotations
@@ -30,11 +34,13 @@ import re
 
 import duckdb
 
-from api.services.sql_denylist import ForeignAccessDenied, check_sql, has_nested_write
+from api.services.duckdb_parser import extract_statements, statement_type
+from api.services.sql_denylist import ForeignAccessDenied, check_sql, has_nested_write, tokens
 from api.services.statement_policy import (
     StatementNotAllowed,
     check_query_path_reads,
     check_query_path_reads_lexically,
+    is_row_returning_pragma,
 )
 
 _ALLOWED_TYPES = {
@@ -51,6 +57,19 @@ _ALLOWED_TYPES = {
 # Derived rather than listed again, so a statement type admitted in future is
 # gated as a write by default instead of silently becoming a permitted read.
 _WRITE_TYPES = _ALLOWED_TYPES - {duckdb.StatementType.SELECT}
+
+_PIVOT_WORDS = frozenset({"pivot", "pivot_wider"})
+# What a query with a PIVOT in it may start with, past any parenthesis.
+_QUERY_WORDS = _PIVOT_WORDS | {
+    "select",
+    "with",
+    "from",
+    "values",
+    "describe",
+    "desc",
+    "summarize",
+}
+_DML_WORDS = frozenset({"insert", "update", "delete", "merge"})
 
 # Comments DuckDB keeps at the front of a statement's text.
 _LEADING_COMMENTS = re.compile(r"\A(?:\s+|--[^\n]*(?:\n|\Z)|/\*.*?\*/)*", re.DOTALL)
@@ -71,16 +90,16 @@ class SQLNotAllowed(ValueError):
 
 def assert_allowed(sql: str) -> None:
     try:
-        statements = duckdb.extract_statements(sql)
+        statements = extract_statements(sql)
     except Exception as exc:  # ParserException et al
         raise SQLNotAllowed(f"SQL parse error: {exc}") from exc
 
     if not statements:
         raise SQLNotAllowed("Empty SQL")
 
-    disallowed = [s.type.name for s in statements if s.type not in _ALLOWED_TYPES]
+    disallowed = {_type_name(s) for s in statements if not _is_allowed(s)}
     if disallowed:
-        names = ", ".join(sorted(set(disallowed)))
+        names = ", ".join(sorted(disallowed))
         raise SQLNotAllowed(
             f"Disallowed statement type(s): {names}. Allowed: SELECT, INSERT, "
             "UPDATE, DELETE, MERGE, CREATE, ALTER, DROP."
@@ -108,31 +127,61 @@ def assert_allowed(sql: str) -> None:
         raise SQLNotAllowed(str(exc)) from exc
 
 
+def _type_name(statement: duckdb.Statement) -> str:
+    kind = statement_type(statement)
+    return "UNKNOWN" if kind is None else kind.name
+
+
+def _is_read(statement: duckdb.Statement) -> bool:
+    kind = statement_type(statement)
+    if kind == duckdb.StatementType.PRAGMA:
+        # Never on the type alone: `IMPORT DATABASE` and `COPY FROM DATABASE` are
+        # typed PRAGMA too (2), and so is every pragma that changes something.
+        return is_row_returning_pragma(statement.query)
+    return kind == duckdb.StatementType.SELECT
+
+
+def _is_allowed(statement: duckdb.Statement) -> bool:
+    kind = statement_type(statement)
+    if kind == duckdb.StatementType.MULTI:
+        return _is_pivot_query(statement.query)
+    return kind in _WRITE_TYPES or _is_read(statement)
+
+
+def _is_pivot_query(sql: str) -> bool:
+    """Whether a ``MULTI`` statement is a query that pivots. ``COPY``, ``EXPLAIN``,
+    ``PREPARE`` and a write whose source pivots are ``MULTI`` as well, and 1.5
+    expands those into statements that are refused."""
+    words = [w.lower() for w in tokens(sql)]
+    first = next((w for w in words if w != "("), "")
+    if first not in _QUERY_WORDS or _PIVOT_WORDS.isdisjoint(words):
+        return False
+    return first != "with" or _DML_WORDS.isdisjoint(words)
+
+
 def _is_secret(statement: duckdb.Statement) -> bool:
     """True for ``CREATE SECRET`` and ``DROP SECRET``, which DuckDB types as an
     ordinary ``CREATE`` or ``DROP``."""
-    if statement.type not in (duckdb.StatementType.CREATE, duckdb.StatementType.DROP):
+    if statement_type(statement) not in (duckdb.StatementType.CREATE, duckdb.StatementType.DROP):
         return False
     text = statement.query
     return _SECRET_STATEMENT.match(text, _LEADING_COMMENTS.match(text).end()) is not None
 
 
 def is_read_only(sql: str) -> bool:
-    """True iff every statement is a ``SELECT`` with no write inside it.
+    """True iff every statement is a read with no write inside it.
+
+    A ``PIVOT`` without an ``IN`` list is not: it creates the type of its columns.
 
     Used by the catalog-migration freeze gate to keep reads flowing while a
     catalog is read-only mid-migration. Reuses the same lexical parse as
     ``assert_allowed`` — no execution. Unparseable SQL is treated as not
     read-only so the stricter ``assert_allowed`` path reports the parse error."""
     try:
-        statements = duckdb.extract_statements(sql)
+        statements = extract_statements(sql)
     except Exception:  # noqa: BLE001 - parse failure -> not provably read-only
         return False
-    return (
-        bool(statements)
-        and all(s.type == duckdb.StatementType.SELECT for s in statements)
-        and not has_nested_write(sql)
-    )
+    return bool(statements) and all(_is_read(s) for s in statements) and not has_nested_write(sql)
 
 
 def is_write(sql: str) -> bool:
@@ -150,7 +199,8 @@ def is_write(sql: str) -> bool:
     is a missing letter.
     """
     try:
-        statements = duckdb.extract_statements(sql)
+        statements = extract_statements(sql)
     except Exception:  # noqa: BLE001 - unparseable is not provably a write
         return False
-    return any(s.type in _WRITE_TYPES for s in statements) or has_nested_write(sql)
+    writes = _WRITE_TYPES | {duckdb.StatementType.MULTI}
+    return any(statement_type(s) in writes for s in statements) or has_nested_write(sql)

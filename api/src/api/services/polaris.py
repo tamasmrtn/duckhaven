@@ -732,6 +732,28 @@ class PolarisClient:
         )
         self._raise_for_status(resp)
 
+    # --- Views (Iceberg REST) ---
+
+    async def list_views(self, catalog: str, schema: str) -> list[str]:
+        """The names of a namespace's views, which ``list_tables`` does not include."""
+        resp = await self._send(
+            "list_views",
+            "GET",
+            f"{self.CATALOG_PATH}/{catalog}/namespaces/{schema}/views",
+            headers=await self._auth_headers(),
+        )
+        self._raise_for_status(resp)
+        return [ident["name"] for ident in resp.json().get("identifiers") or []]
+
+    async def delete_view(self, catalog: str, schema: str, name: str) -> None:
+        resp = await self._send(
+            "delete_view",
+            "DELETE",
+            f"{self.CATALOG_PATH}/{catalog}/namespaces/{schema}/views/{name}",
+            headers=await self._auth_headers(),
+        )
+        self._raise_for_status(resp)
+
     @staticmethod
     def _table_from_load_result(
         body: dict[str, Any], catalog: str, schema: str, name: str

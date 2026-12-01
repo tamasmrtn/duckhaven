@@ -29,6 +29,7 @@ class FakePolaris:
         self.catalogs: dict[str, PolarisCatalog] = {}
         self.schemas: dict[tuple[str, str], PolarisSchema] = {}
         self.tables: dict[tuple[str, str, str], PolarisTable] = {}
+        self.views: set[tuple[str, str, str]] = set()
         # Snapshot history per table, seeded by tests (newest-first like prod).
         self.snapshots: dict[tuple[str, str, str], list[PolarisSnapshot]] = {}
         # What `load_table_version` reports per table; a seeded table without an
@@ -143,6 +144,9 @@ class FakePolaris:
     async def delete_schema(self, catalog: str, name: str) -> None:
         if (catalog, name) not in self.schemas:
             raise PolarisNotFoundError(f"schema {catalog}.{name}")
+        # Real Polaris refuses to delete a namespace that still holds anything.
+        if any(key[:2] == (catalog, name) for key in (*self.tables, *self.views)):
+            raise PolarisConflictError(f"Namespace {name} is not empty")
         self.schemas.pop((catalog, name), None)
 
     async def list_schemas(self, catalog: str) -> list[PolarisSchema]:
@@ -255,6 +259,14 @@ class FakePolaris:
         if key not in self.tables:
             raise PolarisNotFoundError(f"{catalog}.{schema}.{name}")
         self.tables.pop(key, None)
+
+    async def list_views(self, catalog: str, schema: str) -> list[str]:
+        return [v for c, s, v in self.views if (c, s) == (catalog, schema)]
+
+    async def delete_view(self, catalog: str, schema: str, name: str) -> None:
+        if (catalog, schema, name) not in self.views:
+            raise PolarisNotFoundError(f"{catalog}.{schema}.{name}")
+        self.views.remove((catalog, schema, name))
 
     async def aclose(self) -> None:
         return None

@@ -125,7 +125,7 @@ extension version on the executing agent.
 
 ## Drop
 
-- **Drop a schema** — optionally cascade to drop the tables it contains.
+- **Drop a schema** — optionally cascade to drop the tables and views it contains.
 - **Drop a table** — on an Iceberg catalog, `DROP TABLE` purges the table's data and metadata files
   (drop-with-purge is enabled). Polaris deletes them in a background task, so storage frees a few seconds after the
   drop returns. On a DuckLake catalog the files stay for time travel until snapshots expire and the catalog's old

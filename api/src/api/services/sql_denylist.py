@@ -11,13 +11,20 @@ Some functions get past a static check by what they take: SQL or a table name
 inside a string, which no gate can read. Those are denied here too, along with
 functions that return storage credentials or change shared engine state.
 
+Some statement shapes get past a check of the statement's type, and are refused
+here for the same reason: a write inside a query, which DuckDB 2.0 types as a
+read; a name with more parts than ``catalog.schema.table``, which sqlglot and
+DuckDB read differently; and triggers.
+
 Unparseable SQL falls back to a lexical check that over-matches on purpose.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 
+import duckdb
 from sqlglot import exp
 
 from api.services.sql_parse import parse_duckdb
@@ -39,6 +46,10 @@ DENIED_FUNCTIONS = frozenset(
         "postgres_attach",
         "postgres_configure_pool",
         "pg_clear_cache",
+        # DuckDB 2.0's names, beside 1.5's above.
+        "postgres_clear_cache",
+        "postgres_pin_connection",
+        "postgres_close_pinned_connection",
     }
 )
 
@@ -81,7 +92,21 @@ ENGINE_WRITE_FUNCTIONS = frozenset(
         "arrow_scan",
         "arrow_scan_dumb",
         "pandas_scan",
+        "python_arrow_scan",
         "python_map_function",
+        "iceberg_rollback_to_snapshot",
+        "iceberg_rewrite_data_files",
+        "iceberg_expire_snapshots",
+        # Objects outside the catalog, and the engine's own grammar.
+        "create_external_resource",
+        "register_external_resource",
+        "register_external_resource_type",
+        "deregister_external_resource",
+        "destroy_external_resource",
+        "add_grammar_extension",
+        "remove_grammar_extension",
+        # Writes a sequence named in a string.
+        "setval",
     }
 )
 
@@ -193,8 +218,156 @@ def _deny_metadata(ref: str) -> ForeignAccessDenied:
     )
 
 
+def _deny_nested_write() -> ForeignAccessDenied:
+    return ForeignAccessDenied(
+        "INSERT, UPDATE, DELETE, MERGE and TRUNCATE are not permitted inside another "
+        "statement. Run the write as a statement of its own.",
+        "nested_write",
+    )
+
+
+def _deny_nested_name(name: str) -> ForeignAccessDenied:
+    return ForeignAccessDenied(
+        f"{name!r} has too many parts: name a table as catalog.schema.table and a "
+        "schema as catalog.schema.",
+        "nested_name",
+    )
+
+
+def _deny_trigger() -> ForeignAccessDenied:
+    return ForeignAccessDenied("Triggers are not supported.", "trigger")
+
+
+_DATA_WRITES = (exp.Insert, exp.Update, exp.Delete, exp.Merge, exp.TruncateTable)
+_DATA_WRITE_WORDS = frozenset({"insert", "update", "delete", "merge", "truncate"})
+
+
+def nested_writes(stmt: exp.Expression) -> list[exp.Expression]:
+    """The writes inside ``stmt``, other than ``stmt`` itself.
+
+    DuckDB 2.0 runs a write in a CTE and types the whole statement ``SELECT``, so
+    every check that decides by statement type must look inside as well. The
+    branches of a ``MERGE`` are nodes of the same classes, and are not writes of
+    their own.
+    """
+    return [
+        node
+        for node in stmt.find_all(*_DATA_WRITES)
+        if node is not stmt and not isinstance(node.parent, exp.When)
+    ]
+
+
+# A token's text: a quoted identifier, a word, or one other character.
+_TOKEN = re.compile(r'"(?:[^"]|"")*"|\w+|.', re.DOTALL)
+
+
+def _tokens(sql: str) -> list[str]:
+    """``sql`` as DuckDB tokenizes it, without comments or string contents."""
+    data = sql.encode()  # offsets are in bytes
+    tokens = duckdb.tokenize(sql)
+    words = []
+    for i, (start, kind) in enumerate(tokens):
+        if kind == duckdb.token_type.string_const:
+            words.append("''")
+        elif kind != duckdb.token_type.comment:
+            end = tokens[i + 1][0] if i + 1 < len(tokens) else len(data)
+            match = _TOKEN.match(data[start:end].decode(errors="replace"))
+            words.append(match.group() if match else "")
+    return words
+
+
+def _has_nested_write_lexically(sql: str) -> bool:
+    """:func:`nested_writes` for SQL sqlglot cannot model: a write's keyword where a
+    parenthesized query starts, or after the CTEs at its head."""
+    depth, before = 0, ""
+    for word in _tokens(sql):
+        if depth and before in ("(", ")") and word.lower() in _DATA_WRITE_WORDS:
+            return True
+        depth += (word == "(") - (word == ")")
+        before = word
+    return False
+
+
+def has_nested_write(sql: str) -> bool:
+    """Whether a statement in ``sql`` writes inside another statement."""
+    try:
+        statements = parse_duckdb(sql)
+    except Exception:  # noqa: BLE001 - unparseable falls back to the lexical check
+        return _has_nested_write_lexically(sql)
+    return any(
+        _has_nested_write_lexically(stmt.sql(dialect="duckdb"))
+        if isinstance(stmt, exp.Command)
+        else nested_writes(stmt)
+        for stmt in statements
+        if stmt is not None
+    )
+
+
+def _schema_ddl_names(tokens: list[str]) -> Iterator[list[str]]:
+    """The name of each schema a ``CREATE SCHEMA`` or ``DROP SCHEMA`` names, in parts."""
+    for i, word in enumerate(tokens):
+        if word.lower() != "schema" or i == 0:
+            continue
+        if tokens[i - 1].lower() not in ("create", "replace", "drop"):
+            continue
+        rest = iter(tokens[i + 1 :])
+        parts: list[str] = []
+        for token in rest:
+            if not parts and token.lower() in ("if", "not", "exists"):
+                continue
+            parts.append(token)
+            separator = next(rest, "")
+            if separator == ".":
+                continue
+            yield parts
+            parts = []
+            if separator != ",":
+                break
+
+
+def check_schema_ddl(sql: str) -> None:
+    """Refuse ``CREATE SCHEMA`` and ``DROP SCHEMA`` of a name with more than two parts.
+
+    Read from the tokens because sqlglot keeps only the last two, so the schema it
+    reports is not the one the engine would create or drop.
+    """
+    if "schema" not in sql.lower():
+        return
+    for parts in _schema_ddl_names(_tokens(sql)):
+        if len(parts) > 2:
+            raise _deny_nested_name(".".join(parts))
+
+
+def _check_shape(stmt: exp.Expression) -> None:
+    """Refuse the statement shapes the module docstring lists."""
+    if isinstance(stmt, exp.Create | exp.Drop) and stmt.args.get("kind") == "TRIGGER":
+        raise _deny_trigger()
+    if nested_writes(stmt):
+        raise _deny_nested_write()
+    # `UPDATE EXTENSIONS`, which sqlglot reads as an update of a table by that name.
+    if isinstance(stmt, exp.Update) and not stmt.expressions:
+        raise ForeignAccessDenied(
+            "UPDATE without SET is not permitted: agents manage their own extensions.",
+            "engine_write_function",
+        )
+    for table in stmt.find_all(exp.Table):
+        if isinstance(table.this, exp.Dot):
+            raise _deny_nested_name(".".join(part.name for part in table.parts))
+    # `COMMENT ON COLUMN` of a table in a nested schema.
+    if isinstance(stmt, exp.Comment) and isinstance(stmt.this, exp.Dot):
+        raise _deny_nested_name(stmt.this.sql(dialect="duckdb"))
+    if isinstance(stmt, exp.Use) and isinstance(stmt.this, exp.Table) and stmt.this.catalog:
+        raise _deny_nested_name(".".join(part.name for part in stmt.this.parts))
+
+
 def check_statement(stmt: exp.Expression) -> None:
-    """Raise :class:`ForeignAccessDenied` if ``stmt`` touches a denied name."""
+    """Raise :class:`ForeignAccessDenied` if ``stmt`` touches a denied name, or has a
+    shape its type does not show."""
+    # sqlglot kept it as text, so its functions and names are invisible to a walk.
+    if isinstance(stmt, exp.Command):
+        _check_lexically(stmt.sql(dialect="duckdb"))
+    _check_shape(stmt)
+
     # `CHECKPOINT db` and `FORCE CHECKPOINT db` put the keyword first or second.
     for word in _leading_words(stmt)[:2]:
         if word in DENIED_COMMAND_HEADS:
@@ -227,6 +400,7 @@ def check_sql(sql: str) -> list[exp.Expression] | None:
     so the caller can run further checks on the same AST, or ``None`` when sqlglot
     could not parse ``sql`` and the lexical check was used instead.
     """
+    check_schema_ddl(sql)
     try:
         statements = parse_duckdb(sql)
     except Exception:  # noqa: BLE001 - unparseable falls back to the lexical check
@@ -243,8 +417,15 @@ def check_sql(sql: str) -> list[exp.Expression] | None:
     return parsed
 
 
+_TRIGGER_DDL = re.compile(r"\b(?:create|drop)\s+(?:\w+\s+){0,3}trigger\b")
+
+
 def _check_lexically(sql: str) -> None:
     lowered = sql.lower()
+    if _TRIGGER_DDL.search(lowered):
+        raise _deny_trigger()
+    if _has_nested_write_lexically(sql):
+        raise _deny_nested_write()
     for name in DENIED_FUNCTIONS:
         if name in lowered:
             raise _deny_function(name)

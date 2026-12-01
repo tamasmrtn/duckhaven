@@ -27,7 +27,7 @@ from collections.abc import Set as AbstractSet
 import sqlglot
 from sqlglot import exp
 
-from api.services.sql_denylist import ForeignAccessDenied, function_name
+from api.services.sql_denylist import ForeignAccessDenied, check_schema_ddl, function_name
 from api.services.sql_denylist import check_statement as check_denylist
 from api.services.sql_parse import parse_duckdb
 
@@ -69,6 +69,13 @@ _FILE_FUNCTION_NAMES = {
     "parquet_full_metadata",
     "parquet_kv_metadata",
     "parquet_bloom_probe",
+    "parquet_page_index",
+    "avro_metadata",
+    # One file rather than a glob (DuckDB 2.0).
+    "read_single_avro_file",
+    "read_single_csv_file",
+    "read_single_json_file",
+    "read_single_parquet_file",
     # Readers from other extensions the agent loads (avro, postgres), and a
     # DuckDB database file read as a table.
     "read_avro",
@@ -553,6 +560,10 @@ def assert_statement_allowed(
     if not parsed:
         raise StatementNotAllowed("Empty SQL", "empty")
 
+    try:
+        check_schema_ddl(sql)
+    except ForeignAccessDenied as exc:
+        raise StatementNotAllowed(str(exc), exc.rule) from exc
     for stmt in parsed:
         _check_statement(stmt, staging_prefixes, managed_catalogs)
     return parsed

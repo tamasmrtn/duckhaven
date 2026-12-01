@@ -71,6 +71,10 @@ async def _check(db_session, workspace, principal: User | None, sql: str, active
         "DESCRIBE duckhaven.access.audit;",
         "SUMMARIZE duckhaven.query.history;",
         "SELECT 1; SELECT * FROM duckhaven/* the catalog */.access.audit;",
+        # DuckDB counts a token's offset in bytes, not characters.
+        "SELECT 'é', action FROM duckhaven.access.audit;",
+        "SELECT '日本語' AS \"größe\"; SELECT * FROM duckhaven.access.audit;",
+        "SELECT * FROM duckhaven.access.audit WHERE actor_id = '🦆';",
     ],
 )
 async def test_an_admin_reads_its_tables(db_session, workspace, admin, sql):
@@ -103,6 +107,8 @@ async def test_the_name_outside_an_identifier_needs_no_permission(
         ("INSERT INTO sales.analytics.t SELECT * FROM duckhaven.access.audit;", READ_ONLY),
         ("CREATE TABLE sales.analytics.t AS SELECT * FROM duckhaven.access.audit;", READ_ONLY),
         ("CREATE VIEW sales.analytics.v AS SELECT * FROM duckhaven.query.history;", READ_ONLY),
+        ("INSERT INTO sales.analytics.t SELECT 'é', * FROM duckhaven.access.audit;", READ_ONLY),
+        ("SELECT 'éé'; SET search_path = 'duckhaven.access';", NOT_CURRENT),
         ("SELECT 1; DELETE FROM duckhaven.access.audit;", READ_ONLY),
         ("EXPLAIN SELECT * FROM duckhaven.access.audit;", READ_ONLY),
         # Later unqualified names would resolve inside it, unchecked.

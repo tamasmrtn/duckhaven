@@ -226,6 +226,9 @@ def _walk(node: Any, refs: list[RawRef], ctes: set[str]) -> None:
     if not isinstance(node, dict):
         return
 
+    # 2.0 parses longer names, and reports only their first and last two parts.
+    if len((node.get("qualified_name") or {}).get("path") or []) > 3:
+        raise Ineligible("unsupported_relation")
     if node.get("sample"):
         raise Ineligible("sample")
     cte_map = node.get("cte_map")
@@ -246,6 +249,9 @@ def _walk(node: Any, refs: list[RawRef], ctes: set[str]) -> None:
             raise Ineligible("volatile_function")
     elif kind is None and isinstance(node.get("type"), str):
         relation = node["type"]
+        # A CTE may hold a write (2.0), as a query node of its own.
+        if relation.endswith("_NODE") and relation not in _QUERY_NODES:
+            raise Ineligible("not_select")
         if relation in _OTHER_RELATIONS:
             raise Ineligible("unsupported_relation")
         if relation == "BASE_TABLE":

@@ -52,7 +52,7 @@ Each grant has a **tier**:
 |---|---|
 | `metadata` | See the object and `DESCRIBE` it to read its columns, but not read its rows |
 | `reader` | Everything `metadata` can, plus read rows: query, sample, and open results |
-| `writer` | Everything `reader` can, plus write and run DDL |
+| `writer` | Everything `reader` can, plus write and run DDL, `COMMENT ON` included |
 
 Two rules keep the result predictable:
 
@@ -127,6 +127,9 @@ What you cannot do is ask the query engine to list objects for you. These are re
   `pragma_show()`, `pragma_storage_info()`, and `iceberg_snapshots()` / `iceberg_metadata()`. Use `DESCRIBE` instead,
   and the table's **History** tab for its snapshots
 - DuckLake's catalog methods, such as `lake.snapshots()` and `lake.table_changes(…)`, which report on a whole catalog
+- statements whose tables DuckHaven cannot read from the SQL, so cannot check: `SHOW ⟨table⟩`, `SHOW DATABASES`,
+  `CREATE TYPE`, `DROP TYPE`, `ALTER TABLE … SET SORTED BY`, `ALTER TABLE … RESET PARTITIONED BY`, and adding a field
+  to a struct column
 
 DuckDB computes these across every attached catalog and cannot filter their rows, so allowing them would reveal the
 names of tables you were not granted. The answer has to come from the API, which can filter.

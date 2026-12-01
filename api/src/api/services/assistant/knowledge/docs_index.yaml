@@ -392,6 +392,10 @@ pages:
   title: Dashboard files
   section: Reference
   summary: A dashboard is one YAML file, <name>.dashboard.yml, that lists parameters and rows of widgets.
+- path: reference/dashboard-parameters.md
+  title: Dashboard parameters
+  section: Reference
+  summary: A dashboard parameter is a filter above a dashboard's widgets, which they read as $name.
 - path: reference/permissions.md
   title: Permissions
   section: Reference

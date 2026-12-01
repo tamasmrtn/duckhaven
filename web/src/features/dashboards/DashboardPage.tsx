@@ -44,7 +44,12 @@ import { plural } from "@/utils";
 import { DashboardBadges } from "./DashboardBadges";
 import { DashboardFilters } from "./DashboardFilters";
 import { rowLayout } from "./layout";
-import { runParams, withSelection, type DashboardSearch } from "./params";
+import {
+  pruned,
+  runParams,
+  withSelection,
+  type DashboardSearch,
+} from "./params";
 import {
   enterFullscreen,
   exitFullscreen,
@@ -139,9 +144,14 @@ export function useWidgetContext(
   select?: (parameter: string, value: Cell | Exclude<Cell, null>[]) => void,
   ask?: (widget: string, title: string) => void,
 ): WidgetContext {
+  const lists = run.parameters;
   return useMemo<WidgetContext>(() => {
     const values = new Map(
-      (run.start?.parameters ?? []).map((p) => [p.name, p.value]),
+      (run.start?.parameters ?? []).map((p) => [
+        p.name,
+        // A required select with no value takes its first option once it is in.
+        p.value ?? lists[p.name]?.value ?? p.value,
+      ]),
     );
     return {
       ws,
@@ -166,7 +176,28 @@ export function useWidgetContext(
       select,
       ask,
     };
-  }, [ws, dashboard, parameters, run.start, select, ask]);
+  }, [ws, dashboard, parameters, run.start, lists, select, ask]);
+}
+
+/**
+ * Takes out of the search the values a narrowed list stops offering, once the
+ * run lists what it offers: stores of a region no longer chosen.
+ */
+export function usePruning(
+  search: DashboardSearch,
+  parameters: Record<string, ParameterSpec> | undefined,
+  run: RunView,
+  setSearch: (next: DashboardSearch) => void,
+) {
+  const { start, parameters: lists, listed } = run;
+  useEffect(() => {
+    const next = pruned(search, parameters ?? {}, {
+      start,
+      parameters: lists,
+      listed,
+    });
+    if (next) setSearch(next);
+  }, [search, parameters, start, lists, listed, setSearch]);
 }
 
 /**
@@ -313,6 +344,7 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
     },
     [navigate, ws, dashboard.name],
   );
+  usePruning(search, spec.parameters, run, setSearch);
 
   // A click on a bar sets its parameter. Choosing what the file sets leaves
   // the URL, as the filter bar does.
@@ -457,6 +489,7 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
       <DashboardFilters
         ws={ws}
         parameters={spec.parameters ?? {}}
+        lists={run.parameters}
         search={search}
         onChange={setSearch}
       />

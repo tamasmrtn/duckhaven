@@ -26,6 +26,8 @@ MAX_WIDGETS = 12
 MAX_ROWS = 20
 #: Characters a cell keeps; enough for a name or a date, never a document.
 CELL_CHARS = 80
+#: Choices of each filter a run reports; enough to pick from, never the whole list.
+MAX_OPTIONS = 20
 #: Bytes one widget's result may take, and one call's widgets together.
 WIDGET_BYTES = 1024
 CALL_BYTES = 6 * 1024
@@ -158,9 +160,18 @@ no min, and only an sql line's x_axis takes a tick_interval.
   `params`: a list binds as VARCHAR[], NULL for every value, so write
   `($regions IS NULL OR list_contains($regions, region))`, never `IN $regions`.
 - `range`: two numbers between its `min` and `max`, which an sql widget binds as `$name.min` and
-  `$name.max`, both inclusive: `week BETWEEN $lo AND $hi`.
-- `boolean`: a switch, true or false, bound as `$name`. A range and a switch reach only sql
-  widgets.
+  `$name.max`, both inclusive: `week BETWEEN $lo AND $hi`. `bounds: {sql, params}` narrows the
+  slider to the first row's `min` and `max` columns, such as the weeks of the season chosen.
+- `boolean`: a switch, true or false, bound as `$name`.
+- `select`: one value, or with `multiple: true` a list, from the rows of `options: {sql, params}`:
+  a `value` column and an optional `label` to show, in the query's order, up to 1,000.
+  `required: true` takes the first option when none is chosen, so order it newest first for "the
+  latest season". An sql widget binds it as `$name`, a list as VARCHAR[].
+- A range, a switch and a select reach only sql widgets. The SQL of `options` and `bounds` can
+  bind other parameters, so a store list can follow the region chosen, but never its own value,
+  directly or through another's query.
+- A run lists each filter's choices as the viewer reads them: `run_dashboard` reports a
+  dimension's or a select's first 20, and a range's bounds.
 
 ## Limits
 
@@ -263,10 +274,39 @@ def results(events: list[dict], *, rows: int, lint: dict[str, dict] | None = Non
     out: dict = {"widgets": widgets}
     if order[MAX_WIDGETS:]:
         out["not_shown"] = order[MAX_WIDGETS:]
-    out["parameters"] = [
-        {"name": p["name"], "value": p["value"], "window": (p.get("window") or {}).get("text")}
-        for p in start.get("parameters", [])
-    ]
+    lists = {e["name"]: e for e in events if e.get("type") == "parameter"}
+    out["parameters"] = [_parameter(p, lists.get(p["name"])) for p in start.get("parameters", [])]
+    return out
+
+
+def _parameter(param: dict, listed: dict | None) -> dict:
+    """A parameter as the run resolved it, with what its filter lists: the first
+    :data:`MAX_OPTIONS` choices, or a range's bounds."""
+    out = {
+        "name": param["name"],
+        "value": param["value"],
+        "window": (param.get("window") or {}).get("text"),
+    }
+    if param.get("note"):
+        out["note"] = param["note"]
+    if listed is None:
+        return out
+    if "value" in listed:
+        # A required select with no value took its first option.
+        out["value"] = listed["value"]
+    if listed["state"] != "ok":
+        out["options_error"] = listed.get("error") or listed["state"]
+    elif listed.get("bounds") is not None:
+        out["bounds"] = listed["bounds"]
+    elif listed.get("options") is not None:
+        options = listed["options"]
+        out["options"] = [
+            {key: _cell(value) for key, value in option.items()} for option in options[:MAX_OPTIONS]
+        ]
+        if len(options) > MAX_OPTIONS:
+            out["more_options"] = len(options) - MAX_OPTIONS
+        if listed.get("truncated"):
+            out["options_truncated"] = True
     return out
 
 

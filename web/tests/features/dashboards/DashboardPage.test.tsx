@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
+import { renderHook } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { server } from "@tests/mock/server";
 import {
@@ -10,6 +11,9 @@ import {
   within,
 } from "@tests/utils";
 import { validationError } from "@/mock/lib/errors";
+import { usePruning } from "@/features/dashboards/DashboardPage";
+import type { RunView } from "@/features/dashboards/useDashboardRun";
+import type { ParameterSpec } from "@/types/dashboard";
 
 const ROUTE = "/acme-analytics/dashboards";
 const RUN_URL = "/api/workspaces/:ws/dashboards/:name/run";
@@ -162,7 +166,9 @@ describe("DashboardPage", () => {
     renderWithProviders({ initialRoute: `${ROUTE}/finance-weekly` });
 
     await screen.findByText(/Managed in git/);
-    expect(screen.queryByRole("link", { name: "Edit" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Edit" }),
+    ).not.toBeInTheDocument();
   });
 
   it("marks a dashboard nobody has published as a draft", async () => {
@@ -223,6 +229,66 @@ describe("DashboardPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "'someday' is not a time range.",
     );
+  });
+
+  it("lists a filter's choices as the run sends them", async () => {
+    const event = (body: object) => `data: ${JSON.stringify(body)}\n\n`;
+    server.use(
+      http.post(
+        RUN_URL,
+        () =>
+          new HttpResponse(
+            event({
+              type: "start",
+              run_id: "r",
+              dashboard: {
+                name: "sales-overview",
+                version: 3,
+                spec_hash: "h",
+                draft: false,
+                preview: null,
+              },
+              today: "2026-11-13",
+              timezone: "UTC",
+              parameters: [
+                {
+                  name: "country",
+                  type: "dimension",
+                  value: null,
+                  window: null,
+                },
+              ],
+              widgets: [],
+            }) +
+              event({
+                type: "parameter",
+                name: "country",
+                state: "ok",
+                options: [{ value: "NL" }, { value: "DE" }],
+                bounds: null,
+                truncated: false,
+              }) +
+              event({
+                type: "done",
+                elapsed_ms: 5,
+                widgets: {},
+                statements: 1,
+                cache_hits: 0,
+                batch: { used: true, batches: 1 },
+              }),
+            { headers: { "Content-Type": "text/event-stream" } },
+          ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders({ initialRoute: `${ROUTE}/sales-overview` });
+
+    await user.click(await screen.findByRole("combobox", { name: "Country" }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "All",
+      "NL",
+      "DE",
+    ]);
   });
 
   it("says when the stream ends before every widget is answered", async () => {
@@ -312,5 +378,62 @@ describe("DashboardPage", () => {
     renderWithProviders({ initialRoute: `${ROUTE}/nope` });
 
     expect(await screen.findByText("No dashboard called nope")).toBeVisible();
+  });
+});
+
+describe("a list narrowed by another filter", () => {
+  const PARAMS: Record<string, ParameterSpec> = {
+    regions: { type: "dimension", model: "stores", dimension: "region" },
+    store: { type: "dimension", model: "stores", dimension: "store" },
+  };
+  const view = (stores: string[], listed: string[]): RunView => ({
+    running: true,
+    start: {
+      type: "start",
+      run_id: "r",
+      dashboard: {
+        name: "stores",
+        version: 1,
+        spec_hash: "h",
+        draft: false,
+        preview: null,
+      },
+      today: "2026-11-28",
+      timezone: "UTC",
+      parameters: [
+        { name: "regions", type: "dimension", value: "T2", window: null },
+        { name: "store", type: "dimension", value: "ROM", window: null },
+      ],
+      widgets: [],
+    },
+    widgets: {},
+    waiting: [],
+    parameters: {
+      store: {
+        type: "parameter",
+        name: "store",
+        state: "ok",
+        options: stores.map((value) => ({ value })),
+        bounds: null,
+        truncated: false,
+      },
+    },
+    listed,
+    done: null,
+    error: null,
+  });
+
+  it("lets go of a value the run no longer offers, once it lists them", () => {
+    const setSearch = vi.fn();
+    const search = { "p.regions": "T2", "p.store": "ROM" };
+    const { rerender } = renderHook(
+      ({ run }) => usePruning(search, PARAMS, run, setSearch),
+      // A new run has listed nothing yet; the last run's list says nothing of it.
+      { initialProps: { run: view(["DUB"], []) } },
+    );
+    expect(setSearch).not.toHaveBeenCalled();
+
+    rerender({ run: view(["DUB"], ["store"]) });
+    expect(setSearch).toHaveBeenCalledExactlyOnceWith({ "p.regions": "T2" });
   });
 });

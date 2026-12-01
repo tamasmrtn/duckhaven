@@ -20,6 +20,7 @@ from api.services.semantic.compile import (
     DimensionFilter,
     MetricQuery,
     OrderTerm,
+    compile_dimension_values,
     compile_metric_query,
     legal_dimensions,
 )
@@ -503,3 +504,64 @@ def test_a_broken_dimension_says_so_too():
         compile_metric_query(
             broken, MetricQuery(metrics=("revenue",), dimensions=("country",)), today=TODAY
         )
+
+
+# ── A filter's list ───────────────────────────────────────────────────────────
+
+
+def test_a_dimension_lists_its_distinct_values_in_order(star):
+    sql = compile_dimension_values(star, "country", limit=1001)
+    assert equivalent(
+        sql,
+        """
+        SELECT DISTINCT customers.country AS value
+        FROM warehouse.analytics.customers AS customers
+        WHERE NOT customers.country IS NULL
+        ORDER BY value
+        LIMIT 1001
+        """,
+    )
+
+
+def test_a_list_is_narrowed_by_what_its_dataset_reaches(star):
+    """orders reaches customers, so the categories ordered narrow to a country.
+    customers reaches nothing, so a country list ignores a category filter."""
+    narrowed = compile_dimension_values(
+        star,
+        "order_date",
+        (DimensionFilter(dimension="country", op="in", values=("Canada",)),),
+        limit=10,
+    )
+    assert "LEFT JOIN warehouse.analytics.customers AS customers" in narrowed
+    assert "customers.country IN ('Canada')" in narrowed
+
+    unreachable = compile_dimension_values(
+        star,
+        "country",
+        (DimensionFilter(dimension="category", op="eq", values=("Toys",)),),
+        limit=10,
+    )
+    assert "JOIN" not in unreachable and "Toys" not in unreachable
+
+
+def test_a_list_of_a_missing_dimension_names_the_ones_there_are(star):
+    with pytest.raises(SemanticError) as caught:
+        compile_dimension_values(star, "colour", limit=10)
+    assert "no dimension called 'colour'" in str(caught.value)
+
+
+def test_a_list_runs_in_duckdb(star):
+    duckdb = pytest.importorskip("duckdb")
+    sql = compile_dimension_values(
+        star,
+        "country",
+        (DimensionFilter(dimension="segment", op="in", values=("b2b",)),),
+        limit=2,
+    ).replace("warehouse.analytics.customers", "customers")
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE customers AS SELECT * FROM (VALUES "
+        "('Canada', 'b2b'), ('Chile', 'b2b'), (NULL, 'b2b'), ('Brazil', 'b2b'), "
+        "('Canada', 'b2b'), ('Denmark', 'b2c')) t(country, segment)"
+    )
+    assert con.execute(sql).fetchall() == [("Brazil",), ("Canada",)]

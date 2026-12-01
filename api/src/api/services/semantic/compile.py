@@ -455,28 +455,10 @@ def compile_metric_query(
 
     # ── Assemble ──────────────────────────────────────────────────────────────
     statement = exp.Select(expressions=select_exprs).from_(_table(model, base))
-
-    for rel in merge_paths(paths):
-        if not rel.join_columns:
-            raise SemanticError(
-                f"Relationship {rel.name!r} declares no join columns, so it cannot be used."
-            )
-        on = None
-        for left_col, right_col in rel.join_columns:
-            eq = exp.EQ(
-                this=exp.column(left_col, table=rel.left),
-                expression=exp.column(right_col, table=rel.right),
-            )
-            on = eq if on is None else exp.And(this=on, expression=eq)
-        # LEFT, always: an INNER join here would silently drop fact rows whose
-        # lookup is missing, turning a data-quality problem into a wrong total.
-        statement = statement.join(_table(model, rel.right), on=on, join_type="LEFT")
+    statement = _joined(statement, model, paths)
 
     if conditions:
-        where = conditions[0]
-        for extra in conditions[1:]:
-            where = exp.And(this=where, expression=extra)
-        statement = statement.where(where)
+        statement = statement.where(_all(conditions))
 
     if group_exprs:
         statement = statement.group_by(*group_exprs)
@@ -527,6 +509,79 @@ def compile_metric_query(
         warnings=warnings,
         compare=compared,
     )
+
+
+def _joined(statement: exp.Select, model: LoadedModel, paths: list) -> exp.Select:
+    for rel in merge_paths(paths):
+        if not rel.join_columns:
+            raise SemanticError(
+                f"Relationship {rel.name!r} declares no join columns, so it cannot be used."
+            )
+        on = None
+        for left_col, right_col in rel.join_columns:
+            eq = exp.EQ(
+                this=exp.column(left_col, table=rel.left),
+                expression=exp.column(right_col, table=rel.right),
+            )
+            on = eq if on is None else exp.And(this=on, expression=eq)
+        # LEFT, always: an INNER join here would silently drop fact rows whose
+        # lookup is missing, turning a data-quality problem into a wrong total.
+        statement = statement.join(_table(model, rel.right), on=on, join_type="LEFT")
+    return statement
+
+
+def _all(conditions: list[exp.Expression]) -> exp.Expression:
+    where = conditions[0]
+    for extra in conditions[1:]:
+        where = exp.And(this=where, expression=extra)
+    return where
+
+
+def compile_dimension_values(
+    model: LoadedModel,
+    dimension: str,
+    filters: tuple[DimensionFilter, ...] = (),
+    *,
+    limit: int,
+) -> str:
+    """The distinct values ``dimension`` takes, sorted, as a column ``value``: the
+    choices a filter lists.
+
+    ``filters`` narrow it, so a store list holds the stores of the regions chosen.
+    A filter on a dimension the list's own dataset cannot reach is left out: a list
+    too long is better than none."""
+    dim = model.dimensions.get(dimension)
+    if dim is None:
+        broken = model.why_missing("dimension", dimension)
+        if broken:
+            raise SemanticError(broken)
+        raise SemanticError(
+            f"{model.slug!r} has no dimension called {dimension!r}.",
+            alternatives=sorted(model.dimensions),
+        )
+    node = _scalar(dim.expr, alias=dim.dataset, what=f"dimension {dim.name!r} expression")
+    conditions: list[exp.Expression] = [
+        exp.Not(this=exp.Is(this=node.copy(), expression=exp.null()))
+    ]
+    paths = []
+    for filt in filters:
+        other = model.dimensions.get(filt.dimension)
+        if other is None:
+            continue
+        try:
+            paths.append(resolve_path(model, dim.dataset, other.dataset))
+        except SemanticError:
+            continue
+        expr = _scalar(other.expr, alias=other.dataset, what=f"dimension {other.name!r} expression")
+        conditions.append(_predicate(expr, filt))
+
+    statement = (
+        exp.Select(expressions=[exp.alias_(node, exp.to_identifier("value"))])
+        .distinct()
+        .from_(_table(model, dim.dataset))
+    )
+    statement = _joined(statement, model, paths).where(_all(conditions))
+    return statement.order_by(exp.column("value")).limit(limit).sql(dialect="duckdb", pretty=True)
 
 
 def legal_dimensions(model: LoadedModel, metric_name: str) -> list[str]:

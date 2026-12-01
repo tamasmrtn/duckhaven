@@ -116,6 +116,7 @@
 - [Metrics](https://tamasmrtn.github.io/duckhaven/reference/metrics/): Every Prometheus metric the API serves at GET /api/metrics.
 - [SQL support](https://tamasmrtn.github.io/duckhaven/reference/sql-support/): DuckHaven runs DuckDB SQL, checked against an allowlist before an agent runs it; statements such as ATTACH, INSTALL and SET are rejected.
 - [Dashboard files](https://tamasmrtn.github.io/duckhaven/reference/dashboard-spec/): A dashboard is one YAML file, <name>.dashboard.yml, that lists parameters and rows of widgets.
+- [Dashboard parameters](https://tamasmrtn.github.io/duckhaven/reference/dashboard-parameters/): A dashboard parameter is a filter above a dashboard's widgets, which they read as $name.
 - [Permissions](https://tamasmrtn.github.io/duckhaven/reference/permissions/): Every global permission, workspace role, data-grant tier and agent tier in DuckHaven, and what each one allows.
 - [Audit events](https://tamasmrtn.github.io/duckhaven/reference/audit-events/): Every action the access audit log records, the fields each event carries, and what each action puts in before, after and details.
 - [System catalog tables](https://tamasmrtn.github.io/duckhaven/reference/system-catalog/): Every table of the duckhaven system catalog: what it holds, the permission it needs, how often it is refreshed and how long it keeps its rows.

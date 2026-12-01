@@ -11,6 +11,7 @@ from api.services.mcp.dashboards import (
     CALL_BYTES,
     CELL_CHARS,
     GUIDE,
+    MAX_OPTIONS,
     MAX_WIDGETS,
     WIDGET_BYTES,
     build_dashboard,
@@ -239,6 +240,49 @@ def test_a_run_comes_back_in_reading_order_with_its_parameters():
         {"name": "period", "value": "last_90_days", "window": "Last 90 days"}
     ]
     assert "not_shown" not in out
+
+
+def _listed(name: str, **fields) -> dict:
+    base = {"type": "parameter", "name": name, "state": "ok", "options": None, "bounds": None}
+    return {**base, "truncated": False, **fields}
+
+
+def test_a_run_reports_what_each_filter_lists():
+    start = _start("a")
+    start["parameters"] += [
+        {"name": "season", "type": "select", "value": None, "window": None},
+        {"name": "regions", "type": "dimension", "value": None, "window": None},
+        {"name": "weeks", "type": "range", "value": [1, 71], "window": None, "note": "Clamped."},
+        {"name": "store", "type": "select", "value": None, "window": None},
+    ]
+    seasons = [{"value": i, "label": f"Season {i}" + "!" * 100} for i in range(1000, 0, -1)]
+    events = [
+        start,
+        _listed("season", options=seasons, truncated=True, value=1000),
+        _listed("regions", options=[{"value": "T1"}, {"value": "T2"}]),
+        _listed("weeks", bounds={"min": 1, "max": 44}),
+        _listed("store", state="no_access", error="You cannot read what this reads."),
+        _event("a"),
+    ]
+
+    season, regions, weeks, store = results(events, rows=5)["parameters"][1:]
+
+    # The first option a required select took, and the first 20 of its options.
+    assert season["value"] == 1000
+    assert len(season["options"]) == MAX_OPTIONS
+    assert season["options"][0]["value"] == 1000
+    assert len(season["options"][0]["label"]) == CELL_CHARS
+    assert (season["more_options"], season["options_truncated"]) == (980, True)
+    assert regions["options"] == [{"value": "T1"}, {"value": "T2"}]
+    assert "more_options" not in regions and "options_truncated" not in regions
+    assert weeks == {
+        "name": "weeks",
+        "value": [1, 71],
+        "window": None,
+        "note": "Clamped.",
+        "bounds": {"min": 1, "max": 44},
+    }
+    assert store["options_error"] == "You cannot read what this reads."
 
 
 def test_a_run_shows_at_most_twelve_widgets_within_the_call_budget():

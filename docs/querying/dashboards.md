@@ -28,7 +28,8 @@ rows](#showing-an-aggregate-to-people-who-may-not-read-the-rows).
 ## What happens when a dashboard opens
 
 1. **The parameters are resolved.** Each parameter takes the value in the request, or its default. A time window is
-   worked out in the workspace's time zone, so "last 30 days" ends today there.
+   worked out in the workspace's time zone, so "last 30 days" ends today there. A required select left empty takes its
+   first option.
 2. **Each widget's query is built.** A metric widget is compiled by the [semantic layer](../metadata/semantic-layer.md),
    as `POST …/semantic/compile` would. A dimension parameter filters every widget on its model, except a widget that
    lists it under `ignore`, plots that dimension itself, or holds a metric that cannot reach it. An SQL widget takes
@@ -38,7 +39,7 @@ rows](#showing-an-aggregate-to-people-who-may-not-read-the-rows).
    sent once too.
 4. **Each query is submitted as yours**, through the checks, the result cache and the compute choice that a worksheet's
    run goes through. Each one is recorded in History with origin `dashboard`, tagged with the dashboard's name, the
-   widgets it answers and the view it belongs to.
+   widgets or the filter it answers and the view it belongs to.
 5. **Results stream back.** A result the cache holds comes back at once. The rest go to an agent, and each widget is
    sent the moment its queries finish, so the first numbers appear before the slowest table.
 
@@ -82,16 +83,15 @@ Each widget comes back with its rows and with what a reader needs to trust them:
 - **Its definitions:** for a metric widget, each metric's expression, description and caveat, as the semantic layer
   holds them.
 - **Its chart:** what to draw, decided by the server from the widget's type and its metrics' formats, such as currency
-  and percent. A series keeps its colour as filters change, because the colour follows the series' value, not its rank.
-  The exception is two values that would take the same colour: the later one in name order takes the next free colour,
-  and can change colour when the other comes and goes. Series come in name order, so the legend keeps its order too. A
-  line draws its 8 largest series, or up to 24 with `series_limit`, those past 8 in grey; its table view has them all.
-  An SQL line can take each series' colour and line style, and marks such as promotions, from its rows. A line reads up
-  to 5,000 rows, and one cut short says so under the chart. Its value axis fits its data rather than starting at zero,
-  unless the file pins its ends, and an SQL line over a number, such as a week, draws it to scale. A period the window
-  holds only in part, such as the first week of the last 90 days, is drawn dashed, and a note under the widget names it:
-  it covers fewer days than the periods beside it, so a sum there reads low though nothing fell. Only a metric widget's
-  periods are checked, as an SQL widget's buckets are its own.
+  and percent. A series' colour follows its value, not its rank, so it stays as filters change; of two values that would
+  share a colour, the later in name order takes the next free one, which can change as the other comes and goes. Series
+  come in name order, as does the legend. A line draws its 8 largest series, or up to 24 with `series_limit`, those past
+  8 in grey; its table view has them all. An SQL line can take each series' colour and line style, and marks such as
+  promo stops, from its rows. A line reads up to 5,000 rows and says so when cut short. Its value axis fits its data
+  rather than starting at zero, unless the file pins its ends, and an SQL line over a number, such as a week, draws it
+  to scale. A period the window holds only in part, such as the first week of the last 90 days, is drawn dashed and
+  named in a note: it covers fewer days than its neighbours, so a sum there reads low though nothing fell. Only a metric
+  widget's periods are checked; an SQL widget's buckets are its own.
 - **A comparison**, for a number with `compare`: the earlier value, the change, and whether the change is good, which
   follows the metric's `polarity`.
 - **Where it came from:** whether the cache answered, the SQL that ran, and the query's id in History.
@@ -100,11 +100,11 @@ The event stream itself is described in the [REST API reference](../reference/re
 
 ## Filtering a dashboard in the app
 
-A dashboard's parameters appear as filters in a row above its widgets:
+A dashboard's [parameters](../reference/dashboard-parameters.md) appear as filters in a row above its widgets:
 
 - A time window is picked from a list such as "Last 30 days" or "Month to date".
-- A dimension parameter's value is picked from the values its semantic model lists, or typed when it lists none. Several
-  values are ticked in a list that runs the dashboard when it closes, or typed one at a time with Enter.
+- A dimension's or a select's value is picked from a searchable list of what the data holds, read as you, or typed
+  where you may not read it. Several values are ticked in a list that runs the dashboard when it closes.
 - A range is a two-thumb slider that runs the dashboard when you let go, or at each arrow-key step.
 - A boolean is a checkbox.
 

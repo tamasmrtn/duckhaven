@@ -549,6 +549,109 @@ def test_in_with_a_list_parameter_is_refused_with_the_idiom_that_works():
     assert not any(p.endswith(".sql") for p, _, _ in _problems(single))
 
 
+SEASON = {
+    "type": "select",
+    "label": "Season",
+    "required": True,
+    "options": {
+        "sql": "SELECT campaign_key AS value, name AS label FROM seasons ORDER BY day DESC"
+    },
+}
+STORES = {
+    "type": "select",
+    "multiple": True,
+    "options": {
+        "sql": "SELECT DISTINCT store AS value FROM weeks WHERE campaign_key = $season",
+        "params": {"season": "$season"},
+    },
+}
+
+
+def test_a_select_lists_the_rows_of_a_query_and_can_bind_one_above_it():
+    params = {**BASE["parameters"], "season": SEASON, "stores": STORES}
+    sql = {
+        "id": "w",
+        "type": "table",
+        "title": "W",
+        "sql": "select 1",
+        "params": {"r": "$season", "d": "$stores"},
+    }
+    data = doc(sql, parameters=params)
+    dashboard = DashboardSpec.model_validate(data)
+    assert dashboard.parameters["season"].required is True
+    assert not [p for p in _problems(data) if not p[2]]
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"multiple": True}, "can hold none, so it cannot be required"),
+        ({"required": False, "default": [1, 2]}, "A list default needs multiple: true"),
+        ({"options": {"sql": ""}}, "at least 1 character"),
+    ],
+)
+def test_a_select_is_checked(changes, message):
+    params = {**BASE["parameters"], "season": {**SEASON, **changes}}
+    assert any(message in m for m in errors(doc(parameters=params)))
+
+
+def test_a_parameter_query_binds_others_in_any_order_but_never_itself():
+    # Declared before the season it follows: a stored file does not keep key order.
+    before = {**BASE["parameters"], "stores": STORES, "season": SEASON}
+    assert not [p for p in _problems(doc(parameters=before)) if not p[2]]
+
+    itself = {**BASE["parameters"], "season": {**SEASON, "options": STORES["options"]}}
+    found = {p: m for p, m, _ in _problems(doc(parameters=itself))}
+    assert found["parameters.season.options.params"] == (
+        "$season's query binds $season itself, a value it is there to fill."
+    )
+
+    looped = {
+        **BASE["parameters"],
+        "season": {
+            **SEASON,
+            "options": {"sql": "SELECT 1 AS value WHERE $d IS NULL", "params": {"d": "$stores"}},
+        },
+        "stores": STORES,
+    }
+    found = {p: m for p, m, _ in _problems(doc(parameters=looped))}
+    assert found["parameters.season.options.params"] == (
+        "$season's query binds $stores, which binds $season: a query cannot wait on its own value."
+    )
+    assert "parameters.stores.options.params" in found
+
+
+def test_a_list_in_a_parameter_query_is_refused_with_in():
+    listed = {
+        **BASE["parameters"],
+        "regions": {**STORES, "options": {"sql": "SELECT 1 AS value"}},
+        "stores": {
+            **STORES,
+            "options": {
+                "sql": "SELECT store AS value FROM weeks WHERE region IN $t",
+                "params": {"t": "$regions"},
+            },
+        },
+    }
+    found = {p: m for p, m, _ in _problems(doc(parameters=listed))}
+    assert "IN $t compares with a list" in found["parameters.stores.options.sql"]
+
+
+def test_a_range_can_narrow_to_a_query():
+    weeks = {
+        "type": "range",
+        "min": 1,
+        "max": 80,
+        "bounds": {
+            "sql": "SELECT min(week) AS min, max(week) AS max FROM weeks WHERE campaign_key = $r",
+            "params": {"r": "$season"},
+        },
+    }
+    params = {**BASE["parameters"], "season": SEASON, "weeks": weeks}
+    dashboard = DashboardSpec.model_validate(doc(parameters=params))
+    assert dashboard.parameters["weeks"].bounds.params == {"r": "$season"}
+
+
 def test_widget_ids_are_unique():
     data = {**BASE, "rows": [{"widgets": [kpi(), kpi()]}]}
     assert (

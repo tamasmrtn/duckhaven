@@ -96,7 +96,7 @@ host with your DuckHaven's.
 | `title` | Yes | Up to 120 characters. |
 | `description` | No | Up to 2,000 characters. |
 | `labels` | No | Up to 20 short labels, for finding dashboards. |
-| `parameters` | No | Up to 8 [parameters](#parameters), by name. |
+| `parameters` | No | Up to 8 [parameters](dashboard-parameters.md), by name. |
 | `rows` | Yes | 1 to 20 [rows](#rows-and-widths) of widgets. |
 
 Every key in the file must be one this page lists. An unknown key is an error, never ignored, so a typo such as `widht`
@@ -104,98 +104,10 @@ is reported with the key it probably meant.
 
 ## Parameters
 
-A parameter is a control at the top of the dashboard. Its name is lowercase letters, digits and `_`, starting with a
-letter, and widgets refer to it as `$name`.
-
-### Time range parameters
-
-```yaml
-period:
-  type: time_range
-  label: Period
-  default: last_30_days
-```
-
-`default` is a preset or a window written the way the semantic layer takes one, such as
-`{kind: last_complete, grain: month, n: 3}`. Without a default the parameter starts at all time.
-
-| Preset | Window |
-|---|---|
-| `today` | Today |
-| `last_7_days`, `last_30_days`, `last_90_days` | That many days, ending today |
-| `last_12_months` | The 12 complete months before this one |
-| `week_to_date`, `month_to_date`, `quarter_to_date`, `year_to_date` | From the start of the current period to today |
-| `last_week`, `last_month`, `last_quarter`, `last_year` | The previous complete period |
-
-A time range parameter applies only where a widget's query says `time_range: $name`. A six-month trend can sit beside a
-month-to-date number on the same dashboard. Dates are worked out in the workspace's
-[time zone](../access/workspaces.md#time-zone).
-
-### Dimension parameters
-
-```yaml
-region:
-  type: dimension
-  label: Region
-  model: orders
-  dimension: region
-  default: EMEA
-```
-
-A dimension parameter holds one value of one dimension, or none. While it is set, it filters every query widget over the
-same `model`, with no extra YAML, except a widget that:
-
-- lists it under `ignore`,
-- shows that dimension itself (a bar chart of regions keeps all its bars when a region is picked), or
-- has a metric that cannot reach that dimension.
-
-With `multiple: true` it holds a list of up to 100 values, and a widget keeps the rows matching any of them. Its
-`default` can then be a list:
-
-```yaml
-customers:
-  type: dimension
-  label: Customers
-  model: orders
-  dimension: customer
-  multiple: true
-  default: [acme, globex]
-```
-
-Each value is at most 200 characters; their order does not matter.
-
-### Range parameters
-
-```yaml
-amount:
-  type: range
-  label: Order amount
-  min: 0
-  max: 500
-  step: 10
-  default: [0, 200]
-```
-
-A range holds two numbers, a low end and a high end, both inclusive, between `min` and `max`. `step` is the slider's
-notch, 1 if left out. `default` is `[low, high]`; without one the range starts at its whole span.
-
-Only an [SQL widget](#sql-widgets) can use a range, by binding `$amount.min` and `$amount.max`. When `min`, `max` and
-`step` are whole numbers, both ends are whole numbers too. A value past `min` or `max` is moved to that end, and the
-dashboard says so above its widgets. A low end above the high end is refused.
-
-### Boolean parameters
-
-```yaml
-this_year:
-  type: boolean
-  label: This year only
-  default: false
-```
-
-A boolean is a switch, `true` or `false`, shown as a checkbox. `default` is `false` if left out. Only an
-[SQL widget](#sql-widgets) can use it, by binding `$this_year`.
-
-A query widget is never filtered by a range or a boolean, and says so once either is off its default.
+A parameter is a filter above the widgets: a window, values of a dimension, a choice from a query, a range or a
+switch. Its name is lowercase letters, digits and `_`, starting with a letter, and widgets refer to it as `$name`.
+[Dashboard parameters](dashboard-parameters.md) lists each kind's keys, where its choices come from, and how an SQL
+widget binds it.
 
 ## Rows and widths
 
@@ -235,43 +147,9 @@ real total. Bars run horizontally, ranked, unless the query orders them by their
 ### SQL widgets
 
 An SQL widget uses `$name` placeholders, as [query parameters](rest-api.md#query-parameters) do, and `params` says which
-dashboard parameter each placeholder takes:
-
-| Binding | Value |
-|---|---|
-| `$region` | The dimension parameter's value, or `NULL` while it is unset |
-| `$customers` | With `multiple: true`, the values as a `VARCHAR[]` list, or `NULL` while none is chosen |
-| `$period.start` | The first day of the window, a `DATE` |
-| `$period.end` | The first day after the window, a `DATE`, so compare with `<` |
-| `$amount.min`, `$amount.max` | A range's low and high ends, both inclusive and never `NULL`: a `BIGINT` for a whole-number range, a `DOUBLE` otherwise |
-| `$this_year` | A boolean's value, a `BOOLEAN` |
-
-While a time range is all time, both of its dates are `NULL`. Write the filter so that `NULL` means no filter, as the
-example does. An SQL widget is filtered only by what `params` binds, so it takes no `ignore`.
-
-A list compares with `list_contains`. Its values are text, so compare a number column as `CAST(order_id AS VARCHAR)`.
-With the three parameters above:
-
-```yaml
-- id: orders
-  type: table
-  title: Orders
-  sql: |
-    SELECT order_id, customer, amount, ordered_on
-    FROM sales.analytics.orders
-    WHERE ($customers IS NULL OR list_contains($customers, customer))
-      AND amount BETWEEN $low AND $high
-      AND (NOT $this_year OR year(ordered_on) = year(current_date))
-    ORDER BY amount DESC
-  params:
-    customers: $customers
-    low: $amount.min
-    high: $amount.max
-    this_year: $this_year
-```
-
-`customer IN $customers` does not work: DuckDB reads `IN` with a list as one value to compare, and the query fails. A
-file that compares a list parameter with `IN` is refused, with the `list_contains` form in the message.
+dashboard parameter each placeholder takes, such as `from: $period.start`. An SQL widget is filtered only by what
+`params` binds. [Binding parameters in SQL](dashboard-parameters.md#binding-parameters-in-sql) gives each binding's
+type, and how to filter by a list.
 
 `kpi`, `line` and `bar` SQL widgets name the result columns to draw, in `columns`:
 
@@ -462,6 +340,7 @@ it.
 
 ## Related
 
+- [Dashboard parameters](dashboard-parameters.md): the filters a file declares, and how widgets bind them.
 - [Semantic layer](../metadata/semantic-layer.md): the models, metrics and dimensions widgets read.
 - [Dashboards](../querying/dashboards.md): what happens when a dashboard is viewed.
 - [REST API](rest-api.md#dashboards): storing, editing, publishing and running dashboards.

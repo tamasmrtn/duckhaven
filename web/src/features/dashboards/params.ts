@@ -2,6 +2,8 @@ import type {
   Cell,
   ParameterSpec,
   ParameterType,
+  RunParameter,
+  RunStart,
   SkipReason,
 } from "@/types/dashboard";
 
@@ -128,6 +130,81 @@ export function withSelection(
     name,
     sameChoice(value, fallback) ? undefined : value,
   );
+}
+
+/** What a run has listed for its filters, as `useDashboardRun` keeps it. */
+export interface Listed {
+  start: RunStart | null;
+  parameters: Record<string, RunParameter>;
+  /** The parameters the run has listed so far. */
+  listed: string[];
+}
+
+/**
+ * Whether another filter narrows a parameter's list: a select whose query
+ * binds one, or a dimension beside another set on the same model.
+ */
+function narrowed(
+  name: string,
+  parameters: Record<string, ParameterSpec>,
+  values: Map<string, unknown>,
+): boolean {
+  const param = parameters[name];
+  if (param?.type === "select") {
+    return Object.keys(param.options.params ?? {}).length > 0;
+  }
+  if (param?.type !== "dimension") return false;
+  return Object.entries(parameters).some(
+    ([other, p]) =>
+      other !== name &&
+      p.type === "dimension" &&
+      p.model === param.model &&
+      values.get(other) != null,
+  );
+}
+
+/**
+ * The search without the values a narrowed list no longer offers, or null
+ * when it holds none of them. Choosing another region leaves stores of the
+ * last one chosen, which would filter the view to nothing.
+ *
+ * A list cut at 1,000, or one that could not be read, cannot say what it
+ * lacks, so it takes nothing out; nor does a list no other filter narrows,
+ * whose value stays as the address gives it.
+ */
+export function pruned(
+  search: DashboardSearch,
+  parameters: Record<string, ParameterSpec>,
+  run: Listed,
+): DashboardSearch | null {
+  const values = new Map(
+    (run.start?.parameters ?? []).map((p) => [p.name, p.value]),
+  );
+  let next: DashboardSearch | null = null;
+  for (const name of run.listed) {
+    const param = parameters[name];
+    const list = run.parameters[name];
+    const held = search[searchKey(name)];
+    if (held == null || !param || !list?.options || list.truncated) continue;
+    if (!narrowed(name, parameters, values)) continue;
+    const offered = new Set(list.options.map((o) => String(o.value)));
+    const all = Array.isArray(held) ? held : [held];
+    const kept = all.filter((v) => offered.has(String(v)));
+    if (kept.length === all.length) continue;
+    const value = Array.isArray(held) && kept.length > 0 ? kept : null;
+    const fallback =
+      param.type === "dimension" || param.type === "select"
+        ? (param.default ?? null)
+        : null;
+    // A required select left with nothing goes back to its first option.
+    const required = param.type === "select" && param.required === true;
+    next = withParameter(
+      next ?? search,
+      name,
+      required || sameChoice(value, fallback) ? undefined : value,
+    );
+  }
+  return next;
 }
 
 /** How many of a list's values a line of text names before counting the rest. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { reduce, type RunView } from "@/features/dashboards/useDashboardRun";
-import type { RunStart, RunWidget } from "@/types/dashboard";
+import type { RunParameter, RunStart, RunWidget } from "@/types/dashboard";
 
 const START: RunStart = {
   type: "start",
@@ -31,6 +31,8 @@ function after(...actions: Parameters<typeof reduce>[1][]): RunView {
     start: null,
     widgets: {},
     waiting: [],
+    parameters: {},
+    listed: [],
     done: null,
     error: null,
   };
@@ -128,4 +130,48 @@ describe("a run's view", () => {
     expect(dropped.error?.message).toMatch(/connection closed/);
     expect(finished.error).toBeNull();
   });
+
+  it("keeps what each filter lists across runs, until the file drops it", () => {
+    const listed = (name: string, value: string): RunParameter => ({
+      type: "parameter",
+      name,
+      state: "ok",
+      options: [{ value }],
+      bounds: null,
+      truncated: false,
+    });
+    const first = after(
+      { kind: "begin" },
+      {
+        kind: "event",
+        event: { ...START, parameters: [param("regions"), param("stores")] },
+      },
+      { kind: "event", event: listed("regions", "T1") },
+      { kind: "event", event: listed("stores", "ROM") },
+    );
+    expect(first.listed).toEqual(["regions", "stores"]);
+
+    // A new run keeps the lists on screen, but has listed nothing yet.
+    const again = reduce(first, { kind: "begin" });
+    expect(again.parameters.regions).toEqual(listed("regions", "T1"));
+    expect(again.listed).toEqual([]);
+
+    const dropped = after(
+      { kind: "begin" },
+      {
+        kind: "event",
+        event: { ...START, parameters: [param("regions"), param("stores")] },
+      },
+      { kind: "event", event: listed("stores", "ROM") },
+      { kind: "begin" },
+      { kind: "event", event: { ...START, parameters: [param("regions")] } },
+      { kind: "event", event: listed("regions", "T2") },
+    );
+    expect(Object.keys(dropped.parameters)).toEqual(["regions"]);
+    expect(dropped.listed).toEqual(["regions"]);
+  });
 });
+
+function param(name: string): RunStart["parameters"][number] {
+  return { name, type: "dimension", value: null, window: null };
+}

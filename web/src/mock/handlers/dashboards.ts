@@ -9,6 +9,7 @@ import {
   REVISIONS,
   RUNS,
 } from "../fixtures/dashboards";
+import { SEMANTIC_MODELS } from "../fixtures/semantic";
 import { findWorkspace } from "../fixtures/workspaces";
 import { httpError, validationError } from "../lib/errors";
 import { page } from "../lib/page";
@@ -21,15 +22,17 @@ import type {
   DashboardSummary,
   Diagnostic,
   RunEvent,
+  RunParameter,
   RunStart,
   RunWidget,
 } from "@/types/dashboard";
 
 // Mirrors api/routers/dashboards.py. Only acme-analytics (ws-1) has dashboards.
 // A run streams `start`, a `compute` event when some of its widgets wait for
-// compute, each widget's answer, then `done`. A draft is kept apart from the
-// published file until it is published; a preview's widgets answer as the
-// dashboard widget with the same id does.
+// compute, what each dimension filter lists, each widget's answer, then
+// `done`. A draft is kept apart from the published file until it is
+// published; a preview's widgets answer as the dashboard widget with the same
+// id does.
 
 const STEP_MS = 15;
 
@@ -218,6 +221,27 @@ function runEvents(
       ...(note ? { note } : {}),
     };
   });
+  // A dimension lists the values its model samples; one it samples none of
+  // stands for a list the viewer may not read, which is typed instead.
+  const lists: RunParameter[] = body.widgets
+    ? []
+    : Object.entries(spec.parameters ?? {}).flatMap(([name, p]) => {
+        if (p.type !== "dimension") return [];
+        const values =
+          SEMANTIC_MODELS.find((m) => m.slug === p.model)?.dimensions.find(
+            (d) => d.name === p.dimension,
+          )?.sample_values ?? [];
+        return [
+          {
+            type: "parameter" as const,
+            name,
+            state: values.length ? ("ok" as const) : ("no_access" as const),
+            options: values.length ? values.map((value) => ({ value })) : null,
+            bounds: null,
+            truncated: false,
+          },
+        ];
+      });
   const warm = asked.filter((w) => !cold.includes(w.id));
   const later = asked.filter((w) => cold.includes(w.id));
   const events: RunEvent[] = [
@@ -239,6 +263,7 @@ function runEvents(
           },
         ]
       : []),
+    ...lists,
     ...[...warm, ...later].map((w, i) => ({
       ...w,
       timing: { elapsed_ms: 40 + i * 30, query_ms: 25 },

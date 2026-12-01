@@ -336,6 +336,62 @@ def test_a_widget_that_cannot_bind_a_range_says_so_only_once_it_is_set():
     )
 
 
+SEASONS = {
+    "season": {
+        "type": "select",
+        "required": True,
+        "options": {"sql": "SELECT key AS value FROM seasons"},
+    },
+    "stores": {
+        "type": "select",
+        "multiple": True,
+        "options": {"sql": "SELECT store AS value FROM weeks"},
+    },
+}
+BY_SEASON = {
+    "id": "s",
+    "type": "table",
+    "title": "S",
+    "sql": "SELECT * FROM weeks WHERE key = $r AND ($d IS NULL OR list_contains($d, store))",
+    "params": {"r": "$season", "d": "$stores"},
+}
+
+
+def test_a_select_binds_its_value_and_a_list_select_a_list_of_text():
+    resolved = run(
+        spec(BY_SEASON, kpi(), parameters=SEASONS), {"season": 9158, "stores": [44, "1"]}
+    )
+    assert resolved.widgets["s"].sql_params == {
+        "r": 9158,
+        "d": TypedParameter(type="VARCHAR[]", value=["1", "44"]),
+    }
+    assert resolved.widgets["s"].applied == ("season", "stores")
+    # A metric widget cannot use either, and says so.
+    assert resolved.widgets["k"].skipped == (
+        Skipped(parameter="season", reason=SQL_ONLY),
+        Skipped(parameter="stores", reason=SQL_ONLY),
+    )
+
+
+def test_a_required_select_with_no_value_waits_for_its_first_option():
+    resolved = run(spec(BY_SEASON, kpi(), parameters=SEASONS))
+    assert resolved.parameters["season"].pending is True
+    # It will hold a value when what binds it runs, so a metric says it cannot use it.
+    assert resolved.parameters["season"].active is True
+    assert resolved.widgets["k"].skipped == (Skipped(parameter="season", reason=SQL_ONLY),)
+    assert resolved.parameters["stores"].pending is False
+    assert (
+        run(spec(BY_SEASON, parameters=SEASONS), {"season": 1}).parameters["season"].pending
+        is False
+    )
+
+
+def test_a_single_select_refuses_a_list():
+    with pytest.raises(ParameterError) as caught:
+        run(spec(BY_SEASON, parameters=SEASONS), {"season": [1, 2]})
+    assert "'season' holds one value." in str(caught.value)
+
+
 def test_the_default_value_applies_until_the_viewer_changes_it():
     params = {
         "region": {"type": "dimension", "model": "orders", "dimension": "region", "default": "EU"}

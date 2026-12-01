@@ -400,8 +400,9 @@ def test_the_assembled_instructions_are_within_budget():
     # the docs index line of the page on finding your way around the app, and
     # from 11,700 for the three access audit log pages' index lines, and from
     # 11,900 for the system catalog's two, and from 12,000 for the three pages its
-    # reference was split into.
-    assert len(build_instructions(ctx())) <= 12_200
+    # reference was split into, and from 12,200 for the dashboard parameters page
+    # split out of the dashboard file format's.
+    assert len(build_instructions(ctx())) <= 12_300
 
     everything = build_instructions(
         ctx(

@@ -349,6 +349,12 @@ def _events(body: str) -> list[dict]:
     ]
 
 
+def _no_filters(*widgets: dict) -> dict:
+    """A dashboard whose one parameter is its window: a view sends its widgets'
+    statements and no list of a filter's values."""
+    return spec(*widgets, parameters={"period": {"type": "time_range", "default": "last_30_days"}})
+
+
 def _widgets(events: list[dict]) -> dict[str, dict]:
     return {e["id"]: e for e in events if e["type"] == "widget"}
 
@@ -430,7 +436,7 @@ async def test_a_view_streams_every_widget_with_what_its_query_computed(as_owner
 
 
 async def test_widgets_asking_one_question_share_a_query(as_owner, ws, agent):
-    await _publish(as_owner, ws, spec(_kpi("revenue"), _kpi("orders", "orders")))
+    await _publish(as_owner, ws, _no_filters(_kpi("revenue"), _kpi("orders", "orders")))
 
     events = await _view(as_owner, ws)
 
@@ -573,7 +579,7 @@ async def test_a_draft_says_what_it_cannot_read_widget_by_widget(as_owner, ws, a
     )
     assert created.status_code == 201, created.text
     attach = {"id": "attach", "type": "table", "title": "Attach", "sql": "ATTACH 'x.db' AS x"}
-    body = spec(
+    body = _no_filters(
         _kpi("revenue"),
         _kpi("hidden", time_range=None) | {"query": {"model": "nope", "metrics": ["m"]}},
         _kpi("unready", time_range=None) | {"query": {"model": "unready", "metrics": ["m"]}},
@@ -609,7 +615,7 @@ async def test_a_query_that_does_not_finish_in_time_is_cancelled(
 ):
     agent.hold = True
     monkeypatch.setattr(run_service, "_wait_s", lambda query: 0.2)
-    await _publish(as_owner, ws, spec(_kpi("revenue")))
+    await _publish(as_owner, ws, _no_filters(_kpi("revenue")))
 
     events = await _view(as_owner, ws)
 
@@ -649,7 +655,7 @@ async def test_a_views_misses_go_to_the_agent_as_one_batch(as_owner, ws, agent, 
     # Lanes to spare: a batch opens a connection, which costs the agent more
     # than these reads, so the view still sends only one.
     monkeypatch.setattr(settings, "dashboard_max_inflight", 4)
-    await _publish(as_owner, ws, spec(*_many()))
+    await _publish(as_owner, ws, _no_filters(*_many()))
 
     events = await _view(as_owner, ws)
 
@@ -668,7 +674,7 @@ async def test_reads_a_broken_batch_skipped_are_sent_again_on_their_own(
     as_owner, ws, agent, db_session
 ):
     agent.abandon_at = 2
-    await _publish(as_owner, ws, spec(*_many()))
+    await _publish(as_owner, ws, _no_filters(*_many()))
 
     events = await _view(as_owner, ws)
 
@@ -698,7 +704,7 @@ async def test_reads_a_broken_batch_skipped_are_sent_again_on_their_own(
 async def test_a_read_is_sent_again_only_once(as_owner, ws, agent):
     agent.abandon_at = 0
     agent.abort_alone = True
-    await _publish(as_owner, ws, spec(*_many()[:3]))
+    await _publish(as_owner, ws, _no_filters(*_many()[:3]))
 
     events = await _view(as_owner, ws)
 
@@ -712,7 +718,7 @@ async def test_a_read_is_sent_again_only_once(as_owner, ws, agent):
 async def test_batches_past_the_limit_run_side_by_side(as_owner, ws, agent, monkeypatch):
     monkeypatch.setattr(settings, "dashboard_max_inflight", 2)
     monkeypatch.setattr(settings, "dashboard_batch_max_queries", 4)
-    await _publish(as_owner, ws, spec(*_many()))
+    await _publish(as_owner, ws, _no_filters(*_many()))
     agent.hold = True
     releasing = asyncio.create_task(agent.release_once_running(2))
     try:
@@ -736,7 +742,7 @@ async def test_batches_past_the_limit_run_side_by_side(as_owner, ws, agent, monk
 async def test_a_batch_holds_no_more_than_the_limit(as_owner, ws, agent, monkeypatch):
     monkeypatch.setattr(settings, "dashboard_max_inflight", 1)
     monkeypatch.setattr(settings, "dashboard_batch_max_queries", 3)
-    await _publish(as_owner, ws, spec(*_many()))
+    await _publish(as_owner, ws, _no_filters(*_many()))
 
     await _view(as_owner, ws)
 
@@ -758,7 +764,7 @@ async def test_an_agent_without_batches_gets_a_few_queries_at_a_time(
         return httpx.Response(200, content=fake.files[str(query.id)])
 
     monkeypatch.setattr(query_service, "proxy_rows", proxy_rows)
-    await _publish(as_owner, ws, spec(*_many()))
+    await _publish(as_owner, ws, _no_filters(*_many()))
     fake.hold = True
     releasing = asyncio.create_task(fake.release_once_running(2))
     try:
@@ -799,7 +805,7 @@ async def test_a_view_from_the_cache_runs_nothing_and_starts_no_compute(
             schema_id=0,
             metadata_location=f"s3://w/{table}/metadata/00001-0.json",
         )
-    await _publish(as_owner, ws, spec())
+    await _publish(as_owner, ws, _no_filters())
     first = await _view(as_owner, ws)
     await result_cache.drain_admissions()
     assert {w["cache"] for w in _widgets(first).values()} == {"miss"}
@@ -931,6 +937,8 @@ async def test_closing_the_stream_cancels_the_queries_still_running(
     # lanes are still dispatching, the test database's single write lock is
     # held by the lanes being cancelled until their statements play out, and
     # the cancel can wait past its timeout; Postgres has no such lock.
+    # A filter's list is among them.
+    assert [s.sources for s in run.statements if s.sources] == [["country"]]
     async with asyncio.timeout(5):
         while len(sent()) < len(run.statements):
             await asyncio.sleep(0.01)
@@ -1110,7 +1118,7 @@ async def test_a_line_cut_at_its_row_limit_says_so(as_owner, ws, agent):
 async def test_a_table_sharing_a_lines_sql_shows_its_own_thousand(as_owner, ws, agent):
     table = {**_weeks(1200), "id": "table", "type": "table"}
     del table["columns"]
-    await _publish(as_owner, ws, spec(_weeks(1200), table))
+    await _publish(as_owner, ws, _no_filters(_weeks(1200), table))
 
     events = await _view(as_owner, ws)
 
@@ -1466,6 +1474,258 @@ async def test_a_range_and_a_switch_filter_sql_in_duckdb(as_owner, ws, agent):
     assert backwards.status_code == 422
     assert backwards.json()["details"] == {"parameter": "weeks"}
     assert "runs backwards" in backwards.json()["message"]
+
+
+def _lists(events: list[dict]) -> dict[str, dict]:
+    return {e["name"]: e for e in events if e["type"] == "parameter"}
+
+
+async def test_a_view_lists_a_filters_values_as_the_viewer(as_owner, ws, agent):
+    await _publish(as_owner, ws, spec())
+
+    events = await _view(as_owner, ws, {"params": {"country": "NL"}})
+
+    # A filter's own value never narrows its list: DE stays offered with NL chosen.
+    assert _lists(events) == {
+        "country": {
+            "type": "parameter",
+            "name": "country",
+            "state": "ok",
+            "options": [{"value": "DE"}, {"value": "NL"}],
+            "bounds": None,
+            "truncated": False,
+        }
+    }
+    assert events[-1]["widgets"] == {"ok": 3}
+    async with agent.sessions() as db:
+        runs = (await db.scalars(sa.select(Query))).all()
+    [listed] = [q for q in runs if "dashboard.parameter" in q.tags]
+    assert listed.tags["dashboard.parameter"] == "country"
+    assert listed.tags["dashboard.run"] == events[0]["run_id"]
+    assert "widget" not in listed.tags
+
+
+async def test_a_list_narrows_to_the_other_filters_its_data_reaches(as_owner, ws, agent):
+    base = f"/workspaces/{ws}/semantic/models/sales"
+    created = await as_owner.post(
+        f"{base}/dimensions", json={"name": "status", "dataset": "orders"}
+    )
+    assert created.status_code == 201, created.text
+    assert (await as_owner.post(f"{base}/publish")).status_code == 200
+    status = {"type": "dimension", "model": "sales", "dimension": "status"}
+    await _publish(as_owner, ws, spec(parameters={**spec()["parameters"], "status": status}))
+
+    async def lists(params: dict) -> dict[str, list]:
+        events = await _view(as_owner, ws, {"params": params})
+        return {k: [o["value"] for o in v["options"]] for k, v in _lists(events).items()}
+
+    # NL's customers placed paid and test orders, DE's only paid ones. Orders
+    # reach customers, so a country narrows the statuses; customers reach no
+    # orders, so a status leaves every country.
+    assert await lists({}) == {"country": ["DE", "NL"], "status": ["paid", "test"]}
+    assert (await lists({"country": "DE"}))["status"] == ["paid"]
+    assert (await lists({"status": "test"}))["country"] == ["DE", "NL"]
+
+
+SELECTS = {
+    "week": {
+        "type": "select",
+        "default": 70,
+        "options": {
+            "sql": "SELECT range AS value, 'Week ' || range AS label FROM range(1500) "
+            "ORDER BY value DESC"
+        },
+    },
+    "weeks": {
+        "type": "range",
+        "min": 1,
+        "max": 80,
+        "bounds": {"sql": "SELECT 2.5 AS min, $top + 0.5 AS max", "params": {"top": "$week"}},
+    },
+    "store": {"type": "select", "options": {"sql": "SELECT 1 AS id"}},
+}
+BY_WEEK = {
+    "id": "weeks",
+    "type": "table",
+    "title": "Weeks",
+    "sql": "SELECT $week AS week, $lo AS lo, $hi AS hi, $store AS store",
+    "params": {"week": "$week", "lo": "$weeks.min", "hi": "$weeks.max", "store": "$store"},
+}
+
+
+async def test_a_select_lists_its_querys_rows_and_a_range_its_bounds(as_owner, ws, agent):
+    await _publish(as_owner, ws, spec(BY_WEEK, parameters=SELECTS))
+
+    lists = _lists(await _view(as_owner, ws))
+
+    week = lists["week"]
+    # In the query's order, cut at a thousand, and saying so.
+    assert (week["state"], week["truncated"], len(week["options"])) == ("ok", True, 1000)
+    assert week["options"][0] == {"value": "1499", "label": "Week 1499"}
+    # A bounds query may bind a select above it; a whole range keeps whole ends.
+    assert lists["weeks"]["bounds"] == {"min": 3, "max": 70}
+    assert lists["weeks"]["options"] is None
+    assert lists["store"]["state"] == "error"
+    assert "no value column" in lists["store"]["error"]
+
+
+@pytest.mark.parametrize(
+    ("sql", "error"),
+    [
+        ("SELECT 1 AS low, 2 AS high", "needs a min and a max column"),
+        ("SELECT NULL::INTEGER AS min, 4 AS max", "returned no min and max"),
+        ("SELECT 90 AS min, 99 AS max", "The bounds 90 to 99 lie outside the range's 1 to 80."),
+    ],
+)
+async def test_bounds_a_range_cannot_use_say_why(as_owner, ws, agent, sql, error):
+    parameters = {"weeks": {**SELECTS["weeks"], "bounds": {"sql": sql}}}
+    widget = {**BY_WEEK, "sql": "SELECT $lo AS lo", "params": {"lo": "$weeks.min"}}
+    await _publish(as_owner, ws, spec(widget, parameters=parameters))
+
+    weeks = _lists(await _view(as_owner, ws))["weeks"]
+
+    assert (weeks["state"], weeks["bounds"]) == ("error", None)
+    assert error in weeks["error"]
+
+
+async def test_a_list_the_viewer_may_not_read_says_so_and_names_nothing(
+    as_owner, ws, agent, monkeypatch, db_session, client
+):
+    await _publish(as_owner, ws, spec())
+    await _member(db_session, ws, "reader")
+    reader = (
+        await db_session.execute(sa.select(User).where(User.email == "reader@d.local"))
+    ).scalar_one()
+    real_check = grant_service.assert_query_access
+
+    async def check(db, workspace_id, principal_id, sql, *args, **kwargs):
+        if principal_id == reader.id and "customers" in sql:
+            raise grant_service.GrantDenied("Not authorized on warehouse.analytics.customers")
+        return await real_check(db, workspace_id, principal_id, sql, *args, **kwargs)
+
+    monkeypatch.setattr(grant_service, "assert_query_access", check)
+    await _sign_in(client, "reader")
+
+    country = _lists(await _view(client, ws))["country"]
+
+    assert (country["state"], country["options"]) == ("no_access", None)
+    assert "customers" not in json.dumps(country)
+
+
+async def test_a_refresh_of_some_widgets_lists_nothing(as_owner, ws, agent):
+    await _publish(as_owner, ws, spec())
+
+    events = await _view(as_owner, ws, {"widgets": ["orders"]})
+
+    assert _lists(events) == {}
+
+
+SEASONS = "SELECT * FROM (VALUES (1, 'Autumn'), (2, 'Spring'), (3, 'Summer')) t(key, name)"
+ENTRIES = (
+    "SELECT * FROM (VALUES (1, 'ROM'), (1, 'MAD'), (2, 'DUB'), (3, 'PAR'), (3, 'LIS')) t(season, d)"
+)
+REQUIRED = {
+    "season": {
+        "type": "select",
+        "required": True,
+        "options": {
+            "sql": f"SELECT key AS value, name AS label FROM ({SEASONS}) ORDER BY key DESC"
+        },
+    },
+    "store": {
+        "type": "select",
+        "required": True,
+        "options": {
+            "sql": f"SELECT d AS value FROM ({ENTRIES}) WHERE season = $r ORDER BY d",
+            "params": {"r": "$season"},
+        },
+    },
+    "weeks": {
+        "type": "range",
+        "min": 1,
+        "max": 80,
+        "bounds": {"sql": "SELECT 1 AS min, $r * 10 AS max", "params": {"r": "$season"}},
+    },
+}
+WITH_PERIOD = {**REQUIRED, "period": {"type": "time_range", "default": "last_30_days"}}
+PICK = {
+    "id": "pick",
+    "type": "table",
+    "title": "Pick",
+    "sql": "SELECT $season AS season, $store AS store, $hi AS hi",
+    "params": {"season": "$season", "store": "$store", "hi": "$weeks.max"},
+}
+
+
+async def _picked(client, ws: str, body: dict | None = None) -> tuple[list[dict], list]:
+    events = await _view(client, ws, body)
+    [row] = _widgets(events)["pick"]["rows"]["data"]
+    return events, row
+
+
+async def test_a_required_select_takes_its_first_option_before_what_binds_it_runs(
+    as_owner, ws, agent
+):
+    await _publish(as_owner, ws, spec(PICK, ORDERS_TABLE, parameters=WITH_PERIOD))
+
+    events, row = await _picked(as_owner, ws)
+
+    # The newest season, as its query orders them; then the first of its stores,
+    # whose list waited for it, as did the range's bounds.
+    lists = _lists(events)
+    assert (lists["season"]["value"], lists["store"]["value"]) == (3, "LIS")
+    assert [o["value"] for o in lists["store"]["options"]] == ["LIS", "PAR"]
+    assert lists["weeks"]["bounds"] == {"min": 1, "max": 30}
+    assert "value" not in lists["weeks"]
+    # A whole range's ends are BIGINT, which reads as text to keep it exact.
+    assert row == [3, "LIS", "80"]
+    order = [e.get("name") or e.get("id") for e in events if e["type"] in ("parameter", "widget")]
+    assert order.index("season") < order.index("store") < order.index("pick")
+    # Every widget is named at the start, and what bound nothing pending ran at once.
+    assert events[0]["widgets"] == ["pick", "orders"]
+    assert [p["value"] for p in events[0]["parameters"]][:3] == [None, None, [1, 80]]
+    widgets = _widgets(events)
+    assert widgets["pick"]["scope"]["applied"] == ["season", "store"]
+    assert widgets["orders"]["scope"]["skipped"] == [
+        {"parameter": "season", "reason": "not_bound"},
+        {"parameter": "store", "reason": "not_bound"},
+    ]
+    assert events[-1]["widgets"] == {"ok": 2}
+    assert events[-1]["statements"] == 5
+
+
+async def test_a_required_select_with_no_options_holds_none(as_owner, ws, agent):
+    parameters = copy.deepcopy(REQUIRED)
+    parameters["season"]["options"]["sql"] += " LIMIT 0"
+    await _publish(as_owner, ws, spec(PICK, parameters=parameters))
+
+    events, row = await _picked(as_owner, ws)
+
+    lists = _lists(events)
+    assert (lists["season"]["options"], lists["season"]["value"]) == ([], None)
+    assert (lists["store"]["options"], lists["store"]["value"]) == ([], None)
+    assert lists["weeks"]["state"] == "error"
+    assert row == [None, None, "80"]
+
+
+async def test_a_required_select_given_a_value_waits_for_nothing(as_owner, ws, agent):
+    await _publish(as_owner, ws, spec(PICK, parameters=REQUIRED))
+
+    events, row = await _picked(as_owner, ws, {"params": {"season": 1}})
+
+    lists = _lists(events)
+    assert "value" not in lists["season"]
+    assert lists["store"]["value"] == "MAD"
+    assert row == [1, "MAD", "80"]
+
+
+async def test_a_refresh_still_takes_a_required_selects_first_option(as_owner, ws, agent):
+    await _publish(as_owner, ws, spec(PICK, ORDERS_TABLE, parameters=WITH_PERIOD))
+
+    events, row = await _picked(as_owner, ws, {"widgets": ["pick"], "params": {"season": 2}})
+
+    assert list(_lists(events)) == ["store"]
+    assert row == [2, "DUB", "80"]
 
 
 def test_a_line_draws_as_many_series_as_its_limit_allows():

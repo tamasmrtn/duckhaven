@@ -194,6 +194,22 @@ def test_refs_name_every_model_metric_dimension_and_table():
     ]
 
 
+def test_refs_name_the_tables_a_parameter_query_reads():
+    data = copy.deepcopy(BASE)
+    data["parameters"]["season"] = {
+        "type": "select",
+        "options": {"sql": "SELECT key AS value FROM ops.seasons"},
+    }
+    data["parameters"]["weeks"] = {
+        "type": "range",
+        "min": 1,
+        "max": 80,
+        "bounds": {"sql": "SELECT 1 AS min, max(week) AS max FROM ops.waits"},
+    }
+    tables = [r[2] for r in refs(_spec(data)) if r[0] == "table"]
+    assert tables == ["ops.seasons", "ops.waits", "sales.analytics.refunds"]
+
+
 def test_sql_that_does_not_parse_has_no_table_refs():
     data = copy.deepcopy(BASE)
     data["rows"][0]["widgets"][1]["sql"] = "SELEC nonsense FROM"

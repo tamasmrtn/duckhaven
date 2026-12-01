@@ -321,9 +321,9 @@ describe('AgentPicker runtimes', () => {
           {
             ...RUNNING,
             id: 'ag-beta',
-            name: 'trying-2-0',
-            capabilities: { ...CAPS, duckdb_version: '2.0.0', engine_version: 'v2.0.0' },
-            runtime: runtime({ id: '2.0', display_name: 'DuckDB 2.0', status: 'beta', default: false }),
+            name: 'trying-2-1',
+            capabilities: { ...CAPS, duckdb_version: '2.1.0', engine_version: 'v2.1.0' },
+            runtime: runtime({ id: '2.1', display_name: 'DuckDB 2.1', status: 'beta', default: false }),
           },
         ]),
       ),
@@ -332,7 +332,7 @@ describe('AgentPicker runtimes', () => {
     await openPicker()
 
     expect(await screen.findByText(/DuckDB 1\.5 · 1\.5\.4/)).toBeInTheDocument()
-    expect(screen.getByText(/DuckDB 2\.0 · v2\.0\.0/)).toBeInTheDocument()
+    expect(screen.getByText(/DuckDB 2\.1 · v2\.1\.0/)).toBeInTheDocument()
     expect(screen.getByText('Beta')).toBeInTheDocument()
   })
 

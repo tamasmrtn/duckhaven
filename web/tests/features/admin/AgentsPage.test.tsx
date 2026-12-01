@@ -145,11 +145,11 @@ describe('AgentsPage', () => {
     renderWithProviders({ initialRoute: AGENTS_ROUTE })
     await user.click(await screen.findByRole('button', { name: /generate bootstrap/i }))
     await user.click(await screen.findByRole('combobox', { name: /runtime/i }))
-    await user.click(await screen.findByRole('option', { name: /duckdb 2\.0/i }))
+    await user.click(await screen.findByRole('option', { name: /duckdb 1\.5/i }))
     await user.click(screen.getByRole('button', { name: /generate snippet/i }))
 
     const snippet = await screen.findByTestId('agent-compose-snippet')
-    expect(snippet.textContent).toContain('image: ghcr.io/tamasmrtn/duckhaven-agent:latest-duckdb2.0')
+    expect(snippet.textContent).toContain('image: ghcr.io/tamasmrtn/duckhaven-agent:latest-duckdb1.5')
   })
 
   it('shows each agent\'s runtime, and flags one no runtime covers', async () => {
@@ -333,7 +333,7 @@ describe('AgentsPage', () => {
           // agent behaved before per-agent access existed.
           access_mode: 'open',
           // The deployment's default runtime, preselected.
-          runtime_id: '1.5',
+          runtime_id: '2.0',
         }),
       )
       expect(await screen.findByText('analytics-warehouse')).toBeInTheDocument()
@@ -373,10 +373,10 @@ describe('AgentsPage', () => {
 
       await user.click(await screen.findByRole('button', { name: /new compute/i }))
       const runtime = await screen.findByRole('combobox', { name: /runtime/i })
-      expect(runtime).toHaveTextContent('DuckDB 1.5 — default')
+      expect(runtime).toHaveTextContent('DuckDB 2.0 — default')
 
       await user.click(runtime)
-      await user.click(await screen.findByRole('option', { name: /duckdb 2\.0 \(beta\)/i }))
+      await user.click(await screen.findByRole('option', { name: /duckdb 2\.1 \(beta\)/i }))
       // A beta runtime needs an explicit acknowledgement before create is allowed.
       const create = screen.getByRole('button', { name: /create compute/i })
       expect(create).toBeDisabled()
@@ -385,7 +385,7 @@ describe('AgentsPage', () => {
       await user.click(create)
 
       await waitFor(() =>
-        expect(posted).toMatchObject({ runtime_id: '2.0', allow_beta: true }),
+        expect(posted).toMatchObject({ runtime_id: '2.1', allow_beta: true }),
       )
     })
 

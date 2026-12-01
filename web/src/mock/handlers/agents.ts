@@ -26,6 +26,8 @@ import { MONITORING_WINDOWS } from "@/types/agent";
 const PRICE_VCPU = 0.0486;
 const PRICE_MEM = 0.0054;
 
+const DEFAULT_RUNTIME = RUNTIMES.find((r) => r.default)!.id;
+
 let elasticSeq = 0;
 let grantSeq = 0;
 
@@ -65,7 +67,7 @@ export const agentHandlers = [
     const body = (await request.json().catch(() => null)) as {
       runtime_id?: string;
     } | null;
-    const runtimeId = body?.runtime_id ?? "1.5";
+    const runtimeId = body?.runtime_id ?? DEFAULT_RUNTIME;
     if (!RUNTIMES.some((r) => r.id === runtimeId)) {
       return httpError(422, `Unknown runtime '${runtimeId}'.`);
     }
@@ -93,7 +95,7 @@ export const agentHandlers = [
       price_memory_gb_hour: PRICE_MEM,
       default_idle_minutes: 15,
       runtimes: RUNTIMES,
-      default_runtime: "1.5",
+      default_runtime: DEFAULT_RUNTIME,
     });
   }),
 
@@ -115,7 +117,9 @@ export const agentHandlers = [
     ) {
       return httpError(422, "Invalid size");
     }
-    const runtime = RUNTIMES.find((r) => r.id === (body.runtime_id ?? "1.5"));
+    const runtime = RUNTIMES.find(
+      (r) => r.id === (body.runtime_id ?? DEFAULT_RUNTIME),
+    );
     if (!runtime) return httpError(422, "Unknown runtime");
     if (runtime.status === "beta" && !body.allow_beta) {
       return httpError(

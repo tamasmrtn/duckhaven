@@ -194,7 +194,7 @@ describe("resolveWorksheetAgent", () => {
     it("never falls back to a beta runtime", () => {
       const result = resolveWorksheetAgent({
         ...base,
-        agents: [onRuntime("beta", { id: "2.0", status: "beta" })],
+        agents: [onRuntime("beta", { id: "2.1", status: "beta" })],
       });
       expect(result).toEqual({ agentId: null, reason: "none-compatible" });
     });
@@ -204,7 +204,7 @@ describe("resolveWorksheetAgent", () => {
         ...base,
         worksheetAgentId: "beta",
         agents: [
-          onRuntime("beta", { id: "2.0", status: "beta" }),
+          onRuntime("beta", { id: "2.1", status: "beta" }),
           onRuntime("default", { default: true }),
         ],
       });
@@ -216,7 +216,7 @@ describe("resolveWorksheetAgent", () => {
         ...base,
         lastUsedAgentId: "beta",
         agents: [
-          onRuntime("beta", { id: "2.0", status: "beta" }),
+          onRuntime("beta", { id: "2.1", status: "beta" }),
           onRuntime("default", { default: true }),
         ],
       });

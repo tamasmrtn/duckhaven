@@ -302,15 +302,17 @@ describe("agents contract", () => {
       "state",
       "status",
     ]);
-    const token = await agentsApi.bootstrap("2.0");
-    expect(token.runtime_id).toBe("2.0");
-    expect(token.agent_image).toMatch(/-duckdb2\.0$/);
+    const token = await agentsApi.bootstrap("1.5");
+    expect(token.runtime_id).toBe("1.5");
+    expect(token.agent_image).toMatch(/-duckdb1\.5$/);
   });
 
   it("compute options offer runtimes and the default", async () => {
     const options = await agentsApi.computeOptions();
-    expect(options.default_runtime).toBe("1.5");
-    expect(options.runtimes?.map((r) => r.id)).toContain("1.5");
+    expect(options.default_runtime).toBe("2.0");
+    expect(options.runtimes?.map((r) => r.id)).toEqual(
+      expect.arrayContaining(["1.5", "2.0"]),
+    );
   });
 });
 

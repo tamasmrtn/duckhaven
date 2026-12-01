@@ -20,8 +20,10 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.models.agent import Agent
 from api.models.query import Query, SavedQuery, Schedule
 from api.services.grants import TIER_SCALE, is_scoped, node_tier, tier_rank
+from api.services.runtimes import AgentNotDispatchable, check_ducklake_formats
 from api.services.session_credentials import build_catalog_attach
 from api.services.workspace import resolve_workspace_catalogs
 
@@ -78,4 +80,9 @@ async def answer_catalog_request(
                 f"catalog {catalog.slug} is scoped: reach it only by naming its tables, "
                 "or with a grant on the whole catalog"
             )
+    agent = await db.get(Agent, agent_id)
+    try:
+        await check_ducklake_formats(agent, [catalog])
+    except AgentNotDispatchable as exc:
+        return refuse(exc.detail)
     return {"request_id": request_id, "catalog": await build_catalog_attach(catalog)}

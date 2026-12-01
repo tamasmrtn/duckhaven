@@ -10,7 +10,7 @@ from __future__ import annotations
 import duckdb
 import pytest
 
-from api.services.grants import extract_table_refs
+from api.services.grants import extract_table_refs, unmodeled_statement_reason
 from api.services.result_cache import eligibility
 from api.services.sql_denylist import ForeignAccessDenied, check_sql, has_nested_write
 from api.services.sql_guard import SQLNotAllowed, assert_allowed, is_read_only, is_write
@@ -86,9 +86,34 @@ def test_a_table_written_inside_a_query_needs_writer() -> None:
 
 
 @pytest.mark.parametrize(
+    ("sql", "ref"),
+    [
+        ("COMMENT ON TABLE c.s.t IS 'x'", ("c", "s", "t")),
+        ("COMMENT ON COLUMN c.s.t.col IS 'x'", ("c", "s", "t")),
+        ("COMMENT ON COLUMN s.t.col IS 'x'", (None, "s", "t")),
+        ("COMMENT ON COLUMN t.col IS 'x'", (None, None, "t")),
+    ],
+)
+def test_a_comment_writes_the_table_it_names(sql: str, ref: tuple) -> None:
+    (found,) = extract_table_refs(sql)
+    assert (found.catalog, found.schema, found.table) == ref
+    assert found.is_target
+
+
+@pytest.mark.parametrize(
+    "sql", ["COMMENT ON COLUMN col IS 'x'", "COMMENT ON COLUMN c.s.a.t.col IS 'x'"]
+)
+def test_a_comment_whose_table_cannot_be_read_is_denied(sql: str) -> None:
+    assert extract_table_refs(sql) == []  # which the access recorder relies on not raising
+    assert "scoped catalog" in unmodeled_statement_reason(sql)
+    assert unmodeled_statement_reason("COMMENT ON COLUMN s.t.col IS 'x'") is None
+
+
+@pytest.mark.parametrize(
     "sql",
     [
         "SELECT * FROM a.b.c.t",
+        "COMMENT ON COLUMN a.b.c.t.col IS 'x'",
         'SELECT * FROM a."b"."c".t',
         "SELECT * FROM a.b.c.f(1)",
         "INSERT INTO a.b.c.t VALUES (1)",

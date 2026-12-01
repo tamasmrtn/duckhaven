@@ -506,6 +506,31 @@ async def test_a_statement_whose_tables_cannot_be_seen_needs_an_open_workspace(
     assert resp.status_code == 202
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "COMMENT ON TABLE analytics.leads IS 'x'",
+        "COMMENT ON VIEW analytics.leads IS 'x'",
+        "COMMENT ON COLUMN analytics.leads.name IS 'x'",
+        "COMMENT ON COLUMN leads.name IS 'x'",
+    ],
+)
+async def test_a_comment_needs_writer(
+    authed_client, scoped_ws, connected_agent, db_session, user, sql
+):
+    ws, cat = scoped_ws
+    _grant(db_session, user, cat, "reader", table="leads")
+    await db_session.commit()
+    resp = await _run(authed_client, ws, connected_agent, sql)
+    assert resp.status_code == 403
+    assert resp.json()["error"] == "grant_denied"
+
+    _grant(db_session, user, cat, "writer")
+    await db_session.commit()
+    resp = await _run(authed_client, ws, connected_agent, sql)
+    assert resp.status_code == 202
+
+
 async def test_internal_sql_still_passes_the_scoped_check(scoped_ws, db_session, user):
     """What the platform itself dispatches must not trip the scoped refusals:
     editor autocomplete, maintenance apply, and the stats and sample probes."""

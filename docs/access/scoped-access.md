@@ -52,7 +52,7 @@ Each grant has a **tier**:
 |---|---|
 | `metadata` | See the object and `DESCRIBE` it to read its columns, but not read its rows |
 | `reader` | Everything `metadata` can, plus read rows: query, sample, and open results |
-| `writer` | Everything `reader` can, plus write and run DDL |
+| `writer` | Everything `reader` can, plus write and run DDL, `COMMENT ON` included |
 
 Two rules keep the result predictable:
 

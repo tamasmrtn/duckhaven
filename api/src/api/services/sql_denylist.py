@@ -353,6 +353,9 @@ def _check_shape(stmt: exp.Expression) -> None:
     for table in stmt.find_all(exp.Table):
         if isinstance(table.this, exp.Dot):
             raise _deny_nested_name(".".join(part.name for part in table.parts))
+    # `COMMENT ON COLUMN` of a table in a nested schema.
+    if isinstance(stmt, exp.Comment) and isinstance(stmt.this, exp.Dot):
+        raise _deny_nested_name(stmt.this.sql(dialect="duckdb"))
     if isinstance(stmt, exp.Use) and isinstance(stmt.this, exp.Table) and stmt.this.catalog:
         raise _deny_nested_name(".".join(part.name for part in stmt.this.parts))
 

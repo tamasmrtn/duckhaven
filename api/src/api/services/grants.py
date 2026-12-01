@@ -450,7 +450,9 @@ def statement_refs(stmt: exp.Expression) -> list[TableRef]:
         # An unqualified name matching a CTE alias is not a real table.
         if cat is None and schema is None and t.name in cte_names:
             continue
-        is_target = any(t is x for x in targets)
+        # A comment changes what it names. Not in `target_tables`: it is no write to
+        # the table's data, which is what lineage follows.
+        is_target = isinstance(stmt, exp.Comment) or any(t is x for x in targets)
         refs.append(
             TableRef(
                 catalog=cat,
@@ -460,6 +462,12 @@ def statement_refs(stmt: exp.Expression) -> list[TableRef]:
                 is_metadata_only=id(t) in described,
             )
         )
+    # `COMMENT ON COLUMN` names its table only as the column's qualifier.
+    if isinstance(stmt, exp.Comment) and isinstance(column := stmt.this, exp.Column):
+        if column.table:
+            refs.append(
+                TableRef(column.catalog or None, column.db or None, column.table, is_target=True)
+            )
     return refs
 
 
@@ -804,6 +812,8 @@ def unmodeled_statement_reason(sql: str, scoped_slugs: list[str] | None = None) 
     for stmt in _parse_statements(sql):
         if isinstance(stmt, exp.Command) and (verb := str(stmt.this).upper()) != "CALL":
             return _with_cause(f"This {verb} {_UNMODELED_HINT}", scoped_slugs)
+        if isinstance(stmt, exp.Comment) and not statement_refs(stmt):
+            return _with_cause(f"This COMMENT {_UNMODELED_HINT}", scoped_slugs)
     return None
 
 

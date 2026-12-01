@@ -28,7 +28,7 @@ dependencies = [
     # Re-encodes a result's Parquet as an Arrow IPC stream for
     # GET /queries/{id}/result?format=arrow (decoding only; no SQL runs in the API).
     "pyarrow>=26.0.0",
-    "authlib>=1.9.5",
+    "authlib>=1.9.10",
     "ldap3>=2.9",
     "itsdangerous>=2.0",
     "boto3>=1.43.126",
@@ -50,7 +50,7 @@ dependencies = [
     # transitively today via other tooling; declared explicitly because the import
     # path is a runtime feature, not a dev convenience.
     "pyyaml>=6.0",
-    "pydantic-ai-slim[anthropic,mistral,openai]>=2.70.0",
+    "pydantic-ai-slim[anthropic,mistral,openai]>=2.75.0",
     # Official Model Context Protocol SDK, for the governed MCP server mounted at
     # /mcp (see api/src/api/services/mcp/). Only the server half is used; the
     # client half and its httpx2 dependency come along with the distribution.

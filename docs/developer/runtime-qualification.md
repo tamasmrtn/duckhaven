@@ -24,15 +24,17 @@ DuckDB 2.0, a benchmark conclusion reversed completely, so results never carry o
    is derived per engine, but any setting a new extension changes while the lock is on still has to be allowed by
    name.
 5. **DuckLake formats.** Measure which format the runtime creates a catalog in and which formats it opens without
-   migrating. Record them as `ducklake_format` and `ducklake_formats`. Check that DuckHaven's own SQL against the
-   `ducklake_*` tables (`api/.../catalog_backends/ducklake.py`, `agent/.../runner.py`) still reads a catalog in the
-   new format.
+   migrating. Record them as `ducklake_format` and `ducklake_formats`. It must open `DUCKLAKE_CREATE_FORMAT`, which
+   every new catalog is created in, and accept it as `DUCKLAKE_VERSION` if it creates another by default. Check that
+   DuckHaven's own SQL against the `ducklake_*` tables (`api/.../catalog_backends/ducklake.py`, `agent/.../runner.py`)
+   still reads a catalog in the new format.
 6. **Across runtimes.** `make test-runtime-compat` covers six checks against the default runtime:
    - Iceberg tables written by either runtime read on the other.
    - A table either runtime creates, changes and deletes from is read and changed further by the other, on Iceberg
      and on DuckLake, including DuckLake's inlined rows and DuckHaven's maintenance statements.
-   - A DuckLake catalog the default runtime created is read and written by the new runtime without being migrated.
-   - The format of a catalog the new runtime creates, and whether the default runtime opens it, match the manifest.
+   - A DuckLake catalog either runtime creates the way DuckHaven does is read and written by both, and stays in
+     `DUCKLAKE_CREATE_FORMAT`.
+   - The format each runtime gives a catalog when it is told none, and whether the other opens it, match the manifest.
    - Result pages written on the new runtime decode on the default one.
    - Result pages written on the default runtime decode on the new one.
 
@@ -56,9 +58,9 @@ build**, including the benchmark. For a new line `N` replacing `O`:
 4. Change the defaults that name the runtime: `DEFAULT_RUNTIME` in `deploy/docker-compose.yml` and
    `deploy/docker-compose.ha.yml`, `default_runtime` and `agent_runtimes` in Terraform, and the `-duckdbN` e2e tag in
    `.github/workflows/ci.yml`. `tests/deploy/test_compose_runtimes.py` fails until they agree with the manifest.
-5. Check DuckLake. If `N` creates a format `O` can't open, then once `N` is the default, `O` agents lose any catalog
-   `N` creates. That is acceptable only because `O` is on its way out. Existing catalogs keep their format, since
-   nothing migrates them.
+5. Leave `DUCKLAKE_CREATE_FORMAT` at a format every runtime still served opens, so `O` agents keep working on new
+   catalogs. Raise it only once the last runtime that can't open the newer format is retired. Existing catalogs keep
+   their format, since nothing migrates them.
 6. In the release notes, say that the unsuffixed `:latest` and `:X.Y.Z` agent tags now mean `N`. That affects any
    static agent run from them.
 
@@ -76,7 +78,7 @@ benchmark, which was run on `v2.0.0`.
 | Unit tests | All pass. |
 | Integration tests | All pass. The two replaced-vended-secret tests skip: 2.0 has no such secret, see *vended credentials* below. Every function 2.0.1 adds is denied or reviewed. |
 | Sandbox | `verified`. With the lock on, a statement can't set `lambda_syntax`, `error_on_division_by_zero`, `enable_legacy_parser` or `allow_extension_repositories`, although `duckdb_settings()` lists only the last of them on 2.0.1. |
-| DuckLake | Creates format `1.1`, opens `1.0` and `1.1`. It opens and writes a 1.0 catalog without migrating it. 1.5 cannot open a 1.1 catalog. The dispatch gate therefore keeps 2.0 agents from creating catalogs while 1.5 is the default. DuckHaven's metadata SQL reads 1.1 unchanged: the format adds columns and a table, and renames columns only in the inlined-data tables, which DuckHaven never reads directly. |
+| DuckLake | Creates format `1.1`, opens `1.0` and `1.1`. It opens and writes a 1.0 catalog without migrating it. 1.5 cannot open a 1.1 catalog, so the API sends the format to create a catalog in (`1.0`) and the agent attaches with `DUCKLAKE_VERSION '1.0'`. That option changes nothing on a 1.0 catalog and is refused, also changing nothing, on a 1.1 one. 1.5 refuses the option itself, so the agent leaves it out there. An agent that doesn't report `ducklake_create_format` would ignore the format, so a 2.0 one may not create a catalog. DuckHaven's metadata SQL reads 1.1 unchanged: the format adds columns and a table, and renames columns only in the inlined-data tables, which DuckHaven never reads directly. |
 | Across runtimes | All pass. Each runtime reads and changes what the other wrote, on Iceberg and on a 1.0 DuckLake catalog. 2.0 inlines the rows of a small `MERGE`, which 1.5 writes to a file. |
 | End to end | All pass. The agent reports runtime `2.0`, engine `v2.0.1` and sandbox `verified`, serves a query that names it, and holds a SQL session. Auto-pick sent five queries and a session to the 1.5 agent beside it. |
 | Benchmark | Run on `v2.0.0` and not repeated on `v2.0.1`: TPC-H SF10 against 1.5.6, on an agent with 6 CPUs and 12 GiB. First reads 9% (Iceberg) and 24% (DuckLake) faster. Repeat reads equal on Iceberg, 9% faster on DuckLake. `CREATE TABLE AS` 14-26% faster, except a wide multi-join one on DuckLake, which took 85% longer because 2.0 spills at a memory limit where 1.5 doesn't. It needed about 1 GiB more. Iceberg deletes 7-12 times faster, narrow Iceberg inserts 30% slower, DuckLake DML equal. In a burst of 22 queries, 7 of 198 ran out of memory against 1 of 198. |

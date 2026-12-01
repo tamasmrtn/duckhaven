@@ -248,6 +248,10 @@ export interface RunColumn {
   format?: MetricFormat | null;
   unit?: string | null;
   currency?: string | null;
+  /** Digits after the point, from an SQL widget's formats. */
+  decimals?: number | null;
+  /** How a duration reads, from an SQL widget's formats. */
+  style?: "units" | "clock" | null;
 }
 
 /** A cell as JSON carries it. DECIMAL and wide integers arrive as strings. */
@@ -260,6 +264,8 @@ export interface ChartMeasure {
   unit?: string | null;
   currency?: string | null;
   polarity?: Polarity | null;
+  decimals?: number | null;
+  style?: "units" | "clock" | null;
 }
 
 /** Marked points, or a label at each line's last point, read from result columns. */
@@ -289,6 +295,9 @@ export interface ChartSpec {
      */
     kind: "time" | "number" | "category";
     grain?: string | null;
+    title?: string | null;
+    /** The step between ticks, on a number axis only. */
+    tick_interval?: number | null;
     /** Time values whose period the window holds only in part. */
     partial?: string[];
   } | null;
@@ -304,7 +313,17 @@ export interface ChartSpec {
   /** Series key to the colour (#rrggbb) and line style its rows give. */
   styles?: Record<string, SeriesStyle>;
   markers?: ChartMarker[];
+  /** The axis values read against: a line's y, or a bar's length. */
+  y_axis?: AxisPin | null;
   limits: { rows: number | null; series: number };
+}
+
+/** What a file fixes about a value axis; anything unset is fitted to the data. */
+export interface AxisPin {
+  title?: string | null;
+  tick_interval?: number | null;
+  min?: number | null;
+  max?: number | null;
 }
 
 export interface WidgetCompare {

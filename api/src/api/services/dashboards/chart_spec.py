@@ -7,7 +7,8 @@ styling a file can ask for is an SQL line's series colour and line style, which
 its rows give in result columns.
 
 How numbers look comes from the metric in the semantic layer (format, unit,
-currency, polarity), so revenue reads the same on every dashboard. Series keys,
+currency, polarity), so revenue reads the same on every dashboard. An SQL
+widget's columns have no metric, so its file's formats say how they read. Series keys,
 their colour slots and their styles depend on the rows a run returns, so they
 are filled in when the widget runs.
 """
@@ -25,6 +26,7 @@ from api.services.dashboards.spec import (
     SERIES_COLOURS,
     TABLE_LIMIT,
     BarWidget,
+    ColumnFormat,
     DataWidget,
     EndLabel,
     KpiWidget,
@@ -46,6 +48,10 @@ class Axis(BaseModel):
         "the query's order. An SQL line's kind follows its x column's type."
     )
     grain: str | None = None
+    title: str | None = None
+    tick_interval: float | None = Field(
+        default=None, description="The step between ticks, on a number axis only."
+    )
     partial: list[str] = Field(
         default_factory=list,
         description="Time values whose period the window holds only in part, filled when the "
@@ -60,6 +66,19 @@ class Measure(BaseModel):
     unit: str | None = None
     currency: str | None = None
     polarity: str | None = None
+    decimals: int | None = Field(default=None, description="Digits after the point, when fixed.")
+    style: Literal["units", "clock"] | None = Field(
+        default=None, description="How a duration reads: 1m 21s, or 1:21.346 as a clock."
+    )
+
+
+class ValueAxis(BaseModel):
+    """The axis values are read against: a line's y, or a bar's length."""
+
+    title: str | None = None
+    tick_interval: float | None = None
+    min: float | None = Field(default=None, description="Pinned start; otherwise fitted.")
+    max: float | None = Field(default=None, description="Pinned end; otherwise fitted.")
 
 
 class Series(BaseModel):
@@ -112,14 +131,24 @@ class ChartSpec(BaseModel):
         description="Marked points and end labels, read from result columns. A layer whose "
         "columns the result lacks is left out when the widget runs.",
     )
+    y_axis: ValueAxis | None = None
     limits: Limits
 
 
 def chart_spec(widget: DataWidget, metrics: Mapping[str, Metric] | None = None) -> ChartSpec:
     """The chart for ``widget``. ``metrics`` are its query's metric definitions."""
     if widget.query is not None:
-        return _from_query(widget, metrics or {})
-    return _from_columns(widget)
+        chart = _from_query(widget, metrics or {})
+    else:
+        chart = _from_columns(widget)
+    x_axis = getattr(widget, "x_axis", None)
+    if x_axis is not None and chart.x is not None:
+        chart.x.title = x_axis.title
+        chart.x.tick_interval = getattr(x_axis, "tick_interval", None)
+    y_axis = getattr(widget, "y_axis", None)
+    if y_axis is not None:
+        chart.y_axis = ValueAxis(**y_axis.model_dump())
+    return chart
 
 
 def _marker(marker: PointMarker | EndLabel) -> PointLayer | EndLabels:
@@ -193,15 +222,34 @@ def _from_query(widget: DataWidget, metrics: Mapping[str, Metric]) -> ChartSpec:
     return ChartSpec(type="table", y=y, limits=Limits(rows=query.limit or TABLE_LIMIT))
 
 
+def _column(name: str, fmt: ColumnFormat | None) -> Measure:
+    if fmt is None:
+        return Measure(field=name, label=name)
+    return Measure(
+        field=name,
+        label=fmt.label or name,
+        format=fmt.format,
+        unit=fmt.unit,
+        currency=fmt.currency,
+        decimals=fmt.decimals,
+        style=fmt.style,
+    )
+
+
 def _from_columns(widget: DataWidget) -> ChartSpec:
     columns = getattr(widget, "columns", None)
+    formats = widget.formats
     if isinstance(widget, KpiWidget):
-        return ChartSpec(type="kpi", y=[_measure(columns.value, None)], limits=Limits(rows=1))
+        return ChartSpec(
+            type="kpi",
+            y=[_column(columns.value, formats.get(columns.value))],
+            limits=Limits(rows=1),
+        )
     if isinstance(widget, LineWidget):
         return ChartSpec(
             type="line",
             x=Axis(field=columns.x, kind="time"),
-            y=[_measure(name, None) for name in columns.y],
+            y=[_column(name, formats.get(name)) for name in columns.y],
             series=Series(field=columns.series) if columns.series else None,
             markers=[_marker(m) for m in widget.markers],
             limits=Limits(rows=LINE_LIMIT, series=widget.series_limit),
@@ -210,7 +258,7 @@ def _from_columns(widget: DataWidget) -> ChartSpec:
         return ChartSpec(
             type="bar",
             x=Axis(field=columns.x, kind="category"),
-            y=[_measure(name, None) for name in columns.y],
+            y=[_column(name, formats.get(name)) for name in columns.y],
             orientation="horizontal",
             limits=Limits(rows=BAR_LIMIT),
         )

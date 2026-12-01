@@ -263,6 +263,86 @@ describe("ChartWidget", () => {
     expect(keys).toEqual(["0 4", null]);
   });
 
+  it("reads wait times on a clock, in clock steps", () => {
+    const event = numbered("BIGINT", [
+      ["1", 78.2],
+      ["2", 101.9],
+      ["3", 80.4],
+    ]);
+    event.chart!.y = [
+      {
+        field: "seconds",
+        label: "Wait time",
+        format: "duration",
+        style: "clock",
+        decimals: 3,
+      },
+    ];
+    const { container } = render(
+      <ChartWidget event={event} label="Wait times" />,
+    );
+
+    expect(ticks(container, "left")).toEqual([
+      "1:10",
+      "1:20",
+      "1:30",
+      "1:40",
+      "1:50",
+    ]);
+  });
+
+  it("ends a line's value axis where the file pins it, and titles both axes", () => {
+    const event = numbered("BIGINT", [
+      ["1", 78.2],
+      ["2", 101.9],
+      ["3", 80.4],
+      ["4", 79.9],
+      ["5", 80.1],
+      ["6", 80.0],
+    ]);
+    event.chart = {
+      ...event.chart!,
+      x: { field: "week", kind: "number", title: "Week", tick_interval: 2 },
+      y_axis: { title: "Wait time (s)", min: 75, max: 85 },
+    };
+    const { container } = render(
+      <ChartWidget event={event} label="Wait times" />,
+    );
+
+    expect(ticks(container, "left")).toEqual([
+      "75",
+      "77.5",
+      "80",
+      "82.5",
+      "85",
+    ]);
+    expect(xTicks(container)).toEqual(["2", "4", "6"]);
+    expect(screen.getByText("Wait time (s)")).toBeInTheDocument();
+    expect(screen.getByText("Week")).toBeInTheDocument();
+    expect(screen.getByRole("img")).toHaveAccessibleName(
+      /A line chart of Wait time \(s\) by Week/,
+    );
+  });
+
+  it("draws a few bars' value axis when the file pins it", () => {
+    const event = numbered("VARCHAR", [
+      ["South", 120],
+      ["Central", 50],
+    ]);
+    event.chart = {
+      ...event.chart!,
+      type: "bar",
+      x: { field: "week", kind: "category" },
+      orientation: "horizontal",
+      y_axis: { max: 100, tick_interval: 25 },
+    };
+    const { container } = render(<ChartWidget event={event} label="Points" />);
+
+    // No value at each bar's tip; an axis from zero to the pinned 100.
+    expect(xTicks(container)).toEqual(["0", "25", "50", "75", "100"]);
+    expect(container.querySelector(".recharts-label-list")).toBeNull();
+  });
+
   it("reads an integer axis without thousands separators", () => {
     const { container } = render(
       <ChartWidget

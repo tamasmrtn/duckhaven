@@ -50,27 +50,33 @@ _CURRENCY_CODE = re.compile(r"^[A-Z]{3}$")
 
 
 def presentation_problem(
-    fmt: str | None, unit: str | None, currency: str | None, polarity: str | None
+    fmt: str | None,
+    unit: str | None,
+    currency: str | None,
+    polarity: str | None,
+    *,
+    noun: str = "metric",
 ) -> str | None:
     """Why these display settings cannot go together, or None when they can.
 
     The one rule set for every path a definition arrives by, so the REST API and
-    the importers cannot disagree about what a metric may say about itself.
+    the importers cannot disagree about what a metric may say about itself. A
+    dashboard's SQL column follows the same rules, named by ``noun``.
     """
     if fmt is not None and fmt not in METRIC_FORMATS:
         return f"Unknown format {fmt!r}; use one of {', '.join(METRIC_FORMATS)}."
     if polarity is not None and polarity not in POLARITIES:
         return f"Unknown polarity {polarity!r}; use one of {', '.join(POLARITIES)}."
     if fmt == "currency" and currency is None:
-        return "A currency metric needs a currency: an ISO 4217 code, such as EUR."
+        return f"A currency {noun} needs a currency: an ISO 4217 code, such as EUR."
     if currency is not None:
         if fmt != "currency":
-            return "A currency belongs only to a metric whose format is currency."
+            return f"A currency belongs only to a {noun} whose format is currency."
         if not _CURRENCY_CODE.match(currency):
             return f"{currency!r} is not an ISO 4217 code; use three capital letters, such as EUR."
     if unit is not None:
         if fmt not in (None, "number"):
-            return f"A unit belongs only to a plain number; a {fmt} metric shows its own."
+            return f"A unit belongs only to a plain number; a {fmt} {noun} shows its own."
         if not unit.strip() or len(unit) > MAX_UNIT_LENGTH:
             return f"A unit is 1 to {MAX_UNIT_LENGTH} characters, such as 'orders'."
     return None

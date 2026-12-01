@@ -1243,6 +1243,13 @@ def _weeks_drawn(
     types: tuple[str, ...] = ("BIGINT", "VARCHAR", "DOUBLE"),
 ):
     """The chart and notes a view sends for an SQL line over weeks."""
+    rows = _grid(stores) if rows is None else rows
+    _, _, chart, notes = _drawn_all(widget, rows, names, types)
+    return chart, notes
+
+
+def _drawn_all(widget: dict, rows: list[list], names: tuple[str, ...], types: tuple[str, ...]):
+    """The columns, rows, chart and notes a view sends for an SQL widget."""
     from api.schemas.query import ColumnSchemaOut, RowsPageOut
     from api.services.dashboards.chart_spec import chart_spec
     from api.services.dashboards.spec import DashboardSpec
@@ -1251,7 +1258,6 @@ def _weeks_drawn(
         {"version": 1, "name": "d", "title": "D", "rows": [{"widgets": [widget]}]}
     )
     parsed = spec.rows[0].widgets[0]
-    rows = _grid(stores) if rows is None else rows
     page = RowsPageOut(
         rows=[dict(zip(names, row, strict=True)) for row in rows],
         columns=list(names),
@@ -1259,8 +1265,146 @@ def _weeks_drawn(
         total=len(rows),
         column_schema=[ColumnSchemaOut(name=n, type=t) for n, t in zip(names, types, strict=True)],
     )
-    _, _, chart, notes = run_service.drawn(parsed, chart_spec(parsed), page)
-    return chart, notes
+    return run_service.drawn(parsed, chart_spec(parsed), page)
+
+
+WAIT_TIME = {"label": "Wait time", "format": "duration", "style": "clock", "decimals": 3}
+
+SPANS = [[1, "ROM", 79.0], [2, "ROM", 85.0], [3, "ROM", 101.0], [1, "MAD", 120.0]]
+
+
+def test_a_lines_axes_reach_its_chart():
+    chart, notes = _weeks_drawn(
+        {
+            **STORES,
+            "x_axis": {"title": "Week", "tick_interval": 1},
+            "y_axis": {"title": "Wait time", "min": 75, "max": 125, "tick_interval": 5},
+        },
+        rows=SPANS,
+    )
+
+    assert (chart.x.title, chart.x.tick_interval) == ("Week", 1)
+    assert chart.y_axis.model_dump() == {
+        "title": "Wait time",
+        "tick_interval": 5,
+        "min": 75,
+        "max": 125,
+    }
+    assert notes == []
+
+
+@pytest.mark.parametrize(
+    ("y_axis", "note"),
+    [
+        ({"min": 80, "max": 100}, "3 points fall outside the y axis (80 to 100) and are cut off."),
+        ({"min": 80}, "1 point falls outside the y axis (from 80) and is cut off."),
+        ({"max": 100}, "2 points fall outside the y axis (up to 100) and are cut off."),
+    ],
+)
+def test_points_past_a_pinned_y_axis_are_counted(y_axis, note):
+    _, notes = _weeks_drawn({**STORES, "y_axis": y_axis}, rows=SPANS)
+    assert notes == [note]
+
+
+def test_only_the_series_drawn_count_against_a_pinned_axis():
+    """A series past the limit is not drawn, so it is not cut off either."""
+    _, notes = _weeks_drawn(
+        {**STORES, "series_limit": 1, "y_axis": {"max": 100}}, rows=SPANS[:2] + SPANS[3:]
+    )
+    assert notes == ["Showing the 1 largest of 2 series; the table view has them all."]
+
+
+def test_bars_past_a_pinned_max_are_cut_short():
+    widget = {
+        "id": "t",
+        "type": "bar",
+        "title": "T",
+        "sql": "SELECT region, points FROM totals",
+        "columns": {"x": "region", "y": ["points"]},
+        "y_axis": {"max": 100},
+    }
+    *_, notes = _drawn_all(
+        widget, [["South", 120], ["Central", 50]], ("region", "points"), ("VARCHAR", "BIGINT")
+    )
+    assert notes == ["1 bar runs past the y axis's max of 100 and is cut short."]
+
+
+def test_a_tick_interval_needs_a_number_axis():
+    chart, notes = _weeks_drawn(
+        {**STORES, "x_axis": {"tick_interval": 5}},
+        rows=[["2026-03-01", "ROM", 80.0]],
+        types=("DATE", "VARCHAR", "DOUBLE"),
+    )
+
+    assert chart.x.tick_interval is None
+    assert notes == [
+        "x_axis.tick_interval spaces a number axis; week draws as time, so it is left out."
+    ]
+
+
+def test_a_tick_interval_too_fine_to_draw_gives_way():
+    chart, notes = _weeks_drawn(
+        {**STORES, "x_axis": {"tick_interval": 0.1}, "y_axis": {"tick_interval": 0.01}},
+        rows=[[1, "ROM", 80.0], [71, "ROM", 100.0]],
+    )
+
+    assert (chart.x.tick_interval, chart.y_axis.tick_interval) == (None, None)
+    assert notes == [
+        "x_axis.tick_interval 0.1 would put 700 ticks on the axis; past 50 it is left out.",
+        "y_axis.tick_interval 0.01 would put 2,000 ticks on the axis; past 50 it is left out.",
+    ]
+
+
+def test_an_sql_widgets_formats_reach_its_chart_and_its_columns():
+    widget = {
+        **STORES,
+        "formats": {"seconds": WAIT_TIME, "store": {"label": "Store"}, "gone": {"decimals": 1}},
+    }
+    columns, _, chart, notes = _drawn_all(
+        widget, [[1, "ROM", 81.346]], ("week", "store", "seconds"), ("BIGINT", "VARCHAR", "DOUBLE")
+    )
+
+    assert chart.y[0].model_dump(exclude_none=True) == {"field": "seconds", **WAIT_TIME}
+    assert columns == [
+        {"name": "week", "type": "BIGINT", "role": "dimension"},
+        {"name": "store", "type": "VARCHAR", "role": "dimension", "label": "Store"},
+        {
+            "name": "seconds",
+            "type": "DOUBLE",
+            "role": "measure",
+            "label": "Wait time",
+            "format": "duration",
+            "unit": None,
+            "currency": None,
+            "decimals": 3,
+            "style": "clock",
+        },
+    ]
+    assert notes == ["formats names gone, which the result does not have."]
+
+
+def test_an_sql_tables_columns_read_as_its_formats_say():
+    """A table draws no measures, so each column carries its own format."""
+    widget = {
+        "id": "t",
+        "type": "table",
+        "title": "T",
+        "sql": "SELECT region, share FROM shares",
+        "formats": {"share": {"label": "Share", "format": "percent", "decimals": 1}},
+    }
+    columns, *_ = _drawn_all(widget, [["South", 0.125]], ("region", "share"), ("VARCHAR", "DOUBLE"))
+
+    assert columns == [
+        {"name": "region", "type": "VARCHAR", "role": None},
+        {
+            "name": "share",
+            "type": "DOUBLE",
+            "role": None,
+            "label": "Share",
+            "format": "percent",
+            "decimals": 1,
+        },
+    ]
 
 
 def test_a_line_draws_as_many_series_as_its_limit_allows():

@@ -263,6 +263,90 @@ def test_a_series_limit_needs_series_to_limit(widget, message):
     assert any(message in m for m in errors(doc(widget)))
 
 
+WAIT_TIME = {"label": "Wait time", "format": "duration", "style": "clock", "decimals": 3}
+
+
+def test_an_sql_widget_says_how_its_columns_read():
+    spec = DashboardSpec.model_validate(doc(_stores(formats={"seconds": WAIT_TIME})))
+    fmt = spec.rows[0].widgets[0].formats["seconds"]
+    assert (fmt.label, fmt.format, fmt.style, fmt.decimals) == ("Wait time", "duration", "clock", 3)
+
+
+@pytest.mark.parametrize(
+    ("fmt", "message"),
+    [
+        (
+            {"style": "clock"},
+            "style says how a duration reads, so the column needs format: duration",
+        ),
+        ({"format": "duration", "decimals": 3}, "add style: clock, or leave decimals out"),
+        ({"format": "bytes", "decimals": 1}, "Bytes pick their own unit and decimals"),
+        ({"format": "number", "decimals": 7}, "less than or equal to 6"),
+        ({"format": "currency"}, "A currency column needs a currency"),
+        ({"format": "percent", "unit": "pts"}, "a percent column shows its own"),
+        ({"format": "money"}, "Input should be 'number'"),
+        ({"label": "x" * 61}, "at most 60 characters"),
+        ({"colour": "red"}, "Extra inputs are not permitted"),
+    ],
+)
+def test_column_formats_are_checked(fmt, message):
+    assert any(message in m for m in errors(doc(_stores(formats={"seconds": fmt}))))
+
+
+def test_a_query_widget_takes_its_format_from_its_metric():
+    widget = {**kpi(), "formats": {"revenue": {"decimals": 1}}}
+    assert any(
+        "formats is for SQL widgets; a query widget's columns follow their metrics" in m
+        for m in errors(doc(widget))
+    )
+
+
+def _bar(**changes):
+    return {
+        "id": "w",
+        "type": "bar",
+        "title": "W",
+        "sql": "select 1",
+        "columns": {"x": "region", "y": ["points"]},
+        **changes,
+    }
+
+
+def test_a_line_titles_its_axes_and_pins_its_y_range():
+    widget = _stores(
+        x_axis={"title": "Week", "tick_interval": 5},
+        y_axis={"title": "Wait time", "min": 75, "max": 110, "tick_interval": 5},
+    )
+    line = DashboardSpec.model_validate(doc(widget)).rows[0].widgets[0]
+    assert (line.x_axis.title, line.y_axis.min, line.y_axis.max) == ("Week", 75, 110)
+
+
+@pytest.mark.parametrize(
+    ("widget", "message"),
+    [
+        (_stores(y_axis={"min": 100, "max": 80}), "y_axis min (100) must be below its max (80)"),
+        (_stores(y_axis={"min": 80, "max": 80}), "must be below its max"),
+        (_stores(x_axis={"tick_interval": 0}), "greater than 0"),
+        (_stores(x_axis={"title": ""}), "at least 1 character"),
+        (_bar(y_axis={"min": 0, "max": 100}), "A bar starts at zero"),
+        (_bar(y_axis={"max": 0}), "greater than 0"),
+        (_bar(x_axis={"tick_interval": 5}), "Extra inputs are not permitted"),
+        (
+            {
+                "id": "w",
+                "type": "line",
+                "title": "W",
+                "x_axis": {"tick_interval": 5},
+                "query": {"model": "o", "metrics": ["a"], "grain": "day"},
+            },
+            "a query line's x is time",
+        ),
+    ],
+)
+def test_axes_are_checked(widget, message):
+    assert any(message in m for m in errors(doc(widget)))
+
+
 PROMO = {"when": "on_promotion", "size": "discount", "tooltip": ["discount"]}
 END = {"at": "last", "label": "code"}
 

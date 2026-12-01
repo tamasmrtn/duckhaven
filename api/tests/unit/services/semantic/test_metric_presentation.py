@@ -43,3 +43,13 @@ def test_sound_settings_pass(fmt, unit, currency, polarity):
 )
 def test_unsound_settings_say_what_is_wrong(fmt, unit, currency, polarity, fragment):
     assert fragment in presentation_problem(fmt, unit, currency, polarity)
+
+
+def test_the_rules_can_name_what_they_are_about():
+    """A dashboard's SQL column takes the same display rules as a metric."""
+    assert presentation_problem("currency", None, None, None, noun="column") == (
+        "A currency column needs a currency: an ISO 4217 code, such as EUR."
+    )
+    assert "a percent column shows its own" in presentation_problem(
+        "percent", "points", None, None, noun="column"
+    )

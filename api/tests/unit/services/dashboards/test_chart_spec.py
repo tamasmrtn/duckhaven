@@ -58,6 +58,9 @@ def test_a_kpi_shows_one_measure_with_its_metric_presentation():
         "unit": None,
         "currency": "EUR",
         "polarity": "up_good",
+        # A metric fixes no decimals and no duration style; only an SQL column's format can.
+        "decimals": None,
+        "style": None,
     }
 
 
@@ -72,6 +75,8 @@ def test_a_line_plots_time_and_splits_by_its_dimension():
         "field": "month",
         "kind": "time",
         "grain": "month",
+        "title": None,
+        "tick_interval": None,
         "partial": [],
     }
     assert chart.series.field == "region"

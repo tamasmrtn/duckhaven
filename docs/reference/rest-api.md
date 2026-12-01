@@ -818,17 +818,20 @@ parameters it `applied`, and the ones `skipped`, each with a `reason`:
 
 An answered widget also has:
 
-- `rows`: its `columns`, each with a `name`, a `type`, a `role` (`time`, `dimension` or `measure`) and, for a
-  measure, its `label`, `format`, `unit` and `currency`; `data`, one array per row in column order; `truncated`, `true`
-  when the query returned more rows than the widget reads; and the `query_id` that answered it, in History. A line's
-  rows come oldest first on a time axis and smallest first on a number axis, with a missing value last. Other rows
-  come in the order their query returned them.
+- `rows`: its `columns`, each with a `name`, a `type`, a `role` (`time`, `dimension` or `measure`) and, for a measure,
+  its `label`, `format`, `unit` and `currency`; `data`, one array per row in column order; `truncated`, `true` when the
+  query returned more rows than the widget reads; and the `query_id` that answered it, in History. A line's rows come
+  oldest first on a time axis and smallest first on a number axis, with a missing value last. Other rows come in the
+  order their query returned them. A column an SQL widget's `formats` names carries what the file sets; `decimals` and
+  `style` appear only when set.
 - `chart`: what to draw. `type`, the `x` axis, the `y` measures, the `series` field with the `keys` to draw in name
   order, `stack`, `orientation` and `limits`. `colors` maps each key to a colour slot from 0 to 7. `styles` maps a key
   to the `color` (`#rrggbb`) and `dash` (`solid` or `dotted`) its rows gave, and a key in neither draws grey. `markers`
   lists point layers and end labels, each naming its columns. The `x` axis has a `kind`: `time`, `number` or `category`,
   which for an SQL line follows its column's type. It also has the `partial` time values, whose period the window holds
-  only in part, and a partial period is also named in `warnings`.
+  only in part, and a partial period is also named in `warnings`. The `x` axis's `title` and `tick_interval`, and
+  `y_axis` with its `title`, `tick_interval`, `min` and `max`, are what the file set; a `tick_interval` the run left out
+  is `null`.
 - `compare`, for a `kpi` with `compare`: `current`, `previous`, `delta`, `delta_pct`, `good` (`true`, `false`, or
   `null` when the metric's polarity is neutral or nothing changed) and `window_text`.
 - `cache` (`hit`, `miss`, `bypass` or `ineligible`), the `sql` that ran, `warnings`, `timing` with `elapsed_ms`

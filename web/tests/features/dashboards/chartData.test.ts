@@ -137,7 +137,13 @@ describe("chartData", () => {
         layer: 0,
         label: "Promotion",
         r: 3,
-        details: [{ name: "discount", value: 2 }],
+        details: [
+          {
+            name: "discount",
+            value: 2,
+            format: { name: "discount", type: "DOUBLE", role: null },
+          },
+        ],
       },
     ]);
     expect(marks.get("s0")?.get("2")?.[0].r).toBe(6);

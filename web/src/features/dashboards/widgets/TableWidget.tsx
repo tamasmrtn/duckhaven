@@ -87,7 +87,9 @@ export function TableWidget({
                       numeric(c) ? "text-right tabular-nums" : "text-left",
                     )}
                   >
-                    {c.role === "measure"
+                    {c.role === "measure" ||
+                    c.format != null ||
+                    c.decimals != null
                       ? formatValue(row[j] ?? null, c)
                       : c.role === "time" || TIME.test(c.type ?? "")
                         ? formatTime(row[j] ?? null)

@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import duckdb
+import pytest
 
 from agent.executor.plan import parse_explain, parse_profile
 from agent.executor.runner import run_query_sync
@@ -211,3 +212,27 @@ def test_both_profile_shapes_yield_the_same_summary():
     two_zero, _ = parse_profile(CANNED_PROFILE_2_0)
     for field in ("latency_ms", "cpu_time_ms", "rows_returned", "peak_memory_bytes", "spill_bytes"):
         assert getattr(one_five, field) == getattr(two_zero, field), field
+
+
+@pytest.mark.parametrize("source", ["file", "native"])
+def test_only_a_scan_named_after_its_file_reader_counts_rows_per_thread(
+    tmp_path: Path, source: str
+):
+    """What the profile view's *rows read* relies on (``isThreadInflated`` in
+    ``web/src/features/worksheet/profile/highlights.ts``): a scan's figure is rows x
+    threads if, and only if, it lists the files it read and isn't named ``TABLE_SCAN``."""
+    rows, threads = 200_000, 4
+    parquet = tmp_path / "t.parquet"
+    with duckdb.connect(config={"threads": threads}) as conn:
+        conn.execute(f"CREATE TABLE t AS SELECT i FROM range({rows}) r(i)")
+        conn.execute(f"COPY t TO '{parquet}' (ROW_GROUP_SIZE 10000)")
+        relation = f"'{parquet}'" if source == "file" else "t"
+        sql = f"SELECT sum(i) FROM {relation}"
+        out = tmp_path / "out.parquet"
+        stats = run_query_sync(sql, out, memory_bytes=1 << 30, threads=threads, conn=conn)
+    nodes = [stats["profile"]["tree"]]
+    while (node := nodes.pop())["type"] != "TABLE_SCAN":
+        nodes += node["children"]
+
+    inflated = node["name"] != "TABLE_SCAN" and "Total Files Read" in node["extra_info"]
+    assert node["rows_scanned"] == (rows * threads if inflated else rows)

@@ -116,12 +116,10 @@ Open items. These don't block beta, since beta agents are only used when named, 
   the API's unit tests fail 15 times, in three places. A `PIVOT` without an `IN` list is one statement where 1.5 has
   two, and a row-returning `PRAGMA` is no longer typed `SELECT`, so both are refused. 2.0.1 also marks common
   functions such as `date_trunc` and `+` as consistent only within a query, so the result cache refuses them.
-- **Rows read in a profile is wrong.** A 1.5 file scan counts its rows once per thread, so the profile view divides by
-  the thread count. A 2.0 scan reports the rows it really read and is still divided, which understates it. The view
-  recognizes a file scan by the missing `Table`, which a DuckLake scan has, so on 1.5 a DuckLake scan is overstated.
 - **More memory for wide joins.** See the benchmark. A statement that just fits in memory on 1.5 can spill on 2.0.
 
 Checked on 2.0.1 and unchanged from 1.5: `information_schema.columns` still returns a placeholder for an Iceberg table
 that the connection has not read, and DuckHaven still has to use `DESCRIBE`. Changed from 1.5: the profile has row-group
-counters (`row_groups_scanned`, `total_row_groups_to_scan`), and a scan's row count falls with the filter. DuckHaven
-shows neither yet.
+counters (`row_groups_scanned`, `total_row_groups_to_scan`), which DuckHaven doesn't show yet. A scan also reports the
+rows it really read, where a 1.5 file scan counts them once per thread. The profile view divides only the 1.5 figure,
+and tells the two apart by the scan's name: 2.0 names every scan `TABLE_SCAN`.

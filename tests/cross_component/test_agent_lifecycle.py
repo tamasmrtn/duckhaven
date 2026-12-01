@@ -9,6 +9,8 @@ import stat
 
 import pytest
 
+from duckhaven_shared.runtimes import DEFAULT_RUNTIME_ID
+
 pytestmark = pytest.mark.cross_component
 
 
@@ -22,10 +24,10 @@ async def test_agent_registers_and_reports_capabilities(healthy_agent) -> None:
     assert caps["cores"] >= 1
     # The agent's runtime survives the round trip: reported over the control
     # channel, judged by the API, and served back to the picker.
-    assert caps["runtime_id"] == "1.5"
-    assert caps["engine_version"].startswith("v1.5.")
+    assert caps["runtime_id"] == DEFAULT_RUNTIME_ID
+    assert caps["engine_version"].startswith(f"v{DEFAULT_RUNTIME_ID}.")
     assert caps["sandbox"] in ("verified", "disabled")
-    assert healthy_agent["runtime"]["id"] == "1.5"
+    assert healthy_agent["runtime"]["id"] == DEFAULT_RUNTIME_ID
     assert healthy_agent["runtime"]["state"] == "ok"
 
 

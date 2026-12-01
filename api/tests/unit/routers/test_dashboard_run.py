@@ -36,6 +36,7 @@ from api.services.agent_registry import registry
 from api.services.dashboards import run as run_service
 from api.services.semantic.timespec import today_in
 from duckhaven_shared.protocol import Frame, FrameType
+from duckhaven_shared.runtimes import DEFAULT_RUNTIME_ID
 
 from . import test_dashboards
 from .test_dashboards import _member, _sign_in
@@ -313,7 +314,7 @@ async def _agent(
         name=f"dash-{uuid.uuid4().hex[:6]}",
         status="healthy",
         capabilities={
-            "duckdb_version": "1.5.5",
+            "duckdb_version": f"{DEFAULT_RUNTIME_ID}.1",
             "extensions": ["httpfs", "iceberg"],
             "protocol_features": list(features),
             "timezone": "UTC",

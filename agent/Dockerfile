@@ -2,7 +2,8 @@
 # -dev keeps a shell for the build; runtime below is distroless. Pinned by
 # digest since :latest rebuilds continuously (tracked by Dependabot). The tag
 # also follows new Python minors: check `python --version` of a bumped digest,
-# since every compiled dependency needs wheels for that minor first.
+# since every compiled dependency needs wheels for that minor first. DuckDB 1.5
+# has none past 3.14, so the digest stays on 3.14 while its runtime is built.
 FROM cgr.dev/chainguard/python:latest-dev@sha256:48431f8d4bc6837b375af28570a4b0245410360b56d5633768de5490bbc283e4 AS builder
 USER root
 
@@ -35,7 +36,7 @@ RUN uv sync --frozen --no-dev --no-editable --package duckhaven-agent
 # extension set. The default runtime's DuckDB is the one uv.lock resolved above;
 # any other runtime overrides it here from its hash-locked pin, deliberately AFTER
 # the frozen sync so every other dependency stays exactly as locked.
-ARG DUCKHAVEN_RUNTIME=1.5
+ARG DUCKHAVEN_RUNTIME=2.0
 ARG DUCKHAVEN_APP_VERSION=0.0.0-dev
 COPY agent/runtimes agent/runtimes
 RUN if [ -f "agent/runtimes/${DUCKHAVEN_RUNTIME}.txt" ]; then \
@@ -84,7 +85,7 @@ COPY --chown=65532:65532 --from=builder /home/duckhaven/.duckdb /home/duckhaven/
 
 # The runtime identity the agent reports (see install_runtime.py).
 COPY --chown=65532:65532 --from=builder /app/runtime.json /app/runtime.json
-ARG DUCKHAVEN_RUNTIME=1.5
+ARG DUCKHAVEN_RUNTIME=2.0
 LABEL org.duckhaven.runtime="${DUCKHAVEN_RUNTIME}"
 
 # Pre-created in the builder stage (see comment there) — no shell here to mkdir/chown.

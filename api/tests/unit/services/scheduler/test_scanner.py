@@ -20,6 +20,7 @@ from api.services.agent_registry import registry
 from api.services.auth import hash_password
 from api.services.scheduler import scanner as scheduler_mod
 from api.services.scheduler.scanner import run_cycle, run_tick, scheduler_leadership
+from duckhaven_shared.runtimes import DEFAULT_RUNTIME_ID
 
 
 class FakeWS:
@@ -751,7 +752,10 @@ async def test_parked_run_dispatches_when_the_agent_registers(session_factory, e
     # instance's report, and binding only happens once there is a new one.
     async with session_factory() as db:
         fresh = await db.get(Agent, agent_id)
-        fresh.capabilities = {"duckdb_version": "1.5.5", "extensions": ["httpfs", "iceberg"]}
+        fresh.capabilities = {
+            "duckdb_version": f"{DEFAULT_RUNTIME_ID}.1",
+            "extensions": ["httpfs", "iceberg"],
+        }
         await db.commit()
         registry.register(fresh.id, FakeWS())  # type: ignore[arg-type]
         bound = await bind_scheduled_work(db, fresh)

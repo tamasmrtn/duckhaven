@@ -4,9 +4,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from httpx import AsyncClient
 
+from api.config import settings
 from api.models.agent import Agent
 from api.models.user import Credential, User
 from api.services.auth import hash_password
+from duckhaven_shared.runtimes import DEFAULT_RUNTIME_ID
 
 
 @pytest.fixture
@@ -758,13 +760,13 @@ async def test_a_restricted_new_agent_is_hidden_from_others(
 
 @pytest.fixture
 def more_runtimes(monkeypatch):
-    """A beta and a deprecated runtime alongside the real default."""
+    """A beta, a deprecated and a retired runtime alongside the real ones."""
     from dataclasses import replace
 
     from duckhaven_shared import runtimes
 
     base = runtimes.RUNTIMES["1.5"]
-    for rid, status in (("2.0", "beta"), ("1.4", "deprecated"), ("1.3", "retired")):
+    for rid, status in (("2.1", "beta"), ("1.4", "deprecated"), ("1.3", "retired")):
         monkeypatch.setitem(
             runtimes.RUNTIMES,
             rid,
@@ -795,12 +797,36 @@ async def test_new_compute_runs_the_default_runtime_unless_told_otherwise(
     assert resp.status_code == 202
     body = resp.json()
     assert body["runtime"] == {
-        "id": "1.5",
-        "display_name": "DuckDB 1.5",
+        "id": DEFAULT_RUNTIME_ID,
+        "display_name": f"DuckDB {DEFAULT_RUNTIME_ID}",
         "status": "ga",
         "state": "pending",
         "default": True,
     }
+    assert provisioned_images[-1].endswith(f"-duckdb{DEFAULT_RUNTIME_ID}")
+
+
+@pytest.mark.parametrize("runtime_id", ["1.5", "2.0"])
+async def test_either_supported_runtime_needs_no_opt_in(
+    admin_client: AsyncClient, elastic_enabled, provisioned_images, runtime_id
+):
+    resp = await admin_client.post(
+        "/admin/agents/elastic", json={"cpu": 1, "memory_gb": 4, "runtime_id": runtime_id}
+    )
+    assert resp.status_code == 202
+    assert resp.json()["runtime"]["status"] == "ga"
+    assert resp.json()["runtime"]["default"] is (runtime_id == DEFAULT_RUNTIME_ID)
+    assert provisioned_images[-1].endswith(f"-duckdb{runtime_id}")
+
+
+async def test_new_compute_runs_an_older_line_kept_as_the_default(
+    admin_client: AsyncClient, elastic_enabled, provisioned_images, monkeypatch
+):
+    monkeypatch.setattr(settings, "default_runtime", "1.5")
+    resp = await admin_client.post("/admin/agents/elastic", json={"cpu": 1, "memory_gb": 4})
+    assert resp.status_code == 202
+    assert resp.json()["runtime"]["id"] == "1.5"
+    assert resp.json()["runtime"]["default"] is True
     assert provisioned_images[-1].endswith("-duckdb1.5")
 
 
@@ -808,20 +834,20 @@ async def test_a_beta_runtime_needs_an_explicit_opt_in(
     admin_client: AsyncClient, db_session, elastic_enabled, more_runtimes, provisioned_images
 ):
     refused = await admin_client.post(
-        "/admin/agents/elastic", json={"cpu": 1, "memory_gb": 4, "runtime_id": "2.0"}
+        "/admin/agents/elastic", json={"cpu": 1, "memory_gb": 4, "runtime_id": "2.1"}
     )
     assert refused.status_code == 422
     assert refused.json()["error"] == "runtime_beta"
 
     resp = await admin_client.post(
         "/admin/agents/elastic",
-        json={"cpu": 1, "memory_gb": 4, "runtime_id": "2.0", "allow_beta": True},
+        json={"cpu": 1, "memory_gb": 4, "runtime_id": "2.1", "allow_beta": True},
     )
     assert resp.status_code == 202
-    assert resp.json()["runtime"]["id"] == "2.0"
-    assert provisioned_images[-1].endswith("-duckdb2.0")
+    assert resp.json()["runtime"]["id"] == "2.1"
+    assert provisioned_images[-1].endswith("-duckdb2.1")
     agent = await db_session.get(Agent, uuid.UUID(resp.json()["id"]))
-    assert agent.requested_runtime_id == "2.0"
+    assert agent.requested_runtime_id == "2.1"
 
 
 @pytest.mark.parametrize(
@@ -843,9 +869,9 @@ async def test_compute_options_offer_only_runtimes_open_to_new_compute(
     admin_client: AsyncClient, more_runtimes
 ):
     body = (await admin_client.get("/admin/agents/compute-options")).json()
-    assert body["default_runtime"] == "1.5"
-    assert [r["id"] for r in body["runtimes"]] == ["1.5", "2.0"]
-    default = body["runtimes"][0]
+    assert body["default_runtime"] == DEFAULT_RUNTIME_ID
+    assert {r["id"] for r in body["runtimes"]} == {"1.5", "2.0", "2.1"}
+    (default,) = [r for r in body["runtimes"] if r["id"] == DEFAULT_RUNTIME_ID]
     assert default["default"] is True
     assert "ducklake" in default["extensions"]
 
@@ -854,12 +880,12 @@ async def test_the_add_agent_snippet_follows_the_chosen_runtime(
     admin_client: AsyncClient, more_runtimes
 ):
     default = (await admin_client.post("/admin/agents/bootstrap")).json()
-    assert default["runtime_id"] == "1.5"
-    assert default["agent_image"].endswith("-duckdb1.5")
+    assert default["runtime_id"] == DEFAULT_RUNTIME_ID
+    assert default["agent_image"].endswith(f"-duckdb{DEFAULT_RUNTIME_ID}")
 
-    beta = (await admin_client.post("/admin/agents/bootstrap", json={"runtime_id": "2.0"})).json()
-    assert beta["runtime_id"] == "2.0"
-    assert beta["agent_image"].endswith("-duckdb2.0")
+    beta = (await admin_client.post("/admin/agents/bootstrap", json={"runtime_id": "2.1"})).json()
+    assert beta["runtime_id"] == "2.1"
+    assert beta["agent_image"].endswith("-duckdb2.1")
 
 
 async def test_restart_keeps_the_runtime_and_refuses_a_retired_one(
@@ -880,13 +906,13 @@ async def test_restart_keeps_the_runtime_and_refuses_a_retired_one(
             terminated_at=datetime.now(tz=UTC),
         )
 
-    kept, retired = terminated("2.0"), terminated("1.3")
+    kept, retired = terminated("2.1"), terminated("1.3")
     db_session.add_all([kept, retired])
     await db_session.commit()
 
     resp = await admin_client.post(f"/admin/agents/{kept.id}/restart")
     assert resp.status_code == 202
-    assert provisioned_images[-1].endswith("-duckdb2.0")
+    assert provisioned_images[-1].endswith("-duckdb2.1")
     await db_session.refresh(kept)
     # The previous instance's report says nothing about the next one.
     assert kept.capabilities is None
@@ -901,9 +927,10 @@ async def test_runtimes_are_listed_for_any_signed_in_user(admin_client: AsyncCli
     assert resp.status_code == 200
     by_id = {r["id"]: r for r in resp.json()}
     # Retired ones included, so an agent still running one can be labelled.
-    assert set(by_id) == {"1.5", "2.0", "1.4", "1.3"}
-    assert by_id["1.5"]["default"] is True
-    assert by_id["2.0"]["status"] == "beta"
+    assert set(by_id) == {"1.5", "2.0", "2.1", "1.4", "1.3"}
+    assert [r["id"] for r in resp.json() if r["default"]] == [DEFAULT_RUNTIME_ID]
+    assert by_id["1.5"]["status"] == by_id["2.0"]["status"] == "ga"
+    assert by_id["2.1"]["status"] == "beta"
 
 
 # ── Status from presence, not from the stored column ─────────────────────────

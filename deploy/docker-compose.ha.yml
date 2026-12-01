@@ -68,7 +68,7 @@ x-api-base: &api-base
     AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
     AGENT_BOOTSTRAP_TOKEN: ${AGENT_BOOTSTRAP_TOKEN:-dh_boot_localdev_seed}
     # See docker-compose.yml: the runtime and image tag agents are resolved at.
-    DEFAULT_RUNTIME: ${DEFAULT_RUNTIME:-1.5}
+    DEFAULT_RUNTIME: ${DEFAULT_RUNTIME:-2.0}
     AGENT_IMAGE_TAG: ${DUCKHAVEN_IMAGE_TAG:-latest}
     COOKIE_SECURE: ${COOKIE_SECURE:-false}
     # Every request reaches the replicas through Caddy, which sets
@@ -339,7 +339,7 @@ services:
     # The default runtime's image (a DuckDB line plus its extensions), named
     # explicitly so the bundled agent and the API's DEFAULT_RUNTIME change together,
     # and only when .env says so.
-    image: ghcr.io/tamasmrtn/duckhaven-agent:${DUCKHAVEN_IMAGE_TAG:-latest}-duckdb${DEFAULT_RUNTIME:-1.5}
+    image: ghcr.io/tamasmrtn/duckhaven-agent:${DUCKHAVEN_IMAGE_TAG:-latest}-duckdb${DEFAULT_RUNTIME:-2.0}
     restart: unless-stopped
     mem_limit: ${AGENT_MEM_LIMIT:-4g}
     # Sandbox hardening, identical to the dev compose file. Because the API

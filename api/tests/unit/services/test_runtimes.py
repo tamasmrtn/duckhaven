@@ -18,8 +18,8 @@ _BASE = runtimes.RUNTIMES["1.5"]
 
 @pytest.fixture
 def extra_runtimes(monkeypatch):
-    """A beta, a deprecated and a retired runtime next to the real 1.5."""
-    for rid, status in (("2.0", "beta"), ("1.4", "deprecated"), ("1.3", "retired")):
+    """A beta, a deprecated and a retired runtime next to the real ones."""
+    for rid, status in (("2.1", "beta"), ("1.4", "deprecated"), ("1.3", "retired")):
         monkeypatch.setitem(
             runtimes.RUNTIMES,
             rid,
@@ -75,7 +75,7 @@ def test_the_deprecated_override_applies_to_the_default_runtime_only(monkeypatch
     monkeypatch.setattr(settings, "agent_image", "localhost/agent:bench")
     monkeypatch.setattr(settings, "agent_image_tag", "ci")
     assert svc.image_for(settings.default_runtime) == "localhost/agent:bench"
-    assert svc.image_for("2.0").endswith(":ci-duckdb2.0")
+    assert svc.image_for("1.5").endswith(":ci-duckdb1.5")
 
 
 # ── resolve ───────────────────────────────────────────────────────────────────
@@ -107,8 +107,9 @@ def test_a_runtime_on_the_wrong_duckdb_line_is_unrecognized():
     assert svc.resolve(_agent(_caps("1.5", "v2.0.0"))).state == "unrecognized"
 
 
-def test_an_elastic_agent_running_something_else_is_a_mismatch(extra_runtimes):
-    assert svc.resolve(_agent(_caps("2.0", "v2.0.1"), requested="1.5")).state == "mismatch"
+def test_an_elastic_agent_running_something_else_is_a_mismatch():
+    """Such as one whose `AGENT_IMAGE` is pinned to a build on another line."""
+    assert svc.resolve(_agent(_caps("1.5", "v1.5.6"), requested="2.0")).state == "mismatch"
 
 
 def test_a_retired_runtime_is_retired(extra_runtimes):
@@ -133,7 +134,7 @@ def test_dispatch_is_refused_with_the_reason(extra_runtimes, caps, code):
 
 
 def test_a_beta_runtime_takes_work_that_names_it(extra_runtimes):
-    svc.assert_dispatchable(_agent(_caps("2.0", "v2.0.1")), [_catalog()])
+    svc.assert_dispatchable(_agent(_caps("2.1", "v2.1.0")), [_catalog()])
 
 
 def test_a_session_needs_a_lock_that_applies():
@@ -157,18 +158,21 @@ def test_a_session_is_allowed_when_the_lock_is_verified_disabled_or_unreported(s
 # ── auto_pick_rank ────────────────────────────────────────────────────────────
 
 
-def test_auto_pick_prefers_the_default_then_ga_then_deprecated(extra_runtimes, monkeypatch):
-    monkeypatch.setitem(
-        runtimes.RUNTIMES, "1.6", replace(_BASE, id="1.6", duckdb_line="1.6", status="ga")
-    )
-    assert svc.auto_pick_rank(_agent(_caps("1.5", "v1.5.5"))) == 0
-    assert svc.auto_pick_rank(_agent(_caps("1.6", "v1.6.0"))) == 1
+@pytest.mark.parametrize(
+    ("default", "two", "one_five"), [(runtimes.DEFAULT_RUNTIME_ID, 0, 1), ("1.5", 1, 0)]
+)
+def test_auto_pick_prefers_the_default_then_ga_then_deprecated(
+    extra_runtimes, monkeypatch, default, two, one_five
+):
+    monkeypatch.setattr(settings, "default_runtime", default)
+    assert svc.auto_pick_rank(_agent(_caps("2.0", "v2.0.1"))) == two
+    assert svc.auto_pick_rank(_agent(_caps("1.5", "v1.5.5"))) == one_five
     assert svc.auto_pick_rank(_agent(_caps("1.4", "v1.4.3"))) == 2
 
 
 @pytest.mark.parametrize(
     "caps",
-    [_caps("2.0", "v2.0.1"), _caps("9.9", "v9.9.0"), _caps("1.3", "v1.3.2"), None],
+    [_caps("2.1", "v2.1.0"), _caps("9.9", "v9.9.0"), _caps("1.3", "v1.3.2"), None],
     ids=["beta", "unrecognized", "retired", "pending"],
 )
 def test_auto_pick_never_chooses_these(extra_runtimes, caps):
@@ -191,7 +195,7 @@ def test_an_elastic_agent_from_before_runtimes_restarts_on_the_default():
 # ── config ────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("value", ["9.9", "2.0"])
+@pytest.mark.parametrize("value", ["9.9", "2.1"])
 def test_the_default_runtime_must_be_curated_and_not_beta(extra_runtimes, value):
     from pydantic import ValidationError
 
@@ -199,6 +203,13 @@ def test_the_default_runtime_must_be_curated_and_not_beta(extra_runtimes, value)
 
     with pytest.raises(ValidationError):
         Settings(default_runtime=value)
+
+
+@pytest.mark.parametrize("value", ["2.0", "1.5"])
+def test_either_supported_runtime_may_be_the_default(value):
+    from api.config import Settings
+
+    assert Settings(default_runtime=value).default_runtime == value
 
 
 # ── DuckLake formats ──────────────────────────────────────────────────────────

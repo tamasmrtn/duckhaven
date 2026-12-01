@@ -99,6 +99,21 @@ Differences the agent absorbs, so they need no action from users:
 - **A connection refuses a concurrent call** with `ResourceInUseException`, where 1.5 waited. The agent runs one
   statement at a time per connection, and `interrupt()` still works from another thread.
 
+Differences the API absorbs, because it parses SQL with the default runtime's DuckDB:
+
+- **A `PIVOT` without an `IN` list is one `MULTI` statement**, where 1.5 expands it into a `CREATE` and the query. The
+  API judges it by its text, as a query that writes. `COPY`, `EXPLAIN` and writes that pivot are `MULTI` too, and are
+  refused as on 1.5.
+- **Every `PRAGMA` is typed `PRAGMA`**, and so are `IMPORT DATABASE` and `COPY FROM DATABASE`. The API admits a `PRAGMA`
+  by name: `version`, `table_info`, `database_list` and `show_tables`. On 1.5 a one-shot query may run any
+  row-returning one, such as `PRAGMA storage_info`, and that ends when the API moves to 2.0.
+- **Some statements have no type.** `.type` raises for `CONNECT` and `UPDATE EXTENSIONS`. They are refused.
+- **2.0.1 labels every function of a `TIMESTAMP WITH TIME ZONE` as consistent only within a query**, including one form
+  of `+` and `date_trunc`. The result cache ignores that label where only the time zone is behind it, and a test fails
+  when a new build labels another function.
+- **A default connection keeps 39 threads on 8 cores**, where 1.5 keeps 7. The API opens its own with one thread of
+  each kind.
+
 Differences users see are listed on the [Runtimes](../compute/runtimes.md#sql-on-duckdb-20) page.
 
 Open items. These don't block beta, since beta agents are only used when named, but they block promotion:
@@ -112,10 +127,8 @@ Open items. These don't block beta, since beta agents are only used when named, 
   needs another secret. The catalog-scoped fallback secret the API sends with every Iceberg catalog serves those
   reads, so the table-health probes work. For an external store that fallback is minted in the background, so the
   first dispatch after the API starts can lack it, and that probe gets a 403.
-- **The API parses SQL with 1.5.** SQL only 2.0 understands is refused before it reaches a 2.0 agent. Run on 2.0.1,
-  the API's unit tests fail 15 times, in three places. A `PIVOT` without an `IN` list is one statement where 1.5 has
-  two, and a row-returning `PRAGMA` is no longer typed `SELECT`, so both are refused. 2.0.1 also marks common
-  functions such as `date_trunc` and `+` as consistent only within a query, so the result cache refuses them.
+- **The API parses SQL with 1.5.** SQL only 2.0 understands is refused before it reaches a 2.0 agent. The API's unit
+  tests pass on 2.0.1 as well, so it can move with the default runtime.
 - **More memory for wide joins.** See the benchmark. A statement that just fits in memory on 1.5 can spill on 2.0.
 
 Checked on 2.0.1 and unchanged from 1.5: `information_schema.columns` still returns a placeholder for an Iceberg table

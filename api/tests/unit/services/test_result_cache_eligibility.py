@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from api.services.duckdb_parser import connect
+from api.services.result_cache import eligibility
 from api.services.result_cache.eligibility import Ineligible, TableRef, analyze, resolve
 
 
@@ -22,6 +24,8 @@ from api.services.result_cache.eligibility import Ineligible, TableRef, analyze,
         "SELECT * FROM t LIMIT 10",
         "SELECT a || b, a LIKE '%x', [1, 2], {'k': 1}, row_number() OVER (), CAST(b AS INT) FROM t",
         "SELECT date_trunc('day', ts), strftime(ts, '%Y'), approx_count_distinct(x) FROM t",
+        "SELECT age(a, b), year(ts), ts - INTERVAL 1 DAY, time_bucket(INTERVAL 1 DAY, ts) FROM t",
+        "SELECT ts AT TIME ZONE 'UTC', make_timestamptz(2026, 1, 1, 0, 0, 0) FROM t",
         "FROM t SELECT x WHERE x > (SELECT max(y) FROM u)",
     ],
 )
@@ -51,6 +55,9 @@ def test_deterministic_reads_are_eligible(sql: str) -> None:
         ("SELECT current_user", "volatile_function"),
         # Labelled CONSISTENT by duckdb_functions() although they are not.
         ("SELECT current_localtimestamp()", "volatile_function"),
+        ("SELECT current_localtime()", "volatile_function"),
+        ("SELECT age(ts) FROM t", "volatile_function"),
+        ("SELECT AGE(TIMESTAMP '2020-01-01')", "volatile_function"),
         ("SELECT getvariable('x')", "volatile_function"),
         ("SELECT current_setting('TimeZone')", "volatile_function"),
         # A macro over a denied function.
@@ -74,10 +81,42 @@ def test_ineligible_queries_say_why(sql: str, reason: str) -> None:
     assert exc.value.reason == reason
 
 
+# What an engine may label CONSISTENT_WITHIN_QUERY and the cache still serves, because
+# only the session's time zone, part of the key, moves the result.
+ZONE_DEPENDENT = frozenset(
+    "+ - age century date_diff date_part date_sub date_trunc datediff datepart datesub "
+    "datetrunc day dayname dayofmonth dayofweek dayofyear decade era generate_series hour "
+    "isodow isoyear julian last_day make_timestamptz microsecond millennium millisecond "
+    "minute month monthname quarter range second strftime time_bucket timezone "
+    "timezone_hour timezone_minute week weekday weekofyear year yearweek".split()
+)
+
+
+def test_functions_served_despite_their_label_are_reviewed() -> None:
+    """A new engine build that relabels functions fails here until someone checks that
+    each depends on the time zone alone, not on the clock or the session."""
+    eligibility._functions.serialize("SELECT 1")  # loads the function catalog
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT lower(function_name) FROM duckdb_functions() "
+            "WHERE stability = 'CONSISTENT_WITHIN_QUERY'"
+        ).fetchall()
+    served = {name for (name,) in rows} - eligibility._functions.denied
+    assert served <= ZONE_DEPENDENT
+
+
 def test_the_identity_ignores_layout_comments_and_keyword_case() -> None:
     a = analyze("select   UPPER(name) -- note\n from t  where x = 'A b'")
     b = analyze("SELECT upper(name) FROM t WHERE x = 'A b'")
     assert a.canonical == b.canonical
+
+
+def test_the_identity_has_no_source_positions() -> None:
+    """Their length too, which 2 adds: a wider layout is a longer expression."""
+    a = analyze("SELECT a+b, upper( x ) FROM t")
+    b = analyze("SELECT a   +   b, upper(x) FROM t")
+    assert a.canonical == b.canonical
+    assert "location" not in a.canonical
 
 
 @pytest.mark.parametrize(

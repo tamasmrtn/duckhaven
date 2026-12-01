@@ -15,8 +15,8 @@ tree, with source positions removed, is the query's identity: whitespace,
 comments and keyword case cannot split one query into two cache entries, while
 literals and identifiers stay exact.
 
-Two things DuckDB's own metadata gets wrong for this purpose, verified on 1.5.5:
-`duckdb_functions().stability` labels `current_localtimestamp`, `getvariable`
+Two things DuckDB's own metadata gets wrong for this purpose, verified on 1.5.6:
+`duckdb_functions().stability` labels `current_localtimestamp`, `age`, `getvariable`
 and `current_setting` CONSISTENT although their results depend on the clock or
 the session, and `current_timestamp`, `current_date`, `current_user` and friends
 parse as *column references* that only become functions at bind time. Both are
@@ -33,6 +33,7 @@ from typing import Any
 
 import duckdb
 
+from api.services.duckdb_parser import connect
 from api.services.grants import is_metadata_schema, is_system_catalog
 
 
@@ -72,6 +73,7 @@ _SPECIAL_COLUMN_FUNCTIONS = frozenset(
 # `duckdb_functions()` labels CONSISTENT (or not at all).
 _DENY_OVERRIDES = frozenset(
     {
+        "current_localtime",
         "current_localtimestamp",
         "getvariable",
         "current_setting",
@@ -89,6 +91,14 @@ _DENY_OVERRIDES = frozenset(
         "today",
     }
 )
+
+# As above for one argument only: `age(x)` counts from today, `age(x, y)` does not.
+_DENY_ONE_ARGUMENT = frozenset({"age"})
+
+_ZONED_TYPES = frozenset({"TIMESTAMP WITH TIME ZONE", "TIMESTAMPTZ_NS"})
+
+# Functions that make a `TIMESTAMP WITH TIME ZONE` from types without one.
+_ZONE_FUNCTIONS = frozenset({"make_timestamptz", "timezone"})
 
 # Table functions that read nothing outside the query itself. Every other table
 # function either reads storage the cache cannot version (`read_parquet`,
@@ -139,6 +149,16 @@ class TableRef:
     optional: bool = False
 
 
+def _only_needs_the_zone(name: str, parameter_types: list[str] | None) -> bool:
+    """Whether an overload labelled ``CONSISTENT_WITHIN_QUERY`` is so only because it
+    reads the session's time zone, which is part of the cache key.
+
+    2.0.1 gave that label to every function of a ``TIMESTAMP WITH TIME ZONE``, and so
+    to one overload of ``+``, ``date_trunc`` and others that rarely take one.
+    """
+    return name in _ZONE_FUNCTIONS or not _ZONED_TYPES.isdisjoint(parameter_types or [])
+
+
 class _Functions:
     """The DuckDB function catalog, read once: which names exist and which are
     unsafe to cache. A private connection, used under a lock, because DuckDB
@@ -152,22 +172,25 @@ class _Functions:
 
     def connection(self) -> duckdb.DuckDBPyConnection:
         if self._conn is None:
-            self._conn = duckdb.connect()
+            self._conn = connect()
             rows = self._conn.execute(
-                "SELECT lower(function_name), stability, lower(coalesce(macro_definition, '')) "
-                "FROM duckdb_functions()"
+                "SELECT lower(function_name), stability, lower(coalesce(macro_definition, '')), "
+                "parameter_types FROM duckdb_functions()"
             ).fetchall()
             self.known = frozenset(r[0] for r in rows)
             denied = {
                 name
-                for name, stability, _ in rows
-                if stability in ("VOLATILE", "CONSISTENT_WITHIN_QUERY")
+                for name, stability, _, types in rows
+                if stability == "VOLATILE"
+                or (
+                    stability == "CONSISTENT_WITHIN_QUERY" and not _only_needs_the_zone(name, types)
+                )
             }
             denied |= _DENY_OVERRIDES
             # A macro that calls a denied function is denied too (`ago` is
             # `current_timestamp - i`). Repeat until nothing new is found, for
             # macros built on macros.
-            macros = [(name, body) for name, _, body in rows if body]
+            macros = [(name, body) for name, _, body, _ in rows if body]
             changed = True
             while changed:
                 changed = False
@@ -190,9 +213,13 @@ class _Functions:
 _functions = _Functions()
 
 
+# `query_location_length` is 2's.
+_LOCATIONS = frozenset({"query_location", "query_location_length"})
+
+
 def _strip_locations(node: Any) -> Any:
     if isinstance(node, dict):
-        return {k: _strip_locations(v) for k, v in node.items() if k != "query_location"}
+        return {k: _strip_locations(v) for k, v in node.items() if k not in _LOCATIONS}
     if isinstance(node, list):
         return [_strip_locations(v) for v in node]
     return node
@@ -212,7 +239,8 @@ def _check_function(node: dict[str, Any], *, window: bool) -> None:
         None,
     ):
         raise Ineligible("unknown_function")
-    if name in _functions.denied:
+    arguments = node.get("children") or node.get("arguments") or []  # 2 names them so
+    if name in _functions.denied or (name in _DENY_ONE_ARGUMENT and len(arguments) < 2):
         raise Ineligible("volatile_function")
     if not window and name not in _functions.known:
         raise Ineligible("unknown_function")

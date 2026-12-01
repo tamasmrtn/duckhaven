@@ -82,7 +82,7 @@ The run records why in `cache_detail`:
 |---|---|
 | `not_select` | Anything other than a single read: DML, DDL, `PRAGMA`, transaction control. |
 | `multiple_statements` | A script of several statements. |
-| `volatile_function` | A function whose result depends on when, where or by whom it runs: `now()`, `current_date`, `random()`, `uuid()`, `current_user`, `getvariable()`, `current_setting()`, … DuckDB's own function metadata is not trusted for this: it labels some of these as stable. |
+| `volatile_function` | A function whose result depends on when, where or by whom it runs: `now()`, `current_date`, `random()`, `uuid()`, `age()` with one argument, `current_user`, `getvariable()`, `current_setting()`, … DuckDB's own function metadata is not trusted for this: it labels some of these as stable. |
 | `unknown_function` | A function DuckHaven cannot vouch for: a user-defined or catalog-qualified one. |
 | `table_function` | A table function that reads outside the catalog (`read_parquet`, `iceberg_scan`) or reports engine state (`duckdb_tables()`). `range`, `generate_series` and `unnest` are fine. |
 | `system_catalog` | DuckDB's built-in `system` and `temp` catalogs, the [`duckhaven` system catalog](system-catalog.md), or `information_schema` / `info_schema`, whose content changes without any table version. |

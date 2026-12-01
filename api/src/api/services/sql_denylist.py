@@ -261,7 +261,7 @@ def nested_writes(stmt: exp.Expression) -> list[exp.Expression]:
 _TOKEN = re.compile(r'"(?:[^"]|"")*"|\w+|.', re.DOTALL)
 
 
-def _tokens(sql: str) -> list[str]:
+def tokens(sql: str) -> list[str]:
     """``sql`` as DuckDB tokenizes it, without comments or string contents."""
     data = sql.encode()  # offsets are in bytes
     tokens = duckdb.tokenize(sql)
@@ -280,7 +280,7 @@ def _has_nested_write_lexically(sql: str) -> bool:
     """:func:`nested_writes` for SQL sqlglot cannot model: a write's keyword where a
     parenthesized query starts, or after the CTEs at its head."""
     depth, before = 0, ""
-    for word in _tokens(sql):
+    for word in tokens(sql):
         if depth and before in ("(", ")") and word.lower() in _DATA_WRITE_WORDS:
             return True
         depth += (word == "(") - (word == ")")
@@ -333,7 +333,7 @@ def check_schema_ddl(sql: str) -> None:
     """
     if "schema" not in sql.lower():
         return
-    for parts in _schema_ddl_names(_tokens(sql)):
+    for parts in _schema_ddl_names(tokens(sql)):
         if len(parts) > 2:
             raise _deny_nested_name(".".join(parts))
 

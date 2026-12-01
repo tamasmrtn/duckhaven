@@ -461,6 +461,18 @@ def _check_pragma(stmt: exp.Pragma) -> None:
         )
 
 
+def is_row_returning_pragma(sql: str) -> bool:
+    """Whether ``sql`` is one of the ``PRAGMA``s that only report."""
+    try:
+        (stmt,) = parse_duckdb(sql)
+        if not isinstance(stmt, exp.Pragma):
+            return False
+        _check_pragma(stmt)
+    except Exception:  # noqa: BLE001 - anything unreadable is refused
+        return False
+    return True
+
+
 def _attach_targets(managed_catalogs: ManagedCatalogs) -> Mapping[str, str | None]:
     """Each name an ``ATTACH`` may open, mapped to the slug it must be attached as.
 

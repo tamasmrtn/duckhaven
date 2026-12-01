@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.models.catalog import Catalog
 from api.services.delegation import principals_for
+from api.services.duckdb_parser import connect, extract_statements, statement_type
 from api.services.grants import GrantDenied
 from api.services.rbac import principal_permissions
 from api.services.system_catalog import store
@@ -70,7 +71,7 @@ class _Parser:
     def serialize(self, sql: str) -> dict[str, Any]:
         with self._lock:
             if self._conn is None:
-                self._conn = duckdb.connect()
+                self._conn = connect()
             row = self._conn.execute("SELECT json_serialize_sql(?)", [sql]).fetchone()
         return json.loads(row[0])
 
@@ -136,10 +137,10 @@ def _tables_read(sql: str) -> frozenset[tuple[str, str]]:
     dispatch path asks twice, once to check and once to attach.
     """
     try:
-        statements = duckdb.extract_statements(sql)
+        statements = extract_statements(sql)
     except duckdb.Error as exc:
         raise GrantDenied(UNPARSEABLE) from exc
-    # A statement DuckDB expands, such as a PIVOT, comes back with no text or a
+    # A statement 1.5 expands, such as a PIVOT, comes back with no text or a
     # truncated rewrite of it. Only the script's own text is checked, so in a script
     # that names it, each statement's must be part of it, and hold every use of the
     # name between them.
@@ -152,12 +153,16 @@ def _tables_read(sql: str) -> frozenset[tuple[str, str]]:
     read: set[tuple[str, str]] = set()
     for statement, (identifiers, in_string) in zip(statements, mentions, strict=True):
         text = statement.query
+        kind = statement_type(statement)
         # `SET search_path = 'duckhaven.access'` names it in a string.
-        if statement.type == duckdb.StatementType.SET and (identifiers or in_string):
+        if kind == duckdb.StatementType.SET and (identifiers or in_string):
             raise GrantDenied(NOT_CURRENT)
         if not identifiers:
             continue
-        if statement.type != duckdb.StatementType.SELECT:
+        # What 1.5 expands, 2 types as these.
+        if kind in (duckdb.StatementType.MULTI, duckdb.StatementType.PRAGMA):
+            raise GrantDenied(UNPARSEABLE)
+        if kind != duckdb.StatementType.SELECT:
             raise GrantDenied(READ_ONLY)
         tree = _parser.serialize(text)
         if tree.get("error"):

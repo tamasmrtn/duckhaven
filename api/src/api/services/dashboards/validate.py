@@ -25,6 +25,7 @@ from api.services import sql_guard
 from api.services.dashboards.loader import Diagnostic, Loaded
 from api.services.dashboards.resolve import resolve
 from api.services.dashboards.spec import DimensionParameter, TextWidget
+from api.services.duckdb_parser import extract_statements, statement_type
 from api.services.grants import GrantDenied, extract_table_refs
 from api.services.semantic import store as semantic_store
 from api.services.semantic.compile import compile_metric_query, legal_dimensions
@@ -129,10 +130,10 @@ async def problems(
 
 def _sql_problem(sql: str) -> str | None:
     try:
-        statements = duckdb.extract_statements(sql)
+        statements = extract_statements(sql)
     except Exception as exc:  # DuckDB's parser errors share no base class worth naming
         return f"SQL parse error: {exc}"
-    if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
+    if len(statements) != 1 or statement_type(statements[0]) != duckdb.StatementType.SELECT:
         return "This SQL runs one SELECT statement."
     try:
         sql_guard.assert_allowed(sql)

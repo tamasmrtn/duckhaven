@@ -13,7 +13,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-import duckdb
+from api.services.duckdb_parser import connect
 
 _ICEBERG: dict[str, str] = {
     "boolean": "BOOLEAN",
@@ -66,7 +66,7 @@ _BARE = re.compile(r"[a-z_][a-z0-9_]*")
 
 @functools.cache
 def _keywords() -> frozenset[str]:
-    with duckdb.connect() as conn:
+    with connect() as conn:
         rows = conn.execute("SELECT keyword_name FROM duckdb_keywords()").fetchall()
     return frozenset(row[0] for row in rows)
 

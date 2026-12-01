@@ -97,16 +97,17 @@ def _mentions(text: str) -> tuple[int, bool]:
     """How many identifiers in ``text`` are the system catalog's name, and whether
     a string literal contains it. Comments are not tokens, so never count."""
     tokens = duckdb.tokenize(text)
+    data = text.encode()  # a token's offset counts bytes
     identifiers, in_string = 0, False
     for i, (start, kind) in enumerate(tokens):
+        end = tokens[i + 1][0] if i + 1 < len(tokens) else len(data)
         if kind == duckdb.token_type.identifier:
-            match = _IDENTIFIER.match(text, start)
+            match = _IDENTIFIER.match(data[start:end].decode(errors="replace"))
             if match is not None:
                 name = match.group(2) if match.group(1) is None else match.group(1)
                 identifiers += name.replace('""', '"').lower() == SYSTEM_CATALOG_ALIAS
         elif kind == duckdb.token_type.string_const:
-            end = tokens[i + 1][0] if i + 1 < len(tokens) else len(text)
-            in_string = in_string or _may_name_it(text[start:end])
+            in_string = in_string or _may_name_it(data[start:end].decode(errors="replace"))
     return identifiers, in_string
 
 

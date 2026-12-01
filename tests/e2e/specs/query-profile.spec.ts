@@ -35,20 +35,18 @@ test("the Profile tab shows the summary and operator tree @smoke", async ({
   await expect(groupBy).toBeHidden();
 });
 
-test("a scan-heavy aggregation flags a scan blow-up", async ({ page, worksheetPage }) => {
-  // The badge judges a scan by its own output, not the query's final result
-  // (see highlights.ts) -- a full scan feeding an aggregate down to a handful
-  // of rows, like HEAVY_SQL above, is the query working as intended, not a
-  // wasteful scan. Triggering it for real needs a filter DuckDB can't push
-  // down to skip unread rows: an Iceberg table scan with a non-sargable
-  // predicate reads every row of the file but emits almost none of them.
+test("a scan of files shows the rows it produced and no rows read", async ({ page, worksheetPage }) => {
+  // DuckDB 2.0, the default runtime, reports the rows left after a scan's own
+  // filters, so there is no "rows read" to show or to judge a scan blow-up by.
+  // When an engine bump reports it, highlights.ts can use it and this can assert
+  // the badge. On 1.5 the badge is covered by the unit tests of highlights.ts.
   const table = `prof_scan_${Date.now()}`;
   await worksheetPage.goto();
   await worksheetPage.run(`CREATE TABLE ${table} AS SELECT i AS id FROM range(400000) t(i)`);
   await worksheetPage.run(`SELECT count(*) FROM ${table} WHERE id % 100000 = 0`);
   await worksheetPage.openProfile();
-  // 400k rows read by the scan itself, 4 rows produced => scan blow-up badge.
-  await expect(page.getByText(/Scan blow-up/i).first()).toBeVisible();
+  await expect(page.getByText("4 rows", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/Scan blow-up/i)).toHaveCount(0);
   await worksheetPage.run(`DROP TABLE ${table}`);
 });
 

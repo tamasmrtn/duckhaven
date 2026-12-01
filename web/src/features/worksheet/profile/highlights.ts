@@ -25,7 +25,9 @@ export function isSpilled(summary: QueryProfileSummary): boolean {
 }
 
 /**
- * Rows DuckDB reported for a scan, corrected for its per-thread double count.
+ * Rows a scan read, corrected for DuckDB 1.5's per-thread double count, or 0 when
+ * DuckDB does not report it: a 2.x scan of files reports the rows left after the
+ * filters it applied itself, which is what it produced.
  *
  * On 1.5, `operator_rows_scanned` is not the number of rows read: every thread that
  * takes part in a scan reports the *whole* relation's row count and DuckDB sums
@@ -43,6 +45,7 @@ export function rowsReadByScan(
   node: QueryProfileNode,
   summary: QueryProfileSummary,
 ): number {
+  if (isFileScan(node) && isDuckDB2(node)) return 0;
   const reported = node.rows_scanned ?? 0;
   if (!isThreadInflated(node)) return reported;
   const threads = summary.reserved_threads ?? 1;
@@ -58,10 +61,24 @@ export function rowsLabel(
   summary: QueryProfileSummary,
 ): string {
   const fmt = (n: number | null) => (n == null ? "—" : n.toLocaleString());
-  if (node.rows_scanned && node.rows_scanned > 0) {
-    return `${rowsReadByScan(node, summary).toLocaleString()} → ${fmt(node.rows_produced)}`;
-  }
+  const read = rowsReadByScan(node, summary);
+  if (read > 0) return `${read.toLocaleString()} → ${fmt(node.rows_produced)}`;
   return `${fmt(node.rows_produced)} ${node.rows_produced === 1 ? "row" : "rows"}`;
+}
+
+/** Whether a scan reads files. `Table` does not tell: a DuckLake scan has one too. */
+function isFileScan(node: QueryProfileNode): boolean {
+  const extra = (node?.extra_info ?? {}) as Record<string, unknown>;
+  return extra["Total Files Read"] != null;
+}
+
+/**
+ * Whether a scan's profile is from DuckDB 2.x, which names every scan
+ * `TABLE_SCAN` where 1.5 names the reader (verified across 55,000 stored scan
+ * nodes, about 13,000 of them from 2.0).
+ */
+function isDuckDB2(node: QueryProfileNode): boolean {
+  return node?.name === "TABLE_SCAN";
 }
 
 /**
@@ -69,16 +86,10 @@ export function rowsLabel(
  *
  * Only 1.5's file readers do. Measured on 1.5.6 over one 200,000-row relation:
  * Parquet, Iceberg and DuckLake scans report rows × threads, while a native
- * scan and `range()` report 200,000 at every thread count. What sets them apart
- * is `Total Files Read`; `Table` does not, because a DuckLake scan has one too.
- *
- * On 2.x every scan reports the rows it read, so dividing would understate it.
- * 2.x names every scan `TABLE_SCAN`, where 1.5 names the reader (verified
- * across 55,000 stored scan nodes, about 13,000 of them from 2.0).
+ * scan and `range()` report 200,000 at every thread count.
  */
 function isThreadInflated(node: QueryProfileNode): boolean {
-  const extra = (node?.extra_info ?? {}) as Record<string, unknown>;
-  return node?.name !== "TABLE_SCAN" && extra["Total Files Read"] != null;
+  return isFileScan(node) && !isDuckDB2(node);
 }
 
 /** True when the displayed figure has been corrected and so needs explaining. */
@@ -103,6 +114,8 @@ export const ROWS_READ_HINT =
  * Against the latter every aggregate looks pathological: a `GROUP BY` over 600M
  * rows returning 5 is the query working, not a scan misbehaving, and on real
  * data that spelling fired on 84% of queries.
+ *
+ * Never true of a 2.x scan of files, whose rows read are unknown.
  */
 export function isScanBlowUp(
   node: QueryProfileNode,

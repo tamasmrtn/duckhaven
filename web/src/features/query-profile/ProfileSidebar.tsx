@@ -79,7 +79,7 @@ function NodeDetail({
         {operatorIdentity(node)}
       </div>
       <div className="flex flex-col gap-1">
-        {node.rows_scanned ? (
+        {rowsReadByScan(node, summary) > 0 ? (
           <Row
             label="Rows read"
             value={rowsReadByScan(node, summary).toLocaleString()}

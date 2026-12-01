@@ -73,6 +73,113 @@ def test_the_hash_ignores_key_order_and_spelled_out_defaults():
     assert spec_hash(_spec({**BASE, "title": "Other"})) != spec_hash(_spec())
 
 
+#: A metric line and a ranked bar, with labels, widths and an ignored parameter.
+TRENDS = {
+    "version": 1,
+    "name": "trends",
+    "title": "Trends",
+    "description": "Weekly revenue and the top countries.",
+    "labels": ["sales"],
+    "parameters": {
+        "period": {"type": "time_range", "label": "Period", "default": "last_90_days"},
+        "channel": {
+            "type": "dimension",
+            "model": "orders",
+            "dimension": "channel",
+            "default": "web",
+        },
+    },
+    "rows": [
+        {
+            "widgets": [
+                {
+                    "id": "weekly",
+                    "type": "line",
+                    "title": "Revenue by week",
+                    "width": 8,
+                    "query": {
+                        "model": "orders",
+                        "metrics": ["revenue"],
+                        "dimensions": ["region"],
+                        "grain": "week",
+                        "time_range": "$period",
+                    },
+                },
+                {
+                    "id": "top",
+                    "type": "bar",
+                    "title": "Top countries",
+                    "width": 4,
+                    "ignore": ["channel"],
+                    "query": {
+                        "model": "orders",
+                        "metrics": ["revenue"],
+                        "dimensions": ["country"],
+                        "order_by": [{"field": "revenue", "descending": True}],
+                        "limit": 10,
+                    },
+                },
+            ]
+        }
+    ],
+}
+#: SQL widgets of each charted type, one split into series.
+WEEKS = {
+    "version": 1,
+    "name": "weeks",
+    "title": "Wait times",
+    "parameters": {"season": {"type": "dimension", "model": "stores", "dimension": "season"}},
+    "rows": [
+        {
+            "widgets": [
+                {
+                    "id": "weeks",
+                    "type": "line",
+                    "title": "Wait times",
+                    "description": "Seconds per week, one line per store.",
+                    "sql": "SELECT week, store, seconds FROM ops.waits WHERE season = $season",
+                    "params": {"season": "$season"},
+                    "columns": {"x": "week", "y": ["seconds"], "series": "store"},
+                },
+                {
+                    "id": "best",
+                    "type": "kpi",
+                    "title": "Fastest week",
+                    "sql": "SELECT min(seconds) AS best FROM ops.waits WHERE season = $season",
+                    "params": {"season": "$season"},
+                    "columns": {"value": "best"},
+                },
+                {
+                    "id": "regions",
+                    "type": "bar",
+                    "title": "Weeks by region",
+                    "sql": "SELECT region, count(*) AS weeks FROM ops.waits GROUP BY region",
+                    "columns": {"x": "region", "y": ["weeks"]},
+                },
+            ]
+        }
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (BASE, "a538f8271fdf16c9de113ddc2d2c2623b42bd02ebd2891eabbf0f1621bf94902"),
+        (TRENDS, "9da07399172c9c2228cd959c9861a6d9d1631f438c2f57436ce1649c9c1da0f7"),
+        (WEEKS, "02b9a1b52d3a4e88fa6566b6f45e1c6c2e4e65d031ce3d03446559af0314f676"),
+    ],
+    ids=["base", "trends", "weeks"],
+)
+def test_stored_files_keep_their_hash(data, expected):
+    """A version 1 file means what it meant when it was written, and hashes the same.
+
+    These hashes were recorded before version 1 gained optional keys. A key added
+    with a default the stored form leaves out keeps them; if one changes, the
+    addition changed what an existing file means."""
+    assert spec_hash(_spec(data)) == expected
+
+
 def test_the_stored_form_leaves_defaults_out():
     assert "multiple" not in stored(_spec())["parameters"]["region"]
 

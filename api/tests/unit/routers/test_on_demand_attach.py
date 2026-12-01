@@ -9,8 +9,9 @@ import pytest
 import pytest_asyncio
 from conftest import seed_workspace
 from httpx import AsyncClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 
+from api.config import settings
 from api.models.agent import Agent
 from api.models.catalog import Catalog, WorkspaceCatalog
 from api.models.catalog_grant import CatalogGrant
@@ -227,6 +228,90 @@ async def test_a_session_statement_carries_the_catalogs_it_names(
 
     (frame,) = captured_frames
     assert sorted(c["slug"] for c in frame.payload["catalogs"]) == ["hr", "test_ws"]
+
+
+# --- a DuckLake catalog with no metadata yet -------------------------------------
+
+
+@pytest_asyncio.fixture
+async def new_lake(db_session, workspace, monkeypatch):
+    """`sales` becomes a DuckLake catalog that nothing has attached yet, after the
+    agent was given its work."""
+    _ws, _default, extra = workspace
+    extra["sales"].kind = "ducklake"
+    extra["sales"].polaris_name = None
+    extra["sales"].metadata_schema = "cat_sales"
+    await db_session.commit()
+    monkeypatch.setattr(settings, "sql_sessions_enabled", True)
+    attached: list[str] = []
+
+    async def descriptor(catalog):
+        attached.append(catalog.slug)
+        return {"slug": catalog.slug}
+
+    async def no_format(_catalog):
+        return None
+
+    for module in ("api.services.sql_sessions.service", "api.services.catalog_requests"):
+        monkeypatch.setattr(f"{module}.build_catalog_attach", descriptor)
+    monkeypatch.setattr("api.services.catalog_backends.ducklake.catalog_format", no_format)
+    return attached
+
+
+async def _becomes_2_0(db, agent, *features: str) -> None:
+    agent.capabilities = {
+        **agent.capabilities,
+        "runtime_id": "2.0",
+        "engine_version": "v2.0.0",
+        "protocol_features": ["statement_ack", "on_demand_attach", *features],
+    }
+    await db.commit()
+
+
+@pytest.mark.parametrize(
+    ("features", "sql", "refused"),
+    [
+        ([], "SELECT * FROM sales.analytics.t", True),
+        ([], "SELECT * FROM hr.analytics.staff", False),
+        (["ducklake_create_format"], "SELECT * FROM sales.analytics.t", False),
+    ],
+)
+async def test_a_held_session_cannot_create_a_catalog_in_a_format_it_chose(
+    authed_client, db_session, workspace, on_demand_agent, user, new_lake, features, sql, refused
+):
+    ws, _default, _extra = workspace
+    agent, _sock = on_demand_agent
+    await _becomes_2_0(db_session, agent, *features)
+    session = await _session(db_session, ws, agent, user)
+    session.status = "open"
+    await db_session.commit()
+
+    resp = await authed_client.post(
+        f"/sql/sessions/{session.id}/statements", json={"sql": sql, "wait_timeout_s": 0}
+    )
+
+    if refused:
+        assert resp.status_code == 422, resp.text
+        assert "ducklake_format_unsupported" in resp.text
+        assert new_lake == []
+        assert (await db_session.execute(select(Query))).first() is None
+    else:
+        assert resp.status_code == 202, resp.text
+
+
+@pytest.mark.parametrize(("features", "refused"), [([], True), (["ducklake_create_format"], False)])
+async def test_a_request_cannot_create_a_catalog_in_a_format_the_agent_chose(
+    db_session, workspace, on_demand_agent, user, new_lake, features, refused
+):
+    ws, _default, _extra = workspace
+    agent, _sock = on_demand_agent
+    await _becomes_2_0(db_session, agent, *features)
+    query = await _running(db_session, ws, agent, user_id=user.id)
+
+    answer = await _ask(db_session, agent, query)
+
+    assert (answer["catalog"] is None) is refused
+    assert new_lake == ([] if refused else ["sales"])
 
 
 # --- CATALOG_REQUEST ------------------------------------------------------------

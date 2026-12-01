@@ -259,3 +259,29 @@ async def test_every_descriptor_is_a_shared_catalog_attach(kind):
     entry = await build_catalog_attach(_catalog(kind))
     parsed = CatalogAttach.model_validate(entry)
     assert (parsed.slug, parsed.kind) == ("raw", kind)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("found", "create_format"),
+    [
+        (None, "1.0"),  # this attach creates it, or its format could not be read
+        ("1.0", "1.0"),
+        ("1.1", None),  # DuckLake refuses to attach one newer than the format asked for
+    ],
+)
+async def test_a_new_ducklake_catalog_is_created_in_the_format_every_runtime_opens(
+    monkeypatch, found, create_format
+):
+    async def catalog_format(_catalog):
+        return found
+
+    monkeypatch.setattr("api.services.catalog_backends.ducklake.catalog_format", catalog_format)
+    entry = await build_catalog_attach(_catalog(KIND_DUCKLAKE))
+    assert entry.get("create_format") == create_format
+    assert CatalogAttach.model_validate(entry).create_format == create_format
+
+
+@pytest.mark.asyncio
+async def test_iceberg_has_no_format_to_create():
+    assert "create_format" not in await build_catalog_attach(_catalog(KIND_ICEBERG_POLARIS))

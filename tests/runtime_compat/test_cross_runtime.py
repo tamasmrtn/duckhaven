@@ -8,11 +8,12 @@ may assume, against a live Polaris, object store and DuckLake metadata database:
 - a table either runtime creates, changes and deletes from is read and changed
   further by the other, on both catalog kinds, with DuckLake's inlined rows and
   DuckHaven's maintenance statements included;
-- a DuckLake catalog the default runtime created is read and written by the other
-  without being migrated, so the default can still open it afterwards;
-- a DuckLake catalog a newer runtime creates is one the default cannot open — the
-  one-way format move the API's dispatch gate exists to prevent. Should a future
-  build stop doing that, this fails, and the manifest's formats need updating;
+- a DuckLake catalog either runtime creates in the format the API names is read and
+  written by both, and stays in that format;
+- a DuckLake catalog a runtime creates of its own accord is in the format the
+  manifest gives it, which a newer runtime's catalog shows an older one cannot open:
+  why the API names one. Should a future build stop doing that, this fails, and the
+  manifest's formats need updating;
 - result pages written by either runtime decode on the other.
 
 Each runtime runs in its own virtualenv (`make test-agent-runtime RUNTIME=<id>`
@@ -34,7 +35,7 @@ import pytest
 from testkit import polaris as dh_polaris
 
 from api.services.maintenance import verbs
-from duckhaven_shared.runtimes import DEFAULT_RUNTIME_ID, RUNTIMES
+from duckhaven_shared.runtimes import DEFAULT_RUNTIME_ID, DUCKLAKE_CREATE_FORMAT, RUNTIMES
 
 pytestmark = pytest.mark.runtime_compat
 
@@ -112,42 +113,6 @@ async def test_iceberg_tables_read_across_runtimes(iceberg_catalog, other):
     assert [101, "from-default"] in rows and [102, "from-other"] in rows
 
 
-@pytest.mark.parametrize("other", OTHERS)
-def test_a_default_runtime_ducklake_catalog_stays_open_to_the_default(
-    ducklake_meta, tmp_path, other
-):
-    lake = {
-        "meta": ducklake_meta,
-        "schema": f"rtc_{uuid.uuid4().hex[:8]}",
-        "data_path": f"{tmp_path}/",
-    }
-    _ok(_run(DEFAULT_RUNTIME_ID, "ducklake_write", id=1, label="default", **lake))
-    _ok(_run(other, "ducklake_write", id=2, label="other", **lake))
-
-    rows = _ok(_run(DEFAULT_RUNTIME_ID, "ducklake_read", **lake))["rows"]
-    assert rows == [[1, "default"], [2, "other"]]
-
-
-@pytest.mark.parametrize("other", OTHERS)
-def test_a_catalog_a_newer_runtime_creates_matches_its_declared_format(
-    ducklake_meta, tmp_path, other
-):
-    """The manifest names the format this runtime creates and whether the default can
-    open it; this holds the manifest to what the extensions actually do. The exact
-    format matters: the dispatch gate compares it to each runtime's formats."""
-    lake = {
-        "meta": ducklake_meta,
-        "schema": f"rtc_{uuid.uuid4().hex[:8]}",
-        "data_path": f"{tmp_path}/",
-    }
-    written = _ok(_run(other, "ducklake_write", id=1, label="other", **lake))
-    assert written["format"] == RUNTIMES[other].ducklake_format
-
-    read = _run(DEFAULT_RUNTIME_ID, "ducklake_read", **lake)
-    declared_open = RUNTIMES[other].ducklake_format in RUNTIMES[DEFAULT_RUNTIME_ID].ducklake_formats
-    assert read["ok"] is declared_open, read
-
-
 BOTH_WAYS = pytest.mark.parametrize("direction", ["default-first", "other-first"])
 
 
@@ -155,6 +120,55 @@ def _order(other: str, direction: str) -> tuple[str, str]:
     """Which runtime goes first, and which second."""
     runtimes = (DEFAULT_RUNTIME_ID, other)
     return runtimes if direction == "default-first" else runtimes[::-1]
+
+
+@BOTH_WAYS
+@pytest.mark.parametrize("other", OTHERS)
+def test_a_ducklake_catalog_dispatch_creates_serves_both_runtimes(
+    ducklake_meta, tmp_path, other, direction
+):
+    """With the format the API sends on an attach, whichever runtime creates it."""
+    first, second = _order(other, direction)
+    lake = {
+        "meta": ducklake_meta,
+        "schema": f"rtc_{uuid.uuid4().hex[:8]}",
+        "data_path": f"{tmp_path}/",
+        "create_format": DUCKLAKE_CREATE_FORMAT,
+    }
+    for number, runtime in enumerate((first, second, first), start=1):
+        written = _ok(_run(runtime, "ducklake_write", id=number, label=runtime, **lake))
+        assert written["format"] == DUCKLAKE_CREATE_FORMAT
+    for runtime in (first, second):
+        rows = _ok(_run(runtime, "ducklake_read", **lake))["rows"]
+        assert rows == [[1, first], [2, second], [3, first]]
+
+
+@BOTH_WAYS
+@pytest.mark.parametrize("other", OTHERS)
+def test_a_catalog_created_without_the_option_matches_the_manifest(
+    ducklake_meta, tmp_path, other, direction
+):
+    """The manifest names the format a runtime gives a catalog of its own accord and
+    which formats each opens; this holds it to what the extensions actually do. The
+    exact format matters: the dispatch gate compares it to each runtime's formats."""
+    creator, reader = _order(other, direction)
+    lake = {
+        "meta": ducklake_meta,
+        "schema": f"rtc_{uuid.uuid4().hex[:8]}",
+        "data_path": f"{tmp_path}/",
+    }
+    written = _ok(_run(creator, "ducklake_write", id=1, label="creator", **lake))
+    assert written["format"] == RUNTIMES[creator].ducklake_format
+
+    declared_open = RUNTIMES[creator].ducklake_format in RUNTIMES[reader].ducklake_formats
+    read = _run(reader, "ducklake_read", **lake)
+    assert read["ok"] is declared_open, read
+
+    # The option opens an existing catalog or refuses it; it never changes one.
+    asked = _run(creator, "ducklake_read", create_format=DUCKLAKE_CREATE_FORMAT, **lake)
+    assert asked["ok"] is (written["format"] == DUCKLAKE_CREATE_FORMAT), asked
+    again = _ok(_run(creator, "ducklake_write", id=2, label="creator", **lake))
+    assert again["format"] == written["format"]
 
 
 # What the first runtime leaves behind, and what the second changes in it. Each
@@ -211,6 +225,7 @@ def test_ducklake_changes_carry_across_runtimes(ducklake_meta, tmp_path, other, 
         "meta": ducklake_meta,
         "schema": f"rtc_{uuid.uuid4().hex[:8]}",
         "data_path": f"{tmp_path}/",
+        "create_format": DUCKLAKE_CREATE_FORMAT,
     }
     use = 'USE "lake"."main"'
 
@@ -226,9 +241,6 @@ def test_ducklake_changes_carry_across_runtimes(ducklake_meta, tmp_path, other, 
                 kind, catalog="lake", schema="main", table="t", retention_days=0
             )
         ]
-
-    # Created by the default, whose format every runtime opens.
-    run(DEFAULT_RUNTIME_ID, read="SELECT 1")
 
     written = run(first, *_FIRST)
     assert written["rows"] == _AFTER_FIRST
@@ -255,7 +267,7 @@ def test_ducklake_changes_carry_across_runtimes(ducklake_meta, tmp_path, other, 
 
     last = run(DEFAULT_RUNTIME_ID)
     assert last["rows"] == rows
-    assert last["format"] == RUNTIMES[DEFAULT_RUNTIME_ID].ducklake_format, "it was migrated"
+    assert last["format"] == DUCKLAKE_CREATE_FORMAT, "it was migrated"
 
 
 @pytest.mark.parametrize("other", OTHERS)

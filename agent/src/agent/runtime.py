@@ -78,6 +78,9 @@ _inferred = runtimes.infer(ENGINE_VERSION)
 RUNTIME_ID: str | None = _identity.get("runtime_id") or (_inferred.id if _inferred else None)
 APP_VERSION: str | None = _identity.get("app_version")
 
+# The format this engine's `ducklake` gives a new catalog when the attach names none.
+DUCKLAKE_FORMAT: str | None = _inferred.ducklake_format if _inferred else None
+
 # DuckDB 2.0 removed `custom_profiling_settings` in favour of `tracked_metrics`,
 # which takes glob patterns rather than metric names. Each build rejects the
 # other's option, so this picks whichever one the engine actually has.

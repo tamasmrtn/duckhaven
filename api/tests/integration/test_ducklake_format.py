@@ -19,7 +19,7 @@ from sqlalchemy import text
 from api.config import settings
 from api.models.catalog import KIND_DUCKLAKE, Catalog
 from api.services.catalog_backends import ducklake
-from duckhaven_shared.runtimes import DEFAULT_RUNTIME_ID, RUNTIMES
+from duckhaven_shared.runtimes import DUCKLAKE_CREATE_FORMAT, infer
 
 pytestmark = pytest.mark.integration
 
@@ -39,6 +39,12 @@ def _ducklake_settings():
 def _first_attach(schema: str, data_path: str) -> None:
     """Create the catalog's tables the way an agent's first ATTACH does."""
     parts = urlsplit(settings.ducklake_database_url)
+    engine = infer(duckdb.__version__)
+    option = (
+        ""
+        if engine.ducklake_format == DUCKLAKE_CREATE_FORMAT
+        else f", DUCKLAKE_VERSION '{DUCKLAKE_CREATE_FORMAT}'"
+    )
     conn = duckdb.connect()
     conn.execute("LOAD ducklake")
     conn.execute("LOAD postgres")
@@ -50,12 +56,12 @@ def _first_attach(schema: str, data_path: str) -> None:
     conn.execute(
         f"ATTACH 'ducklake:postgres:dbname={parts.path.lstrip('/')}' AS lake "
         f"(DATA_PATH '{data_path}', METADATA_SCHEMA '{schema}', META_SECRET 'meta', "
-        "CREATE_IF_NOT_EXISTS true)"
+        f"CREATE_IF_NOT_EXISTS true{option})"
     )
     conn.close()
 
 
-async def test_a_catalog_has_no_format_until_first_attach_then_the_default_runtimes(tmp_path):
+async def test_a_catalog_has_no_format_until_first_attach_then_the_one_asked_for(tmp_path):
     slug = f"fmt_{uuid.uuid4().hex[:8]}"
     catalog = Catalog(slug=slug, name=slug, kind=KIND_DUCKLAKE, metadata_schema=slug)
     catalog.id = uuid.uuid4()
@@ -64,10 +70,8 @@ async def test_a_catalog_has_no_format_until_first_attach_then_the_default_runti
 
         _first_attach(slug, f"{tmp_path}/")
 
-        assert (
-            await ducklake.catalog_format(catalog) == RUNTIMES[DEFAULT_RUNTIME_ID].ducklake_format
-        )
-        assert await ducklake.catalog_formats([catalog]) == {slug: "1.0"}
+        assert await ducklake.catalog_format(catalog) == DUCKLAKE_CREATE_FORMAT
+        assert await ducklake.catalog_formats([catalog]) == {slug: DUCKLAKE_CREATE_FORMAT}
     finally:
         async with ducklake.get_engine().begin() as conn:
             await conn.execute(text(f'DROP SCHEMA IF EXISTS "{slug}" CASCADE'))

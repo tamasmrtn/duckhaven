@@ -38,10 +38,11 @@ class Runtime:
     # itself as `postgres_scanner` once loaded; `iceberg` also pulls in `avro`.
     extensions: tuple[str, ...]
     # The DuckLake catalog format this runtime's `ducklake` extension creates a
-    # new catalog in, and every format it attaches as-is (without migrating it).
-    # Formats migrate one way only, and a newer extension can create a format an
-    # older one cannot open — so a runtime may attach a catalog only in a format
-    # listed here, and may create one only if the default runtime could open it.
+    # new catalog in unless told otherwise, and every format it attaches as-is
+    # (without migrating it). Formats migrate one way only, and a newer extension
+    # can create a format an older one cannot open — so a runtime may attach a
+    # catalog only in a format listed here, and creates one in
+    # `DUCKLAKE_CREATE_FORMAT`.
     ducklake_format: str | None
     ducklake_formats: tuple[str, ...]
     # When upstream community support for this DuckDB line ends.
@@ -67,7 +68,8 @@ RUNTIMES: dict[str, Runtime] = {
         status="beta",
         extensions=("httpfs", "azure", "iceberg", "ducklake", "postgres"),
         # Measured: 2.0 opens and writes a 1.0 catalog without migrating it, but a
-        # catalog it creates is 1.1, which 1.5 cannot open.
+        # catalog it creates is 1.1, which 1.5 cannot open, unless the attach says
+        # `DUCKLAKE_VERSION '1.0'`.
         ducklake_format="1.1",
         ducklake_formats=("1.0", "1.1"),
         upstream_eol=date(2027, 10, 22),
@@ -75,6 +77,10 @@ RUNTIMES: dict[str, Runtime] = {
 }
 
 DEFAULT_RUNTIME_ID = "1.5"
+
+# The DuckLake format every new catalog is created in, whichever runtime attaches it
+# first: one that every runtime still served opens.
+DUCKLAKE_CREATE_FORMAT = "1.0"
 
 # `select version()` gives "v1.5.5"; the Python `duckdb.version()` gives
 # "1.5.5 (with duckdb 1.5.5)"; pre-releases look like "v2.0.0-alpha41344".

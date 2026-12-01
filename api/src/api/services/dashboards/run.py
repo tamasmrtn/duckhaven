@@ -697,6 +697,7 @@ def _start(run: Plan) -> dict:
                 "type": p.type,
                 "value": p.value,
                 "window": _window(p.window),
+                **({"note": p.note} if p.note else {}),
             }
             for p in run.resolved.parameters.values()
         ],

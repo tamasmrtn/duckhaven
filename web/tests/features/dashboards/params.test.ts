@@ -3,9 +3,14 @@ import {
   hasParameters,
   parseDashboardSearch,
   runParams,
+  sameChoice,
+  SKIP_REASONS,
+  valueText,
   withoutParameters,
   withParameter,
+  withSelection,
 } from "@/features/dashboards/params";
+import type { ParameterSpec } from "@/types/dashboard";
 
 describe("dashboard search", () => {
   it("keeps only the parameters, as plain values", () => {
@@ -57,5 +62,60 @@ describe("dashboard search", () => {
       "p.country": null,
       present: true,
     });
+  });
+});
+
+describe("list values", () => {
+  it("keeps a list of plain values, up to a hundred, and drops anything else", () => {
+    const search = parseDashboardSearch({
+      "p.regions": ["Central", "East"],
+      "p.weeks": [20, 40],
+      "p.nested": [["a"]],
+      "p.nulls": ["a", null],
+      "p.many": Array.from({ length: 101 }, (_, i) => `t${i}`),
+    });
+    expect(search).toEqual({ "p.regions": ["Central", "East"], "p.weeks": [20, 40] });
+    expect(runParams(search)).toEqual({ regions: ["Central", "East"], weeks: [20, 40] });
+  });
+
+  it("compares lists as sets, and one value as a list of one", () => {
+    expect(sameChoice(["a", "b"], ["b", "a"])).toBe(true);
+    expect(sameChoice(["a"], "a")).toBe(true);
+    expect(sameChoice([], null)).toBe(true);
+    expect(sameChoice(["a"], ["a", "b"])).toBe(false);
+    expect(sameChoice([2], ["2"])).toBe(true);
+    expect(sameChoice("a", "b")).toBe(false);
+  });
+
+  it("leaves the URL when a click chooses what the file sets", () => {
+    const parameters: Record<string, ParameterSpec> = {
+      regions: {
+        type: "dimension",
+        model: "stores",
+        dimension: "region",
+        multiple: true,
+        default: ["Central", "East"],
+      },
+    };
+    expect(
+      withSelection({ "p.regions": ["Central"] }, parameters, "regions", ["East", "Central"]),
+    ).toEqual({});
+    expect(withSelection({}, parameters, "regions", ["Central"])).toEqual({
+      "p.regions": ["Central"],
+    });
+    expect(withSelection({}, parameters, "regions", null)).toEqual({ "p.regions": null });
+  });
+
+  it("reads a list, a range and a switch as text", () => {
+    expect(valueText("dimension", ["a", "b"])).toBe("a, b");
+    expect(valueText("dimension", ["a", "b", "c", "d", "e"])).toBe("a, b, c and 2 more");
+    expect(valueText("dimension", "NL")).toBe("NL");
+    expect(valueText("range", [20, 40])).toBe("20–40");
+    expect(valueText("boolean", true)).toBe("on");
+    expect(valueText("boolean", false)).toBe("off");
+  });
+
+  it("says why a query widget is not filtered by a range or a switch", () => {
+    expect(SKIP_REASONS.sql_only).toBe("only an SQL widget can use it");
   });
 });

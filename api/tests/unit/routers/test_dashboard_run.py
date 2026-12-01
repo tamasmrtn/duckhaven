@@ -1407,6 +1407,67 @@ def test_an_sql_tables_columns_read_as_its_formats_say():
     ]
 
 
+STATUSES = "SELECT * FROM (VALUES ('paid', 1), ('open', 2), ('void', 3)) t(status, n)"
+
+
+async def test_a_list_parameter_filters_sql_through_list_contains(as_owner, ws, agent):
+    """The idiom the docs give runs in DuckDB: a NULL list keeps every row."""
+    widget = {
+        "id": "orders",
+        "type": "table",
+        "title": "Orders",
+        "sql": f"{STATUSES} WHERE $s IS NULL OR list_contains($s, status) ORDER BY n",
+        "params": {"s": "$status"},
+    }
+    status = {"type": "dimension", "model": "sales", "dimension": "country", "multiple": True}
+    await _publish(as_owner, ws, spec(widget, parameters={"status": status}))
+
+    async def rows(body: dict) -> list:
+        return _widgets(await _view(as_owner, ws, body))["orders"]["rows"]["data"]
+
+    assert len(await rows({})) == 3
+    assert len(await rows({"params": {"status": []}})) == 3
+    assert [r[0] for r in await rows({"params": {"status": ["void", "paid"]}})] == ["paid", "void"]
+
+
+async def test_a_range_and_a_switch_filter_sql_in_duckdb(as_owner, ws, agent):
+    widget = {
+        "id": "weeks",
+        "type": "table",
+        "title": "Weeks",
+        "sql": "SELECT range AS week FROM range(1, 72) "
+        "WHERE week BETWEEN $lo AND $hi AND (NOT $odd OR week % 2 = 1) ORDER BY week",
+        "params": {"lo": "$weeks.min", "hi": "$weeks.max", "odd": "$odd"},
+    }
+    parameters = {
+        "weeks": {"type": "range", "min": 1, "max": 71, "default": [20, 40]},
+        "odd": {"type": "boolean"},
+    }
+    await _publish(as_owner, ws, spec(widget, parameters=parameters))
+
+    async def weeks(params: dict) -> list:
+        events = await _view(as_owner, ws, {"params": params})
+        return [int(row[0]) for row in _widgets(events)["weeks"]["rows"]["data"]]
+
+    assert (await weeks({}))[::20] == [20, 40]
+    assert await weeks({"weeks": [69, 90], "odd": True}) == [69, 71]
+    start = (await _view(as_owner, ws, {"params": {"weeks": [69, 90]}}))[0]
+    assert start["parameters"][0] == {
+        "name": "weeks",
+        "type": "range",
+        "value": [69, 71],
+        "window": None,
+        "note": "weeks runs from 1 to 71, so its high end 90 became 71.",
+    }
+
+    backwards = await as_owner.post(
+        f"/workspaces/{ws}/dashboards/sales-overview/run", json={"params": {"weeks": [40, 20]}}
+    )
+    assert backwards.status_code == 422
+    assert backwards.json()["details"] == {"parameter": "weeks"}
+    assert "runs backwards" in backwards.json()["message"]
+
+
 def test_a_line_draws_as_many_series_as_its_limit_allows():
     """22 stores fit a limit of 24. The palette's 8 colours go to the largest; the
     rest draw grey, and the widget says so."""

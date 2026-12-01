@@ -153,7 +153,7 @@ export function EditorPreview({
     request,
   );
   const select = useCallback(
-    (name: string, value: Cell) =>
+    (name: string, value: Cell | Exclude<Cell, null>[]) =>
       setSearch((s) => withSelection(s, parameters, name, value)),
     [parameters],
   );

@@ -84,6 +84,7 @@ export function Answer({
             ? {
                 label: parameters[parameter].label,
                 value: parameters[parameter].value,
+                multiple: parameters[parameter].multiple,
                 onSelect: (value) => select(parameter, value),
               }
             : undefined

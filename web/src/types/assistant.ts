@@ -133,8 +133,12 @@ export interface DashboardPageContext {
   page: "dashboard";
   name: string;
   version: number | null;
-  // The parameter values in the page's address, by parameter name.
-  params: Record<string, string | number | boolean | null>;
+  // The parameter values in the page's address, by parameter name: one value,
+  // or a list for a parameter that holds several or a range's two ends.
+  params: Record<
+    string,
+    string | number | boolean | null | (string | number | boolean)[]
+  >;
   // The widget the person asked about, if any.
   widget: string | null;
 }

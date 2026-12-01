@@ -129,6 +129,29 @@ def _placeholders(sql: str) -> list[_Placeholder]:
     return found
 
 
+def in_list_placeholders(sql: str) -> list[str]:
+    """The ``$name`` placeholders that ``IN`` compares with, as in ``region IN $regions`` or
+    ``region NOT IN ($regions)``. A bound list renders in parentheses, which DuckDB reads
+    as one value to cast, so such SQL fails once a list is bound. Strings, comments
+    and quoted identifiers are skipped; SQL that cannot be read gives none."""
+    try:
+        tokens = sqlglot.tokenize(sql, read="duckdb")
+    except Exception:  # noqa: BLE001 - other checks report SQL that cannot be read
+        return []
+    found = []
+    for i, tok in enumerate(tokens):
+        if tok.token_type.name != "IN":
+            continue
+        j = i + 1
+        while j < len(tokens) and tokens[j].token_type.name == "L_PAREN":
+            j += 1
+        if j + 1 < len(tokens) and tokens[j].token_type.name == "PARAMETER":
+            name = tokens[j + 1]
+            if name.start == tokens[j].end + 1 and re.fullmatch(r"\w+", name.text):
+                found.append(name.text)
+    return found
+
+
 def _assign(placeholders: list[_Placeholder], parameters: list[Any] | dict[str, Any]) -> dict:
     """Each placeholder key's value, checking the parameters fit the placeholders."""
     kinds = {p.kind for p in placeholders}

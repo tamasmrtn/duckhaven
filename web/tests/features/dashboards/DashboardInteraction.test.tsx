@@ -88,6 +88,38 @@ describe("cross-filtering", SLOW, () => {
     expect(runs[2].params).toEqual({});
   });
 
+  it("adds a bar to a list parameter on a Ctrl or Cmd click", async () => {
+    const runs = recordRuns();
+    renderWithProviders({ initialRoute: "/acme-analytics/dashboards/plan-review" });
+    await screen.findByText(/answered in/);
+    const plans = () =>
+      screen.getByRole("region", { name: "Signups by plan" }) as HTMLElement;
+
+    // pro is the first bar, free the second.
+    fireEvent.click(bands(plans())[0]);
+    await waitFor(() => expect(runs).toHaveLength(2));
+    expect(runs[1].params).toEqual({ plans: ["pro"] });
+
+    fireEvent.click(bands(plans())[1], { ctrlKey: true });
+    await waitFor(() => expect(runs).toHaveLength(3));
+    expect(runs[2].params).toEqual({ plans: ["pro", "free"] });
+    await waitFor(() =>
+      expect(
+        within(plans()).getByRole("img", { name: /pro and free are selected\.$/ }),
+      ).toBeInTheDocument(),
+    );
+    // The filter bar shows the same choice.
+    expect(screen.getByRole("combobox", { name: "Plans" })).toHaveTextContent(
+      "pro, free",
+    );
+    // The SQL widget names the range it reads.
+    expect(
+      within(
+        screen.getByRole("region", { name: "Weekly signups" }) as HTMLElement,
+      ).getByTestId("widget-scope"),
+    ).toHaveTextContent("Weeks: 1–26");
+  });
+
   it("sets nothing from a line chart", async () => {
     const runs = recordRuns();
     renderWithProviders({ initialRoute: ROUTE });

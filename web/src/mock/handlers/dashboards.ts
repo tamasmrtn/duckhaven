@@ -191,19 +191,33 @@ function runEvents(
     ? answers.filter((w) => body.widgets!.includes(w.id))
     : answers;
   const cold = coldIds.filter((id) => asked.some((w) => w.id === id));
-  const parameters = Object.entries(spec.parameters ?? {}).map(([name, p]) => ({
-    name,
-    type: p.type,
-    value: body.params?.[name] ?? p.default ?? null,
-    window:
-      p.type === "time_range"
-        ? {
-            start: "2026-10-15",
-            end: "2026-11-14",
-            text: "Last 30 days: 15 Oct – 13 Nov 2026",
-          }
-        : null,
-  }));
+  const parameters = Object.entries(spec.parameters ?? {}).map(([name, p]) => {
+    let value = body.params?.[name] ?? p.default ?? null;
+    let note: string | undefined;
+    // A range's ends stay inside its min and max, as the server keeps them.
+    if (p.type === "range") {
+      const asked = Array.isArray(value) ? (value as number[]) : [p.min, p.max];
+      const ends = asked.map((n) => Math.min(Math.max(n, p.min), p.max));
+      if (ends.some((n, i) => n !== asked[i])) {
+        note = `${p.label ?? name} runs from ${p.min} to ${p.max}, so its ends became ${ends[0]} and ${ends[1]}.`;
+      }
+      value = ends;
+    }
+    return {
+      name,
+      type: p.type,
+      value,
+      window:
+        p.type === "time_range"
+          ? {
+              start: "2026-10-15",
+              end: "2026-11-14",
+              text: "Last 30 days: 15 Oct – 13 Nov 2026",
+            }
+          : null,
+      ...(note ? { note } : {}),
+    };
+  });
   const warm = asked.filter((w) => !cold.includes(w.id));
   const later = asked.filter((w) => cold.includes(w.id));
   const events: RunEvent[] = [

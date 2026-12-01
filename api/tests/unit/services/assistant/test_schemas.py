@@ -47,6 +47,14 @@ def test_a_dashboard_page_says_where_it_is_and_nothing_it_shows():
     assert page.params == {"period": "last_90_days", "country": None}
 
 
+def test_a_dashboard_page_sends_lists_and_ranges_as_lists():
+    params = {"regions": ["Central", "East"], "weeks": [20, 40], "smooth": True}
+    page = TurnRequest(
+        prompt="hi", page_context={"page": "dashboard", "name": "stores", "params": params}
+    ).page_context
+    assert page.params == params
+
+
 @pytest.mark.parametrize(
     "context",
     [
@@ -57,6 +65,10 @@ def test_a_dashboard_page_says_where_it_is_and_nothing_it_shows():
         {"page": "dashboard", "name": "sales", "params": {"p": {"nested": 1}}},
         {"page": "dashboard", "name": "sales", "params": {f"p{i}": 1 for i in range(9)}},
         {"page": "dashboard", "name": "sales", "params": {"p": "x" * 201}},
+        {"page": "dashboard", "name": "sales", "params": {"p": ["x"] * 101}},
+        {"page": "dashboard", "name": "sales", "params": {"p": ["x" * 201]}},
+        {"page": "dashboard", "name": "sales", "params": {"p": [["x"]]}},
+        {"page": "dashboard", "name": "sales", "params": {"p": [None]}},
         {"page": "settings"},
     ],
 )

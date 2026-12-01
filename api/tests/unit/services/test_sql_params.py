@@ -10,7 +10,7 @@ import duckdb
 import pytest
 
 from api.schemas.query import TypedParameter
-from api.services.sql_params import InvalidParameters, render
+from api.services.sql_params import InvalidParameters, in_list_placeholders, render
 
 
 def _run(sql: str, parameters) -> tuple:
@@ -170,3 +170,18 @@ def test_a_bound_file_path_is_visible_to_the_checks():
     assert "read_parquet(('/etc/passwd'))" in render(
         "SELECT * FROM read_parquet(?)", ["/etc/passwd"]
     )
+
+
+@pytest.mark.parametrize(
+    ("sql", "names"),
+    [
+        ("SELECT * FROM t WHERE region IN $regions", ["regions"]),
+        ("SELECT * FROM t WHERE region NOT IN ( $regions ) AND d IN ($days)", ["regions", "days"]),
+        ("SELECT * FROM t WHERE list_contains($regions, region)", []),
+        ("SELECT 'x IN $regions' -- IN $regions\nFROM t", []),
+        ("SELECT * FROM t WHERE region IN ('a', $b)", []),
+        ("SELECT * FROM 'unterminated", []),
+    ],
+)
+def test_in_list_placeholders_finds_what_in_compares_with(sql, names):
+    assert in_list_placeholders(sql) == names

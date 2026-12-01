@@ -87,7 +87,7 @@
           "patternProperties": {
             "^[a-z][a-z0-9_]*$": {
               "maxLength": 71,
-              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end))?$",
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
               "type": "string"
             }
           },
@@ -255,6 +255,40 @@
         }
       },
       "title": "BarYAxis",
+      "type": "object"
+    },
+    "BooleanParameter": {
+      "additionalProperties": false,
+      "description": "A switch, true or false, that an SQL widget binds as $name.",
+      "properties": {
+        "default": {
+          "default": false,
+          "title": "Default",
+          "type": "boolean"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "type": {
+          "const": "boolean",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "BooleanParameter",
       "type": "object"
     },
     "ColumnFormat": {
@@ -634,7 +668,7 @@
     },
     "DimensionParameter": {
       "additionalProperties": false,
-      "description": "One value of a dimension, applied to every query widget that can use it.",
+      "description": "Values of a dimension, applied to every query widget that can use them.",
       "properties": {
         "default": {
           "anyOf": [
@@ -651,10 +685,33 @@
               "type": "boolean"
             },
             {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
+          "description": "One value, or with multiple: true a list of them. Omitted: every value.",
           "title": "Default"
         },
         "dimension": {
@@ -685,7 +742,7 @@
         },
         "multiple": {
           "default": false,
-          "description": "Reserved; only false is accepted.",
+          "description": "Hold up to 100 values; a widget keeps the rows matching any.",
           "title": "Multiple",
           "type": "boolean"
         },
@@ -802,7 +859,7 @@
           "patternProperties": {
             "^[a-z][a-z0-9_]*$": {
               "maxLength": 71,
-              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end))?$",
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
               "type": "string"
             }
           },
@@ -1016,7 +1073,7 @@
           "patternProperties": {
             "^[a-z][a-z0-9_]*$": {
               "maxLength": 71,
-              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end))?$",
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
               "type": "string"
             }
           },
@@ -1270,6 +1327,72 @@
       "title": "PointMarker",
       "type": "object"
     },
+    "RangeParameter": {
+      "additionalProperties": false,
+      "description": "Two numbers, both inclusive, that an SQL widget binds as $name.min and $name.max.",
+      "properties": {
+        "default": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "[low, high], both inclusive. Omitted: the whole range.",
+          "title": "Default"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "max": {
+          "description": "The highest value the viewer can pick.",
+          "title": "Max",
+          "type": "number"
+        },
+        "min": {
+          "description": "The lowest value the viewer can pick.",
+          "title": "Min",
+          "type": "number"
+        },
+        "step": {
+          "default": 1,
+          "description": "How far one notch of the slider moves.",
+          "exclusiveMinimum": 0,
+          "title": "Step",
+          "type": "number"
+        },
+        "type": {
+          "const": "range",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "min",
+        "max"
+      ],
+      "title": "RangeParameter",
+      "type": "object"
+    },
     "Row": {
       "additionalProperties": false,
       "properties": {
@@ -1365,7 +1488,7 @@
           "patternProperties": {
             "^[a-z][a-z0-9_]*$": {
               "maxLength": 71,
-              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end))?$",
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
               "type": "string"
             }
           },
@@ -1599,7 +1722,9 @@
         "^[a-z][a-z0-9_]*$": {
           "discriminator": {
             "mapping": {
+              "boolean": "#/$defs/BooleanParameter",
               "dimension": "#/$defs/DimensionParameter",
+              "range": "#/$defs/RangeParameter",
               "time_range": "#/$defs/TimeRangeParameter"
             },
             "propertyName": "type"
@@ -1610,6 +1735,12 @@
             },
             {
               "$ref": "#/$defs/DimensionParameter"
+            },
+            {
+              "$ref": "#/$defs/RangeParameter"
+            },
+            {
+              "$ref": "#/$defs/BooleanParameter"
             }
           ]
         }

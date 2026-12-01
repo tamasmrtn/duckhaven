@@ -407,9 +407,27 @@ def test_a_row_fits_twelve_columns_counting_one_for_each_unsized_widget():
     assert errors({**BASE, "rows": [{"widgets": row(*[None] * 9)}]})  # nine widgets in one row
 
 
-def test_a_dimension_parameter_holds_one_value():
-    params = {"region": {**BASE["parameters"]["region"], "multiple": True}}
-    assert any("holds one value" in m for m in errors(doc(parameters=params)))
+def test_a_dimension_parameter_can_hold_several_values():
+    region = {**BASE["parameters"]["region"], "multiple": True, "default": ["EU", "US"]}
+    dashboard = DashboardSpec.model_validate(
+        doc(parameters={**BASE["parameters"], "region": region})
+    )
+    assert dashboard.parameters["region"].default == ["EU", "US"]
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"default": ["EU"]}, "A list default needs multiple: true"),
+        ({"multiple": True, "default": ["x"] * 101}, "at most 100 values; this one has 101"),
+        ({"multiple": True, "default": ["EU", None]}, "holds values, not null"),
+    ],
+)
+def test_a_list_default_is_checked(changes, message):
+    region = {**BASE["parameters"]["region"], **changes}
+    assert any(
+        message in m for m in errors(doc(parameters={**BASE["parameters"], "region": region}))
+    )
 
 
 def test_a_time_parameter_defaults_to_a_preset_or_a_window():
@@ -449,6 +467,86 @@ def test_a_reference_must_name_a_declared_parameter_of_the_right_kind():
     assert "bind $period.start or $period.end" in found["rows[0].widgets[0].params.a"]
     assert "without .start" in found["rows[0].widgets[0].params.b"]
     assert "not a parameter" in found["rows[0].widgets[0].params.c"]
+
+
+WEEKS = {"type": "range", "label": "Weeks", "min": 1, "max": 71}
+
+
+def test_a_range_and_a_switch_are_parameters():
+    params = {
+        **BASE["parameters"],
+        "weeks": {**WEEKS, "default": [20, 40]},
+        "smooth": {"type": "boolean"},
+    }
+    dashboard = DashboardSpec.model_validate(doc(parameters=params))
+    assert dashboard.parameters["weeks"].default == [20, 40]
+    assert dashboard.parameters["weeks"].whole is True
+    assert dashboard.parameters["smooth"].default is False
+
+
+@pytest.mark.parametrize(
+    ("weeks", "message"),
+    [
+        ({**WEEKS, "min": 71, "max": 1}, "A range's min (71) must be below its max (1)"),
+        ({**WEEKS, "default": [40, 20]}, "[40, 20] runs backwards"),
+        ({**WEEKS, "default": [0, 20]}, "lies between its min (1) and max (71); [0, 20] does not"),
+        ({**WEEKS, "default": [20]}, "at least 2 items"),
+        ({**WEEKS, "step": 0}, "greater than 0"),
+    ],
+)
+def test_a_range_is_checked(weeks, message):
+    params = {**BASE["parameters"], "weeks": weeks}
+    assert any(message in m for m in errors(doc(parameters=params)))
+
+
+def test_a_range_and_a_switch_are_bound_by_their_parts():
+    params = {**BASE["parameters"], "weeks": WEEKS, "smooth": {"type": "boolean"}}
+    sql = {
+        "id": "w",
+        "type": "table",
+        "title": "W",
+        "sql": "select 1",
+        "params": {"a": "$weeks", "b": "$smooth.start", "c": "$period.min", "d": "$weeks.max"},
+    }
+    found = {p: m for p, m, _ in _problems(doc(sql, parameters=params))}
+    at = "rows[0].widgets[0].params."
+    assert found[at + "a"] == "$weeks is a range; bind $weeks.min or $weeks.max, both inclusive."
+    assert found[at + "b"] == "$smooth is true or false; bind $smooth, without .start."
+    assert found[at + "c"] == "$period is a window; bind $period.start or $period.end."
+    assert at + "d" not in found
+    unused = _problems(doc(kpi(time_range="$period"), parameters=params))
+    assert (
+        "parameters.smooth",
+        "No widget binds $smooth; bind it in an SQL widget's params.",
+        True,
+    ) in unused
+
+
+def test_in_with_a_list_parameter_is_refused_with_the_idiom_that_works():
+    params = {**BASE["parameters"], "region": {**BASE["parameters"]["region"], "multiple": True}}
+    sql = {
+        "id": "w",
+        "type": "table",
+        "title": "W",
+        "sql": "SELECT * FROM t WHERE region NOT IN ($r) AND 'IN $r' <> ''",
+        "params": {"r": "$region"},
+    }
+    assert _problems(doc(sql, parameters=params)) == [
+        (
+            "rows[0].widgets[0].sql",
+            "IN $r compares with a list, which DuckDB refuses; write "
+            "($r IS NULL OR list_contains($r, <column>)).",
+            False,
+        ),
+        (
+            "parameters.period",
+            "No widget uses $period; write time_range: $period in a widget's query.",
+            True,
+        ),
+    ]
+    # One value compares with IN as it always has.
+    single = doc(sql, parameters=BASE["parameters"])
+    assert not any(p.endswith(".sql") for p, _, _ in _problems(single))
 
 
 def test_widget_ids_are_unique():

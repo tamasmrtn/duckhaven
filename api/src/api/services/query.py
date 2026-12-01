@@ -53,6 +53,7 @@ from api.services.agent_dispatch import (
     send_to_agent,
 )
 from api.services.catalog_refs import dispatch_catalogs, statement_catalogs
+from api.services.duckdb_parser import connect
 from api.services.migration.service import workspace_has_active_migration
 from api.services.sql_guard import assert_allowed, is_read_only
 from api.services.system_catalog import attach as system_attach
@@ -1204,7 +1205,7 @@ def _decoder_cursor() -> duckdb.DuckDBPyConnection:
     global _decoder
     with _decoder_lock:
         if _decoder is None:
-            _decoder = duckdb.connect()
+            _decoder = connect()
         return _decoder.cursor()
 
 

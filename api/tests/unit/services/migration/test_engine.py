@@ -107,6 +107,28 @@ async def test_happy_path_cuts_over(db_session, fake_polaris):
     assert "file:///w/" not in registered.storage_location
 
 
+async def test_a_catalog_with_views_is_not_migrated(db_session, fake_polaris):
+    user, source, target, catalog = await _seed(db_session, fake_polaris)
+    fake_polaris.views.update({("srccat", "analytics", "v2"), ("srccat", "analytics", "v1")})
+    mig = CatalogMigration(
+        catalog_id=catalog.id,
+        source_storage_backend_id=source.id,
+        target_storage_backend_id=target.id,
+        created_by=user.id,
+    )
+    db_session.add(mig)
+    await db_session.commit()
+
+    await engine.process_migration(db_session, fake_polaris, mig)
+    await db_session.refresh(mig)
+    await db_session.refresh(catalog)
+
+    assert mig.status == "failed"
+    assert mig.error.endswith("analytics.v1, analytics.v2.")
+    assert catalog.polaris_name == "srccat"
+    assert set(fake_polaris.catalogs) == {"srccat"}  # no shadow was made
+
+
 async def test_failure_leaves_catalog_on_old_backend(db_session, fake_polaris, monkeypatch):
     user, source, target, catalog = await _seed(db_session, fake_polaris)
     mig = CatalogMigration(

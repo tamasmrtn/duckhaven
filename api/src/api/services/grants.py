@@ -397,6 +397,40 @@ def _own_targets(stmt: exp.Expression) -> list[exp.Table]:
     return [found] if found is not None else []
 
 
+def reads_cte(table: exp.Table) -> bool:
+    """Whether a table a statement reads is one of its CTEs, not a catalog's table.
+
+    A CTE is visible in the query it belongs to and to the CTEs after it. Only the
+    second half of a recursive CTE's ``UNION`` reads the CTE itself: in its own body,
+    the name is otherwise the table's. A name written with a schema never is a CTE's.
+    """
+    if table.catalog or table.db:
+        return False
+    path: list[exp.Expression] = [table]
+    node = table.parent
+    while node is not None:
+        with_ = node.args.get("with_")
+        if with_ is not None:
+            visible = with_.expressions
+            if path[-1] is with_:
+                i = next(i for i, cte in enumerate(visible) if cte is path[-2])
+                visible = visible[: i + 1] if _in_recursive_half(path, with_) else visible[:i]
+            if any(cte.alias_or_name == table.name for cte in visible):
+                return True
+        path.append(node)
+        node = node.parent
+    return False
+
+
+def _in_recursive_half(path: list[exp.Expression], with_: exp.With) -> bool:
+    """Whether ``path``, which leads up to ``with_``, passes through the second half of
+    the union its CTE is."""
+    if not with_.args.get("recursive"):
+        return False
+    body = path[-2].this
+    return isinstance(body, exp.Union) and any(step is body.expression for step in path)
+
+
 def extract_table_refs(sql: str) -> list[TableRef]:
     """Statically parse the ``catalog.schema.table`` refs a query touches.
 
@@ -425,7 +459,6 @@ def statement_refs(stmt: exp.Expression) -> list[TableRef]:
     if isinstance(stmt, exp.Use):
         return []
     refs: list[TableRef] = []
-    cte_names = {c.alias_or_name for c in stmt.find_all(exp.CTE)}
     targets = target_tables(stmt)
     # Tables under a DESCRIBE, by identity. Collected from anywhere in the
     # tree rather than only the top level, so `SELECT … FROM (DESCRIBE t)` —
@@ -447,12 +480,11 @@ def statement_refs(stmt: exp.Expression) -> list[TableRef]:
         # so there is nothing to grant-check.
         if not t.name:
             continue
-        # An unqualified name matching a CTE alias is not a real table.
-        if cat is None and schema is None and t.name in cte_names:
-            continue
         # A comment changes what it names. Not in `target_tables`: it is no write to
         # the table's data, which is what lineage follows.
         is_target = isinstance(stmt, exp.Comment) or any(t is x for x in targets)
+        if not is_target and reads_cte(t):
+            continue
         refs.append(
             TableRef(
                 catalog=cat,
@@ -817,6 +849,28 @@ def unmodeled_statement_reason(sql: str, scoped_slugs: list[str] | None = None) 
     return None
 
 
+_STORED_KINDS = frozenset({"VIEW", "MACRO", "FUNCTION"})
+
+
+def stored_name_reason(stmt: exp.Expression, scoped_slugs: list[str] | None = None) -> str | None:
+    """Why ``stmt`` may not store the names it uses, else ``None``.
+
+    DuckDB resolves a name in a view where the view is, and one in a macro or a
+    temporary view where the query using it runs. Neither need be where the statement
+    that creates it runs, so only a name in full is the one checked here.
+    """
+    if not isinstance(stmt, exp.Create) or (stmt.kind or "").upper() not in _STORED_KINDS:
+        return None
+    refs = [r for r in statement_refs(stmt) if not r.is_target]
+    if all(r.catalog and r.schema for r in refs):
+        return None
+    return _with_cause(
+        "A view or macro must name each table in full, as catalog.schema.table, in a workspace "
+        "with a scoped catalog.",
+        scoped_slugs,
+    )
+
+
 def is_system_catalog(name: str | None) -> bool:
     """Whether ``name`` is a built-in catalog. Case-insensitive, as DuckDB is."""
     return name is not None and name.lower() in SYSTEM_CATALOGS
@@ -907,6 +961,8 @@ async def assert_query_access(
         None if active_catalog is None else (active_catalog, active_schema or DEFAULT_SCHEMA)
     )
     for stmt in _parse_statements(sql):
+        if (reason := stored_name_reason(stmt, scoped_slugs)) is not None:
+            raise GrantDenied(reason)
         for ref in statement_refs(stmt):
             # A catalog the workspace attaches is checked whatever it is called:
             # one created under a built-in name before those names were

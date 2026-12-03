@@ -137,17 +137,14 @@ class PolarisCatalogBackend:
         await self.ensure(catalog)
 
     async def deprovision(self, catalog: Catalog) -> None:
-        """Purge the catalog's namespaces and tables, then the catalog itself.
+        """Purge the catalog's namespaces and what they hold, then the catalog itself.
 
         Order matters: Polaris refuses to delete a non-empty catalog. NotFound is
         swallowed so a partially-provisioned catalog still drops cleanly.
         """
         try:
             for schema in await self._polaris.list_schemas(catalog.polaris_name):
-                for table in await self._polaris.list_tables(catalog.polaris_name, schema.name):
-                    await self._polaris.delete_table(
-                        catalog.polaris_name, schema.name, table.name, purge=True
-                    )
+                await self._empty_schema(catalog, schema.name)
                 await self._polaris.delete_schema(catalog.polaris_name, schema.name)
             await self._polaris.delete_catalog_access(catalog.polaris_name)
             await self._polaris.delete_catalog(catalog.polaris_name)
@@ -177,14 +174,18 @@ class PolarisCatalogBackend:
     ) -> None:
         try:
             if cascade:
-                # Empty the namespace first; purge so the files go too.
-                for table in await self._polaris.list_tables(catalog.polaris_name, name):
-                    await self._polaris.delete_table(
-                        catalog.polaris_name, name, table.name, purge=True
-                    )
+                await self._empty_schema(catalog, name)
             await self._polaris.delete_schema(catalog.polaris_name, name)
         except PolarisError as exc:
             raise _translate(exc) from exc
+
+    async def _empty_schema(self, catalog: Catalog, name: str) -> None:
+        """Drop the namespace's views, then its tables with their files. Polaris
+        refuses to drop a namespace that holds either."""
+        for view in await self._polaris.list_views(catalog.polaris_name, name):
+            await self._polaris.delete_view(catalog.polaris_name, name, view)
+        for table in await self._polaris.list_tables(catalog.polaris_name, name):
+            await self._polaris.delete_table(catalog.polaris_name, name, table.name, purge=True)
 
     async def list_tables(self, catalog: Catalog, schema: str) -> list[CatalogTableInfo]:
         try:

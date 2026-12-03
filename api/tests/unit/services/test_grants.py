@@ -130,6 +130,51 @@ def test_extract_join_lists_every_source():
     assert (None, None, "other", False) in refs
 
 
+@pytest.mark.parametrize(
+    ("sql", "tables"),
+    [
+        # A CTE is visible to what follows it, in the query it belongs to.
+        ("WITH t AS (SELECT 1 AS x) SELECT * FROM t", []),
+        ("WITH t AS (SELECT 1 AS x) SELECT (SELECT x FROM t), EXISTS (FROM t)", []),
+        ("WITH t AS (SELECT 1 AS x) SELECT * FROM (SELECT * FROM (SELECT * FROM t))", []),
+        ("WITH t AS (SELECT 1 AS x) SELECT 2 UNION ALL SELECT * FROM t", []),
+        ("WITH t AS (SELECT 1 AS x) (SELECT * FROM t)", []),
+        ("WITH t AS (SELECT 1 AS x), a AS (SELECT * FROM t) SELECT * FROM a", []),
+        ("SELECT * FROM (WITH t AS (SELECT 1 AS x) SELECT * FROM t)", []),
+        ("CREATE TABLE u AS WITH t AS (SELECT 1 AS x) SELECT * FROM t", ["u"]),
+        ("INSERT INTO u WITH t AS (SELECT 1 AS x) SELECT * FROM t", ["u"]),
+        # Anywhere else the name is the table's.
+        ("WITH t AS (SELECT * FROM t) SELECT * FROM t", ["t"]),
+        ("WITH a AS (SELECT * FROM t), t AS (SELECT 1 AS x) SELECT * FROM a", ["t"]),
+        ("SELECT * FROM t UNION ALL (WITH t AS (SELECT 1 AS x) SELECT x FROM t)", ["t"]),
+        ("(WITH t AS (SELECT 1 AS x) SELECT x FROM t) UNION ALL SELECT * FROM t", ["t"]),
+        ("SELECT * FROM (WITH t AS (SELECT 1 AS x) SELECT * FROM t), t AS r", ["t"]),
+        ("WITH a AS (WITH t AS (SELECT 1 AS x) SELECT * FROM t) SELECT * FROM a, t", ["t"]),
+        ("SELECT x FROM t WHERE x IN (WITH t AS (SELECT 1 AS x) SELECT x FROM t)", ["t"]),
+        ("INSERT INTO u WITH t AS (SELECT * FROM t) SELECT * FROM t", ["t", "u"]),
+        # A CTE is not something a statement can write.
+        ("WITH t AS (SELECT 1 AS x) INSERT INTO t SELECT * FROM t", ["t"]),
+        # Only the second half of a recursive CTE reads the CTE.
+        ("WITH RECURSIVE t AS (SELECT 1 UNION ALL SELECT x FROM t) SELECT * FROM t", []),
+        ("WITH RECURSIVE t AS (SELECT x FROM t UNION ALL SELECT x FROM t) SELECT * FROM t", ["t"]),
+        ("WITH RECURSIVE t AS (SELECT * FROM t) SELECT * FROM t", ["t"]),
+        ("WITH RECURSIVE t AS (SELECT 1 EXCEPT SELECT x FROM t) SELECT * FROM t", ["t"]),
+        ("WITH t AS (SELECT 1 UNION ALL SELECT x FROM t) SELECT * FROM t", ["t"]),
+        (
+            "WITH RECURSIVE t AS (SELECT 1 UNION ALL SELECT x FROM u), u AS (SELECT 1 AS x) "
+            "SELECT * FROM t",
+            ["u"],
+        ),
+        # A name with a schema is never a CTE's.
+        ("WITH t AS (SELECT 1 AS x) SELECT * FROM s.t", ["t"]),
+        ("WITH RECURSIVE t AS (SELECT * FROM t EXCEPT SELECT 1) SELECT * FROM t", ["t"]),
+        ("WITH RECURSIVE a AS (SELECT * FROM t), t AS (SELECT 1 AS x) SELECT * FROM a", ["t"]),
+    ],
+)
+def test_extract_takes_a_name_as_a_cte_only_where_duckdb_does(sql, tables):
+    assert sorted({r.table for r in extract_table_refs(sql)}) == tables
+
+
 def test_extract_excludes_cte_alias():
     refs = extract_table_refs("WITH foo AS (SELECT * FROM realtbl) SELECT * FROM foo")
     names = {r.table for r in refs}

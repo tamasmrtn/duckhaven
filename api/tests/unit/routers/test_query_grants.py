@@ -914,3 +914,65 @@ def test_system_names_match_whatever_their_case():
     assert grant_service.is_exempt_ref(None, "INFORMATION_SCHEMA")
     assert grant_service.is_system_catalog("DuckHaven")
     assert not grant_service.is_system_catalog(None)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "WITH leads AS (SELECT * FROM leads) SELECT * FROM leads",
+        "SELECT * FROM leads UNION ALL (WITH leads AS (SELECT 1) SELECT * FROM leads)",
+        "WITH leads AS (SELECT 1 AS x) INSERT INTO leads SELECT * FROM leads",
+    ],
+)
+async def test_a_table_is_checked_even_where_a_cte_shares_its_name(
+    authed_client, scoped_ws, connected_agent, sql
+):
+    ws, _cat = scoped_ws
+    resp = await _run(authed_client, ws, connected_agent, sql)
+    assert resp.status_code == 403
+    assert resp.json()["error"] == "grant_denied"
+
+
+@pytest.mark.parametrize(
+    "create",
+    [
+        "CREATE VIEW {v} AS",
+        "CREATE OR REPLACE TEMP VIEW {v} AS",
+        "CREATE MACRO {v}() AS TABLE",
+        "CREATE TEMP MACRO {v}() AS TABLE",
+        "CREATE FUNCTION {v}() AS TABLE",
+    ],
+)
+async def test_a_view_or_macro_names_its_tables_in_full(
+    authed_client, mixed_ws, connected_agent, db_session, user, create
+):
+    """DuckDB resolves a stored name where the view lives or the macro is called, not
+    where the statement that created it was checked."""
+    ws, open_cat, scoped = mixed_ws
+    _grant(db_session, user, scoped, "writer")
+    await db_session.commit()
+    create = create.format(v="v")
+
+    for table in ("leads", "analytics.leads", "sales.leads"):
+        resp = await _run(authed_client, ws, connected_agent, f"{create} SELECT * FROM {table}")
+        assert resp.status_code == 403, table
+        assert "sales" in resp.json()["message"]
+        assert "catalog.schema.table" in resp.json()["message"]
+    nested = f"{create} SELECT * FROM (SELECT (SELECT max(x) FROM leads))"
+    assert (await _run(authed_client, ws, connected_agent, nested)).status_code == 403
+
+    for body in (
+        f"SELECT * FROM {open_cat.slug}.analytics.leads JOIN sales.analytics.x USING (id)",
+        "WITH q AS (SELECT * FROM sales.analytics.leads) SELECT * FROM q",
+        "SELECT 1",
+    ):
+        resp = await _run(authed_client, ws, connected_agent, f"{create} {body}")
+        assert resp.status_code == 202, resp.text
+
+
+async def test_an_open_workspaces_views_may_use_short_names(
+    authed_client, connected_agent, db_session, user
+):
+    ws, _cat = await seed_workspace(db_session, user_id=user.id, slug="open-ws")
+    resp = await _run(authed_client, ws, connected_agent, "CREATE VIEW v AS SELECT * FROM leads")
+    assert resp.status_code == 202

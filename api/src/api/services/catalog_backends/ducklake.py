@@ -100,6 +100,45 @@ _TYPE_TO_DUCKDB: dict[str, str] = {
     "DECIMAL": "DECIMAL(38,9)",
 }
 
+# Serializes changes to DuckLake roles and grants ("dhdl"). One key for every
+# catalog, not one per catalog: `GRANT ... ON DATABASE` rewrites the database's
+# single pg_database row whichever role it names, and PostgreSQL fails concurrent
+# rewrites of a system-catalog row with "tuple concurrently updated".
+_GRANTS_LOCK_KEY = 0x6468646C
+
+# Whether a catalog's role, schema and every grant `ensure` makes are already in
+# place. Read-only, so concurrent browses never conflict on it.
+_ACCESS_IN_PLACE_SQL = """
+SELECT r.oid IS NOT NULL AND n.oid IS NOT NULL
+   AND has_database_privilege(r.oid, CAST(:database AS text), 'CONNECT')
+   AND has_database_privilege(r.oid, CAST(:database AS text), 'TEMPORARY')
+   AND has_schema_privilege(r.oid, n.oid, 'USAGE')
+   AND has_schema_privilege(r.oid, n.oid, 'CREATE')
+   AND NOT EXISTS (
+       SELECT 1 FROM pg_class c
+       WHERE c.relnamespace = n.oid AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+         AND NOT (
+             has_table_privilege(r.oid, c.oid, 'SELECT')
+             AND (NOT CAST(:dml AS boolean) OR (
+                 has_table_privilege(r.oid, c.oid, 'INSERT')
+                 AND has_table_privilege(r.oid, c.oid, 'UPDATE')
+                 AND has_table_privilege(r.oid, c.oid, 'DELETE')))))
+   AND NOT EXISTS (
+       SELECT 1
+       FROM (VALUES ('r', 'SELECT', false), ('r', 'INSERT', true), ('r', 'UPDATE', true),
+                    ('r', 'DELETE', true), ('S', 'USAGE', false), ('S', 'SELECT', false))
+            AS want (objtype, privilege, dml)
+       WHERE (CAST(:dml AS boolean) OR NOT want.dml)
+         AND NOT EXISTS (
+             SELECT 1 FROM pg_default_acl d, aclexplode(d.defaclacl) a
+             WHERE d.defaclnamespace = n.oid
+               AND d.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+               AND d.defaclobjtype = CAST(want.objtype AS "char")
+               AND a.grantee = r.oid AND a.privilege_type = want.privilege))
+FROM (SELECT (SELECT oid FROM pg_roles WHERE rolname = :role) AS oid) AS r,
+     (SELECT (SELECT oid FROM pg_namespace WHERE nspname = :schema) AS oid) AS n
+"""
+
 _engine: AsyncEngine | None = None
 
 
@@ -237,14 +276,25 @@ class DuckLakeCatalogBackend:
 
     # --- Lifecycle ----------------------------------------------------------
 
-    async def ensure(self, catalog: Catalog, *, grant_dml: bool = True) -> None:
+    async def ensure(
+        self, catalog: Catalog, *, grant_dml: bool = True, reset_password: bool = False
+    ) -> None:
         """Create the metadata schema, role and grants for this catalog.
 
         Idempotent, called on browse. The ``ducklake_*`` tables are left to the
         extension's first ATTACH so they track its spec version.
 
+        It writes nothing when everything is already in place: PostgreSQL fails
+        concurrent GRANTs on the same object with "tuple concurrently updated",
+        even GRANTs that change nothing. A heal holds an advisory lock for the
+        same reason.
+
         ``grant_dml=False`` leaves write access alone, so a browse during a
         storage migration does not re-grant the writes the freeze revoked.
+
+        The role's password is set when the role is created. ``reset_password``
+        re-applies the stored one, which is how provisioning, rotation and
+        reconciliation make it take effect.
         """
         if not settings.ducklake_enabled:
             raise CatalogBackendUnavailable(
@@ -258,28 +308,40 @@ class DuckLakeCatalogBackend:
         password = ducklake_role_password(catalog)
         try:
             async with get_engine().begin() as conn:
+                if not reset_password and await conn.scalar(
+                    text(_ACCESS_IN_PLACE_SQL).bindparams(
+                        database=settings.ducklake_agent_database,
+                        dml=grant_dml,
+                        role=agent_role,
+                        schema=schema,
+                    )
+                ):
+                    return
+                await conn.execute(
+                    text("SELECT pg_advisory_xact_lock(:key)").bindparams(key=_GRANTS_LOCK_KEY)
+                )
                 # One login per catalog, so a bypassed statement gate still
-                # cannot reach another catalog. The password is re-applied on
-                # every call, which is how rotation takes effect.
+                # cannot reach another catalog.
                 exists = await conn.scalar(
                     text("SELECT 1 FROM pg_roles WHERE rolname = :role").bindparams(role=agent_role)
                 )
-                # CREATE/ALTER ROLE take no bind parameters, so the password goes
-                # through a transaction-local setting and is quoted server-side
-                # with format(%L).
-                await conn.execute(
-                    text("SELECT set_config('duckhaven.role_password', :pw, true)").bindparams(
-                        pw=password
+                if not exists or reset_password:
+                    # CREATE/ALTER ROLE take no bind parameters, so the password
+                    # goes through a transaction-local setting and is quoted
+                    # server-side with format(%L).
+                    await conn.execute(
+                        text("SELECT set_config('duckhaven.role_password', :pw, true)").bindparams(
+                            pw=password
+                        )
                     )
-                )
-                verb = "CREATE" if not exists else "ALTER"
-                await conn.execute(
-                    text(
-                        f"DO $do$ BEGIN EXECUTE format("
-                        f"'{verb} ROLE %I {'LOGIN ' if not exists else 'WITH '}PASSWORD %L', "
-                        f"'{agent_role}', current_setting('duckhaven.role_password')); END $do$"
+                    verb = "CREATE" if not exists else "ALTER"
+                    await conn.execute(
+                        text(
+                            f"DO $do$ BEGIN EXECUTE format("
+                            f"'{verb} ROLE %I {'LOGIN ' if not exists else 'WITH '}PASSWORD %L', "
+                            f"'{agent_role}', current_setting('duckhaven.role_password')); END $do$"
+                        )
                     )
-                )
                 # TEMPORARY: the extension's `set_option` uses a temp table, and
                 # PUBLIC's implicit grant was revoked on this database.
                 await conn.execute(
@@ -319,7 +381,9 @@ class DuckLakeCatalogBackend:
             raise CatalogBackendUnavailable(f"Could not reach the DuckLake catalog: {exc}") from exc
 
     async def provision(self, catalog: Catalog) -> None:
-        await self.ensure(catalog)
+        # A role left behind by a dropped catalog of the same name keeps its old
+        # password unless this one is applied.
+        await self.ensure(catalog, reset_password=True)
 
     async def deprovision(self, catalog: Catalog) -> None:
         """Drop the catalog: purge its data files, then its metadata schema.

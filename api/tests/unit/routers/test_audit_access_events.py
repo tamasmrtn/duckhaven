@@ -278,7 +278,7 @@ async def test_rotating_a_ducklake_password_is_recorded_without_it(
 ):
     from api.services.catalog_backends.ducklake import DuckLakeCatalogBackend
 
-    async def _ensure(self, catalog):  # noqa: ANN001 - no catalog database in unit tests
+    async def _ensure(self, catalog, **_):  # noqa: ANN001 - no catalog database in unit tests
         return None
 
     monkeypatch.setattr(DuckLakeCatalogBackend, "ensure", _ensure)

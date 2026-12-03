@@ -452,6 +452,20 @@ async def test_drop_schema_cascade_drops_tables(
     assert not any(r.table_name == "events" for r in rows)
 
 
+async def test_drop_schema_cascade_drops_views(
+    auth_client: AsyncClient, backend: StorageBackend, fake_polaris: FakePolaris
+):
+    slug = await _make_workspace(auth_client, backend, "alpha")
+    url = f"/workspaces/{slug}/catalogs/{slug}/schemas"
+    await auth_client.post(url, json={"name": "staging"})
+    fake_polaris.views.add((slug, "staging", "v"))
+
+    assert (await auth_client.delete(f"{url}/staging")).status_code == 409
+    assert (await auth_client.delete(f"{url}/staging?cascade=true")).status_code == 204
+    assert not fake_polaris.views
+    assert (slug, "staging") not in fake_polaris.schemas
+
+
 # --- PolarisError -> HTTP exception handler ---
 
 

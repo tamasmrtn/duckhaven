@@ -373,6 +373,19 @@ async def test_delete_table_with_purge(polaris: PolarisClient) -> None:
 
 
 @respx.mock
+async def test_views_are_listed_and_deleted(polaris: PolarisClient) -> None:
+    _mock_token()
+    views = f"{CAT}/ws_alpha/namespaces/main/views"
+    listing = {"identifiers": [{"namespace": ["main"], "name": "daily"}]}
+    respx.get(views).mock(return_value=httpx.Response(200, json=listing))
+    drop = respx.delete(f"{views}/daily").mock(return_value=httpx.Response(204))
+
+    assert await polaris.list_views("ws_alpha", "main") == ["daily"]
+    await polaris.delete_view("ws_alpha", "main", "daily")
+    assert drop.called
+
+
+@respx.mock
 async def test_reauths_and_retries_once_on_401(polaris: PolarisClient) -> None:
     """A cached token can outlive its wall-clock exp across a host suspend/resume
     (monotonic time pauses), so Polaris starts returning 401 while our refresh

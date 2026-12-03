@@ -71,6 +71,11 @@ The DuckLake catalog has files that were registered in place with `ducklake_add_
 DuckHaven. They would not move with the catalog, and their path may name a bucket the new backend cannot reach, so the
 migration is refused with **422**. Rewrite or drop those tables first.
 
+### "Views cannot be migrated. Drop them first, and create them again afterwards: …"
+
+The Iceberg catalog holds the views it names, and only tables are copied. Keep each view's definition, drop the views,
+run the migration, then create them again.
+
 ### "A migration is already in progress for this catalog."
 
 Wait for it to finish, or cancel it.

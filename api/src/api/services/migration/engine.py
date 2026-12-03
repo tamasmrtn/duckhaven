@@ -135,6 +135,18 @@ async def _provision(db: AsyncSession, polaris: PolarisClient, migration: Catalo
     if catalog is None or source is None or target is None:
         raise RuntimeError("Catalog or storage backend missing for migration")
 
+    # Only tables are copied, and the source is purged after the retention period.
+    views = [
+        f"{schema.name}.{view}"
+        for schema in await polaris.list_schemas(catalog.polaris_name)
+        for view in await polaris.list_views(catalog.polaris_name, schema.name)
+    ]
+    if views:
+        raise RuntimeError(
+            f"Views cannot be migrated. Drop them first, and create them again afterwards: "
+            f"{', '.join(sorted(views))}."
+        )
+
     migration.started_at = datetime.now(tz=UTC)
     migration.source_polaris_name = catalog.polaris_name
     if migration.shadow_polaris_name is None:

@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import pytest
 
+from api.models.catalog import Catalog
+from api.services.catalog_backends import CatalogBackendConflict
+from api.services.catalog_backends.polaris import PolarisCatalogBackend
 from api.services.polaris import (
     PolarisClient,
     PolarisConflictError,
@@ -147,3 +150,44 @@ async def test_delete_table_not_found(polaris: PolarisClient, unique_catalog: st
     await polaris.create_schema(unique_catalog, "main")
     with pytest.raises(PolarisNotFoundError):
         await polaris.delete_table(unique_catalog, "main", "ghost_table")
+
+
+# --- views ---
+
+
+async def test_a_namespace_with_a_view_is_emptied_before_it_is_dropped(
+    polaris: PolarisClient, unique_catalog: str, unique_name: str
+) -> None:
+    await polaris.ensure_catalog_access(unique_catalog)
+    await polaris.create_schema(unique_catalog, "main")
+    assert await polaris.list_views(unique_catalog, "main") == []
+    # DuckHaven creates no views itself, so this goes to the Iceberg REST API directly.
+    resp = await polaris._send(
+        "create_view",
+        "POST",
+        f"{polaris.CATALOG_PATH}/{unique_catalog}/namespaces/main/views",
+        headers=await polaris._auth_headers(),
+        json={
+            "name": unique_name,
+            "schema": {"type": "struct", "schema-id": 0, "fields": _cols()},
+            "view-version": {
+                "version-id": 1,
+                "timestamp-ms": 1,
+                "schema-id": 0,
+                "summary": {},
+                "representations": [{"type": "sql", "sql": "SELECT 1", "dialect": "duckdb"}],
+                "default-namespace": ["main"],
+            },
+            "properties": {},
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    assert await polaris.list_views(unique_catalog, "main") == [unique_name]
+    assert await polaris.list_tables(unique_catalog, "main") == []
+
+    backend = PolarisCatalogBackend(polaris)
+    catalog = Catalog(slug="it", name="it", polaris_name=unique_catalog)
+    with pytest.raises(CatalogBackendConflict):
+        await backend.delete_schema(catalog, "main", None)
+    await backend.delete_schema(catalog, "main", None, cascade=True)
+    assert await polaris.list_schemas(unique_catalog) == []

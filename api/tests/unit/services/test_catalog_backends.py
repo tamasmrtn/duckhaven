@@ -6,6 +6,7 @@ Polaris behaviour is covered end to end by `routers/test_schemas.py`.
 from __future__ import annotations
 
 import pytest
+from fake_polaris import FakePolaris
 
 from api.models.catalog import KIND_DUCKLAKE, KIND_ICEBERG_POLARIS, Catalog
 from api.services.catalog_backends import (
@@ -155,3 +156,17 @@ async def test_an_iceberg_catalog_is_described_table_by_table():
     assert [(t.schema_name, t.name) for t in description.tables] == [("analytics", "orders")]
     assert [(c.name, c.duckdb_type) for c in description.tables[0].columns] == [("id", "BIGINT")]
     assert sorted(polaris.loaded) == [("analytics", "orders"), ("staging", "gone")]
+
+
+async def test_deprovisioning_drops_views_and_tables_before_their_namespace():
+    fake = FakePolaris()
+    await fake.create_catalog("lake", storage_type="S3", base_location="s3://b/lake")
+    await fake.create_schema("lake", "analytics")
+    await fake.create_table(catalog="lake", schema="analytics", name="t", columns=[])
+    fake.views.add(("lake", "analytics", "v"))
+    catalog = _catalog()
+    catalog.polaris_name = "lake"
+
+    await PolarisCatalogBackend(fake).deprovision(catalog)
+
+    assert not fake.catalogs and not fake.schemas and not fake.tables and not fake.views

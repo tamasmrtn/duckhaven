@@ -135,7 +135,8 @@ async def reconcile_ducklake_roles(
     """Create any DuckLake login role that does not exist yet.
 
     Post-upgrade step: the Alembic migration can only write credential rows, not
-    roles in the catalog database. Idempotent; also repairs a dropped role.
+    roles in the catalog database. Idempotent; also repairs a dropped role and
+    re-applies each catalog's stored password, which browsing does not.
     """
     from api.models.user import Credential
     from api.services.catalog_backends.ducklake import DuckLakeCatalogBackend, new_role_password
@@ -161,7 +162,7 @@ async def reconcile_ducklake_roles(
             await db.flush()
             await db.refresh(catalog, attribute_names=["ducklake_credential"])
         try:
-            await backend.ensure(catalog)
+            await backend.ensure(catalog, reset_password=True)
         except CatalogBackendError as exc:
             logger.warning("Could not reconcile DuckLake role for %s: %s", catalog.slug, exc)
             continue
@@ -211,8 +212,7 @@ async def rotate_ducklake_role(
     await db.flush()
     await db.refresh(catalog, attribute_names=["ducklake_credential"])
 
-    # `ensure` re-applies the stored password to the role.
-    await DuckLakeCatalogBackend().ensure(catalog)
+    await DuckLakeCatalogBackend().ensure(catalog, reset_password=True)
     record(db, "catalog.ducklake_role_rotate", target_id=catalog.id, target_name=catalog.slug)
     await db.commit()
 

@@ -8,6 +8,8 @@ contract the routers depend on. These exercise only the catalog REST API
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from api.models.catalog import Catalog
@@ -59,13 +61,22 @@ async def test_get_catalog_not_found(polaris: PolarisClient) -> None:
 async def test_ensure_catalog_access_is_idempotent(
     polaris: PolarisClient, unique_catalog: str
 ) -> None:
-    """Grants are wired on first call; the second re-grants existing grants, which
-    Polaris answers with a duplicate-key 500 the client must treat as a no-op."""
+    """Grants are wired on first call; the second finds them in place."""
     await polaris.ensure_catalog_access(unique_catalog)
     # Must not raise — and grants must remain intact, so a namespace create still works.
     await polaris.ensure_catalog_access(unique_catalog)
     await polaris.create_schema(unique_catalog, "main")
     assert "main" in [s.name for s in await polaris.list_schemas(unique_catalog)]
+
+
+async def test_concurrent_ensure_catalog_access_all_succeed(
+    polaris: PolarisClient, unique_catalog: str
+) -> None:
+    """Browses self-heal access concurrently, both on a catalog with no access yet
+    and on one whose access is in place; none may fail another."""
+    await asyncio.gather(*(polaris.ensure_catalog_access(unique_catalog) for _ in range(6)))
+    await asyncio.gather(*(polaris.ensure_catalog_access(unique_catalog) for _ in range(12)))
+    await polaris.create_schema(unique_catalog, "main")
 
 
 # --- namespaces ---

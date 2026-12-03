@@ -1,11 +1,13 @@
 """Each DuckLake catalog's role reaches its own schema and nothing else.
 
 `tests/deploy/test_compose_ducklake.py` asserts the REVOKEs are written; this
-asserts PostgreSQL enforces them and the per-catalog grants isolate catalogs.
+asserts PostgreSQL enforces them and the per-catalog grants isolate catalogs,
+and that `ensure` writes them only when they are missing.
 """
 
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 from urllib.parse import urlsplit, urlunsplit
@@ -197,7 +199,7 @@ async def test_rotating_a_role_invalidates_the_old_password(two_catalogs) -> Non
 
     raw.ducklake_credential.token = new_role_password()
     raw.pending_ducklake_password = None
-    await DuckLakeCatalogBackend().ensure(raw)
+    await DuckLakeCatalogBackend().ensure(raw, reset_password=True)
 
     assert await _query(raw, "ducklake", "SELECT 1") == 1
 
@@ -226,3 +228,95 @@ async def test_a_temporary_table_reaches_no_other_catalog(two_catalogs) -> None:
             "ducklake",
             f'CREATE TEMPORARY TABLE leak AS SELECT * FROM "{curated.metadata_schema}".probe',
         )
+
+
+async def _catalog_row_versions(catalog: Catalog) -> dict[str, object]:
+    """The xmin of each system-catalog row `ensure` writes for this catalog. An
+    UPDATE gives a row a new xmin, so an unchanged map means nothing was written."""
+    schema = catalog.metadata_schema
+    async with get_engine().connect() as conn:
+        return {
+            "database": await conn.scalar(
+                text("SELECT xmin::text FROM pg_database WHERE datname = 'ducklake'")
+            ),
+            "schema": await conn.scalar(
+                text("SELECT xmin::text FROM pg_namespace WHERE nspname = :s").bindparams(s=schema)
+            ),
+            "table": await conn.scalar(
+                text(
+                    "SELECT xmin::text FROM pg_class "
+                    "WHERE relname = 'probe' AND relnamespace = CAST(:s AS regnamespace)"
+                ).bindparams(s=schema)
+            ),
+            "default_acl": await conn.scalar(
+                text(
+                    "SELECT string_agg(xmin::text, ',' ORDER BY defaclobjtype) FROM pg_default_acl "
+                    "WHERE defaclnamespace = CAST(:s AS regnamespace)"
+                ).bindparams(s=schema)
+            ),
+        }
+
+
+@pytest.mark.asyncio
+async def test_ensure_writes_nothing_when_access_is_in_place(two_catalogs) -> None:
+    """The browse path's steady state. PostgreSQL fails concurrent GRANTs on one
+    object with "tuple concurrently updated" even when they change nothing, so
+    re-granting on every browse made concurrent browses fail each other."""
+    raw, _ = two_catalogs
+    before = await _catalog_row_versions(raw)
+
+    await DuckLakeCatalogBackend().ensure(raw)
+    await DuckLakeCatalogBackend().ensure(raw, grant_dml=False)
+
+    assert await _catalog_row_versions(raw) == before
+
+
+@pytest.mark.asyncio
+async def test_concurrent_ensures_all_succeed(two_catalogs) -> None:
+    """Concurrent browses of one catalog, and of two: `GRANT ... ON DATABASE`
+    rewrites the same pg_database row whichever catalog it is for."""
+    backend = DuckLakeCatalogBackend()
+    await asyncio.gather(*(backend.ensure(cat) for cat in two_catalogs for _ in range(6)))
+
+
+@pytest.mark.asyncio
+async def test_concurrent_first_ensures_all_succeed() -> None:
+    """Concurrent heals of catalogs whose role and grants do not exist yet are
+    serialized, so none fails on another's CREATE ROLE or GRANT."""
+    backend = DuckLakeCatalogBackend()
+    fresh = [_catalog(f"iso_c_{uuid.uuid4().hex[:6]}") for _ in range(2)]
+    try:
+        await asyncio.gather(*(backend.ensure(cat) for cat in fresh for _ in range(4)))
+        for cat in fresh:
+            assert await _query(cat, "ducklake", "SELECT 1") == 1
+    finally:
+        for cat in fresh:
+            async with get_engine().begin() as conn:
+                await conn.execute(text(f'DROP SCHEMA IF EXISTS "{cat.metadata_schema}" CASCADE'))
+            await backend._drop_role(cat)
+        await dispose_engine()
+
+
+@pytest.mark.asyncio
+async def test_ensure_recreates_a_dropped_role(two_catalogs) -> None:
+    """The self-heal still heals: a role dropped from Postgres (as after a restore,
+    which pg_dump leaves out) comes back with its password and grants."""
+    raw, _ = two_catalogs
+    backend = DuckLakeCatalogBackend()
+    await backend._drop_role(raw)
+
+    await backend.ensure(raw)
+
+    assert await _query(raw, "ducklake", f'SELECT count(*) FROM "{raw.metadata_schema}".probe') == 0
+
+
+@pytest.mark.asyncio
+async def test_provisioning_applies_the_password_to_a_leftover_role(two_catalogs) -> None:
+    """A role a dropped catalog left behind must take the new catalog's password,
+    though its grants are already in place."""
+    raw, _ = two_catalogs
+    successor = _catalog(raw.slug)  # Same name, new password.
+
+    await DuckLakeCatalogBackend().provision(successor)
+
+    assert await _query(successor, "ducklake", "SELECT 1") == 1

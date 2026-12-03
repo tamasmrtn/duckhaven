@@ -649,19 +649,20 @@ async def run_statement(
         ) from exc
     # Before the statement's row exists, so a refusal leaves nothing behind.
     system = None
-    if reads_system_catalog(body.sql, catalogs):
-        try:
+    try:
+        await session_service.assert_may_attach(db, session, body.sql, catalogs)
+        if reads_system_catalog(body.sql, catalogs):
             system = await system_attach.descriptor(
                 db,
                 await db.get(Agent, session.agent_id),
                 workspace_id=session.workspace_id,
                 principal_id=session.user_id,
             )
-        except AgentNotDispatchable as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail={"error": exc.code, "detail": exc.detail},
-            ) from None
+    except AgentNotDispatchable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"error": exc.code, "detail": exc.detail},
+        ) from None
 
     cache = await session_cache.lookup(
         db,

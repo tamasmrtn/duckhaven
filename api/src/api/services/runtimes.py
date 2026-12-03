@@ -50,6 +50,9 @@ DISPATCHABLE_STATES = frozenset({"ok", "inferred"})
 USE_SCHEMA = "use_schema"
 # The agent protocol feature that says it runs a DISPATCH_BATCH on one connection.
 BATCH_DISPATCH = "batch_dispatch"
+# The agent protocol feature that says it creates a DuckLake catalog in a
+# descriptor's `create_format`.
+DUCKLAKE_CREATE_FORMAT_FEATURE = "ducklake_create_format"
 
 
 class AgentNotDispatchable(ValueError):
@@ -203,30 +206,44 @@ def _assert_ducklake_formats(
     create a format an older one cannot open.
 
     So an agent may attach a catalog only in a format its runtime opens as-is. A
-    catalog with no format yet is created by whichever agent attaches it first —
-    every query attaches every catalog — so only a runtime whose own format the
-    default runtime can open may be first, or the default runtime would be locked
-    out of the catalog it created.
+    catalog with no format yet is created by whichever agent attaches it first, and
+    must be created in the one format every runtime opens: the agent's own does so,
+    or the agent is told to (``session_credentials.build_catalog_attach``) and is
+    new enough to listen.
     """
-    default = runtimes.get(settings.default_runtime)
     for catalog in catalogs:
         if catalog.slug not in formats:
             continue
         found = formats[catalog.slug]
         if found is None:
-            ok = default is None or runtime.ducklake_format in default.ducklake_formats
+            ok = (
+                runtime.ducklake_format == runtimes.DUCKLAKE_CREATE_FORMAT
+                or agent_supports_feature(agent.capabilities, DUCKLAKE_CREATE_FORMAT_FEATURE)
+            )
             why = (
-                f"it would create DuckLake catalog '{catalog.slug}' in format "
-                f"{runtime.ducklake_format}, which the default runtime cannot open"
+                f"is too old to create DuckLake catalog '{catalog.slug}' in format "
+                f"{runtimes.DUCKLAKE_CREATE_FORMAT}. Update the agent"
             )
         else:
             ok = found in runtime.ducklake_formats
-            why = f"DuckLake catalog '{catalog.slug}' is in format {found}, which it cannot open"
+            why = f"cannot open DuckLake catalog '{catalog.slug}', which is in format {found}"
         if not ok:
             raise AgentNotDispatchable(
                 "ducklake_format_unsupported",
-                f"Agent '{agent.name}' runs {runtime.display_name}, and {why}.",
+                f"Agent '{agent.name}' runs {runtime.display_name} and {why}.",
             )
+
+
+async def check_ducklake_formats(agent: Agent, catalogs: list) -> None:
+    """Raise ``AgentNotDispatchable`` if this agent may not attach one of ``catalogs``.
+
+    For an agent already working: a session or a running statement can come to need
+    a catalog that did not exist when ``check_dispatchable`` passed it.
+    """
+    from api.services.catalog_backends.ducklake import catalog_formats
+
+    if (runtime := resolve(agent).runtime) is not None:
+        _assert_ducklake_formats(agent, runtime, catalogs, await catalog_formats(catalogs))
 
 
 async def check_dispatchable(

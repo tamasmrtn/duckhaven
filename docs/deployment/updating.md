@@ -115,7 +115,7 @@ compute run. To move it, for example from a runtime that is being deprecated:
 2. Existing elastic agents keep their runtime. Pool agents on the old one idle out; recreate compute
    you created by hand if it should move.
 3. Check [DuckLake catalog formats](../compute/runtimes.md#mixing-runtimes-on-the-same-data) first:
-   an agent on a runtime whose DuckLake format differs from a catalog's is refused on that catalog.
+   an agent is refused a catalog in a format its runtime can't open.
 
 ## Check that it worked
 

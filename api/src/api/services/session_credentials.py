@@ -31,6 +31,7 @@ from api.models import Catalog
 from api.models.catalog import KIND_DUCKLAKE
 from api.models.storage_backend import StorageBackend
 from api.services.workspace import DEFAULT_SCHEMA, polaris_storage
+from duckhaven_shared.runtimes import DUCKLAKE_CREATE_FORMAT
 
 logger = logging.getLogger(__name__)
 
@@ -343,6 +344,8 @@ async def build_catalog_attach(catalog: Catalog) -> dict[str, object]:
             entry["storage"] = fallback
         return entry
 
+    from api.services.catalog_backends.ducklake import catalog_format
+
     data_path = ducklake_data_path(catalog)
     entry.update(
         {
@@ -353,4 +356,10 @@ async def build_catalog_attach(catalog: Catalog) -> dict[str, object]:
             "storage": await _storage_block(catalog, data_path),
         }
     )
+    # What to create it in, should this be its first attach. Left out only for a
+    # catalog known to be in another format, which DuckLake would refuse to attach.
+    # A known 1.0 catalog gets it too: the descriptor can outlive the metadata it
+    # was made from, in a held session or across a restore.
+    if await catalog_format(catalog) in (None, DUCKLAKE_CREATE_FORMAT):
+        entry["create_format"] = DUCKLAKE_CREATE_FORMAT
     return entry

@@ -58,6 +58,7 @@ def _ducklake(args: dict) -> duckdb.DuckDBPyConnection:
             "metadata_schema": args["schema"],
             "default_schema": "main",
             "meta": args["meta"],
+            "create_format": args.get("create_format"),
         },
     )
     # Locked as an agent locks it: DuckDB 2.0's `ducklake` changes a setting the

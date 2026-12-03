@@ -61,6 +61,9 @@ class CatalogAttach(BaseModel):
     # DuckLake only; vended per dispatch, never persisted on the agent.
     data_path: str | None = None
     metadata_schema: str | None = None
+    # The format to create the catalog in if this attach is its first; None to leave
+    # it to DuckLake (the catalog exists, in another format).
+    create_format: str | None = None
     # The system catalog's also holds `settings`, for its row filters.
     meta: dict[str, str | int | dict[str, str]] | None = None
     storage: dict[str, object] | None = None

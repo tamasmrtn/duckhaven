@@ -185,6 +185,17 @@ async def dispatch_open_session(
         return await send_to_agent(db, session.agent_id, frame.model_dump_json())
 
 
+async def assert_may_attach(
+    db: AsyncSession, session: SqlSession, sql: str, catalogs: list[Catalog]
+) -> None:
+    """Raise ``AgentNotDispatchable`` if the agent may not attach a catalog ``sql``
+    names. The session may be older than the catalog."""
+    agent = await db.get(Agent, session.agent_id)
+    if agent is not None:
+        named = statement_catalogs(sql, catalogs, session.active_catalog)
+        await runtime_service.check_ducklake_formats(agent, named)
+
+
 async def dispatch_exec_statement(
     db: AsyncSession,
     session: SqlSession,

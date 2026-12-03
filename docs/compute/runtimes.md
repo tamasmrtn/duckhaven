@@ -98,12 +98,12 @@ Agents on different runtimes can read and write the same catalogs, with limits:
 - **DuckLake catalog formats move one way.** A DuckLake catalog's metadata format is tied to the `ducklake`
   extension's version. A newer extension can upgrade an older catalog, but the upgrade can't be undone, and an older
   runtime can't open the result. DuckHaven never asks for that upgrade. It also checks, on every dispatch, that the
-  agent's runtime opens the catalog's format as-is (`ducklake_format_unsupported` otherwise). That check has a
-  consequence for new catalogs: whichever agent attaches a catalog first creates it, in that agent's format, and
-  any statement may attach any catalog of its workspace. So in a workspace with a DuckLake catalog that has no
-  metadata, only a runtime whose format the default runtime can open may run work. DuckDB 1.5 creates
-  and opens format `1.0`. DuckDB 2.0 opens `1.0` without changing it, but creates `1.1`, which 1.5 can't open. So a
-  2.0 agent works on existing DuckLake catalogs but isn't allowed to create new ones.
+  agent's runtime opens the catalog's format as-is (`ducklake_format_unsupported` otherwise).
+- **New DuckLake catalogs are format `1.0`**, which every runtime opens. Whichever agent attaches a catalog first
+  creates it, and DuckHaven tells that agent the format. DuckDB 1.5 creates `1.0` anyway. DuckDB 2.0 would create
+  `1.1`, which 1.5 can't open, and features that need `1.1` are therefore not available. A 2.0 agent too old to be
+  told the format is refused work in a workspace with a DuckLake catalog that nothing has attached yet, with
+  `ducklake_format_unsupported`. Update that agent.
 - **A beta runtime may run background checks differently.** Background work only runs on agents the server picks,
   which are never beta, so such a difference doesn't reach you. Each runtime's qualification record lists them.
 

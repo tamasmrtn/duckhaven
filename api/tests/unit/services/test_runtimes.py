@@ -220,14 +220,22 @@ def test_a_newer_runtime_may_use_a_catalog_in_a_format_it_opens():
     _dispatch(_caps("2.0", "v2.0.1"), {"lake": "1.0"})
 
 
-def test_a_newer_runtime_may_not_create_a_catalog_the_default_cannot_open():
-    """Every query attaches every catalog, creating any that don't exist yet — in
-    the attaching runtime's format. A 2.0 agent going first would lock every 1.5
-    agent out of the catalog."""
+_CREATES_IN_A_FORMAT = {"protocol_features": ["ducklake_create_format"]}
+
+
+def test_a_newer_runtime_may_create_a_catalog_in_the_format_it_is_told_to():
+    _dispatch(_caps("2.0", "v2.0.1", **_CREATES_IN_A_FORMAT), {"lake": None})
+
+
+@pytest.mark.parametrize("default", ["1.5", "2.0"])
+def test_a_newer_runtime_too_old_to_be_told_may_not_create_a_catalog(monkeypatch, default):
+    """It would create the catalog in its own format, 1.1, and lock every 1.5 agent
+    out of it for good, whichever runtime is the default."""
+    monkeypatch.setattr(settings, "default_runtime", default)
     with pytest.raises(svc.AgentNotDispatchable) as exc:
-        _dispatch(_caps("2.0", "v2.0.1"), {"lake": None})
+        _dispatch(_caps("2.0", "v2.0.1", protocol_features=["use_schema"]), {"lake": None})
     assert exc.value.code == "ducklake_format_unsupported"
-    assert "create" in exc.value.detail
+    assert "create" in exc.value.detail and "Update the agent" in exc.value.detail
 
 
 def test_an_older_runtime_is_refused_a_format_it_cannot_open():
@@ -236,7 +244,9 @@ def test_an_older_runtime_is_refused_a_format_it_cannot_open():
     assert exc.value.code == "ducklake_format_unsupported"
 
 
-def test_the_default_runtime_may_create_a_catalog():
+@pytest.mark.parametrize("default", ["1.5", "2.0"])
+def test_a_runtime_whose_own_format_it_is_needs_no_telling(monkeypatch, default):
+    monkeypatch.setattr(settings, "default_runtime", default)
     _dispatch(_caps("1.5", "v1.5.5"), {"lake": None})
 
 
@@ -244,7 +254,13 @@ def test_iceberg_catalogs_are_not_format_checked():
     _dispatch(_caps("2.0", "v2.0.1"), {}, catalogs=[_catalog()])
 
 
-def test_after_the_default_moves_an_older_runtime_may_still_create_catalogs(monkeypatch):
-    """Once 2.0 is the default, a 1.5 agent's new catalogs (1.0) are ones 2.0 opens."""
-    monkeypatch.setattr(settings, "default_runtime", "2.0")
-    _dispatch(_caps("1.5", "v1.5.5"), {"lake": None})
+async def test_an_agent_already_working_is_checked_for_the_catalogs_it_comes_to_need(monkeypatch):
+    async def formats(catalogs):
+        return {c.slug: {"new": None, "old": "1.0"}[c.slug] for c in catalogs}
+
+    monkeypatch.setattr("api.services.catalog_backends.ducklake.catalog_formats", formats)
+    agent = _agent(_caps("2.0", "v2.0.1"))
+    await svc.check_ducklake_formats(agent, [_ducklake("old")])
+    with pytest.raises(svc.AgentNotDispatchable):
+        await svc.check_ducklake_formats(agent, [_ducklake("old"), _ducklake("new")])
+    await svc.check_ducklake_formats(_agent(None), [_ducklake("new")])  # nothing reported yet

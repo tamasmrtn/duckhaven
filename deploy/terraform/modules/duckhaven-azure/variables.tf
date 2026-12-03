@@ -459,10 +459,12 @@ variable "polaris_image_tag" {
   description = <<-EOT
     Tag used for both apache/polaris and apache/polaris-admin-tool. The two must match:
     the admin tool bootstraps and migrates the schema the server then reads. Pinned
-    rather than `latest` so a redeploy cannot silently move the schema version.
+    rather than `latest` so a redeploy cannot silently move the schema version. 1.7.0 or
+    later: earlier admin tools exit non-zero when the realm is already bootstrapped, which
+    fails every re-run of the bootstrap job.
   EOT
   type        = string
-  default     = "1.6.0"
+  default     = "1.7.0"
 }
 
 variable "polaris_mirror_images" {

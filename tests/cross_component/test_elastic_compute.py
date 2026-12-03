@@ -24,6 +24,8 @@ import asyncio
 
 import pytest
 
+from duckhaven_shared.runtimes import DEFAULT_RUNTIME_ID
+
 pytestmark = pytest.mark.cross_component
 
 
@@ -112,7 +114,7 @@ async def test_pool_query_parks_then_runs_when_compute_arrives(
     # It ran on the agent the control plane provisioned for it, on the default
     # runtime, and only once that agent had reported what it is.
     assert done["agent_id"] == agent["id"]
-    assert done["runtime_id"] == "1.5"
+    assert done["runtime_id"] == DEFAULT_RUNTIME_ID
 
     rows = (await elastic_client.get(f"/api/queries/{query['id']}/rows")).json()
     assert rows["rows"] == [{"n": 1}]

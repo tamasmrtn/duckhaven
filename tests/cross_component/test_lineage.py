@@ -84,23 +84,22 @@ async def test_a_read_records_no_lineage(api_client, workspace, healthy_agent, c
     assert graph["edges"] == []
 
 
-async def test_creating_a_view_is_still_unsupported_by_the_engine(
-    api_client, workspace, healthy_agent, catalog
-) -> None:
-    """Pins the reason there is no view-lineage test here.
-
-    The extractor handles ``CREATE VIEW`` and is unit-tested for it, but DuckDB's
-    Iceberg extension does not implement view creation ("Not implemented Error:
-    Create View"), so no view can exist in a DuckHaven catalog to have lineage.
-    When that lands upstream this test starts failing, which is the signal to
-    replace it with the real end-to-end case.
-    """
+async def test_a_view_is_a_node_of_its_own(api_client, workspace, healthy_agent, catalog) -> None:
+    """An Iceberg view, which only a runtime from DuckDB 2.0 on can create. Its body
+    has to name a schema: the catalog refuses a view over a bare table name."""
     agent = healthy_agent["id"]
     await _run(api_client, workspace, agent, "CREATE TABLE v_base AS SELECT 1 AS n")
-    created = await _run(api_client, workspace, agent, "CREATE VIEW v_mid AS SELECT n FROM v_base")
+    created = await _run(
+        api_client, workspace, agent, "CREATE VIEW v_mid AS SELECT n FROM analytics.v_base"
+    )
+    assert created["status"] == "done", created
+    built = await _run(api_client, workspace, agent, "CREATE TABLE v_top AS SELECT n FROM v_mid")
+    assert built["status"] == "done", built
 
-    assert created["status"] == "failed"
-    assert "Create View" in (created["error"] or "")
+    graph = await _lineage(api_client, workspace, catalog, "v_top", direction="upstream")
+
+    assert {n["table"] for n in graph["nodes"]} == {"v_base", "v_mid", "v_top"}
+    assert {e["operation"] for e in graph["edges"]} == {"create_view", "create_table_as"}
 
 
 async def test_imported_lineage_merges_with_execution_lineage(

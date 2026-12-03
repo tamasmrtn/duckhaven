@@ -6,7 +6,7 @@ import type {
   Runtime,
 } from "@/types/agent";
 
-/** The curated runtimes the mock control plane knows: 1.5 (default) and a 2.0 beta. */
+/** The runtimes the mock control plane knows: 1.5, 2.0 (default) and a made-up 2.1 beta. */
 export const RUNTIMES: Runtime[] = [
   {
     id: "1.5",
@@ -15,16 +15,26 @@ export const RUNTIMES: Runtime[] = [
     status: "ga",
     extensions: ["httpfs", "azure", "iceberg", "ducklake", "postgres"],
     ducklake_format: "1.0",
-    upstream_eol: "2026-11-01",
-    default: true,
+    upstream_eol: "2027-03-01",
+    default: false,
   },
   {
     id: "2.0",
     display_name: "DuckDB 2.0",
     duckdb_line: "2.0",
+    status: "ga",
+    extensions: ["httpfs", "azure", "iceberg", "ducklake", "postgres"],
+    ducklake_format: "1.1",
+    upstream_eol: "2027-10-22",
+    default: true,
+  },
+  {
+    id: "2.1",
+    display_name: "DuckDB 2.1",
+    duckdb_line: "2.1",
     status: "beta",
     extensions: ["httpfs", "azure", "iceberg", "ducklake", "postgres"],
-    ducklake_format: "1.0",
+    ducklake_format: "1.1",
     upstream_eol: null,
     default: false,
   },

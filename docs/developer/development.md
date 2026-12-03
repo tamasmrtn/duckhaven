@@ -134,7 +134,7 @@ the `docker debug` route and the `-dev` tag.
 ```bash
 docker build -f api/Dockerfile -t duckhaven-api:dev .
 make build-agent                 # the default runtime
-make build-agent RUNTIME=2.0     # any other runtime in the manifest
+make build-agent RUNTIME=1.5     # any other runtime in the manifest
 ```
 
 The agent is built per runtime: `DUCKHAVEN_RUNTIME` picks the DuckDB line and the extensions to bake in,

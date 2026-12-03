@@ -76,12 +76,20 @@ describe('rowsReadByScan', () => {
   it.each([
     ['an Iceberg scan', { Function: 'ICEBERG_SCAN', 'Total Files Read': '1' }],
     ['a DuckLake scan', { Table: 'lake.main.t', 'Total Files Read': '1' }],
-    ['a native scan', { Table: 'memory.main.t' }],
-  ])('leaves %s on DuckDB 2 alone: it reports the rows it read', (_, extra_info) => {
+    ['a Parquet scan', { Function: 'READ_PARQUET', 'Total Files Read': '1' }],
+  ])('is unknown for %s on DuckDB 2, which reports the rows it kept', (_, extra_info) => {
     // 2.x names every scan TABLE_SCAN, where 1.5 names the reader.
-    const n = node({ name: 'TABLE_SCAN', extra_info, rows_scanned: 1_000 })
-    expect(rowsReadByScan(n, summary({ reserved_threads: 8 }))).toBe(1_000)
+    const n = node({ name: 'TABLE_SCAN', extra_info, rows_scanned: 4, rows_produced: 4 })
+    expect(rowsReadByScan(n, summary({ reserved_threads: 8 }))).toBe(0)
     expect(isRowsReadCorrected(n, summary({ reserved_threads: 8 }))).toBe(false)
+    expect(rowsLabel(n, summary({ reserved_threads: 8 }))).toBe('4 rows')
+  })
+
+  it('leaves a native scan on DuckDB 2 alone: it reports the rows it read', () => {
+    const extra_info = { Table: 'memory.main.t' }
+    const n = node({ name: 'TABLE_SCAN', extra_info, rows_scanned: 1_000, rows_produced: 4 })
+    expect(rowsReadByScan(n, summary({ reserved_threads: 8 }))).toBe(1_000)
+    expect(rowsLabel(n, summary({ reserved_threads: 8 }))).toBe('1,000 → 4')
   })
 
   it('leaves a table function that reads no files alone', () => {
@@ -166,8 +174,13 @@ describe('isScanBlowUp', () => {
     expect(isScanBlowUp(native, summary({ reserved_threads: 8 }))).toBe(false)
   })
 
-  it('flags a blow-up DuckDB 2 reports, at any thread count', () => {
-    const n = node({ name: 'TABLE_SCAN', rows_scanned: 1_000_000, rows_produced: 50_000 })
+  it('flags a native scan on DuckDB 2, at any thread count', () => {
+    const n = node({
+      name: 'TABLE_SCAN',
+      rows_scanned: 1_000_000,
+      rows_produced: 50_000,
+      extra_info: { Table: 'memory.main.orders' },
+    })
     expect(isScanBlowUp(n, summary({ reserved_threads: 8 }))).toBe(true)
   })
 

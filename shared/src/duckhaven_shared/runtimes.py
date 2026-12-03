@@ -1,14 +1,14 @@
 """The curated agent runtimes: which DuckDB line and extensions each agent image carries.
 
 A runtime is one CI-built agent image, identified by the DuckDB line it pins plus a
-fixed extension variant (``1.5``, later e.g. ``2.0`` or ``2.0-geo``). It is a
+fixed extension variant (``2.0``, later e.g. ``2.0-geo``). It is a
 property of compute: an admin picks one per agent, and auto-provisioned elastic
 agents use the deployment's default. Everything that needs to know what a runtime
 contains reads it from here — the agent image build, the agent's capability probe,
 the API's routing, and CI's build matrix — so the list cannot drift between them.
 
 The exact DuckDB patch is deliberately not recorded. It rides DuckHaven releases as a
-maintenance update of the runtime: ``1.5`` means "the newest 1.5.x this release was
+maintenance update of the runtime: ``2.0`` means "the newest 2.0.x this release was
 built with". The agent reports the patch it actually runs.
 
 Only the extension *install* names live here. What a catalog kind or storage backend
@@ -65,7 +65,7 @@ RUNTIMES: dict[str, Runtime] = {
         id="2.0",
         display_name="DuckDB 2.0",
         duckdb_line="2.0",
-        status="beta",
+        status="ga",
         extensions=("httpfs", "azure", "iceberg", "ducklake", "postgres"),
         # Measured: 2.0 opens and writes a 1.0 catalog without migrating it, but a
         # catalog it creates is 1.1, which 1.5 cannot open, unless the attach says
@@ -76,7 +76,7 @@ RUNTIMES: dict[str, Runtime] = {
     ),
 }
 
-DEFAULT_RUNTIME_ID = "1.5"
+DEFAULT_RUNTIME_ID = "2.0"
 
 # The DuckLake format every new catalog is created in, whichever runtime attaches it
 # first: one that every runtime still served opens.

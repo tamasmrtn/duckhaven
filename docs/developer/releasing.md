@@ -61,7 +61,7 @@ release tags. Tagging a release does not move `:latest`.
 ### Agent images per runtime
 
 The agent is built once for every runtime in `shared/src/duckhaven_shared/runtimes.py` that isn't
-retired. A runtime is a DuckDB line (such as `1.5`) plus the fixed set of extensions baked into that image.
+retired. A runtime is a DuckDB line (such as `2.0`) plus the fixed set of extensions baked into that image.
 Each build gets tags with a `-duckdb<runtime>` suffix, which is what the control plane asks for when it
 starts compute:
 

@@ -324,7 +324,7 @@ runtimes-lock:
 
 # Run the agent's unit tests on another runtime's DuckDB, in its own virtualenv
 # (`.venv-duckdb<id>`) so the main one stays on the default runtime:
-# `make test-agent-runtime RUNTIME=2.0`. AGENT_TESTS/PYTEST_ARGS select other
+# `make test-agent-runtime RUNTIME=1.5`. AGENT_TESTS/PYTEST_ARGS select other
 # suites, e.g. AGENT_TESTS=agent/tests/integration PYTEST_ARGS="-m integration".
 AGENT_TESTS ?= agent/tests/unit
 PYTEST_ARGS ?=
@@ -343,7 +343,7 @@ test-runtime-compat:
 	done
 	uv run pytest tests/runtime_compat/ -v -m runtime_compat
 
-# Build one runtime's agent image locally: `make build-agent RUNTIME=2.0`. Tagged
+# Build one runtime's agent image locally: `make build-agent RUNTIME=1.5`. Tagged
 # the way the API resolves images (`<tag>-duckdb<id>`), so elastic compute uses
 # this build instead of pulling the published one; the default runtime also gets
 # the unsuffixed tag the bundled compose agent has always used.

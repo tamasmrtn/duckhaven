@@ -388,7 +388,7 @@ jobs:
           # The bundled agent runs the default runtime's suffixed tag.
           tags: |
             ghcr.io/tamasmrtn/duckhaven-agent:ci-e2e
-            ghcr.io/tamasmrtn/duckhaven-agent:ci-e2e-duckdb1.5
+            ghcr.io/tamasmrtn/duckhaven-agent:ci-e2e-duckdb2.0
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Start the full stack

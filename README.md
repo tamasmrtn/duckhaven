@@ -265,7 +265,7 @@ the UI design system, see [docs/developer/design-system.md](docs/developer/desig
 | API / control plane | FastAPI (Python 3.14), async; `websockets` for the agent channel |
 | Database | PostgreSQL 18, SQLAlchemy 2.x (async) + Alembic migrations |
 | Agent | Python 3.14 embedding DuckDB; small HTTP server for result Parquet reads |
-| Engine | DuckDB ≥ 1.5.5 — present **only** on agents |
+| Engine | DuckDB 2.0 (default) or 1.5, per agent — present **only** on agents |
 | Catalog | Apache Polaris — catalog + short-lived credential vendor. DuckLake on Postgres is an opt-in second kind |
 | Storage format | Apache Iceberg, Catalog Commits ON, one backend per catalog; DuckLake/Parquet for DuckLake catalogs |
 | Storage backends | Object storage (bundled RustFS, `httpfs`), S3 (`httpfs`), ADLS Gen 2 (`azure`) |
@@ -307,9 +307,6 @@ cutting a new release see [docs/developer/releasing.md](docs/developer/releasing
 
 The full shipped feature set is above. Here's what's actively being worked on:
 
-- **DuckDB 2.0 runtime** — Agents already ship one image per DuckDB line and
-  you pick the runtime in the UI; 2.0 joins as an opt-in beta runtime once it is
-  released, so you can try it without moving anyone else's queries.
 - **Plugin Store** - A governed store of plugins for DuckHaven to allow users install tools of their liking
 - **Helm chart** - For the kubernetes users
 - **Terraform modules for AWS & GCP**

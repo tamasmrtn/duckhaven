@@ -337,7 +337,7 @@ variable "default_runtime" {
     and a generally available runtime in the DuckHaven release being deployed.
   EOT
   type        = string
-  default     = "1.5"
+  default     = "2.0"
 
   validation {
     condition     = contains(var.agent_runtimes, var.default_runtime)
@@ -352,7 +352,7 @@ variable "agent_runtimes" {
     list any runtime beyond the default that you want offered.
   EOT
   type        = list(string)
-  default     = ["1.5"]
+  default     = ["2.0", "1.5"]
 
   validation {
     condition     = length(var.agent_runtimes) > 0

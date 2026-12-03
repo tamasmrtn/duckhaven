@@ -1,7 +1,7 @@
 """Print the agent runtimes CI builds, as a GitHub Actions matrix.
 
     python scripts/runtime_matrix.py
-    {"include": [{"runtime": "1.5", "default": true}, {"runtime": "2.0", "default": false}]}
+    {"include": [{"runtime": "1.5", "default": false}, {"runtime": "2.0", "default": true}]}
 
     python scripts/runtime_matrix.py --others
     2.0

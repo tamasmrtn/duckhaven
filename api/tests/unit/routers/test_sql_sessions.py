@@ -18,6 +18,7 @@ from api.services.auth import hash_password
 from api.services.sql_sessions import service as session_service
 from api.services.sql_sessions.client_info import parse_user_agent
 from duckhaven_shared.protocol import Frame, FrameType
+from duckhaven_shared.runtimes import DEFAULT_RUNTIME_ID
 
 
 class MockWebSocket:
@@ -1430,7 +1431,10 @@ async def test_continue_returns_202_then_the_session_opens(
     monkeypatch.setattr(session_service, "dispatch_open_session", fake_dispatch)
     agent_row = [a for a in await _agent_rows(db_session) if a.provider is not None][0]
     agent_row.lifecycle = "running"
-    agent_row.capabilities = {"duckdb_version": "1.5.5", "extensions": ["httpfs"]}
+    agent_row.capabilities = {
+        "duckdb_version": f"{DEFAULT_RUNTIME_ID}.1",
+        "extensions": ["httpfs"],
+    }
     await db_session.commit()
     assert await compute_service.bind_pending_sessions(db_session, agent_row) == 1
 

@@ -23,8 +23,7 @@ from api.services import query as query_service
 from api.services.agent_registry import registry
 from api.services.auth import hash_password
 from api.services.query import Placement
-
-DEFAULT_RUNTIME = "1.5"
+from duckhaven_shared.runtimes import DEFAULT_RUNTIME_ID
 
 
 class FakeWS:
@@ -46,9 +45,9 @@ def elastic(monkeypatch):
 
 def _caps(**extra) -> dict:
     return {
-        "duckdb_version": "1.5.5",
-        "engine_version": "v1.5.5",
-        "runtime_id": DEFAULT_RUNTIME,
+        "duckdb_version": f"{DEFAULT_RUNTIME_ID}.1",
+        "engine_version": f"v{DEFAULT_RUNTIME_ID}.1",
+        "runtime_id": DEFAULT_RUNTIME_ID,
         "extensions": ["httpfs", "iceberg"],
         **extra,
     }

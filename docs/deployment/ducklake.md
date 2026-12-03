@@ -151,6 +151,11 @@ first if you want the data gone — dropping a catalog purges its object-storage
   `scripts/enable-ducklake.sh` as in [On an existing install](#on-an-existing-install).
 - **"No compatible agent is connected".** No agent has the `ducklake` and `postgres` extensions; update the agent
   image.
+- **Queries fail with `password authentication failed for user "dl_⟨catalog⟩"`.** The catalog's login exists but
+  its password differs from the one DuckHaven stored. Using a catalog recreates a missing login but leaves an
+  existing login's password as it is. Run the `reconcile-roles` call in
+  [On an existing install](#on-an-existing-install), which applies every catalog's stored password, or
+  [rotate the catalog's login](#rotating-a-catalogs-login).
 
 ## Related
 

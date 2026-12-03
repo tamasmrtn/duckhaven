@@ -243,8 +243,8 @@ longer a manual prerequisite. It needs the Azure CLI on the runner; set
 `polaris_mirror_images = false` to do it yourself:
 
 ```sh
-az acr import -n "$ACR" --source docker.io/apache/polaris:1.6.0            --image polaris:1.6.0
-az acr import -n "$ACR" --source docker.io/apache/polaris-admin-tool:1.6.0 --image polaris-admin-tool:1.6.0
+az acr import -n "$ACR" --source docker.io/apache/polaris:1.7.0            --image polaris:1.7.0
+az acr import -n "$ACR" --source docker.io/apache/polaris-admin-tool:1.7.0 --image polaris-admin-tool:1.7.0
 ```
 
 Both must be the same version — the admin tool owns the schema the server reads.
@@ -266,8 +266,8 @@ make bootstrap ROOT=examples/quickstart
   catalog to an environment whose job ran before; until then the system catalog is
   unavailable and everything else works.
 - **The Polaris job** (`caj-<env>-polaris-boot-…`) creates the Polaris realm and root principal. The admin tool
-  exits 3 when the realm already exists, and the job's command treats that as success —
-  the same contract as `deploy/polaris-bootstrap.sh`.
+  exits 0 when the realm already exists, so a re-run succeeds; any other failure fails the
+  execution.
 
 ## Creating the first admin
 

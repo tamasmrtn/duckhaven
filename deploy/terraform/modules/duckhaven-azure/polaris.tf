@@ -31,8 +31,8 @@ resource "azurerm_container_app_job" "polaris_bootstrap" {
   replica_timeout_in_seconds = 300
 
   # No retries: the interesting failures here are a wrong password or an unreachable
-  # database, neither of which a retry fixes, and the wrapper below already treats an
-  # already-bootstrapped realm as success.
+  # database, neither of which a retry fixes, and an already-bootstrapped realm already
+  # exits 0.
   replica_retry_limit = 0
 
   manual_trigger_config {
@@ -69,18 +69,17 @@ resource "azurerm_container_app_job" "polaris_bootstrap" {
       cpu    = 0.5
       memory = "1Gi"
 
-      # Same contract as deploy/polaris-bootstrap.sh, inlined because a job cannot
-      # mount a script: the admin tool exits 3 when the realm already exists, which is
-      # success for our purposes. Inlining keeps the two definitions visibly parallel.
+      # The image's own entrypoint, as in deploy/docker-compose.yml, behind a shell
+      # only so the client secret is read from the environment rather than written
+      # into the job definition. `exec` hands the admin tool's exit code to the job:
+      # 0 also for an already-bootstrapped realm (Polaris 1.7.0+), non-zero for any
+      # real failure, which then shows as a failed execution.
       command = ["/bin/sh", "-c"]
       args = [
-        join("\n", [
-          "java -jar /deployments/polaris-admin-tool.jar bootstrap \\",
-          "  --realm=\"$POLARIS_REALM\" \\",
-          "  --credential=\"$POLARIS_REALM,$POLARIS_CLIENT_ID,$POLARIS_CLIENT_SECRET\"",
-          "status=$?",
-          "if [ \"$status\" -eq 0 ] || [ \"$status\" -eq 3 ]; then exit 0; fi",
-          "exit \"$status\"",
+        join(" ", [
+          "exec /opt/jboss/container/java/run/run-java.sh bootstrap",
+          "--realm=\"$POLARIS_REALM\"",
+          "--credential=\"$POLARIS_REALM,$POLARIS_CLIENT_ID,$POLARIS_CLIENT_SECRET\"",
         ])
       ]
 

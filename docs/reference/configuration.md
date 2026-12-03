@@ -28,7 +28,7 @@ boot, so every variable below is optional.
 | `DB_ENTRA_SCOPE` | `https://ossrdbms-aad.database.windows.net/.default` | Token audience for `DB_AUTH_MODE=entra`. Change only for a sovereign cloud. |
 | `POSTGRES_PASSWORD` | `duckhaven` | Internal Postgres password. Postgres publishes no port; shared with the `polaris` and `api` services via Compose interpolation. |
 | `POSTGRES_USER` / `POSTGRES_HOST` / `POSTGRES_PORT` / `POSTGRES_DB` | `duckhaven` / `postgres` / `5432` / `duckhaven` | The rest of the address the API builds `DATABASE_URL` from when that is unset. The [HA stack](../deployment/high-availability.md) points `POSTGRES_HOST` at `pg-haproxy`. |
-| `POLARIS_IMAGE_TAG` | `1.7.0` | Apache Polaris image tag. Already pinned — override only to test a different Polaris release. |
+| `POLARIS_IMAGE_TAG` | `1.7.0` | Apache Polaris image tag, for both the server and the admin tool that bootstraps it. Already pinned — override only to test a different Polaris release, `1.7.0` or later: earlier admin tools fail every bootstrap after the first. |
 | `POLARIS_BASE_URL` | `http://polaris:8181` | Where the API reaches Polaris. The bundled Compose file fixes it to the in-stack service; it matters when the API runs outside Compose. |
 | `POLARIS_REALM` | `POLARIS` | Polaris realm name. |
 | `POLARIS_CLIENT_ID` | `root` | Polaris OAuth2 client id used by the API. |

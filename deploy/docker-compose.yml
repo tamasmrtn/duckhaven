@@ -94,11 +94,12 @@ services:
     restart: "no"
 
   # One-shot: create Polaris's relational-jdbc schema + root principal in the
-  # dedicated `polaris` database. Idempotent: the wrapper treats the admin
-  # tool's "realm already exists" exit (3) as success, so re-running `up`/`start`
-  # is a no-op rather than blocking the dependent services. Stays a separate
-  # service because the admin tool ships as its own image (the polaris server
-  # image does not include it).
+  # dedicated `polaris` database. Idempotent: from Polaris 1.7.0 the admin tool
+  # exits 0 for a realm that is already bootstrapped, so re-running `up`/`start`
+  # is a no-op. Any other failure exits non-zero and keeps `polaris` and `api`
+  # from starting on an empty catalog database. Stays a separate service
+  # because the admin tool ships as its own image (the polaris server image
+  # does not include it).
   polaris-bootstrap:
     image: apache/polaris-admin-tool:${POLARIS_IMAGE_TAG:-1.7.0}
     depends_on:
@@ -110,13 +111,7 @@ services:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/polaris
       QUARKUS_DATASOURCE_USERNAME: duckhaven
       QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-duckhaven}
-    volumes:
-      - ./polaris-bootstrap.sh:/polaris-bootstrap.sh:ro
-    entrypoint: ["/bin/sh", "/polaris-bootstrap.sh"]
     command:
-      - java
-      - -jar
-      - /deployments/polaris-admin-tool.jar
       - bootstrap
       - --realm=${POLARIS_REALM:-POLARIS}
       - --credential=${POLARIS_REALM:-POLARIS},${POLARIS_CLIENT_ID:-root},${POLARIS_CLIENT_SECRET:-s3cr3t}

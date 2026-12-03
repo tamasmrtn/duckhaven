@@ -92,6 +92,11 @@ including scheduled runs.
 - **Views count too.** A view can read a scoped catalog the query never names. The agent then fetches that catalog
   while the query runs, and gets it only if the principal can read the whole catalog (see
   [which catalogs a query attaches](../querying/query-execution.md#which-catalogs-a-query-attaches)).
+- **Views and macros name their tables in full.** In a workspace with a scoped catalog, a statement that creates a view
+  or a macro, temporary ones included, must write each table as `catalog.schema.table`. DuckDB resolves a shorter name
+  when the view or macro is used, which need not be where it was checked.
+- **A view shows what its author could read.** Whoever may read a view over tables of its own catalog sees all of its
+  rows, so grant on it as you would on those tables.
 - **Denied looks like missing.** A table you hold no grant on returns `404`, not `403`, so it is indistinguishable from
   one that does not exist.
 

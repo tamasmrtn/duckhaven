@@ -141,6 +141,18 @@ def test_cte_alias_is_not_a_source():
     ) == {("raw.analytics.src", "warehouse.analytics.dim")}
 
 
+def test_a_table_sharing_a_ctes_name_is_a_source():
+    assert pairs("CREATE TABLE dim AS WITH src AS (SELECT * FROM src) SELECT * FROM src") == {
+        ("warehouse.analytics.src", "warehouse.analytics.dim")
+    }
+
+
+def test_the_target_is_never_a_cte():
+    assert pairs("WITH dim AS (SELECT * FROM src) INSERT INTO dim SELECT * FROM dim") == {
+        ("warehouse.analytics.src", "warehouse.analytics.dim")
+    }
+
+
 def test_chained_ctes_resolve_to_the_physical_source():
     assert pairs(
         "CREATE TABLE warehouse.analytics.dim AS "

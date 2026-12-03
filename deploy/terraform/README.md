@@ -267,7 +267,8 @@ make bootstrap ROOT=examples/quickstart
   unavailable and everything else works.
 - **The Polaris job** (`caj-<env>-polaris-boot-…`) creates the Polaris realm and root principal. The admin tool
   exits 0 when the realm already exists, so a re-run succeeds; any other failure fails the
-  execution.
+  execution. The job also creates the `polaris_schema` schema the admin tool expects, as
+  the `polaris-bootstrap` service does in `deploy/docker-compose.yml`.
 
 ## Creating the first admin
 

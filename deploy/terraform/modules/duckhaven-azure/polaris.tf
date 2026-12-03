@@ -108,6 +108,14 @@ resource "azurerm_container_app_job" "polaris_bootstrap" {
         secret_name = "postgres-password"
       }
 
+      # Polaris 1.8.0+ no longer creates its schema; it expects the one its default
+      # `currentSchema` names to exist. Only this job creates it, as the admin login,
+      # on each connection before the schema script runs; the server never needs to.
+      env {
+        name  = "QUARKUS_DATASOURCE_JDBC_NEW_CONNECTION_SQL"
+        value = "CREATE SCHEMA IF NOT EXISTS polaris_schema"
+      }
+
       env {
         name  = "POLARIS_REALM"
         value = var.polaris_realm

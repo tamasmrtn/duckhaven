@@ -111,6 +111,11 @@ services:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/polaris
       QUARKUS_DATASOURCE_USERNAME: duckhaven
       QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-duckhaven}
+      # Polaris 1.8.0+ no longer creates its schema; it expects the schema its
+      # default `currentSchema` (POLARIS_SCHEMA, folded to lowercase) names to
+      # exist already. Create it on each bootstrap connection, before the schema
+      # script runs. A no-op on 1.7.0, and on databases bootstrapped before.
+      QUARKUS_DATASOURCE_JDBC_NEW_CONNECTION_SQL: CREATE SCHEMA IF NOT EXISTS polaris_schema
     command:
       - bootstrap
       - --realm=${POLARIS_REALM:-POLARIS}

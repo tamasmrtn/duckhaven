@@ -240,6 +240,9 @@ services:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://pg-haproxy:5432/polaris
       QUARKUS_DATASOURCE_USERNAME: duckhaven
       QUARKUS_DATASOURCE_PASSWORD: ${DUCKHAVEN_DB_PASSWORD:-duckhaven}
+      # See the single-node file: Polaris 1.8.0+ expects its schema to exist.
+      # `duckhaven` owns the polaris database, so it may create it.
+      QUARKUS_DATASOURCE_JDBC_NEW_CONNECTION_SQL: CREATE SCHEMA IF NOT EXISTS polaris_schema
     command:
       - bootstrap
       - --realm=${POLARIS_REALM:-POLARIS}

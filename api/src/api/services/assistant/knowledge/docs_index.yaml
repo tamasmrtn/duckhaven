@@ -457,8 +457,8 @@ pages:
 - path: reference/operator-scripts.md
   title: Operator scripts
   section: Reference
-  summary: The helper scripts under scripts/ back up Postgres, check DuckLake catalogs, review the
-    assistant's answers and wait for the stack to start.
+  summary: The helper scripts under scripts/ back up Postgres, check DuckLake catalogs and stored
+    SQL, review the assistant's answers and wait for the stack to start.
 aliases:
   access/access-levels.md: access/how-access-works.md
   access/permissions.md: access/how-access-works.md

@@ -4,8 +4,8 @@ type: reference
 
 # Operator scripts
 
-The helper scripts under `scripts/` back up Postgres, check DuckLake catalogs, review the assistant's answers and wait
-for the stack to start.
+The helper scripts under `scripts/` back up Postgres, check DuckLake catalogs and stored SQL, review the assistant's
+answers and wait for the stack to start.
 
 They run on the host, next to Docker and Postgres, for jobs the API does not cover. For everything the API does, use
 the [`dh` CLI](cli.md) instead.
@@ -27,6 +27,7 @@ the repository on the host and run them from its root:
 | [`enable-ducklake.sh`](#enable-ducklakesh) | Shell | Creates the `ducklake` database |
 | [`enable-system-catalog.sh`](#enable-system-catalogsh) | Shell | Creates the `duckhaven_system` database |
 | [`ducklake-check.py`](#ducklake-checkpy) | Python | No, read-only |
+| [`duckdb2-sql-check.py`](#duckdb2-sql-checkpy) | Python | No, read-only |
 | [`assistant-mine-feedback.py`](#assistant-mine-feedbackpy) | Python | Writes a candidate file; reads the database only |
 | [`wait-for-stack.sh`](#wait-for-stacksh) | Shell | No |
 
@@ -109,6 +110,40 @@ catalog:
 It also counts rows with absolute paths, which do not follow a change to the catalog's data path. Run it after
 restoring a deployment that has DuckLake catalogs.
 
+## `duckdb2-sql-check.py`
+
+Lists the SQL stored in DuckHaven that may fail or return something else on a DuckDB 2.0 agent. Read-only: it changes
+nothing and prints names and reasons, never the SQL.
+
+```bash
+DATABASE_URL=postgresql+asyncpg://… DUCKLAKE_DATABASE_URL=postgresql+asyncpg://… \
+  uv run --package duckhaven-api ./scripts/duckdb2-sql-check.py
+```
+
+```text
+scheduled query: sales: Nightly totals
+  check: struct_position returns the first match instead of the last
+view: raw: main.active_items
+  change: lambda written with an arrow; write it as `lambda x: ...`
+214 checked, 2 listed.
+```
+
+It reads saved queries, worksheets, dashboards (published and draft), semantic dimensions and metrics, and the views
+and macros of DuckLake catalogs. A saved query with an enabled schedule is listed as a scheduled query. The second part
+of each line is the workspace, or the catalog for a view or macro.
+
+It reads only the text of each statement, not the types or the data, so it marks each reason:
+
+- **change**: the statement fails on 2.0, or may return another result.
+- **check**: it does so only for some values, or could not be parsed, so look at it yourself.
+
+It exits with 1 when it lists anything, and 0 otherwise.
+
+It looks for arrow lambdas, the regex operators `~` and `!~`, divisors that may be zero and `struct_position`. It does
+not look for the other differences in [SQL on DuckDB 2.0](../compute/runtimes.md#sql-on-duckdb-20). SQL that clients
+such as dbt, notebooks and BI tools send is not stored in DuckHaven, so check it where it is kept. Iceberg views created
+outside DuckHaven are not read either.
+
 ## `assistant-mine-feedback.py`
 
 Reads the [assistant's](../ai/assistant.md) audit trail, reports the turns worth a person's review, and drafts them as
@@ -165,5 +200,6 @@ If a container does not become healthy in time, it prints the container's last 8
 
 - [Backup & restore](../deployment/backup-restore.md)
 - [DuckLake](../deployment/ducklake.md)
+- [SQL on DuckDB 2.0](../compute/runtimes.md#sql-on-duckdb-20)
 - [Enable the system catalog database](../deployment/system-catalog.md)
 - [CLI reference](cli.md)

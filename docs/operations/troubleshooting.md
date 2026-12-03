@@ -66,6 +66,26 @@ with `httpfs_connection_caching`, which keeps the count in the hundreds; an agen
 does not. Run the current agent image; widening the port range only delays the failure. See
 [Connection reuse](../data/storage-backends.md#connection-reuse).
 
+## `service "polaris-bootstrap" didn't complete successfully: exit 3`
+
+**What it means.** The one-shot that creates the Polaris realm and root principal failed, so Compose does not start
+`polaris`, or the `api` that waits for it. The stack stays down rather than running on an empty catalog database.
+Re-running it against a realm that already exists is not a failure and exits 0.
+
+**What to do.** Run `docker compose logs polaris-bootstrap` and match the last `Caused by:` line:
+
+- `FATAL: password authentication failed for user "duckhaven"`: `POSTGRES_PASSWORD` in `.env` differs from the
+  password the database was created with. Postgres keeps the first password it was given, so put that one back in
+  `.env`.
+- `no schema has been selected to create in`: the bootstrap ran without the
+  `QUARKUS_DATASOURCE_JDBC_NEW_CONNECTION_SQL` setting that creates the `polaris_schema` schema, which Polaris 1.8.0
+  and later need to find already in place. Restore the `polaris-bootstrap` service from the current
+  `deploy/docker-compose.yml`.
+- Any error after the first successful run, with `POLARIS_IMAGE_TAG` earlier than `1.7.0`: those admin tools report an
+  existing realm as an error. Use `1.7.0` or later.
+
+Then run `docker compose up -d` again.
+
 ## Postgres restarts in a loop after an update
 
 **What it means.** The Postgres image moved to a new major version, which cannot start on the old data directory.

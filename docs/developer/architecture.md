@@ -128,10 +128,14 @@ The same file also ships an observability trio — `otel-collector`, `tempo` and
 `grafana` — covered in [Distributed tracing](../operations/tracing.md).
 
 Two one-shots run before the services that need them. `polaris-bootstrap`
-provisions the Polaris realm/principal (the admin tool ships as its own image),
-and `objectstore-bootstrap` creates the warehouse bucket — the store writes
+provisions the Polaris schema, realm and principal; the admin tool ships as its
+own image. Polaris 1.8.0+ expects `polaris_schema` to exist, so the service
+creates it through `QUARKUS_DATASOURCE_JDBC_NEW_CONNECTION_SQL`.
+`objectstore-bootstrap` creates the warehouse bucket — the store writes
 through an erasure backend, so a bucket has to be created over the S3 API rather
-than by making a directory. Both must complete before `polaris` starts.
+than by making a directory. Both must exit 0 before `polaris` starts; the admin
+tool's exit code reaches Compose unchanged, and a re-run against an existing
+realm exits 0.
 Everything else self-prepares: the API's own entrypoint (`api.entrypoint`)
 generates the secret key + setup token on first boot and applies migrations; the
 API seeds the agent bootstrap token on startup; Postgres creates the dedicated

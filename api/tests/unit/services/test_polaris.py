@@ -80,80 +80,181 @@ async def test_create_catalog_sends_storage_config(polaris: PolarisClient) -> No
     assert b"polaris.config.drop-with-purge.enabled" in sent
 
 
-@respx.mock
-async def test_ensure_catalog_access_grants_full_ownership(polaris: PolarisClient) -> None:
-    """ensure_catalog_access wires the full catalog-management privilege set and
-    binds the RW role to the service principal."""
-    _mock_token()
-    grants = respx.put(f"{MGMT}/catalogs/ws_alpha/catalog-roles/duckhaven_rw/grants").mock(
-        return_value=httpx.Response(201)
-    )
-    respx.post(f"{MGMT}/catalogs/ws_alpha/catalog-roles").mock(return_value=httpx.Response(201))
-    respx.post(f"{MGMT}/principal-roles").mock(return_value=httpx.Response(201))
-    respx.put(f"{MGMT}/principal-roles/duckhaven/catalog-roles/ws_alpha").mock(
-        return_value=httpx.Response(201)
-    )
-    respx.put(f"{MGMT}/principals/root/principal-roles").mock(return_value=httpx.Response(201))
-
-    await polaris.ensure_catalog_access("ws_alpha")
-
-    granted = {json.loads(call.request.content)["grant"]["privilege"] for call in grants.calls}
-    assert granted == {
-        "CATALOG_MANAGE_CONTENT",
-        "CATALOG_MANAGE_METADATA",
-        "CATALOG_MANAGE_ACCESS",
-    }
-
-
-# The five idempotent writes ensure_catalog_access makes: two role-create POSTs
-# (idempotent via _create's 409 handling) and three privilege-grant + two
-# role-binding PUTs (idempotent via _put's duplicate-key handling).
-_GRANT_PUT = f"{MGMT}/catalogs/ws_alpha/catalog-roles/duckhaven_rw/grants"
-_ROLE_BIND_PUT = f"{MGMT}/principal-roles/duckhaven/catalog-roles/ws_alpha"
-_PRINCIPAL_BIND_PUT = f"{MGMT}/principals/root/principal-roles"
+_GRANTS = f"{MGMT}/catalogs/ws_alpha/catalog-roles/duckhaven_rw/grants"
+_ROLE_BIND = f"{MGMT}/principal-roles/duckhaven/catalog-roles/ws_alpha"
+_PRINCIPAL_BIND = f"{MGMT}/principals/root/principal-roles"
+_ALL_PRIVILEGES = ("CATALOG_MANAGE_CONTENT", "CATALOG_MANAGE_METADATA", "CATALOG_MANAGE_ACCESS")
 
 # Polaris returns this (wrapped) Postgres error body, with HTTP 500, when a
-# grant_records row already exists — for both privilege grants and role bindings.
+# grant_records row already exists — on versions before 1.7.0.
 _DUP_KEY_BODY = (
     "Failed to write to grant records due to Failed due to 'ERROR: duplicate key "
     "value violates unique constraint \"grant_records_pkey\" ...' (sql-state '23505')"
 )
 
 
-def _mock_access_writes(failing_put: str) -> None:
-    """Mock ensure_catalog_access's writes as 2xx — the two role-create POSTs and
-    every PUT except `failing_put`, which the caller mocks to fail (one route per
-    URL, so respx route precedence is unambiguous)."""
-    respx.post(f"{MGMT}/catalogs/ws_alpha/catalog-roles").mock(return_value=httpx.Response(201))
-    respx.post(f"{MGMT}/principal-roles").mock(return_value=httpx.Response(201))
-    for url in (_GRANT_PUT, _ROLE_BIND_PUT, _PRINCIPAL_BIND_PUT):
-        if url != failing_put:
-            respx.put(url).mock(return_value=httpx.Response(201))
+def _error(status: int, message: str) -> httpx.Response:
+    return httpx.Response(status, json={"error": {"message": message, "code": status}})
 
 
-@pytest.mark.parametrize("failing_put", [_GRANT_PUT, _ROLE_BIND_PUT, _PRINCIPAL_BIND_PUT])
+def _concurrently_modified() -> httpx.Response:
+    return _error(
+        500,
+        "Entity 'duckhaven_rw' id '1' concurrently modified; "
+        "expected entity_version=1, grant_records_version=7",
+    )
+
+
+def _roles(*names: str) -> httpx.Response:
+    return httpx.Response(200, json={"roles": [{"name": n} for n in names]})
+
+
+def _mock_access(
+    *,
+    catalog_role: bool = True,
+    privileges: tuple[str, ...] = _ALL_PRIVILEGES,
+    principal_role: bool = True,
+    bound: bool = True,
+    assigned: bool = True,
+) -> dict[str, respx.Route]:
+    """Mock ensure_catalog_access's three reads with the given Polaris state and
+    every write as 2xx. Returns the write routes, by name."""
+    grants = {"grants": [{"type": "catalog", "privilege": p} for p in privileges]}
+    respx.get(_GRANTS).mock(
+        return_value=httpx.Response(200, json=grants)
+        if catalog_role
+        else _error(404, "CatalogRole does not exist: duckhaven_rw")
+    )
+    respx.get(_ROLE_BIND).mock(
+        return_value=_roles(*(["duckhaven_rw"] if bound else []))
+        if principal_role
+        else _error(404, "TopLevelEntity of type PRINCIPAL_ROLE does not exist: duckhaven")
+    )
+    respx.get(_PRINCIPAL_BIND).mock(
+        return_value=_roles("service_admin", *(["duckhaven"] if assigned else []))
+    )
+    return {
+        "create_role": respx.post(f"{MGMT}/catalogs/ws_alpha/catalog-roles").mock(
+            return_value=httpx.Response(201)
+        ),
+        "create_principal_role": respx.post(f"{MGMT}/principal-roles").mock(
+            return_value=httpx.Response(201)
+        ),
+        "grant": respx.put(_GRANTS).mock(return_value=httpx.Response(201)),
+        "bind": respx.put(_ROLE_BIND).mock(return_value=httpx.Response(201)),
+        "assign": respx.put(_PRINCIPAL_BIND).mock(return_value=httpx.Response(201)),
+    }
+
+
+@pytest.fixture
+def _no_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("api.services.polaris.random.uniform", lambda _a, _b: 0)
+
+
+@respx.mock
+async def test_ensure_catalog_access_grants_full_ownership(polaris: PolarisClient) -> None:
+    """On a catalog with no access wired, ensure_catalog_access creates both roles,
+    grants the full catalog-management privilege set and binds the RW role to the
+    service principal."""
+    _mock_token()
+    writes = _mock_access(
+        catalog_role=False, privileges=(), principal_role=False, bound=False, assigned=False
+    )
+
+    await polaris.ensure_catalog_access("ws_alpha")
+
+    granted = {
+        json.loads(call.request.content)["grant"]["privilege"] for call in writes["grant"].calls
+    }
+    assert granted == set(_ALL_PRIVILEGES)
+    for name in ("create_role", "create_principal_role", "bind", "assign"):
+        assert writes[name].call_count == 1, name
+
+
+@respx.mock
+async def test_ensure_catalog_access_writes_nothing_when_access_is_in_place(
+    polaris: PolarisClient,
+) -> None:
+    """The browse path's steady state: every grant already exists, so nothing is
+    written — a repeated grant would bump Polaris's grant-records version and fail
+    concurrent browses on its optimistic check."""
+    _mock_token()
+    writes = _mock_access()
+
+    await polaris.ensure_catalog_access("ws_alpha")
+
+    assert {name: route.call_count for name, route in writes.items()} == dict.fromkeys(writes, 0)
+
+
+@respx.mock
+async def test_ensure_catalog_access_writes_only_what_is_missing(polaris: PolarisClient) -> None:
+    _mock_token()
+    writes = _mock_access(privileges=_ALL_PRIVILEGES[:2], assigned=False)
+
+    await polaris.ensure_catalog_access("ws_alpha")
+
+    assert [json.loads(c.request.content)["grant"]["privilege"] for c in writes["grant"].calls] == [
+        "CATALOG_MANAGE_ACCESS"
+    ]
+    assert writes["assign"].call_count == 1
+    for name in ("create_role", "create_principal_role", "bind"):
+        assert writes[name].call_count == 0, name
+
+
+@pytest.mark.usefixtures("_no_backoff")
+@respx.mock
+async def test_ensure_catalog_access_retries_a_concurrent_modification(
+    polaris: PolarisClient,
+) -> None:
+    """A grant that loses Polaris's optimistic version check to a concurrent grant
+    is repeated: a grant is an upsert, so the retry is safe."""
+    _mock_token()
+    writes = _mock_access(privileges=_ALL_PRIVILEGES[1:])
+    writes["grant"].side_effect = [_concurrently_modified(), httpx.Response(201)]
+
+    await polaris.ensure_catalog_access("ws_alpha")
+
+    assert writes["grant"].call_count == 2
+
+
+@pytest.mark.usefixtures("_no_backoff")
+@respx.mock
+async def test_ensure_catalog_access_gives_up_on_persistent_concurrent_modification(
+    polaris: PolarisClient,
+) -> None:
+    _mock_token()
+    writes = _mock_access(privileges=_ALL_PRIVILEGES[1:])
+    writes["grant"].mock(return_value=_concurrently_modified())
+
+    with pytest.raises(PolarisServerError, match="concurrently modified"):
+        await polaris.ensure_catalog_access("ws_alpha")
+    assert writes["grant"].call_count == 3
+
+
+@pytest.mark.parametrize("write", ["grant", "bind", "assign"])
 @respx.mock
 async def test_ensure_catalog_access_tolerates_duplicate_key(
-    polaris: PolarisClient, failing_put: str
+    polaris: PolarisClient, write: str
 ) -> None:
     """Every PUT (privilege grant and role binding alike) routes through the
-    duplicate-key-tolerant _put: a 500 with a Postgres duplicate-key body — Polaris's
-    non-idempotent response when the grant_records row exists — must be a no-op."""
+    duplicate-key-tolerant _put: older Polaris answers a grant that already exists
+    with a 500 carrying a Postgres duplicate-key body, which must be a no-op."""
     _mock_token()
-    _mock_access_writes(failing_put)
-    respx.put(failing_put).mock(return_value=httpx.Response(500, text=_DUP_KEY_BODY))
+    writes = _mock_access(privileges=(), bound=False, assigned=False)
+    writes[write].mock(return_value=_error(500, _DUP_KEY_BODY))
     # Must not raise.
     await polaris.ensure_catalog_access("ws_alpha")
 
 
 @respx.mock
 async def test_ensure_catalog_access_reraises_real_server_error(polaris: PolarisClient) -> None:
-    """A 500 whose body is not a duplicate-key violation is a real failure."""
+    """A 500 that is neither a duplicate key nor a lost version check is a real failure."""
     _mock_token()
-    _mock_access_writes(_GRANT_PUT)
-    respx.put(_GRANT_PUT).mock(return_value=httpx.Response(500, text="boom"))
+    writes = _mock_access(privileges=())
+    writes["grant"].mock(return_value=httpx.Response(500, text="boom"))
     with pytest.raises(PolarisServerError):
         await polaris.ensure_catalog_access("ws_alpha")
+    assert writes["grant"].call_count == 1
 
 
 @respx.mock

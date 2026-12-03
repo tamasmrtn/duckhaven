@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import time
 from collections import OrderedDict
 from datetime import UTC, datetime
@@ -38,6 +39,9 @@ _TOKEN_REFRESH_MARGIN_S = 60.0
 # Tables whose last LoadTable ETag is remembered for `load_table_version`. Only a
 # bound on memory: forgetting one costs a full response instead of a 304.
 _VERSION_ETAG_ENTRIES = 4096
+# Tries for one grant write that keeps losing Polaris's optimistic version check
+# to concurrent grants on the same role.
+_GRANT_ATTEMPTS = 3
 
 
 # --- Exceptions ---
@@ -474,12 +478,27 @@ class PolarisClient:
         DuckDB can read, write, and run DDL against its tables.
 
         Wires the full catalog-management privilege set to a catalog role, binds
-        it through a principal role to the service principal. Idempotent:
-        re-running tolerates already-existing roles. Without this, Polaris returns
-        403 on loadTable even though catalog/table creation succeeds.
+        it through a principal role to the service principal. Without this,
+        Polaris returns 403 on loadTable even though catalog/table creation succeeds.
+
+        Reads the current grants first and writes only what is missing. Polaris
+        answers a repeated grant with 201 but still bumps the grant-records
+        version of both entities under optimistic concurrency, so re-granting on
+        every browse made concurrent browses fail each other.
         """
         headers = await self._auth_headers()
         role, prole = self._RW_CATALOG_ROLE, self._PRINCIPAL_ROLE
+
+        async def _get(path: str) -> dict[str, Any] | None:
+            """The response body, or None when the role in ``path`` does not exist."""
+            resp = await self._send(
+                "ensure_catalog_access", "GET", f"{self.MGMT_PATH}{path}", headers=headers
+            )
+            try:
+                self._raise_for_status(resp)
+            except PolarisNotFoundError:
+                return None
+            return resp.json()
 
         async def _create(path: str, body: dict[str, Any]) -> None:
             try:
@@ -496,37 +515,60 @@ class PolarisClient:
                 pass
 
         async def _put(path: str, body: dict[str, Any]) -> None:
-            try:
-                self._raise_for_status(
-                    await self._send(
-                        "ensure_catalog_access",
-                        "PUT",
-                        f"{self.MGMT_PATH}{path}",
-                        json=body,
-                        headers=headers,
+            for attempt in range(_GRANT_ATTEMPTS):
+                try:
+                    self._raise_for_status(
+                        await self._send(
+                            "ensure_catalog_access",
+                            "PUT",
+                            f"{self.MGMT_PATH}{path}",
+                            json=body,
+                            headers=headers,
+                        )
                     )
-                )
-            except PolarisServerError as exc:
-                # Polaris's grant-record writes — both privilege grants and the
-                # catalog-role/principal-role bindings below — are not idempotent:
-                # re-applying an existing one returns 500 with a Postgres duplicate-key
-                # body, not a 409. Treat that as already-applied so re-runs are no-ops.
-                if "duplicate key" not in str(exc):
-                    raise
+                    return
+                except PolarisServerError as exc:
+                    # Older Polaris answers a grant that already exists with a 500
+                    # carrying a Postgres duplicate-key body, not a 409.
+                    if "duplicate key" in str(exc):
+                        return
+                    # A concurrent grant to the same role lost the optimistic
+                    # version check. A grant is an upsert, so it is safe to repeat.
+                    if "concurrently modified" not in str(exc) or attempt + 1 == _GRANT_ATTEMPTS:
+                        raise
+                    await asyncio.sleep(random.uniform(0.05, 0.2))
 
-        await _create(f"/catalogs/{catalog}/catalog-roles", {"catalogRole": {"name": role}})
+        def _names(body: dict[str, Any] | None) -> set[str]:
+            return {r["name"] for r in (body or {}).get("roles", [])}
+
+        grants, bound, assigned = await asyncio.gather(
+            _get(f"/catalogs/{catalog}/catalog-roles/{role}/grants"),
+            _get(f"/principal-roles/{prole}/catalog-roles/{catalog}"),
+            _get(f"/principals/{self._principal}/principal-roles"),
+        )
+        if grants is None:
+            await _create(f"/catalogs/{catalog}/catalog-roles", {"catalogRole": {"name": role}})
+        held = {
+            g["privilege"] for g in (grants or {}).get("grants", []) if g.get("type") == "catalog"
+        }
         for privilege in self._CATALOG_PRIVILEGES:
+            if privilege not in held:
+                await _put(
+                    f"/catalogs/{catalog}/catalog-roles/{role}/grants",
+                    {"grant": {"type": "catalog", "privilege": privilege}},
+                )
+        if bound is None:
+            await _create("/principal-roles", {"principalRole": {"name": prole}})
+        if role not in _names(bound):
             await _put(
-                f"/catalogs/{catalog}/catalog-roles/{role}/grants",
-                {"grant": {"type": "catalog", "privilege": privilege}},
+                f"/principal-roles/{prole}/catalog-roles/{catalog}",
+                {"catalogRole": {"name": role}},
             )
-        await _create("/principal-roles", {"principalRole": {"name": prole}})
-        await _put(
-            f"/principal-roles/{prole}/catalog-roles/{catalog}", {"catalogRole": {"name": role}}
-        )
-        await _put(
-            f"/principals/{self._principal}/principal-roles", {"principalRole": {"name": prole}}
-        )
+        if prole not in _names(assigned):
+            await _put(
+                f"/principals/{self._principal}/principal-roles",
+                {"principalRole": {"name": prole}},
+            )
 
     # --- Namespaces (Iceberg REST) ---
 

@@ -56,6 +56,16 @@ could not be attached, so schema "⟨schema⟩" cannot be used`, means the catal
 **What to do.** Check the spelling against the catalog tree, create the schema first, or qualify the table names and
 leave `schema` out.
 
+## "Table with name ⟨table⟩ does not exist!"
+
+**What it means.** No table or view of that name exists in the schema the statement names, or, for an unqualified name,
+in the run's current schema. A `Did you mean "⟨name⟩"?` line suggests a close match from that same schema only. Other
+schemas and catalogs are not searched, so a table with that exact name elsewhere is not suggested. On an Iceberg
+catalog, searching them would cost one catalog request per namespace on every miss.
+
+**What to do.** Check the spelling, or find the table in the catalog tree and use its full
+`⟨catalog⟩.⟨schema⟩.⟨table⟩` name. A table that a load or build creates only exists once that step has run.
+
 ## "Agent not connected"
 
 **What it means.** The agent the worksheet runs on is offline, and DuckHaven cannot start it. The run is recorded as

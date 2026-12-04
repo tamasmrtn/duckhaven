@@ -1495,7 +1495,12 @@ def _load_phase(shape: tuple[frozenset[str | None], frozenset[str]]) -> Prepared
     a warm spare stand in for it.
     """
     backend_kinds, catalog_kinds = shape
-    conn = duckdb.connect()
+    # A name that does not bind makes DuckDB look for a similar one in up to
+    # `catalog_error_max_schemas` (default 100) schemas of every attached catalog,
+    # and on Iceberg each is a `listTables` call to the REST catalog: a probe for a
+    # table that does not exist yet cost ~0.5 s at 100 namespaces. At 0 the hint
+    # still comes from the schema the statement named.
+    conn = duckdb.connect(config={"catalog_error_max_schemas": 0})
     for kind in backend_kinds:
         if (io_ext := _BACKEND_IO_EXTENSION.get(kind or "")) is not None:
             if _safe_install_load(conn, io_ext) and io_ext == "httpfs":

@@ -12,7 +12,7 @@ dependencies = [
     "websockets>=17.4",
     "pydantic-settings>=2.0",
     "duckhaven-shared",
-    "httpx>=0.28",
+    "httpx>=0.29.0",
     # Pinned to the default runtime's line, the same as the agent's: the API
     # parses SQL and decodes result pages with this DuckDB, so it moves with the
     # default runtime and never on its own.

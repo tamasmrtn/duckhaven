@@ -8,10 +8,9 @@ A dashboard is a page of widgets, each showing a number, a chart or a table, wri
 [dashboard file](../reference/dashboard-spec.md). This page explains what happens when someone views one: whose data
 each widget reads, where the queries run, and what the [result cache](result-cache.md) saves.
 
-!!! note "What exists today"
-    Dashboards are made, edited and published in the web app under **Dashboards**, through the
-    [REST API](../reference/rest-api.md#dashboards), or [from git](manage-dashboards-in-git.md). A view is one request
-    that streams each widget's data as it arrives.
+!!! info "Availability"
+    Every deployment. A `writer` drafts dashboards and an `owner` publishes them, in the web app under **Dashboards**,
+    the [REST API](../reference/rest-api.md#dashboards), or [from git](manage-dashboards-in-git.md).
 
 ## Every widget runs as the viewer
 
@@ -284,4 +283,3 @@ dimension, is refused, and the refusal names the dashboards. Change them first, 
 - [Result cache](result-cache.md): when a repeated query is answered without running.
 - [Query execution](query-execution.md#batches-of-reads): how an agent runs a batch.
 - [AI data assistant](../ai/assistant.md#dashboards-and-charts): asking about a number on a dashboard.
-- [MCP server](../ai/mcp-server.md#dashboards): writing and checking a dashboard file from an AI agent.

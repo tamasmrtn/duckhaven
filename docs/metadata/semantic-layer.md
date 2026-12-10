@@ -7,6 +7,9 @@ type: concept
 A semantic model records what your business terms mean and how they are calculated, so the AI assistant answers metric
 questions from agreed definitions.
 
+!!! info "Availability"
+    Every deployment. Authoring a draft model needs the workspace `writer` role; publishing it needs `owner`.
+
 A **semantic model** records what your business terms mean and how they are
 calculated: that revenue is the sum of `amount` over purchase events, excluding
 test accounts, measured on `event_time` and not on `created_at`.

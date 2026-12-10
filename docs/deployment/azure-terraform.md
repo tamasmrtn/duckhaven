@@ -16,8 +16,8 @@ This is the cloud counterpart to the [Docker Compose install](install.md). Compo
 still the right choice for a single host; this is for a deployment that has to survive
 a node failure and be reproducible from source.
 
-!!! note "Maturity"
-    The topology has been applied and exercised end to end on a staging subscription: the
+!!! info "Availability"
+    Azure only. The topology has been applied and exercised end to end on a staging subscription: the
     API serves, Polaris answers, a storage-backend health check vends credentials and
     reaches ADLS over its private endpoint, and an elastic agent has been created,
     queried, terminated and restarted. The passwordless database and registry paths, and

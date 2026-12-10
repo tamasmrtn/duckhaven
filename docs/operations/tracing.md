@@ -9,6 +9,10 @@ DuckHaven emits [OpenTelemetry](https://opentelemetry.io/) traces alongside the
 minutes", a trace answers "where did *this* request spend its time" — one timeline per request, spanning the API's
 HTTP handling, its database work, and every call it makes to Apache Polaris.
 
+!!! info "Availability"
+    On in the bundled Compose files, which send traces to their own collector. Setting `OTEL_EXPORTER_OTLP_ENDPOINT`
+    empty [turns tracing off](#enabling-and-disabling).
+
 Traces sit beside the metrics and the audit log; they replace neither.
 
 ## Architecture

@@ -7,6 +7,11 @@ type: concept
 DuckHaven decides what you can do in four independent layers, and a request is allowed only if it clears every layer
 that applies to it.
 
+!!! info "Availability"
+    Every deployment and catalog kind. Global and workspace roles always apply. Data grants apply only in a
+    [scoped catalog](scoped-access.md), and agent grants decide who may use an agent only once it is
+    [restricted](agent-access.md#open-and-restricted-agents).
+
 | Layer | The question it answers | Values | Scope |
 |---|---|---|---|
 | **1 · Global role** | What can you *administer*? | `admin`, `user` | The whole deployment |

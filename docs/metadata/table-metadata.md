@@ -7,6 +7,9 @@ type: concept
 Each catalog's own metastore owns its tables' structure; DuckHaven's database adds only facts the metastore does not
 track, such as owner and last write.
 
+!!! info "Availability"
+    Every deployment and catalog kind, with nothing to turn on.
+
 DuckHaven splits its state across two stores, and the split is an [architectural
 invariant](../developer/architecture.md#architectural-invariants): catalog structure lives in the
 catalog's own metastore, and DuckHaven's own entities live in Postgres.

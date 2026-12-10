@@ -14,8 +14,8 @@ repository, comments included. Nothing flows the other way: DuckHaven never writ
 ## Before you begin
 
 - A workspace whose [semantic models](../metadata/semantic-layer.md) the dashboards read are published.
-- Two [service accounts](../access/service-accounts.md) with a token each: a workspace `writer` for pull requests,
-  and a workspace `owner` to publish from `main`.
+- **You need:** two [service accounts](../access/service-accounts.md) with a token each: a workspace `writer` for
+  pull requests, and a workspace `owner` to publish from `main`.
 - A repository holding the [dashboard files](../reference/dashboard-spec.md), one per dashboard, each named after
   the `name` inside it: `sales-overview.dashboard.yml` holds `name: sales-overview`.
 - `dh` 0.5.0 or later, the first release with the `dh dashboard` commands: `pip install "duckhaven-cli>=0.5.0"`.
@@ -218,3 +218,10 @@ DuckHaven's error code, which `--format json` prints as `error`.
   detach it.
 - **403.** Publishing, adopting, renaming, detaching and pruning need a workspace `owner`. A dry run needs only
   `writer`.
+
+## Related
+
+- [Dashboards](dashboards.md): how a published dashboard runs for each viewer.
+- [Dashboard files](../reference/dashboard-spec.md): the file format.
+- [CLI reference](../reference/cli.md): every `dh dashboard` command and flag.
+- [Service accounts & tokens](../access/service-accounts.md): the tokens CI uses.

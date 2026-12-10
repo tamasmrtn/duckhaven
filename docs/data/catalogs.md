@@ -7,6 +7,10 @@ type: concept
 A catalog is a collection of schemas and tables with its own metadata store and storage, which any number of
 workspaces can attach.
 
+!!! info "Availability"
+    Every deployment. Iceberg catalogs are always available, and DuckLake catalogs unless an operator
+    [turned them off](../deployment/ducklake.md). Creating a catalog needs the workspace `owner` role.
+
 A catalog holds the data; a [workspace](../access/workspaces.md) only attaches it, and the same catalog can be attached
 to several workspaces. Each catalog has a kind, which decides its table format, and a
 [storage backend](storage-backends.md), which decides where its files live.

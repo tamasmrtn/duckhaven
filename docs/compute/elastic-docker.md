@@ -23,7 +23,7 @@ pool and an agent appears; leave it idle and it goes away.
 
 ## Before you begin
 
-You need shell access to the Docker host and the `agents:manage` permission to create compute by hand.
+- **You need:** shell access to the Docker host, and the `agents:manage` permission to create compute by hand.
 
 Provisioning containers means giving the control plane a path to the Docker daemon, and **creating a
 container is close to being root on the host**. A container can ask for a bind mount of `/` and for

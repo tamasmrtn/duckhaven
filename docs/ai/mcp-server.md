@@ -14,9 +14,9 @@ inside DuckHaven driven by a model DuckHaven configures; the MCP server is a doo
 agent you already use bring DuckHaven into whatever it is doing — reviewing a dbt model, writing a report, debugging a
 pipeline.
 
-Turning it off is a one-line setting (`MCP_ENABLED=false`); see
-[Configuration](../reference/configuration.md#mcp-server). To connect a client, see
-[Connect an MCP client](connect-mcp-client.md).
+!!! info "Availability"
+    On by default; `MCP_ENABLED=false` turns it off ([settings](../reference/configuration.md#mcp-server)).
+    [Connect a client](connect-mcp-client.md) with a token.
 
 ## It acts as you
 

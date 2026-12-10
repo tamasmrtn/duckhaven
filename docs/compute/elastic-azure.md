@@ -12,6 +12,7 @@ provision into another tenant's resource group.
 
 ## Before you begin
 
+- **You need:** the `agents:manage` permission to create compute by hand, and the Azure resources below.
 - An Azure subscription and a resource group dedicated to elastic agents.
 - The control plane running with an Azure identity available to
   [`DefaultAzureCredential`](https://learn.microsoft.com/azure/developer/python/sdk/authentication/credential-chains)

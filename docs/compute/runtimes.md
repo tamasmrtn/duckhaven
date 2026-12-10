@@ -8,6 +8,9 @@ A **runtime** is the DuckDB an agent runs, together with the extensions baked in
 agent image that DuckHaven builds and tests, named after its DuckDB line: `2.0` is DuckDB 2.0.x with the standard
 extensions (`httpfs`, `azure`, `iceberg`, `ducklake`, `postgres`).
 
+!!! info "Availability"
+    Every deployment. DuckDB 2.0 is the default; `DEFAULT_RUNTIME` chooses what compute runs when nobody picked one.
+
 | Runtime | Status | Notes |
 |---|---|---|
 | DuckDB 2.0 | Generally available, the default | Upstream support ends 2027-10-22. See [performance](#performance-on-duckdb-20), [SQL on DuckDB 2.0](#sql-on-duckdb-20) and its [qualification record](../developer/runtime-qualification.md#duckdb-20). |

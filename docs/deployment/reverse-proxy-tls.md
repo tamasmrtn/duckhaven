@@ -236,3 +236,9 @@ the snippet's `CONTROL_PLANE_URL` starts with `wss://`.
 For Tailscale / WireGuard / VPN-only deploys, you can skip TLS termination
 entirely — the tunnel encrypts the wire. Leave `COOKIE_SECURE=false` (the
 default) and address the api by its private hostname.
+
+## Related
+
+- [Docker Compose](install.md): the install this proxy fronts.
+- [Configuration](../reference/configuration.md): `COOKIE_SECURE`, `CSP_ENABLED` and the other settings named here.
+- [Troubleshoot the deployment](../operations/troubleshooting.md): sign-in loops and unreachable hosts.

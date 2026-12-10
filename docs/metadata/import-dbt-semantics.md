@@ -20,8 +20,7 @@ the sibling importer that reads the same artifact for lineage.
 - A dbt project with `semantic_models:` and `metrics:` defined, and a
   [time spine model](https://docs.getdbt.com/docs/build/metricflow-time-spine)
   (dbt refuses to parse a semantic layer without one).
-- Workspace **writer**, plus `metadata` access to every table the definitions
-  bind.
+- **You need:** workspace `writer`, plus `metadata` access to every table the definitions bind.
 
 ## Publish
 

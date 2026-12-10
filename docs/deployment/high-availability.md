@@ -18,10 +18,9 @@ loss of a database node or an API container. It runs entirely on Docker Compose
 (no Kubernetes). Compute [agents](../compute/agents.md) already scale
 horizontally and are unaffected.
 
-!!! note "This is opt-in"
-    HA lives in a separate file, `deploy/docker-compose.ha.yml`. The single-node
-    `deploy/docker-compose.yml` is unchanged. Nothing here is required for a
-    normal install.
+!!! info "Availability"
+    Opt-in, on Docker Compose. HA lives in a separate file, `deploy/docker-compose.ha.yml`; the single-node
+    `deploy/docker-compose.yml` is unchanged. Nothing here is required for a normal install.
 
 ## What becomes highly available
 
@@ -258,3 +257,10 @@ same way as on the single-node stack; see
 - **Polaris** is run single-instance here. It is stateless on Postgres and can be
   replicated behind the load balancer the same way, but that is outside this
   guide's scope.
+
+## Related
+
+- [HA failover runbook](../operations/ha-failover.md): drills that prove the topology survives a failure.
+- [Configuration](../reference/configuration.md#high-availability): every setting the replicas read.
+- [Docker Compose](install.md): the single-node install this topology replaces.
+- [Backup & restore](backup-restore.md): protecting the Postgres cluster.

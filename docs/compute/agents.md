@@ -7,6 +7,9 @@ type: concept
 An agent is a process running DuckDB on its own host that connects out to the control plane and runs the queries it is
 sent.
 
+!!! info "Availability"
+    Every deployment; the stack ships one agent. Adding an agent, or creating compute, needs `agents:manage`.
+
 Agents are DuckHaven's unit of compute and the only component that executes user SQL. Each one dials home over a
 WebSocket, so the control plane needs no inbound route to it.
 

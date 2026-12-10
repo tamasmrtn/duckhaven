@@ -7,6 +7,10 @@ type: concept
 A table in an Iceberg catalog is an Apache Iceberg table that Polaris manages, with snapshots, schema evolution and
 time travel.
 
+!!! info "Availability"
+    Iceberg catalogs, in every deployment. In an open catalog any workspace member can create and change tables; in a
+    [scoped](../access/scoped-access.md) one it takes a `writer` grant.
+
 Every table in an Iceberg [catalog](catalogs.md) is an [Apache Iceberg](https://iceberg.apache.org/) table. Polaris
 arbitrates every commit to it, and any engine that reads Iceberg can open it.
 

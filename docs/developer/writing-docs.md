@@ -258,6 +258,9 @@ Zensical expands the include when it builds the site, and the assistant expands 
 - Lines wrap at 120 characters.
 - `deploy/` files link to some anchors (`#ai-assistant`, `#cost`). Keep those headings, or pin them with `{#id}`.
 - Never edit `reference/cli.md` by hand. It is generated from the CLI's command tree in `duckhaven-clients`.
+- Abbreviations get a tooltip from `docs/_snippets/glossary.md`, which the build appends to every page. Add a line
+  there when a page uses one without spelling it out; the assistant reads the page without it.
+- Keyboard shortcuts use `++ctrl+enter++`, which renders as keys.
 
 ## Checks
 

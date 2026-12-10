@@ -8,7 +8,7 @@ reference and the contributor docs are exempt.
 
 Two more invariants protect page moves: every redirect points from a path that
 is gone to a page that exists, and nothing outside ``docs/`` still names a moved
-page — the code comments, compose files and README links that ``mkdocs build``
+page — the code comments, compose files and README links that ``zensical build``
 never sees.
 """
 
@@ -139,13 +139,8 @@ def _pages() -> list[str]:
 
 
 def _redirect_maps(root: Path = REPO_ROOT) -> dict[str, str]:
-    config = yaml.load(
-        (root / "mkdocs.yml").read_text(encoding="utf-8"), Loader=generate._TagIgnoringLoader
-    )
-    for plugin in config.get("plugins", []):
-        if isinstance(plugin, dict) and "redirects" in plugin:
-            return (plugin["redirects"] or {}).get("redirect_maps") or {}
-    return {}
+    config = generate.load_config(root / "zensical.toml")
+    return config.get("plugins", {}).get("redirects", {}).get("redirect_maps", {})
 
 
 def _reference_files():
@@ -286,8 +281,8 @@ Find the message you see, then follow what to do.
 
 
 def test_redirect_maps_are_read_from_the_plugin_block(tmp_path):
-    (tmp_path / "mkdocs.yml").write_text(
-        "plugins:\n  - search\n  - redirects:\n      redirect_maps:\n        old.md: new.md\n",
+    (tmp_path / "zensical.toml").write_text(
+        '[project.plugins.redirects.redirect_maps]\n"old.md" = "new.md"\n',
         encoding="utf-8",
     )
     assert _redirect_maps(tmp_path) == {"old.md": "new.md"}

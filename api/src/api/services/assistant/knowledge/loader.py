@@ -113,9 +113,9 @@ def strip_front_matter(text: str) -> str:
 
 
 def expand_snippets(text: str, root: Path) -> str:
-    """Inline ``--8<-- "name.md"`` includes the way MkDocs renders them.
+    """Inline ``--8<-- "name.md"`` includes the way the docs site renders them.
 
-    MkDocs expands these at build time, but the assistant reads the Markdown
+    Zensical expands these at build time, but the assistant reads the Markdown
     source, where an unexpanded include is a line of punctuation in place of the
     fact it stands for. An include that does not resolve inside the snippets
     directory is left as written rather than read from elsewhere.

@@ -63,12 +63,12 @@ def test_every_indexed_path_resolves_to_a_real_page():
 def test_every_page_in_the_docs_tree_is_indexed():
     """The other direction, and it must read ``docs/`` rather than the nav.
 
-    The index is derived from ``mkdocs.yml``'s nav, so comparing it against
+    The index is derived from ``zensical.toml``'s nav, so comparing it against
     another nav walk compares the generator with itself and passes no matter what
     is on disk. A page written but never added to nav is the drift this whole
-    feature exists to prevent, and mkdocs will not catch it either: its
-    ``nav.omitted_files`` default is ``info``, which ``--strict`` does not
-    promote to an error.
+    feature exists to prevent, and the site build will not catch it either:
+    Zensical builds a page missing from the nav without a warning, even with
+    ``--strict``.
     """
     on_disk = {
         str(p.relative_to(DOCS_DIR))
@@ -122,7 +122,7 @@ def test_every_page_has_a_title_and_a_summary():
 def test_the_committed_index_matches_what_the_generator_produces():
     """The drift gate, as a test — the hook is bypassable, this is not."""
     committed = yaml.safe_load(INDEX_PATH.read_text())
-    pages, aliases = generate.build(DOCS_DIR, REPO_ROOT / "mkdocs.yml")
+    pages, aliases = generate.build(DOCS_DIR, REPO_ROOT / "zensical.toml")
     regenerated = generate.render_index(pages, committed.get("intro", ""), aliases)
 
     assert regenerated == INDEX_PATH.read_text()
@@ -162,10 +162,8 @@ def test_llms_txt_matches_what_the_generator_produces():
     """The published index for other people's models. It has no unit of its own
     otherwise, and the pre-commit hook that regenerates it does not run in CI."""
     committed = yaml.safe_load(INDEX_PATH.read_text())
-    pages, _ = generate.build(DOCS_DIR, REPO_ROOT / "mkdocs.yml")
-    site_url = yaml.load(
-        (REPO_ROOT / "mkdocs.yml").read_text(), Loader=generate._TagIgnoringLoader
-    )["site_url"]
+    pages, _ = generate.build(DOCS_DIR, REPO_ROOT / "zensical.toml")
+    site_url = generate.load_config(REPO_ROOT / "zensical.toml")["site_url"]
 
     rendered = generate.render_llms_txt(pages, committed.get("intro", ""), site_url)
 
@@ -173,15 +171,15 @@ def test_llms_txt_matches_what_the_generator_produces():
 
 
 def test_a_nav_entry_with_no_title_takes_the_pages_h1(tmp_path):
-    """MkDocs accepts a bare `- guides/foo.md`; this used to raise AttributeError
+    """The nav accepts a bare `"guides/foo.md"`; this used to raise AttributeError
     from the middle of `make docs-index`."""
     docs = tmp_path / "docs"
     (docs / "guides").mkdir(parents=True)
     (docs / "guides" / "foo.md").write_text("# Foo the page\n\nA lead sentence.\n")
-    mkdocs = tmp_path / "mkdocs.yml"
-    mkdocs.write_text("site_url: https://x/\nnav:\n  - Guides:\n    - guides/foo.md\n")
+    config = tmp_path / "zensical.toml"
+    config.write_text('[project]\nnav = [{ "Guides" = ["guides/foo.md"] }]\n')
 
-    (page,) = generate.discover(docs, mkdocs)
+    (page,) = generate.discover(docs, config)
 
     assert (page.title, page.section) == ("Foo the page", "Guides")
 
@@ -191,12 +189,12 @@ def test_a_third_nav_level_is_not_dropped(tmp_path):
     docs = tmp_path / "docs"
     (docs / "guides").mkdir(parents=True)
     (docs / "guides" / "deep.md").write_text("# Deep\n\nA lead sentence.\n")
-    mkdocs = tmp_path / "mkdocs.yml"
-    mkdocs.write_text(
-        "site_url: https://x/\nnav:\n  - Guides:\n    - Sub:\n      - Deep: guides/deep.md\n"
+    config = tmp_path / "zensical.toml"
+    config.write_text(
+        '[project]\nnav = [{ "Guides" = [{ "Sub" = [{ "Deep" = "guides/deep.md" }] }] }]\n'
     )
 
-    assert [p.path for p in generate.discover(docs, mkdocs)] == ["guides/deep.md"]
+    assert [p.path for p in generate.discover(docs, config)] == ["guides/deep.md"]
 
 
 # ── Reading a page ────────────────────────────────────────────────────────────
@@ -353,7 +351,7 @@ async def test_a_database_that_refuses_the_write_still_lets_the_replica_boot(
 
 
 def _config(redirect_maps: dict) -> dict:
-    return {"plugins": ["search", {"redirects": {"redirect_maps": redirect_maps}}]}
+    return {"plugins": {"redirects": {"redirect_maps": redirect_maps}}}
 
 
 def test_a_redirect_to_an_indexed_page_becomes_an_alias():
@@ -362,6 +360,28 @@ def test_a_redirect_to_an_indexed_page_becomes_an_alias():
     )
 
     assert aliases == {"guides/old.md": "querying/new.md"}
+
+
+def test_redirects_are_read_from_the_zensical_toml_plugin_table(tmp_path):
+    """The map is a TOML table under ``[project.plugins.redirects]``; an anchor in
+    the target still lands the alias on the page."""
+    docs = tmp_path / "docs"
+    (docs / "querying").mkdir(parents=True)
+    (docs / "querying" / "new.md").write_text("# New\n\nA lead sentence.\n")
+    config = tmp_path / "zensical.toml"
+    config.write_text(
+        '[project]\nnav = [{ "Querying" = [{ "New" = "querying/new.md" }] }]\n\n'
+        "[project.plugins.redirects.redirect_maps]\n"
+        '"guides/old.md" = "querying/new.md#section"\n'
+    )
+
+    _, aliases = generate.build(docs, config)
+
+    assert aliases == {"guides/old.md": "querying/new.md"}
+
+
+def test_a_config_without_redirects_has_no_aliases():
+    assert generate.aliases_from({}, {"querying/new.md"}) == {}
 
 
 def test_a_redirect_into_excluded_docs_is_not_an_alias():
@@ -392,10 +412,12 @@ def test_a_third_nav_level_is_labelled_with_its_nearest_section(tmp_path):
     docs = tmp_path / "docs"
     (docs / "querying").mkdir(parents=True)
     (docs / "querying" / "run.md").write_text("# Run\n\nA lead sentence.\n")
-    mkdocs = tmp_path / "mkdocs.yml"
-    mkdocs.write_text("nav:\n  - Use:\n    - Querying:\n      - Run: querying/run.md\n")
+    config = tmp_path / "zensical.toml"
+    config.write_text(
+        '[project]\nnav = [{ "Use" = [{ "Querying" = [{ "Run" = "querying/run.md" }] }] }]\n'
+    )
 
-    (page,) = generate.discover(docs, mkdocs)
+    (page,) = generate.discover(docs, config)
 
     assert page.section == "Querying"
 

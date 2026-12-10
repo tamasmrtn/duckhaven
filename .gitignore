@@ -67,7 +67,7 @@ Thumbs.db
 # Logs
 *.log
 
-# MkDocs build output
+# Docs site build output and Zensical's build cache
 site/
 .cache/
 

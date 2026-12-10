@@ -8,9 +8,9 @@ repos:
     rev: v5.0.0
     hooks:
       - id: check-yaml
-        # Custom YAML tags; validated by mkdocs build and
-        # tests/deploy/test_compose_ducklake.py instead.
-        exclude: ^(mkdocs\.yml|deploy/docker-compose\.ducklake-only\.yml)$
+        # Custom YAML tags; validated by tests/deploy/test_compose_ducklake.py
+        # instead.
+        exclude: ^deploy/docker-compose\.ducklake-only\.yml$
       - id: check-toml
       - id: check-json
       - id: check-merge-conflict
@@ -24,7 +24,7 @@ repos:
     rev: v0.17.0
     hooks:
       - id: markdownlint
-        # The docs landing page is an MkDocs Material template page that relies
+        # The docs landing page is a Zensical template page that relies
         # on inline HTML (grid cards) and YAML front matter; mdl can't parse it.
         # README.md embeds a <video> tag (MD033); mdl has no inline per-line
         # suppression, only whole-file exclusion or a repo-wide rule disable.
@@ -41,7 +41,7 @@ repos:
 
   - repo: local
     hooks:
-      # The assistant's page index is generated from docs/ and mkdocs.yml. A page
+      # The assistant's page index is generated from docs/ and zensical.toml. A page
       # added, renamed or removed without regenerating leaves the assistant
       # pointing at a path that no longer exists — the failure that let
       # docs/llms.txt drift to listing 31 of 69 pages before this was automated.
@@ -49,7 +49,7 @@ repos:
         name: docs index is current
         language: system
         entry: bash -c 'make docs-index >/dev/null && git diff --exit-code -- api/src/api/services/assistant/knowledge/docs_index.yaml docs/llms.txt || { echo "The docs index was stale and has been regenerated in your working tree. Review the changes and git add them, then commit again."; exit 1; }'
-        files: ^(docs/.*\.md|docs/llms\.txt|mkdocs\.yml|api/src/api/services/assistant/knowledge/(generate|docs_index)\.(py|yaml))$
+        files: ^(docs/.*\.md|docs/llms\.txt|zensical\.toml|api/src/api/services/assistant/knowledge/(generate|docs_index)\.(py|yaml))$
         pass_filenames: false
 
       # Prose rules from docs/developer/writing-docs.md (.vale.ini, .vale/styles).

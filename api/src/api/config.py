@@ -604,7 +604,7 @@ class Settings(BaseSettings):
     assistant_docs_search_limit: int = 5
     # Public documentation site, used to cite a page the assistant read. Pages
     # are cited at the version this build shipped with, not at latest. Keep it in
-    # step with mkdocs.yml's site_url, which is what docs/llms.txt is built from.
+    # step with zensical.toml's site_url, which is what docs/llms.txt is built from.
     docs_site_url: str = "https://tamasmrtn.github.io/duckhaven"
 
     # ── MCP server ────────────────────────────────────────────────────────────

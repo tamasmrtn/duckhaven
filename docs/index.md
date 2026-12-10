@@ -1,5 +1,8 @@
 ---
 title: A self-hosted data lakehouse for DuckDB
+description: >-
+  DuckHaven is a self-hosted data lakehouse: browser worksheets, governed Iceberg and DuckLake catalogs, and DuckDB
+  compute that scales to zero, on your own infrastructure.
 template: home.html
 hide:
   - navigation

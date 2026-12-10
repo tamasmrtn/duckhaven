@@ -181,6 +181,7 @@ features = [
   "toc.follow",
   "search.highlight",
   "content.action.edit",
+  "content.action.copy",
   "content.code.copy",
   "content.code.select",
   "content.code.annotate",
@@ -212,6 +213,23 @@ name = "DuckHaven on GitHub"
 
 [project.plugins.social]
 cards_layout_options = { background_color = "#0b0f19", color = "#ffffff" }
+
+# Each page's lead sentence becomes its meta description, so the line a search
+# engine shows is the same one the assistant's index and llms.txt carry.
+[project.plugins.meta-descriptions]
+trim = true
+max_length = 180
+enable_checks = true
+
+# A Markdown copy of every page at <page>/index.md, linked from the page with
+# rel="alternate" and behind its "Copy page" button. The plugin also writes
+# site/llms.txt from these sections; `make docs-build` replaces that with
+# docs/llms.txt, which `make docs-index` generates from the nav.
+[project.plugins.llmstxt]
+sections = { "Docs" = ["*.md"] }
+
+[project.plugins.git-revision-date-localized]
+type = "date"
 
 # One entry per moved or merged page: old path -> new path. Keep it flat (no
 # chains); `make docs-index` turns it into the assistant's path aliases.

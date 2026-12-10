@@ -35,7 +35,7 @@ Place the page by subject (`querying/`, `data/`, `metadata/`, `ai/`, `access/`, 
 ## Write the lead first
 
 The first paragraph answers the page's question, and its first sentence stands alone in under 180 characters: it is
-the assistant's summary of the page and the search snippet.
+the assistant's summary of the page, its meta description and the search snippet.
 
 ## Describe current behavior
 

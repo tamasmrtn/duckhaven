@@ -170,6 +170,20 @@ def test_llms_txt_matches_what_the_generator_produces():
     assert rendered == (DOCS_DIR / "llms.txt").read_text()
 
 
+def test_llms_txt_links_each_pages_markdown_after_its_notes():
+    """A model reading llms.txt fetches the Markdown copy the build writes at
+    <page>/index.md, and reads the notes before the first section."""
+    pages = [generate.Page("data/catalogs.md", "Catalogs", "Data", "A catalog holds tables.")]
+
+    text = generate.render_llms_txt(pages, "DuckHaven.", "https://example.org/docs/")
+
+    assert (
+        "- [Catalogs](https://example.org/docs/data/catalogs/index.md): A catalog holds tables."
+        in text
+    )
+    assert text.index("Notes for language models") < text.index("## Data")
+
+
 def test_a_nav_entry_with_no_title_takes_the_pages_h1(tmp_path):
     """The nav accepts a bare `"guides/foo.md"`; this used to raise AttributeError
     from the middle of `make docs-index`."""

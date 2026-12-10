@@ -1,5 +1,7 @@
 # DuckHaven — UI Design
 
+The visual language, information architecture and key screens of DuckHaven's web app.
+
 > Companion to `ARCHITECTURE.md`. Defines the visual language, information
 > architecture, and key screens for the DuckHaven control plane SPA
 > (`duckhaven-api` is the contract; this document covers the React frontend

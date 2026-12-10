@@ -110,7 +110,12 @@ Markdown:
 - `docs/robots.txt` allows AI answer/search bots, disallows AI training crawlers, and points
   to the sitemap. The directives are advisory — only well-behaved crawlers honor them.
 - `docs/llms.txt` is the index of pages for LLM crawlers. It is generated, together with the assistant's page index,
-  by `make docs-index`; pre-commit and CI fail when it is stale.
+  by `make docs-index`; pre-commit and CI fail when it is stale. It links each page's Markdown copy.
+- The built-in `llmstxt` plugin writes that Markdown copy at `<page>/index.md`, links it from the page with
+  `rel="alternate" type="text/markdown"`, and backs the page's **Copy page** button. It also writes its own
+  `site/llms.txt`, which `make docs-build` replaces with ours and then checks that every page ours links has a copy.
+- The `meta-descriptions` plugin makes each page's lead sentence its `<meta name="description">`, and the strict build
+  fails on a page without one.
 
 ## Releases
 

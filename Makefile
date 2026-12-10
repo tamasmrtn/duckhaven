@@ -257,7 +257,7 @@ eval-synth:
 
 # Tier 2, absolute: faithfulness, answer relevancy and pass^k against
 # thresholds. This is the regression and reporting mode. Each case is sampled
-# twice and the run gates on pass^2 >= 0.9; ~$10 per run at 45 cases on a
+# twice and the run gates on pass^2 >= 0.9; ~$23 per run at 103 cases on a
 # hosted provider. See docs/developer/testing.md before enabling it on a
 # schedule.
 #

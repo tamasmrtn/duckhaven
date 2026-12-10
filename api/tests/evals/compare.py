@@ -31,7 +31,7 @@ from tests.evals.harness import (
     run_case,
 )
 from tests.evals.judge import JUDGE_MODEL, JUDGE_SETTINGS, judge_pair, resolve_pair
-from tests.evals.metrics import Case, load_cases
+from tests.evals.metrics import Case, load_cases, measured_against
 
 REPORTS_DIR = Path(__file__).with_name("reports")
 
@@ -325,7 +325,7 @@ def main() -> None:
     parser.add_argument("--b", required=True, help="arm name from arms.yaml")
     args = parser.parse_args()
 
-    report = asyncio.run(_run(args.a, args.b))
+    report = asyncio.run(_run(args.a, args.b)) | measured_against()
     print(render(report))
 
     REPORTS_DIR.mkdir(exist_ok=True)

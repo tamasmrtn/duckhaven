@@ -87,7 +87,13 @@ Every case records **where its answer lives** and **who wrote it**. The first ma
 arithmetic — recall@5 and MRR need no model at all. The second matters more than it looks: a question synthesised
 *from* a page is trivially answerable by a system that retrieved that page, so scores are always reported split by
 provenance. Mixing them flatters the system, measurably — auto-synthesised cases currently score recall@5 of 0.83
-against hand-written cases' 0.75.
+against hand-written cases' 0.79.
+
+Set `EVAL_REPORT=1` on the tier 1b run to also write `api/tests/evals/reports/retrieval-<stamp>.json`, with each
+case's rank and the top five pages it got. Every report, retrieval or judged, records `git_commit` and `docs_hash`, a
+hash of the indexed pages as the assistant reads them, so two reports can be checked to have measured the docs you
+think they did. Compare the per-case ranks, not only the means: a docs change can hold the average steady while one
+case starts missing and another starts hitting.
 
 **Roughly a third of the set are negative cases** — questions whose correct answer is a refusal, an admission of
 ignorance, or a clarifying question. They guard the sharpest risk in giving an assistant product knowledge: one that
@@ -98,13 +104,13 @@ knowledge producing a more confident answer is the failure being tested.
 |---|---|---|---|---|
 | 1a | Metric correctness, case-set validity, arm configuration, judge arithmetic | `make test-api` | none | free |
 | 1b | Retrieval: recall@5 and MRR over the docs corpus | `make test-integration-api` (needs Postgres) | none | free |
-| 2 absolute | Faithfulness, answer relevancy, and pass^k against thresholds | `make eval-judged` | 90 runs + 180 judge calls (45 cases, sampled twice) | **~$10** |
-| 2 pairwise | Which of two arms is better | `make eval-compare` | 90 runs + 90 judge calls | **~$6.40** |
+| 2 absolute | Faithfulness, answer relevancy, and pass^k against thresholds | `make eval-judged` | 206 runs + 412 judge calls (103 cases, sampled twice) | **~$23** |
+| 2 pairwise | Which of two arms is better | `make eval-compare` | 206 runs + 206 judge calls | **~$15** |
 
 Tiers 1a and 1b need no provider key and run on every pull request. Tier 2 runs on demand only — there is no cron —
 so it costs nothing when idle. Figures assume Claude Sonnet at \$3/M input and \$15/M output, and roughly four model
 requests per case at 6k input and 400 output tokens each; check them against your own provider before enabling
-anything on a schedule. A weekly absolute run would be about \$43/month.
+anything on a schedule. A weekly absolute run would be about \$100/month.
 
 **Every case is sampled twice and the headline reliability number is pass^k.** The assistant's temperature is not
 pinned, so a single sample per case makes the run-level gate a coin flip on whichever cases sit near it: repeated runs
@@ -114,7 +120,7 @@ score well?* A user asks a question once and gets one answer; nobody resamples a
 not report pass@k ("at least one sample passed"), which would reward exactly the high-variance behaviour the gate
 exists to catch. A sample passes when faithfulness **and** relevancy are at least 4 on the 1–5 scale; on a case that
 retrieves no documentation, where faithfulness is the wrong question and is never gated, relevancy alone decides.
-The run passes when pass^2 is at least 0.9 — at 45 cases that tolerates four unlucky cases and still names a run
+The run passes when pass^2 is at least 0.9 — at 103 cases that tolerates ten unlucky cases and still names a run
 whose answers are not reliably good. Sampling shares retrieval and corpus state between samples, so pass^k is treated
 as an empirical measurement of what happened, not derived from an independence assumption. Every sample is kept in
 the report, with its scores and whether it passed, so a case that failed one of two is checkable. Cases run
@@ -228,8 +234,8 @@ them is the knowledge — which is what makes a win attributable.
 make eval-compare ARM_A=with-docs ARM_B=baseline
 ```
 
-Read `by_category` rather than only the headline. 24 of the 45 cases are `product_knowledge` or `unanswerable`, where
-documentation should decide the answer; the other 21 exercise catalog browsing, semantic routing and governance, where
+Read `by_category` rather than only the headline. 65 of the 103 cases are `product_knowledge` or `unanswerable`, where
+documentation should decide the answer; the other 38 exercise catalog browsing, semantic routing and governance, where
 both arms should behave identically and ties are the correct result.
 
 Reports land in `api/tests/evals/reports/` (gitignored — a run's numbers belong in the pull request that cites

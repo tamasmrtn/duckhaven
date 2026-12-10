@@ -134,8 +134,8 @@ SAMPLES_PER_CASE = 2
 MIN_SAMPLE_FAITHFULNESS = 4.0
 MIN_SAMPLE_RELEVANCY = 4.0
 
-# The share of cases that must pass every sample. At 45 cases a single failure
-# costs 0.022, so 0.9 tolerates four unlucky cases and still names a run whose
+# The share of cases that must pass every sample. At 103 cases a single failure
+# costs 0.0097, so 0.9 tolerates ten unlucky cases and still names a run whose
 # answers are not reliably good.
 MIN_PASS_K = 0.9
 

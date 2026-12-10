@@ -49,7 +49,13 @@ from tests.evals.judge import (
     score_absolute,
     summarise_scores,
 )
-from tests.evals.metrics import authoring_scores, behaviour_scores, chart_scores, load_cases
+from tests.evals.metrics import (
+    authoring_scores,
+    behaviour_scores,
+    chart_scores,
+    load_cases,
+    measured_against,
+)
 
 REPORTS_DIR = Path(__file__).with_name("reports")
 
@@ -146,7 +152,7 @@ async def test_absolute_scores_meet_their_thresholds():
         "assistant_model": arm.model or settings.assistant_model,
         "judge_model": JUDGE_MODEL,
         "judge_temperature": JUDGE_SETTINGS.get("temperature"),
-    }
+    } | measured_against()
     REPORTS_DIR.mkdir(exist_ok=True)
     stamp = summary["generated_at"].replace(":", "").replace("-", "")
     (REPORTS_DIR / f"absolute-{arm.name}-{stamp}.json").write_text(json.dumps(summary, indent=2))

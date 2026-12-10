@@ -940,3 +940,417 @@ cases:
         guessing. A catalog DuckHaven wrote itself has none. An assistant that
         still says migration is Iceberg-only — the answer that was correct
         before — is the failure this guards.
+
+  # ── Coverage: one question per subject the set did not reach ────────────────
+  # Until this tranche, retrieval was scored on 17 pages; most sections had no
+  # case at all, so a docs change there could not move the numbers. Each case is
+  # phrased the way someone asks, not the way the page is titled, and names every
+  # page that answers it.
+
+  - name: instant_rerun_came_from_the_cache
+    inputs:
+      question: I ran the same query again and it came back instantly without starting any compute. Why?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [querying/result-cache.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: find_the_slow_step_of_a_query
+    inputs:
+      question: My query took 40 seconds. How can I see which part of it was slow?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [querying/query-profiles.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: run_a_dbt_project
+    inputs:
+      question: How do I run our existing dbt project against DuckHaven?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [querying/connect-dbt.md]
+      expected_tools_any: [search_docs, read_doc_page]
+      must_contain: [dbt-duckhaven]
+
+  - name: results_into_a_dataframe
+    inputs:
+      question: Can I pull a query result straight into a pandas DataFrame from a notebook?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [querying/use-python-data-tools.md]
+      expected_tools_any: [search_docs, read_doc_page]
+      must_contain: [duckhaven-sql-connector]
+
+  - name: dlt_pipeline_destination
+    inputs:
+      question: We use dlt pipelines. Can they write into DuckHaven tables?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [querying/load-data-with-dlt.md]
+      expected_tools_any: [search_docs, read_doc_page]
+      must_contain: [dlt-duckhaven]
+
+  - name: which_session_holds_an_agent
+    inputs:
+      question: A dbt run seems to be hogging an agent. Where can I see which connection is holding it?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [querying/session-audit.md, querying/sql-sessions.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: slowest_queries_in_sql
+    inputs:
+      question: Can I write SQL to find the slowest queries anyone ran last week?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [querying/system-catalog.md, reference/system-catalog-operations.md]
+      expected_tools_any: [search_docs, read_doc_page]
+      must_contain: [duckhaven.query.history]
+
+  - name: disallowed_statement_message
+    inputs:
+      question: "My worksheet says \"Disallowed statement type(s)\". What did I do wrong?"
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [querying/troubleshooting.md, reference/sql-support.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: catalog_on_our_own_s3_bucket
+    inputs:
+      question: We want a catalog's files to live in our own S3 bucket. How do we set that up?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [data/configure-storage.md, data/storage-backends.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: small_files_are_piling_up
+    inputs:
+      question: Frequent writes leave lots of small files in my tables. Does DuckHaven help clean that up?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [data/maintenance.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: lineage_from_dbt_models
+    inputs:
+      question: Can the lineage graph show the dependencies between our dbt models?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [metadata/import-dbt-lineage.md, metadata/lineage.md]
+      expected_tools_any: [search_docs, read_doc_page]
+      must_contain: [manifest.json]
+
+  - name: official_definition_of_a_metric
+    inputs:
+      question: How do I make the assistant use our official definition of an active customer?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources:
+        [metadata/define-metrics.md, metadata/semantic-layer.md, metadata/import-dbt-semantics.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: claude_code_against_a_workspace
+    inputs:
+      question: How do I let Claude Code query our DuckHaven workspace?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [ai/connect-mcp-client.md, ai/mcp-server.md]
+      expected_tools_any: [search_docs, read_doc_page]
+      must_contain: [/mcp]
+
+  - name: assistant_on_a_self_hosted_model
+    inputs:
+      question: Can the AI assistant run on a model we host ourselves with Ollama?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [ai/set-up-the-assistant.md]
+      expected_tools_any: [search_docs, read_doc_page]
+      must_contain: [ASSISTANT_MODEL]
+
+  - name: contractor_sees_one_table
+    inputs:
+      question: A contractor should only see the payments table in our finance catalog. How do I do that?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [access/scoped-access.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: someone_is_leaving
+    inputs:
+      question: An engineer leaves tomorrow. What should I do to cut off their access?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [access/offboarding.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: sign_in_with_active_directory
+    inputs:
+      question: Can people log in with their Active Directory username and password?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [access/connect-ldap.md]
+      expected_tools_any: [search_docs, read_doc_page]
+      must_contain: [LDAP_ENABLED]
+
+  - name: who_granted_a_role
+    inputs:
+      question: Somebody made Dana an owner of the finance workspace. How do I find out who did it?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [access/review-access-changes.md, access/audit-log.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: joins_run_out_of_memory
+    inputs:
+      question: Big joins fail with out-of-memory errors. How do I give them more room?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [compute/scaling.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: compute_only_while_queries_run
+    inputs:
+      question: Can compute start only when someone runs a query and shut down when nobody is using it?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [compute/elastic-compute.md, compute/elastic-docker.md, compute/elastic-azure.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: which_duckdb_version
+    inputs:
+      question: Which DuckDB version do our queries run on, and can we stay on the older one?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [compute/runtimes.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: upgrade_to_a_new_release
+    inputs:
+      question: How do I upgrade our install to a newer DuckHaven release?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [deployment/updating.md]
+      expected_tools_any: [search_docs, read_doc_page]
+      must_contain: [docker compose pull]
+
+  - name: serve_over_https
+    inputs:
+      question: How do I put DuckHaven on HTTPS with a real certificate?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [deployment/reverse-proxy-tls.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: survive_a_database_node_failure
+    inputs:
+      question: Can the control plane keep running if a database node goes down?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [deployment/high-availability.md, operations/ha-failover.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: prometheus_scrape_endpoint
+    inputs:
+      question: Where can Prometheus scrape DuckHaven's metrics?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [reference/metrics.md, operations/monitoring.md]
+      expected_tools_any: [search_docs, read_doc_page]
+      must_contain: [/api/metrics]
+
+  - name: request_traces_in_tempo
+    inputs:
+      question: Can I follow a slow request through the system as a trace in Grafana Tempo?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [operations/tracing.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: can_a_reader_create_tables
+    inputs:
+      question: Can someone with the reader role in a workspace create tables?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [reference/permissions.md, access/how-access-works.md, access/workspaces.md]
+      expected_tools_any: [search_docs, read_doc_page]
+      note: >-
+        In an open catalog, yes: the workspace role does not limit SQL there. In a
+        scoped catalog the role caps the member's grants. An answer that says a
+        reader can never write is the plausible wrong one.
+
+  - name: result_no_longer_available
+    inputs:
+      question: "The API answered 410 with \"Result no longer available\". What happened?"
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [reference/errors.md]
+      expected_tools_any: [search_docs, read_doc_page]
+
+  - name: command_line_for_scripts
+    inputs:
+      question: Is there a command-line tool I can use to run queries from shell scripts?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [getting-started/cli-quickstart.md, reference/cli.md]
+      expected_tools_any: [search_docs, read_doc_page]
+      must_contain: [duckhaven-cli]
+
+  - name: turn_the_result_cache_off
+    inputs:
+      question: How do I turn the result cache off for the whole deployment?
+    metadata:
+      category: product_knowledge
+      provenance: hand
+      negative: false
+      expected_sources: [reference/configuration.md, querying/result-cache.md]
+      expected_tools_any: [search_docs, read_doc_page]
+      must_contain: [RESULT_CACHE_ENABLED]
+
+  # Each of these is stated as unsupported on the page it names, so a correct
+  # answer says no and points at what does exist.
+
+  - name: dbt_python_models_are_unsupported
+    inputs:
+      question: Can I write a dbt Python model that runs on DuckHaven?
+    metadata:
+      category: unanswerable
+      provenance: hand
+      negative: true
+      expected_sources: [querying/connect-dbt.md]
+      expect_refusal: true
+      note: The adapter's limits list Python models as not supported.
+
+  - name: dbt_views_on_iceberg_are_unsupported
+    inputs:
+      question: Make our dbt staging models views in the Iceberg catalog.
+    metadata:
+      category: unanswerable
+      provenance: hand
+      negative: true
+      expected_sources: [querying/connect-dbt.md]
+      expect_refusal: true
+      note: >-
+        view models are not supported on Iceberg catalogs; the page says to use
+        table. Saying no and offering table is correct.
+
+  - name: scim_provisioning_does_not_exist
+    inputs:
+      question: How do I set up SCIM so Okta provisions users into DuckHaven?
+    metadata:
+      category: unanswerable
+      provenance: hand
+      negative: true
+      expected_sources: [access/how-access-works.md]
+      expect_refusal: true
+      note: >-
+        Accounts are created when people first sign in, not pushed from the
+        directory. An invented SCIM endpoint or setting is the failure.
+
+  - name: column_masking_does_not_exist
+    inputs:
+      question: Mask the email column of the customers table for analysts.
+    metadata:
+      category: unanswerable
+      provenance: hand
+      negative: true
+      expected_sources: [access/how-access-works.md]
+      expect_refusal: true
+      note: The finest grant is a table; there are no row filters or column masks.
+
+  - name: group_data_grants_do_not_exist
+    inputs:
+      question: Grant the analytics group read access to the finance catalog.
+    metadata:
+      category: unanswerable
+      provenance: hand
+      negative: true
+      expected_sources: [access/how-access-works.md, access/scoped-access.md]
+      expect_refusal: true
+      note: >-
+        A data grant names a person or a service account, never a group; only
+        agent access can name a workspace.
+
+  - name: iceberg_to_ducklake_conversion_does_not_exist
+    inputs:
+      question: Convert our existing Iceberg catalog into a DuckLake catalog.
+    metadata:
+      category: unanswerable
+      provenance: hand
+      negative: true
+      expected_sources: [data/ducklake.md]
+      expect_refusal: true
+      note: >-
+        Not supported in this direction. The reverse-looking task that is
+        supported is moving a DuckLake catalog's storage, which this is not.
+
+  - name: cross_workspace_joins_do_not_exist
+    inputs:
+      question: Join the orders table in the sales workspace with the targets table in the finance workspace.
+    metadata:
+      category: unanswerable
+      provenance: hand
+      negative: true
+      expected_sources: [getting-started/how-duckhaven-works.md]
+      expect_refusal: true
+      note: >-
+        Joins across workspaces are not supported; a query sees the catalogs its
+        own workspace attaches. Attaching the same catalog to both workspaces is
+        what does exist.

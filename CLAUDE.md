@@ -161,7 +161,7 @@ If only one layer changed, scope the test command:
 ## 7. Documentation
 
 **A change a user, operator, or contributor can observe ships with a docs update in the same PR.** The docs site
-(`docs/`, MkDocs Material) has two kinds of reader: people, who mostly arrive with one question and scan, and the
+(`docs/`, Zensical) has two kinds of reader: people, who mostly arrive with one question and scan, and the
 in-product assistant and MCP server, which search these pages and quote them at runtime.
 
 Put the change on the page for its subject:
@@ -184,7 +184,7 @@ The writing rules are in `.claude/rules/docs.md`, which loads when you edit `doc
 - **One page type per page** (tutorial, how-to, concept, reference, troubleshooting), following its template.
 - **When a change alters a fact** — a default, a limit, an allowed statement, a role — search `docs/` for the old
   fact and fix every page that states it.
-- **Moving or renaming a page** needs a `redirect_maps` entry in `mkdocs.yml` and `make docs-index`. Never hand-edit
+- **Moving or renaming a page** needs a `redirect_maps` entry in `zensical.toml` and `make docs-index`. Never hand-edit
   `docs/reference/cli.md`; it is generated in duckhaven-clients.
 - **Be honest about scope.** Say plainly what is partial or unsupported; never document behavior that does not exist.
 

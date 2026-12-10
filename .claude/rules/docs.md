@@ -1,7 +1,7 @@
 ---
 paths:
   - "docs/**/*.md"
-  - "mkdocs.yml"
+  - "zensical.toml"
   - ".vale/**"
   - "overrides/**"
 ---
@@ -124,5 +124,5 @@ follow than a chain of fragments. A single-question page that passes 20,000 char
 ## Before you finish
 
 - `make docs-check` (Vale, markdownlint, structure tests, strict build) and `make docs-index` pass.
-- Moved or renamed a page: add the old path to `redirect_maps` in `mkdocs.yml`.
+- Moved or renamed a page: add the old path to `redirect_maps` in `zensical.toml`.
 - Reread the page as someone who has not seen the PR. Remove anything that only makes sense next to the diff.

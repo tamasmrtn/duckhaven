@@ -1,4 +1,4 @@
-"""Generate the assistant's documentation index from ``docs/`` and ``mkdocs.yml``.
+"""Generate the assistant's documentation index from ``docs/`` and ``zensical.toml``.
 
 Run with ``make docs-index``. Emits two files from one source of truth:
 
@@ -8,12 +8,12 @@ Run with ``make docs-index``. Emits two files from one source of truth:
 - ``docs/llms.txt`` — the same data in the llms.txt convention, replacing a
   hand-maintained file that had drifted to listing 31 of 69 pages.
 
-Titles, sections and ordering come from ``mkdocs.yml``'s nav rather than from the
-files, because the nav is what a reader actually sees. That does mean a page
-absent from the nav is absent from the index, and mkdocs will not complain —
-``validation.nav.omitted_files`` defaults to ``info``, which ``--strict`` does
-not promote — so the drift test reads ``docs/`` directly rather than trusting
-this walk. Each summary is the page's lead sentence, regenerated every time, so it
+Titles, sections and ordering come from ``zensical.toml``'s nav rather than from
+the files, because the nav is what a reader actually sees. That does mean a page
+absent from the nav is absent from the index, and the site build will not
+complain — Zensical builds a page missing from the nav without a warning, even
+with ``--strict`` — so the drift test reads ``docs/`` directly rather than
+trusting this walk. Each summary is the page's lead sentence, regenerated every time, so it
 always matches the page.
 
 Deliberately records no version or commit: the index would then change on every
@@ -24,6 +24,7 @@ at read time from ``settings.app_version`` instead.
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -44,9 +45,9 @@ def _repo_root() -> Path:
     """Walk up to the checkout. Only the generator and its tests need this; the
     running image reads the index from the package and the bodies from /app/docs."""
     for candidate in Path(__file__).resolve().parents:
-        if (candidate / "mkdocs.yml").is_file():
+        if (candidate / "zensical.toml").is_file():
             return candidate
-    raise RuntimeError("not inside a DuckHaven checkout: no mkdocs.yml found above this file")
+    raise RuntimeError("not inside a DuckHaven checkout: no zensical.toml found above this file")
 
 
 _LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
@@ -66,17 +67,9 @@ _SKIP_PREFIXES = ("#", "---", "!!!", "|", "<", ">", "```")
 _BULLETS = ("- ", "* ", "+ ")
 
 
-class _TagIgnoringLoader(yaml.SafeLoader):
-    """Reads ``mkdocs.yml``, whose ``!!python/name:`` tags SafeLoader rejects.
-
-    The tagged values are Material extension hooks; nothing here needs them, so
-    they resolve to ``None`` rather than requiring an unsafe load of a file that
-    can execute arbitrary imports.
-    """
-
-
-_TagIgnoringLoader.add_multi_constructor("tag:yaml.org,2002:python/", lambda *_: None)
-_TagIgnoringLoader.add_multi_constructor("!", lambda *_: None)
+def load_config(path: Path) -> dict:
+    """The ``[project]`` table of ``zensical.toml``: site settings, nav and plugins."""
+    return tomllib.loads(path.read_text(encoding="utf-8"))["project"]
 
 
 def _is_indexed(path: str) -> bool:
@@ -124,7 +117,7 @@ _H1 = re.compile(r"^#\s+(.+)$", re.MULTILINE)
 def _walk(nav: list, section: str) -> list[tuple[str, str | None, str]]:
     """Flatten a nav to ``(path, title, section)``, at any nesting depth.
 
-    Every shape MkDocs accepts, because the alternatives are worse than the few
+    Every shape the site's nav accepts, because the alternatives are worse than the few
     lines: a bare ``- guides/foo.md`` entry used to raise ``AttributeError`` from
     the middle of ``make docs-index``, and a third nav level was skipped whole,
     silently taking its pages out of the index.
@@ -144,20 +137,20 @@ def _walk(nav: list, section: str) -> list[tuple[str, str | None, str]]:
     return found
 
 
-def discover(docs_dir: Path, mkdocs_yml: Path) -> list[Page]:
-    config = yaml.load(mkdocs_yml.read_text(encoding="utf-8"), Loader=_TagIgnoringLoader)
+def discover(docs_dir: Path, config_path: Path) -> list[Page]:
+    config = load_config(config_path)
     pages: list[Page] = []
     for path, title, section in _walk(config["nav"], ""):
         if not _is_indexed(path):
             continue
         body = (docs_dir / path).read_text(encoding="utf-8")
-        # A bare nav entry carries no title; MkDocs falls back to the page's H1.
+        # A bare nav entry carries no title; the site falls back to the page's H1.
         heading = title or (m.group(1).strip() if (m := _H1.search(body)) else Path(path).stem)
         pages.append(Page(path=path, title=heading, section=section, summary=summarise(body)))
     return pages
 
 
-def aliases_from(mkdocs_config: dict, indexed: set[str]) -> dict[str, str]:
+def aliases_from(config: dict, indexed: set[str]) -> dict[str, str]:
     """Old path -> indexed page, from the ``redirects`` plugin's map.
 
     Only redirects that land on an indexed page become aliases; one into
@@ -165,10 +158,7 @@ def aliases_from(mkdocs_config: dict, indexed: set[str]) -> dict[str, str]:
     read. The checks make a bad map fail ``make docs-index`` rather than send the
     assistant to a page that is not there.
     """
-    maps: dict[str, str] = {}
-    for plugin in mkdocs_config.get("plugins") or []:
-        if isinstance(plugin, dict) and "redirects" in plugin:
-            maps = (plugin["redirects"] or {}).get("redirect_maps") or {}
+    maps: dict[str, str] = config.get("plugins", {}).get("redirects", {}).get("redirect_maps", {})
     aliases: dict[str, str] = {}
     for old, new in maps.items():
         target = new.split("#", 1)[0]
@@ -208,7 +198,7 @@ def render_index(pages: list[Page], intro: str, aliases: dict[str, str] | None =
     if aliases:
         payload["aliases"] = dict(sorted(aliases.items()))
     header = (
-        "# Generated by `make docs-index` from docs/ and mkdocs.yml — do not add pages\n"
+        "# Generated by `make docs-index` from docs/ and zensical.toml — do not add pages\n"
         "# by hand. Summaries ARE hand-editable: regeneration preserves them.\n"
     )
     return header + yaml.dump(
@@ -234,27 +224,27 @@ def render_llms_txt(pages: list[Page], intro: str, site_url: str) -> str:
     return "\n".join(out) + "\n"
 
 
-def build(docs_dir: Path, mkdocs_yml: Path) -> tuple[list[Page], dict[str, str]]:
+def build(docs_dir: Path, config_path: Path) -> tuple[list[Page], dict[str, str]]:
     """The index's pages and aliases: what ``make docs-index`` writes, and what the
     drift tests compare the committed file against.
 
     Every summary is the page's lead sentence. The templates require that sentence
     to answer the page's question, so nothing hand-written can go stale beside it."""
-    config = yaml.load(mkdocs_yml.read_text(), Loader=_TagIgnoringLoader)
-    pages = discover(docs_dir, mkdocs_yml)
+    config = load_config(config_path)
+    pages = discover(docs_dir, config_path)
     return pages, aliases_from(config, {p.path for p in pages})
 
 
 def main() -> None:
     root = _repo_root()
     docs_dir = root / "docs"
-    mkdocs_yml = root / "mkdocs.yml"
+    config_path = root / "zensical.toml"
     existing = yaml.safe_load(INDEX_PATH.read_text()) or {} if INDEX_PATH.exists() else {}
     intro = existing.get("intro") or ""
-    pages, aliases = build(docs_dir, mkdocs_yml)
+    pages, aliases = build(docs_dir, config_path)
 
     INDEX_PATH.write_text(render_index(pages, intro, aliases))
-    site_url = yaml.load(mkdocs_yml.read_text(), Loader=_TagIgnoringLoader)["site_url"]
+    site_url = load_config(config_path)["site_url"]
     (docs_dir / "llms.txt").write_text(render_llms_txt(pages, intro, site_url))
     print(f"{INDEX_PATH.relative_to(root)}: {len(pages)} pages")
 

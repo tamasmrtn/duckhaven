@@ -81,7 +81,7 @@ sequenceDiagram
     API->>PG: store capabilities, status=healthy
     loop while connected
         AG->>API: metrics_sample (every 2 s)
-        API->>PG: last_ping_at (at most every 30 s); closed minute → agent_metrics_minute
+        API->>PG: last_ping_at (at most every 30 s), closed minute → agent_metrics_minute
         API->>AG: dispatch_query / cancel_query (as needed)
     end
     Note over API,PG: on disconnect → status=unavailable, drop from registry

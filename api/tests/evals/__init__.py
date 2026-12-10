@@ -21,7 +21,9 @@ from api.config import settings
 
 
 def _load_dotenv() -> None:
-    root = next((p for p in Path(__file__).resolve().parents if (p / "mkdocs.yml").is_file()), None)
+    root = next(
+        (p for p in Path(__file__).resolve().parents if (p / "zensical.toml").is_file()), None
+    )
     if root is None:
         return
     for key, value in dotenv_values(root / ".env").items():

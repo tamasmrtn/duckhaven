@@ -220,23 +220,21 @@ format:
 
 # ── Assistant documentation index ─────────────────────────────────────────────
 # Regenerates docs_index.yaml (what the assistant sees) and docs/llms.txt from
-# docs/ and mkdocs.yml; each summary is the page's lead sentence. Run after
+# docs/ and zensical.toml; each summary is the page's lead sentence. Run after
 # adding, removing or renaming a docs page; pre-commit and CI check for drift.
 docs-index:
 	uv run --package duckhaven-api python -m api.services.assistant.knowledge.generate
 
 # ── Documentation site ────────────────────────────────────────────────────────
-# The MkDocs toolchain is pinned in requirements-docs.txt. Python 3.13 because
-# the imaging extra's pinned Pillow ships no 3.14 wheel and a source build needs
-# system image headers. Vale is a single binary (https://vale.sh/docs/install);
-# CI pins its version in ci.yml.
-DOCS_RUN = uv run --python 3.13 --no-project --with-requirements requirements-docs.txt
+# The Zensical toolchain is pinned in requirements-docs.txt. Vale is a single
+# binary (https://vale.sh/docs/install); CI pins its version in ci.yml.
+DOCS_RUN = uv run --no-project --with-requirements requirements-docs.txt
 
 docs-serve:
-	$(DOCS_RUN) mkdocs serve
+	$(DOCS_RUN) zensical serve
 
 docs-build:
-	$(DOCS_RUN) mkdocs build --strict
+	$(DOCS_RUN) zensical build --strict
 
 docs-lint:
 	@command -v vale >/dev/null || { echo "vale is not on PATH; install it from https://vale.sh/docs/install"; exit 1; }

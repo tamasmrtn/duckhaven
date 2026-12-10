@@ -44,7 +44,7 @@ jobs:
             # jobs, and a Markdown typo does not need Postgres, Polaris and storage.
             docs:
               - 'docs/**'
-              - 'mkdocs.yml'
+              - 'zensical.toml'
               - 'overrides/**'
               - 'requirements-docs.txt'
               - '.vale.ini'
@@ -188,14 +188,12 @@ jobs:
           vale_flags: "--minAlertLevel=error"
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
-      - name: Install image libraries for social cards
-        run: sudo apt-get update && sudo apt-get install -y libcairo2-dev libfreetype6-dev libffi-dev libjpeg-dev libpng-dev
+          python-version: '3.14'
       - run: pip install -r requirements-docs.txt pre-commit
       - name: Markdown lint
         run: pre-commit run markdownlint --all-files
       - name: Build site
-        run: mkdocs build --strict
+        run: zensical build --strict
 
   integration:
     name: Integration tests

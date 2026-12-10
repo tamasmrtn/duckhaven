@@ -89,8 +89,9 @@ make test && pre-commit run --all-files
 
 ## Documentation
 
-The docs site is built with Material for MkDocs and published to GitHub Pages by the
-`Docs` workflow. The toolchain is pinned in `requirements-docs.txt`. Preview the site locally with:
+The docs site is built with [Zensical](https://zensical.org/), configured by `zensical.toml`, and published to
+GitHub Pages by the `Docs` workflow. The toolchain is pinned in `requirements-docs.txt`. Preview the site locally
+with:
 
 ```bash
 make docs-serve
@@ -100,9 +101,9 @@ Write pages to the types, templates and rules in [Writing docs](writing-docs.md)
 touches `docs/`, run `make docs-check`. It lints prose with [Vale](https://vale.sh/docs/install) (install the binary
 once) and Markdown with markdownlint, runs the page-structure tests, and builds the site in strict mode.
 
-The `[imaging]` extra (Pillow + CairoSVG) is required because the built-in `social` plugin
-generates a per-page Open Graph / Twitter card image at build time; it also emits the
-`og:*` and `twitter:*` meta tags. A few SEO touchpoints live outside the Markdown:
+The built-in `social` plugin generates a per-page Open Graph / Twitter card image at build time, with no system image
+libraries to install; it also emits the `og:*` and `twitter:*` meta tags. A few SEO touchpoints live outside the
+Markdown:
 
 - `overrides/main.html` injects Schema.org JSON-LD (a site-wide `WebSite` entity and a
   `SoftwareApplication` entity on the homepage).

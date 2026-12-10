@@ -62,9 +62,9 @@ concept, a procedure and a reference table serves none of its readers well.
 | `reference/` | Tables that span subjects: configuration, SQL, the REST API, the CLI |
 | `developer/` | Working *on* DuckHaven; not read by the assistant |
 
-To move or rename a page, `git mv` it, add the old path to `redirect_maps` in `mkdocs.yml`, and run `make docs-index`.
-Old URLs then redirect, and the assistant still answers to the old path. A test fails if anything outside `docs/`
-still names the old path.
+To move or rename a page, `git mv` it, add the old path to `redirect_maps` in `zensical.toml`, and run
+`make docs-index`. Old URLs then redirect, and the assistant still answers to the old path. A test fails if anything
+outside `docs/` still names the old path.
 
 ## Templates
 
@@ -245,9 +245,9 @@ elsewhere. A fact that must appear on several pages goes in `docs/_snippets/⟨n
 ;--8<-- "⟨name⟩.md"
 ```
 
-(In this page's source the example starts with `;`, which stops MkDocs expanding it here. A real include has no `;`.)
+(In this page's source the example starts with `;`, which stops Zensical expanding it here. A real include has no `;`.)
 
-MkDocs expands the include when it builds the site, and the assistant expands it when it reads the page.
+Zensical expands the include when it builds the site, and the assistant expands it when it reads the page.
 
 ### Conventions
 

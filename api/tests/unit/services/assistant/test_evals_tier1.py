@@ -110,6 +110,14 @@ def test_summarise_reports_per_group():
 # ── The case set is well-formed ───────────────────────────────────────────────
 
 
+def test_the_synthesiser_excludes_only_sections_that_exist():
+    """A section name that drifts from the nav filters nothing, silently; the
+    last list of names matched one section of ten after the nav was regrouped."""
+    from tests.evals import synth
+
+    assert set(synth.UNSYNTHESISED_SECTIONS) <= {p.section for p in load_index().pages}
+
+
 def test_cases_load_and_are_uniquely_named():
     cases = metrics.load_cases()
 

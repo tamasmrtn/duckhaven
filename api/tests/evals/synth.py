@@ -31,8 +31,9 @@ from api.services.assistant.knowledge.loader import docs_dir, load_index
 CANDIDATES_PATH = Path(__file__).with_name("cases.candidate.yaml")
 
 # Deployment and operations pages answer an operator's questions, and belong in
-# the set only once somebody actually asks one.
-SYNTHESISABLE_SECTIONS = ("Concepts", "Guides", "Reference", "Getting started")
+# the set only once somebody actually asks one. Named by exclusion: a list of the
+# sections to include silently matched nothing once the nav was regrouped.
+UNSYNTHESISED_SECTIONS = ("Deploy", "Operate")
 
 PROMPT = """\
 You are drafting evaluation questions for a data platform's AI assistant.
@@ -65,7 +66,7 @@ async def draft(model: str, path: str, title: str, body: str, n: int) -> list[st
 async def main_async(model: str, per_page: int, limit: int | None) -> None:
     index = load_index()
     directory = docs_dir()
-    pages = [p for p in index.pages if p.section in SYNTHESISABLE_SECTIONS][:limit]
+    pages = [p for p in index.pages if p.section not in UNSYNTHESISED_SECTIONS][:limit]
 
     # Kept, not just consulted: the dedupe below excludes everything already
     # drafted, so writing only the new cases would delete the batch a human is

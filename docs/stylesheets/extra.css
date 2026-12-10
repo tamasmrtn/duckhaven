@@ -1,7 +1,7 @@
 /*
  * DuckHaven brand alignment for the docs site.
  * Maps the design-system tokens (see contributing/design-system.md §2.1) onto
- * the Zensical classic theme: DuckDB lemon yellow as a sparse brand anchor + CTA accent,
+ * the Zensical modern theme: DuckDB lemon yellow as a sparse brand anchor + CTA accent,
  * slate-blue for interaction/links, slate neutrals, dark canvas in dark mode.
  */
 
@@ -27,16 +27,41 @@
   --md-primary-fg-color--dark: var(--dh-surface);
 }
 
-/* The `black` primary sets the header/tabs background with a rule more specific
- * than the variable, so override the background directly. */
+/* The header and tabs keep the web app's dark surface in both schemes: the
+ * wordmark in the logo is white. The modern variant draws them in the page's
+ * own colors, so set the surface and light foreground tokens on them here. The
+ * search dialog is created outside the header and keeps the page's scheme. */
 body[data-md-color-primary] .md-header,
 body[data-md-color-primary] .md-tabs {
   background-color: var(--dh-surface);
 }
 
-/* Light mode: slate-600 secondary text to match the neutral ramp. */
+.md-header__inner,
+.md-tabs {
+  --md-default-fg-color: rgba(255, 255, 255, 0.87);
+  --md-default-fg-color--light: rgba(255, 255, 255, 0.7);
+  --md-default-fg-color--lighter: rgba(255, 255, 255, 0.45);
+  --md-default-fg-color--lightest: rgba(255, 255, 255, 0.12);
+  --md-default-bg-color: var(--dh-surface);
+  --md-default-bg-color--light: rgba(0, 0, 0, 0.35);
+  color: var(--md-default-fg-color);
+}
+
+/* Glossary abbreviations are underlined where they help, in running text; a
+ * heading full of dotted lines does not. The tooltip still shows on hover. */
+.md-typeset :is(h1, h2, h3, h4) abbr {
+  text-decoration: none;
+}
+
+/* Light mode: slate-600 secondary text to match the neutral ramp, and a deeper
+ * slate-blue for links: the brand #7d66ff is 4.0:1 on white, under WCAG AA. The
+ * attribute pair outranks the theme's own per-primary link colors. */
 [data-md-color-scheme="default"] {
   --md-default-fg-color--light: #475569;
+}
+
+[data-md-color-scheme="default"][data-md-color-primary] {
+  --md-typeset-a-color: #5b3fe6;
 }
 
 /* Dark mode: DuckDB-canvas background, lighter slate-blue links; the design
@@ -44,6 +69,9 @@ body[data-md-color-primary] .md-tabs {
 [data-md-color-scheme="slate"] {
   --md-default-bg-color: var(--dh-ink);
   --md-accent-fg-color: #9c8aff;
+}
+
+[data-md-color-scheme="slate"][data-md-color-primary] {
   --md-typeset-a-color: #9c8aff;
 }
 
@@ -251,46 +279,13 @@ body[data-md-color-primary] .md-tabs {
   margin-top: 2.5rem;
 }
 
-/* Hide the auto-injected page title on the landing page — the hero carries it. */
-.dh-home > .md-content__inner > h1:first-child,
-.dh-home h1:first-child {
+/* Hide the auto-injected page title on the landing page — the hero carries it.
+ * Not :first-child: the page's edit and copy buttons come before it. */
+.dh-home > h1 {
   display: none;
 }
 
-/* ---------------------------------------------------------------------------
- * Theme toggle (dark <-> light) — a single button in the header
- * ------------------------------------------------------------------------- */
-
-.dh-theme {
-  display: flex;
-  align-items: center;
-}
-
-.dh-theme__trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  margin: 0 0.2rem;
-  padding: 0;
-  color: currentcolor;
-  background: transparent;
-  border: 0;
-  border-radius: 0.5rem;
-  cursor: pointer;
-  opacity: 0.85;
-  transition:
-    opacity 0.15s ease,
-    background-color 0.15s ease;
-}
-
-.dh-theme__trigger:hover {
-  opacity: 1;
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.dh-theme__trigger svg {
-  width: 1.1rem;
-  height: 1.1rem;
+/* "Edit" and "Copy page" serve a docs page, not the landing page. */
+.dh-home > .md-content__button {
+  display: none;
 }

@@ -1,13 +1,12 @@
 {% extends "main.html" %}
 
 {#
-  Custom landing page for DuckHaven. The hero is injected into the `tabs` block
-  (between the header and the page content) so the top navigation tabs still
-  render above it; the Markdown body of docs/index.md renders below the hero.
+  Custom landing page for DuckHaven. The hero fills the theme's `hero` block,
+  between the header and the page content; the Markdown body of docs/index.md
+  renders below it.
 #}
 
-{% block tabs %}
-  {{ super() }}
+{% block hero %}
   <section class="dh-hero">
     <div class="dh-hero__inner">
       <div class="dh-hero__copy">

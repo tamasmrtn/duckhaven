@@ -20,10 +20,10 @@ first sentence, then reads whole pages, cut off at 20,000 characters.
 | Type | Answers | Required sections |
 |---|---|---|
 | Tutorial | "Show me it working, end to end" | `## Before you begin`, numbered steps that each show the expected result, `## Next steps` |
-| How-to | "How do I …?" | `## Before you begin`, steps, `## If it goes wrong` |
-| Concept | "What is X, and when does it matter?" | Lead, how it works, limits, `## Related` |
-| Reference | "What exactly are the options?" | Tables or fixed per-entry fields; no narrative |
-| Troubleshooting | "Why did this fail?" | One `##` per symptom, quoting the exact message, each with **What it means.** and **What to do.** |
+| How-to | "How do I …?" | `## Before you begin` naming **You need**, steps, `## If it goes wrong`, `## Related` |
+| Concept | "What is X, and when does it matter?" | Lead, an `!!! info "Availability"` admonition, how it works, limits, `## Related` |
+| Reference | "What exactly are the options?" | Tables or fixed per-entry fields; no narrative; `## Related` |
+| Troubleshooting | "Why did this fail?" | One `##` per symptom, quoting the exact message, each with **What it means.** and **What to do.**; `## Related` |
 
 Declare it in front matter (`type: how-to`); `make docs-check` holds typed pages to their template. When a change needs
 two types — a new feature usually needs a concept section and a how-to — write both and link them rather than blending
@@ -78,6 +78,9 @@ write:
   `orders` and `customers` — created by the example when it reads them.
 - REST: the full `curl` with method, headers and body, the prerequisite that produces the token or id it uses, and the
   response.
+- Every example shows its output: SQL its result table, `curl` its JSON, `dh` what it prints.
+- One action in several interfaces goes in content tabs, in this order: `=== "Web app"`, `=== "SQL"`,
+  `=== "dh CLI"`, `=== "REST API"`. Leave out the ones that do not apply.
 
 Instead of `POST /api/workspaces/{ws}/queries with the SQL`, write:
 
@@ -107,10 +110,16 @@ follow than a chain of fragments. A single-question page that passes 20,000 char
 
 ## Say who it applies to
 
-- How-to: under `## Before you begin`, give **Applies to** (catalog kind, runtime, deployment), **You need** (the
-  exact permission or role, as spelled in `api/src/api/services/permissions.py`) and **Enabled by** (the setting,
-  linked to `reference/configuration.md`).
-- Concept: an `!!! info "Availability"` admonition right after the lead.
+- How-to: under `## Before you begin`, give **You need** (the exact permission or role, as spelled in
+  `api/src/api/services/permissions.py`), plus **Applies to** (catalog kind, runtime, deployment) when it is not
+  everything and **Enabled by** (the setting, linked to `reference/configuration.md`) when something must be on.
+- Concept: an `!!! info "Availability"` admonition right after the lead: where, what turns it on, who can use it.
+- Reference entry: a **Requires** field, in the fixed field order `docs/developer/writing-docs.md` gives per kind.
+
+## Close with Related
+
+Concept, how-to, troubleshooting and reference pages end with `## Related`: 2–5 links, each with a few words on what
+is there. Tutorials end with `## Next steps`.
 
 ## Conventions
 

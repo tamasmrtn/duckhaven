@@ -26,8 +26,19 @@ DOCS_DIR = REPO_ROOT / "docs"
 DOC_TYPES = frozenset({"tutorial", "how-to", "concept", "reference", "troubleshooting"})
 REQUIRED_H2 = {
     "tutorial": ("Before you begin", "Next steps"),
-    "how-to": ("Before you begin", "If it goes wrong"),
+    "how-to": ("Before you begin", "If it goes wrong", "Related"),
+    "concept": ("Related",),
+    "reference": ("Related",),
+    "troubleshooting": ("Related",),
 }
+# A Related block is a short list of where to go next, not a second table of contents.
+RELATED_LINKS = (2, 5)
+# The interfaces content tabs offer, in the order every page lists them.
+TAB_ORDER = ("Web app", "SQL", "dh CLI", "REST API")
+# Pages that orient a reader in the whole product: no single feature to scope.
+AVAILABILITY_EXEMPT = frozenset(
+    {"getting-started/what-is-duckhaven.md", "getting-started/how-duckhaven-works.md"}
+)
 # Generated in duckhaven-clients from the CLI's command tree; edits are overwritten.
 GENERATED = frozenset({"reference/cli.md"})
 # Pages outside the templates: the home page is a landing page the theme renders,
@@ -56,6 +67,8 @@ SKIP_DIRS = frozenset(
 _FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _FENCE = re.compile(r"^(```|~~~)")
 _NOT_PROSE = ("!!!", "???", "|", "- ", "* ", "+ ", "```", "<", ">", "#")
+_TAB = re.compile(r'^=== "([^"]+)"')
+_LIST_ITEM = re.compile(r"^\s*[-*+] ")
 
 
 def front_matter(text: str) -> dict:
@@ -89,7 +102,23 @@ def _sections(lines: list[str]) -> list[tuple[str, str]]:
     return [(heading, "\n".join(body)) for heading, body in sections]
 
 
-def problems(text: str) -> list[str]:
+def _tab_runs(lines: list[str]) -> list[list[str]]:
+    """The labels of each set of content tabs, in page order."""
+    runs: list[list[str]] = []
+    previous_was_tab_body = False
+    for line in lines:
+        match = _TAB.match(line)
+        if match:
+            if not previous_was_tab_body:
+                runs.append([])
+            runs[-1].append(match.group(1))
+            previous_was_tab_body = True
+        elif line.strip() and not line.startswith((" ", "\t")):
+            previous_was_tab_body = False
+    return runs
+
+
+def problems(text: str, path: str = "") -> list[str]:
     """What a typed page gets wrong about its template; empty when it conforms."""
     doc_type = front_matter(text).get("type")
     if doc_type is None:
@@ -129,6 +158,27 @@ def problems(text: str) -> list[str]:
             for part in ("What it means", "What to do"):
                 if part not in body:
                     found.append(f"symptom '{heading}' is missing '{part}'")
+
+    for heading, body in sections:
+        if heading.lower() == "related":
+            links = sum(1 for line in body.splitlines() if _LIST_ITEM.match(line))
+            low, high = RELATED_LINKS
+            if not low <= links <= high:
+                found.append(f"'## Related' lists {links} links; keep it to {low}–{high}")
+        if heading.lower() == "before you begin" and doc_type == "how-to":
+            if "**You need" not in body:
+                found.append("'## Before you begin' must say what you need, as '**You need:**'")
+
+    if doc_type == "concept" and path not in AVAILABILITY_EXEMPT:
+        first_h2 = next((i for i, line in enumerate(lines) if line.startswith("## ")), None)
+        before_first_h2 = "\n".join(lines[:first_h2])
+        if '!!! info "Availability"' not in before_first_h2:
+            found.append("a concept needs an '!!! info \"Availability\"' admonition after its lead")
+
+    for run in _tab_runs(lines):
+        known = [label for label in run if label in TAB_ORDER]
+        if known != sorted(known, key=TAB_ORDER.index):
+            found.append(f"content tabs {run} must keep the order {list(TAB_ORDER)}")
     return found
 
 
@@ -164,7 +214,7 @@ def _reference_files():
 
 @pytest.mark.parametrize("path", [p for p in _pages() if p not in GENERATED])
 def test_typed_pages_follow_their_template(path):
-    assert problems((DOCS_DIR / path).read_text(encoding="utf-8")) == []
+    assert problems((DOCS_DIR / path).read_text(encoding="utf-8"), path) == []
 
 
 def test_every_user_page_declares_a_type():
@@ -218,11 +268,16 @@ Rotate a service-account token without downtime by issuing a new one before you 
 
 ## Before you begin
 
-You need `service_accounts:manage`.
+- **You need:** `service_accounts:manage`.
 
 ## If it goes wrong
 
 `401 Unauthorized` means the client still sends the old token.
+
+## Related
+
+- [Service accounts](service-accounts.md)
+- [Errors](errors.md)
 """
 
 
@@ -239,7 +294,7 @@ def test_an_unknown_type_is_named():
 
 
 def test_a_missing_recovery_section_is_flagged():
-    page = GOOD_HOW_TO.split("## If it goes wrong")[0]
+    page = GOOD_HOW_TO.replace("## If it goes wrong", "## Troubleshooting")
     assert problems(page) == ["a how-to needs a '## If it goes wrong' section"]
 
 
@@ -275,7 +330,8 @@ Find the message you see, then follow what to do.
 
 ## Related
 
-- Nothing.
+- [Agents](agents.md)
+- [Errors](errors.md)
 """
     assert problems(page) == ["symptom 'Agent not connected' is missing 'What to do'"]
 
@@ -291,3 +347,79 @@ def test_redirect_maps_are_read_from_the_plugin_block(tmp_path):
 def test_front_matter_tolerates_its_absence():
     assert front_matter("# Title\n\nText.") == {}
     assert front_matter("---\ntype: concept\n---\n# T\n") == {"type": "concept"}
+
+
+GOOD_CONCEPT = """---
+type: concept
+---
+
+# Result cache
+
+The result cache answers a repeated query from an earlier result when nothing it reads has changed.
+
+!!! info "Availability"
+    Every deployment.
+
+## How it works
+
+Text.
+
+## Related
+
+- [Query execution](query-execution.md)
+- [Configuration](configuration.md)
+"""
+
+
+def test_a_conforming_concept_passes():
+    assert problems(GOOD_CONCEPT) == []
+
+
+def test_a_concept_without_availability_is_flagged():
+    page = GOOD_CONCEPT.replace('!!! info "Availability"\n    Every deployment.\n', "")
+    assert any("Availability" in p for p in problems(page))
+
+
+def test_availability_after_the_first_section_does_not_count():
+    page = GOOD_CONCEPT.replace('!!! info "Availability"\n    Every deployment.\n', "").replace(
+        "Text.", '!!! info "Availability"\n    Every deployment.'
+    )
+    assert any("Availability" in p for p in problems(page))
+
+
+def test_an_orientation_page_needs_no_availability():
+    page = GOOD_CONCEPT.replace('!!! info "Availability"\n    Every deployment.\n', "")
+    assert problems(page, "getting-started/what-is-duckhaven.md") == []
+
+
+def test_a_page_without_related_is_flagged():
+    page = GOOD_CONCEPT.split("## Related")[0]
+    assert problems(page) == ["a concept needs a '## Related' section"]
+
+
+@pytest.mark.parametrize("links", [1, 6])
+def test_a_related_list_outside_two_to_five_is_flagged(links):
+    items = "".join(f"- [Page {n}](p{n}.md)\n" for n in range(links))
+    page = GOOD_CONCEPT.split("## Related")[0] + "## Related\n\n" + items
+    assert problems(page) == [f"'## Related' lists {links} links; keep it to 2–5"]
+
+
+def test_a_how_to_must_say_what_you_need():
+    page = GOOD_HOW_TO.replace("- **You need:** `service_accounts:manage`.", "Have a token.")
+    assert problems(page) == ["'## Before you begin' must say what you need, as '**You need:**'"]
+
+
+def test_content_tabs_keep_the_interface_order():
+    tabs = '=== "SQL"\n\n    SELECT 1;\n\n=== "Web app"\n\n    Click **Run**.\n\n'
+    page = GOOD_CONCEPT.replace("Text.", tabs)
+    (problem,) = problems(page)
+    assert problem.startswith("content tabs ['SQL', 'Web app'] must keep the order")
+
+
+def test_tabs_in_the_right_order_pass_and_separate_sets_are_checked_apart():
+    tabs = (
+        '=== "Web app"\n\n    Click **Run**.\n\n=== "REST API"\n\n    curl.\n\n'
+        "Between the sets.\n\n"
+        '=== "SQL"\n\n    SELECT 1;\n\n=== "dh CLI"\n\n    dh query.\n'
+    )
+    assert problems(GOOD_CONCEPT.replace("Text.", tabs)) == []

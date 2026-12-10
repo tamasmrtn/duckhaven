@@ -165,6 +165,10 @@ DuckHaven answers a repeated query from an earlier run's result while nothing th
 
 ### Reference
 
+A reference page is a lookup: a reader arrives with a name and leaves with its exact behavior. Every entry of one kind
+has the same fields in the same order, so the reader knows where to look before reading. Pin each entry's heading with
+`{#⟨id⟩}` so a link to it survives a reworded heading.
+
 ~~~markdown
 ---
 type: reference
@@ -172,12 +176,29 @@ type: reference
 
 # Configuration
 
-Every DuckHaven environment variable, in one place.
+Every DuckHaven environment variable, with its default and what it changes.
 
-| Variable | Default | Description |
-|---|---|---|
-| `SESSION_MAX_AGE_SECONDS` | `604800` | How long a sign-in lasts. |
+## Sessions
+
+Control-plane settings, read from the Compose `.env` when the API starts.
+
+| Variable | Default | Allowed values | Description |
+|---|---|---|---|
+| `SESSION_MAX_AGE_SECONDS` | `604800` | Seconds, at least `300` | How long a sign-in lasts. |
+
+## Related
 ~~~
+
+The other entry kinds, each as one `###` per entry:
+
+| Entry | Fields, in order |
+|---|---|
+| SQL statement | **Syntax** (a code block), **Parameters**, **Requires**, **Usage notes**, **Examples** (each with its result) |
+| Setting | One table row: **Variable**, **Default**, **Allowed values**, **Description**; grouped by area under a `##` that names where the setting is read |
+| REST endpoint | Method and path as the heading, then **Requires**, **Parameters**, **Request** (the full `curl`), **Response** (the JSON), **Errors** (codes linked to [Errors](../reference/errors.md)) |
+| Error code | **Code**, **HTTP status**, the exact **Message**, **Cause**, **What to do** |
+
+**Requires** names the permission, role or grant, as in [Who it applies to](#who-it-applies-to), or says "any member".
 
 ### Troubleshooting
 
@@ -228,13 +249,59 @@ makes.
   tables `orders` and `customers`. An example creates the tables it reads.
 - REST examples show the full `curl` — method, `Authorization` and `Content-Type` headers, body — how to get the token
   or id it uses, and the response.
+- Every example shows its output: SQL is followed by the result table, a `curl` by the JSON it returns, a `dh` command
+  by what it prints. Trim long output with `…`, never invent it.
+
+### One task, several interfaces
+
+When an action can be done in more than one interface, show each in a content tab, always in this order, leaving out
+the ones that do not apply. `content.tabs.link` keeps the reader's choice across every tab set on the page.
+
+~~~markdown
+=== "Web app"
+
+    Open **Compute** → **New compute**.
+
+=== "SQL"
+
+    ```sql
+    SELECT count(*) FROM sales.analytics.orders;
+    ```
+
+=== "dh CLI"
+
+    ```bash
+    dh query "SELECT count(*) FROM sales.analytics.orders;"
+    ```
+
+=== "REST API"
+
+    ```bash
+    curl -s -X POST "$DH/api/workspaces/analytics/queries" …
+    ```
+~~~
+
+The tab bodies are plain indented Markdown, so the assistant reads every interface in order.
 
 ### Who it applies to
 
-A how-to lists, under **Before you begin**, what it **Applies to** (catalog kind, runtime, deployment), what **You
-need** (the permission or role exactly as named in `api/src/api/services/permissions.py`) and what it is **Enabled by**
-(a setting, linked to [Configuration](../reference/configuration.md)). A concept page states the same in an
-`!!! info "Availability"` admonition right after its lead.
+A how-to lists, under **Before you begin**, what **You need** (the permission or role exactly as named in
+`api/src/api/services/permissions.py`, or the access the task takes, such as a shell on the host). Add what it
+**Applies to** (catalog kind, runtime, deployment) when that is not everything, and what it is **Enabled by** (a
+setting, linked to [Configuration](../reference/configuration.md)) when something has to be turned on.
+
+A concept page states the same in an `!!! info "Availability"` admonition right after its lead: where it is available,
+what turns it on or off, and who can use it. The two orientation pages in `getting-started/` that describe the whole
+product have none. A reference entry gives the same in its **Requires** field.
+
+`make docs-check` fails a how-to without **You need** and a concept without the admonition before its first `##`.
+
+### Related
+
+Every concept, how-to, troubleshooting and reference page ends with `## Related`: two to five links, each with a few
+words on what the reader finds there. Pick the pages a reader of this one most likely needs next — the how-to for a
+concept, the concept behind a how-to, the reference that holds the exact values. A tutorial ends with
+`## Next steps` instead. `make docs-check` enforces the section and its length.
 
 ### One home per fact
 

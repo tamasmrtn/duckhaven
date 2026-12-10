@@ -23,7 +23,9 @@
     }
   }
   </script>
-  {% if page.is_homepage %}
+  {#- Zensical defines no `page.is_homepage`, and the 404 page shares the
+      homepage's empty `page.url`, so match on the canonical URL instead. #}
+  {% if page.canonical_url == config.site_url %}
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",

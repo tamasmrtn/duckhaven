@@ -1,5 +1,7 @@
 # Development Guide
 
+Set up a local checkout of DuckHaven, run the stack and its tests, and find the make targets for each layer.
+
 ## Prerequisites
 
 - Python 3.14+

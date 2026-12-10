@@ -233,8 +233,16 @@ DOCS_RUN = uv run --no-project --with-requirements requirements-docs.txt
 docs-serve:
 	$(DOCS_RUN) zensical serve
 
+# The llmstxt plugin writes the Markdown copy of each page, and its own
+# site/llms.txt; ours, generated from the nav by `make docs-index`, replaces it.
+# Then every page llms.txt links must have a Markdown copy in the build.
 docs-build:
 	$(DOCS_RUN) zensical build --strict
+	cp docs/llms.txt site/llms.txt
+	@missing=$$(grep -oE '\]\(https://tamasmrtn\.github\.io/duckhaven/[^)]*/index\.md\)' site/llms.txt \
+	  | sed -E 's#^\]\(https://tamasmrtn\.github\.io/duckhaven/(.*)\)$$#site/\1#' \
+	  | while read -r f; do [ -f "$$f" ] || echo "$$f"; done); \
+	  [ -z "$$missing" ] || { echo "llms.txt links pages with no Markdown copy:"; echo "$$missing"; exit 1; }
 
 docs-lint:
 	@command -v vale >/dev/null || { echo "vale is not on PATH; install it from https://vale.sh/docs/install"; exit 1; }

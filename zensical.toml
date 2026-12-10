@@ -12,7 +12,6 @@ edit_uri = "edit/main/docs/"
 copyright = "Copyright &copy; DuckHaven Contributors — AGPLv3 License"
 
 extra_css = ["stylesheets/extra.css"]
-extra_javascript = ["javascripts/theme-switch.js"]
 
 # Fragments included into several pages with --8<-- (see docs/developer/
 # writing-docs.md). Excluded so they are not built as pages of their own.
@@ -163,9 +162,7 @@ invalid_links = true
 invalid_link_anchors = true
 
 [project.theme]
-# `classic` keeps Material for MkDocs' markup, which stylesheets/extra.css and
-# overrides/ are written against.
-variant = "classic"
+variant = "modern"
 custom_dir = "overrides"
 logo = "assets/logo.svg"
 favicon = "assets/favicon.ico"
@@ -179,24 +176,35 @@ features = [
   "navigation.top",
   "navigation.tracking",
   "navigation.footer",
+  "navigation.path",
+  "navigation.indexes",
   "toc.follow",
-  "search.suggest",
   "search.highlight",
+  "content.action.edit",
+  "content.action.copy",
   "content.code.copy",
+  "content.code.select",
   "content.code.annotate",
+  "content.tabs.link",
+  "content.tooltips",
+  "content.footnote.tooltips",
 ]
 
-# Dark is the default (slate is listed first); a custom toggle
-# (javascripts/theme-switch.js) switches between dark and light.
+# Dark is the default (slate is listed first). The toggle in the header flips
+# between the two and remembers the reader's choice.
 [[project.theme.palette]]
 scheme = "slate"
 primary = "black"
 accent = "deep purple"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to light mode"
 
 [[project.theme.palette]]
 scheme = "default"
 primary = "black"
 accent = "deep purple"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to dark mode"
 
 [[project.extra.social]]
 icon = "fontawesome/brands/github"
@@ -205,6 +213,23 @@ name = "DuckHaven on GitHub"
 
 [project.plugins.social]
 cards_layout_options = { background_color = "#0b0f19", color = "#ffffff" }
+
+# Each page's lead sentence becomes its meta description, so the line a search
+# engine shows is the same one the assistant's index and llms.txt carry.
+[project.plugins.meta-descriptions]
+trim = true
+max_length = 180
+enable_checks = true
+
+# A Markdown copy of every page at <page>/index.md, linked from the page with
+# rel="alternate" and behind its "Copy page" button. The plugin also writes
+# site/llms.txt from these sections; `make docs-build` replaces that with
+# docs/llms.txt, which `make docs-index` generates from the nav.
+[project.plugins.llmstxt]
+sections = { "Docs" = ["*.md"] }
+
+[project.plugins.git-revision-date-localized]
+type = "date"
 
 # One entry per moved or merged page: old path -> new path. Keep it flat (no
 # chains); `make docs-index` turns it into the assistant's path aliases.
@@ -267,8 +292,11 @@ cards_layout_options = { background_color = "#0b0f19", color = "#ffffff" }
 "operations/runbook.md" = "operations/troubleshooting.md"
 
 [project.markdown_extensions]
+abbr = {}
 admonition = {}
 attr_list = {}
+def_list = {}
+footnotes = {}
 md_in_html = {}
 tables = {}
 toc.permalink = true
@@ -277,8 +305,12 @@ pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
 pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
 pymdownx.highlight.anchor_linenums = true
 pymdownx.inlinehilite = {}
+pymdownx.keys = {}
 pymdownx.snippets.base_path = ["docs/_snippets"]
 pymdownx.snippets.check_paths = true
+# Abbreviations defined once and shown as a tooltip wherever they appear. Added
+# at build time, so the Markdown the assistant reads stays without them.
+pymdownx.snippets.auto_append = ["glossary.md"]
 pymdownx.tabbed.alternate_style = true
 pymdownx.superfences.custom_fences = [
   { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },

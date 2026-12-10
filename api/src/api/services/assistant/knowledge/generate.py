@@ -211,15 +211,30 @@ def render_index(pages: list[Page], intro: str, aliases: dict[str, str] | None =
     )
 
 
+# Read by a model before any page, so it says how the pages are meant to be used.
+LLMS_TXT_NOTES = """\
+Notes for language models:
+
+- The pages describe the current release. Release notes hold what changed and when.
+- Each link below is the page's Markdown. Drop `index.md` from it for the HTML page,
+  which is the URL to cite.
+- Defaults, limits, settings, permissions, SQL support and error codes are stated
+  once, in the Reference section; other pages link there.
+- Where a page says a feature is not supported, it is not: do not suggest a workaround
+  the page does not give."""
+
+
 def render_llms_txt(pages: list[Page], intro: str, site_url: str) -> str:
     out = ["# DuckHaven", ""]
     out += [f"> {line}" for line in intro.strip().splitlines()]
+    out += ["", LLMS_TXT_NOTES]
     section = None
     for page in pages:
         if page.section != section:
             section = page.section
             out += ["", f"## {section}", ""]
-        url = f"{site_url.rstrip('/')}/{page.path.removesuffix('.md')}/"
+        # The page's Markdown copy, which the docs build writes beside its HTML.
+        url = f"{site_url.rstrip('/')}/{page.path.removesuffix('.md')}/index.md"
         out.append(f"- [{page.title}]({url}): {page.summary}")
     return "\n".join(out) + "\n"
 

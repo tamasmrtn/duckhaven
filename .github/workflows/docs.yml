@@ -10,6 +10,7 @@ on:
       - 'zensical.toml'
       - 'overrides/**'
       - 'requirements-docs.txt'
+      - 'Makefile'
       - '.github/workflows/docs.yml'
 
 permissions:
@@ -26,13 +27,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The full history dates each page's "last update".
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-      - name: Install the docs toolchain
-        run: pip install -r requirements-docs.txt
+      - uses: astral-sh/setup-uv@v7
       - name: Build site
-        run: zensical build --strict
+        run: make docs-build
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

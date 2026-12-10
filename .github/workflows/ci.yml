@@ -47,6 +47,7 @@ jobs:
               - 'zensical.toml'
               - 'overrides/**'
               - 'requirements-docs.txt'
+              - 'Makefile'
               - '.vale.ini'
               - '.vale/**'
               - '.mdlrc'
@@ -178,6 +179,9 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The full history dates each page's "last update".
+          fetch-depth: 0
       - uses: vale-cli/vale-action@v3
         with:
           version: 3.24.0
@@ -189,11 +193,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-      - run: pip install -r requirements-docs.txt pre-commit
+      - uses: astral-sh/setup-uv@v7
+      - run: pip install pre-commit
       - name: Markdown lint
         run: pre-commit run markdownlint --all-files
       - name: Build site
-        run: zensical build --strict
+        run: make docs-build
 
   integration:
     name: Integration tests

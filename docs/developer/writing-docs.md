@@ -204,7 +204,7 @@ Find the message you see in the results pane or the API response, then follow wh
 ### The lead
 
 The first paragraph answers the page's question. Its first sentence must stand on its own in under 180 characters,
-because it becomes the page's summary for the assistant and the search snippet.
+because it becomes the page's summary for the assistant, its meta description and the search snippet.
 
 ### Current behavior only
 
@@ -258,14 +258,18 @@ Zensical expands the include when it builds the site, and the assistant expands 
 - Lines wrap at 120 characters.
 - `deploy/` files link to some anchors (`#ai-assistant`, `#cost`). Keep those headings, or pin them with `{#id}`.
 - Never edit `reference/cli.md` by hand. It is generated from the CLI's command tree in `duckhaven-clients`.
+- Abbreviations get a tooltip from `docs/_snippets/glossary.md`, which the build appends to every page. Add a line
+  there when a page uses one without spelling it out; the assistant reads the page without it.
+- Keyboard shortcuts use `++ctrl+enter++`, which renders as keys.
 
 ## Checks
 
 | Command | What it checks |
 |---|---|
 | `make docs-serve` | Serves the site locally with live reload |
+| `make docs-build` | A strict build, then installs the generated `llms.txt` and checks each page it links has a Markdown copy |
 | `make docs-lint` | [Vale](https://vale.sh/docs/install) prose rules (`.vale/styles/DuckHaven/`) and markdownlint |
-| `make docs-check` | `docs-lint`, the page-structure tests and a strict build (broken links and anchors fail) |
+| `make docs-check` | `docs-lint`, the page-structure tests and `docs-build` (broken links, broken anchors and missing meta descriptions fail) |
 | `make docs-index` | Regenerates the assistant's page index and `docs/llms.txt`; pre-commit and CI fail when they are stale |
 
 In CI, Vale reports only errors, on the lines a pull request adds, and fails the check when it finds one. Warnings and

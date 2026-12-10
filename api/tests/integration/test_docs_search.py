@@ -21,6 +21,9 @@ are what regress.
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -32,7 +35,13 @@ from api.config import settings
 from api.services.assistant.knowledge import generate, sync
 from api.services.assistant.knowledge.loader import load_index
 from api.services.assistant.knowledge.search import search_pages
-from tests.evals.metrics import load_cases, recall_at_k, reciprocal_rank, summarise
+from tests.evals.metrics import (
+    load_cases,
+    measured_against,
+    recall_at_k,
+    reciprocal_rank,
+    summarise,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -49,6 +58,8 @@ DOCS_DIR = generate._repo_root() / "docs"
 # means "look at the misses", not necessarily "retrieval regressed".
 MIN_RECALL_AT_5 = 0.70
 MIN_MRR = 0.40
+
+REPORTS_DIR = Path(__file__).resolve().parents[1] / "evals" / "reports"
 
 
 def _load_migration(path: Path):
@@ -181,6 +192,7 @@ async def test_retrieval_scores_meet_their_thresholds(corpus):
     recall: dict[str, list[float]] = {"hand": [], "auto": []}
     rr: dict[str, list[float]] = {"hand": [], "auto": []}
     misses: list[str] = []
+    per_case: list[dict] = []
 
     for case in cases:
         results = await search_pages(corpus, case.question, limit=5)
@@ -190,6 +202,17 @@ async def test_retrieval_scores_meet_their_thresholds(corpus):
         rr[case.provenance].append(reciprocal_rank(paths, case.retrieval_targets))
         if not hit:
             misses.append(f"{case.name}: wanted {case.retrieval_targets}, got {paths[:3]}")
+        per_case.append(
+            {
+                "name": case.name,
+                "provenance": case.provenance,
+                "wanted": list(case.retrieval_targets),
+                "rank": next(
+                    (i for i, p in enumerate(paths, 1) if p in case.retrieval_targets), None
+                ),
+                "got": paths,
+            }
+        )
 
     overall_recall = sum(sum(v) for v in recall.values()) / sum(len(v) for v in recall.values())
     overall_mrr = sum(sum(v) for v in rr.values()) / sum(len(v) for v in rr.values())
@@ -199,6 +222,22 @@ async def test_retrieval_scores_meet_their_thresholds(corpus):
     print(f"\nrecall@5 by provenance: {summarise(recall)}")
     print(f"MRR by provenance:      {summarise(rr)}")
     print("misses:\n  " + "\n  ".join(misses or ["none"]))
+
+    # Opt-in, for comparing two docs trees case by case: the aggregate can hold
+    # steady while one case starts missing and another starts hitting.
+    if os.getenv("EVAL_REPORT"):
+        generated_at = datetime.now(UTC).isoformat(timespec="seconds")
+        report = {
+            "generated_at": generated_at,
+            "recall_at_5": summarise(recall),
+            "mrr": summarise(rr),
+            "cases": per_case,
+        } | measured_against()
+        REPORTS_DIR.mkdir(exist_ok=True)
+        stamp = generated_at.replace(":", "").replace("-", "")
+        path = REPORTS_DIR / f"retrieval-{stamp}.json"
+        path.write_text(json.dumps(report, indent=2))
+        print(f"report: {path}")
 
     assert overall_recall >= MIN_RECALL_AT_5, f"recall@5 {overall_recall:.2f}; misses: {misses}"
     assert overall_mrr >= MIN_MRR, f"MRR {overall_mrr:.2f}"

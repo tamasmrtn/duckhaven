@@ -16,6 +16,8 @@ scoring needs a real model deciding for itself, which is tier 2 — see
 import asyncio
 import dataclasses
 import json
+import re
+import shutil
 from datetime import date
 
 import pytest
@@ -108,6 +110,23 @@ def test_summarise_reports_per_group():
 
 
 # ── The case set is well-formed ───────────────────────────────────────────────
+
+
+def test_a_report_records_the_docs_it_measured(tmp_path, monkeypatch):
+    """A before/after comparison matches reports on the docs they measured, so
+    the hash must move when a page does and stay put when nothing changed."""
+    docs = tmp_path / "docs"
+    shutil.copytree(
+        settings.assistant_docs_dir, docs, ignore=shutil.ignore_patterns("images", "assets")
+    )
+    monkeypatch.setattr(settings, "assistant_docs_dir", docs)
+    before = metrics.measured_against()
+    page = docs / load_index().pages[0].path
+    page.write_text(page.read_text() + "\nOne more sentence.\n")
+
+    assert re.fullmatch(r"[0-9a-f]{64}", before["docs_hash"])
+    assert before["git_commit"] is None or re.fullmatch(r"[0-9a-f]{40}", before["git_commit"])
+    assert metrics.measured_against()["docs_hash"] != before["docs_hash"]
 
 
 def test_the_synthesiser_excludes_only_sections_that_exist():

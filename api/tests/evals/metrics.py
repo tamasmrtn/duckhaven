@@ -9,6 +9,7 @@ request, long before a judge would notice.
 from __future__ import annotations
 
 import re
+import subprocess
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -16,8 +17,30 @@ from pathlib import Path
 import yaml
 
 from api.services.assistant.charts import title_holds_number
+from api.services.assistant.knowledge import sync
 
 CASES_PATH = Path(__file__).with_name("cases.yaml")
+
+
+def measured_against() -> dict[str, str | None]:
+    """What a report measured: the commit, and the docs as the assistant reads them.
+
+    Two reports compare only when their ``docs_hash`` differs or matches for the
+    reason you think. The commit alone cannot tell you that, since reports are
+    often made from a tree with uncommitted page edits, so the hash is the same
+    one ``sync_corpus`` keys the corpus on: the indexed pages' expanded bodies.
+    """
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=Path(__file__).parent,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except OSError, subprocess.CalledProcessError:
+        commit = None
+    return {"git_commit": commit, "docs_hash": sync._corpus()[0]}
 
 
 @dataclass(frozen=True)

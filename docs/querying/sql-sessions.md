@@ -19,7 +19,7 @@ DuckHaven API, which checks it and passes it to the agent over the agent's own o
     statements than queries do. Any workspace member can open a session.
 
 A single query that only needs its unqualified names to resolve in another schema does not need a session: send
-`catalog` and `schema` with it on [`POST /queries`](../reference/rest-api.md#submitting-a-query).
+`catalog` and `schema` with it on [`POST /queries`](../reference/rest-api/queries.md#submitting-a-query).
 
 To use sessions from a tool, see [Connect dbt](connect-dbt.md) and [Load data with dlt](load-data-with-dlt.md). The
 endpoints and fields are in the [SQL sessions API](../reference/sql-sessions-api.md).
@@ -219,4 +219,4 @@ not give transactions across agents.
 - [SQL sessions API](../reference/sql-sessions-api.md) — endpoints, fields and close reasons.
 - [Connect dbt](connect-dbt.md) and [Load data with dlt](load-data-with-dlt.md) — sessions from a tool.
 - [Query execution](query-execution.md) — the query path sessions sit beside.
-- [Configuration](../reference/configuration.md#sql-sessions) — every setting named here.
+- [Configuration](../reference/configuration/queries.md#sql-sessions) — every setting named here.

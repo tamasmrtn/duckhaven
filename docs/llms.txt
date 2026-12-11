@@ -120,9 +120,17 @@ Notes for language models:
 - [HA failover runbook](https://tamasmrtn.github.io/duckhaven/operations/ha-failover/index.md): Run three drills that prove the highly-available control plane survives losing its Postgres primary or an API replica, and never runs background work twice.
 - [Troubleshoot the deployment](https://tamasmrtn.github.io/duckhaven/operations/troubleshooting/index.md): Find what you see on the control-plane host, behind your proxy or on the network, then follow what to do.
 
+## Configuration
+
+- [Configuration reference](https://tamasmrtn.github.io/duckhaven/reference/configuration/index.md): Every DuckHaven setting is an environment variable, listed with its default and what it changes on the page for its area.
+- [Core](https://tamasmrtn.github.io/duckhaven/reference/configuration/core/index.md): Settings for the control plane itself: images, secrets, its database, Polaris, the bundled object store, browser security, sign-in, the audit log, high availability and telemetry.
+- [Catalogs & storage](https://tamasmrtn.github.io/duckhaven/reference/configuration/data/index.md): Settings for DuckLake catalogs, the system catalog, the maintenance advisor, lineage ageing and catalog storage migrations.
+- [Queries](https://tamasmrtn.github.io/duckhaven/reference/configuration/queries/index.md): Settings for SQL sessions, the result cache, the scheduler and how a dashboard's queries reach an agent.
+- [Compute](https://tamasmrtn.github.io/duckhaven/reference/configuration/compute/index.md): Settings for the agent image each runtime runs, and for elastic compute on a Docker host or in Azure Container Instances.
+- [AI assistant & MCP](https://tamasmrtn.github.io/duckhaven/reference/configuration/ai/index.md): Settings for the AI assistant's model and limits, and for the MCP server that lets an external AI agent work with DuckHaven.
+
 ## Reference
 
-- [Configuration](https://tamasmrtn.github.io/duckhaven/reference/configuration/index.md): Every DuckHaven environment variable, with its default and what it changes.
 - [Metrics](https://tamasmrtn.github.io/duckhaven/reference/metrics/index.md): Every Prometheus metric the API serves at GET /api/metrics.
 - [SQL support](https://tamasmrtn.github.io/duckhaven/reference/sql-support/index.md): DuckHaven runs DuckDB SQL, checked against an allowlist before an agent runs it; statements such as ATTACH, INSTALL and SET are rejected.
 - [Dashboard files](https://tamasmrtn.github.io/duckhaven/reference/dashboard-spec/index.md): A dashboard is one YAML file, <name>.dashboard.yml, that lists parameters and rows of widgets.
@@ -135,7 +143,18 @@ Notes for language models:
 - [Operations tables](https://tamasmrtn.github.io/duckhaven/reference/system-catalog-operations/index.md): Every column of the duckhaven tables of queries, SQL sessions, schedules, compute, storage and the assistant: the query, jobs, compute, storage and ai schemas.
 - [Agent configuration](https://tamasmrtn.github.io/duckhaven/reference/agent-configuration/index.md): Every environment variable an agent reads; an agent needs only CONTROL_PLANE_URL and BOOTSTRAP_TOKEN.
 - [CLI reference](https://tamasmrtn.github.io/duckhaven/reference/cli/index.md): Every dh command, its summary and its flags.
+
+## REST API
+
 - [REST API](https://tamasmrtn.github.io/duckhaven/reference/rest-api/index.md): DuckHaven's REST API, under /api, does everything the web UI does, so any task can be scripted with a token.
+- [Queries](https://tamasmrtn.github.io/duckhaven/reference/rest-api/queries/index.md): Endpoints that run a query, describe it, read its results as JSON, Arrow or Parquet, list query history and save queries.
+- [Workspace content](https://tamasmrtn.github.io/duckhaven/reference/rest-api/workspace/index.md): Endpoints for a workspace's metadata tree, your worksheets, finding things by name, and semantic models.
+- [Dashboards](https://tamasmrtn.github.io/duckhaven/reference/rest-api/dashboards/index.md): Endpoints that store dashboard files, edit and publish drafts, apply a file from git, preview a file and propose changes.
+- [Dashboard runs](https://tamasmrtn.github.io/duckhaven/reference/rest-api/dashboard-runs/index.md): Running a dashboard executes each of its data widgets as you and streams every widget's result back as a server-sent event.
+- [Lineage, migrations & agents](https://tamasmrtn.github.io/duckhaven/reference/rest-api/lineage-and-agents/index.md): Endpoints for a table's lineage graph and lineage import, moving a catalog to another storage backend, and per-agent access and monitoring.
+
+## Reference
+
 - [SQL sessions API](https://tamasmrtn.github.io/duckhaven/reference/sql-sessions-api/index.md): The endpoints a driver uses to open a SQL session, run statements in it, stage files and close it.
 - [API versions](https://tamasmrtn.github.io/duckhaven/reference/api-versions/index.md): GET /api/version reports api_version, an integer that changes only when a change breaks existing API clients.
 - [Errors](https://tamasmrtn.github.io/duckhaven/reference/errors/index.md): Every API error has an HTTP status and a stable error code; this page lists each code, what causes it and what to do.

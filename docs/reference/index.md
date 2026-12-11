@@ -16,7 +16,12 @@ metrics and system tables.
 <!-- vale off -->
 | Page | What it covers |
 |---|---|
-| [Configuration](configuration.md) | Every DuckHaven environment variable, with its default and what it changes. |
+| [Configuration reference](configuration.md) | Every DuckHaven setting is an environment variable, listed with its default and what it changes on the page for its area. |
+| [Core](configuration/core.md) | Settings for the control plane itself: images, secrets, its database, Polaris, the bundled object store, browser security, sign-in, the audit log, high availability and telemetry. |
+| [Catalogs & storage](configuration/data.md) | Settings for DuckLake catalogs, the system catalog, the maintenance advisor, lineage ageing and catalog storage migrations. |
+| [Queries](configuration/queries.md) | Settings for SQL sessions, the result cache, the scheduler and how a dashboard's queries reach an agent. |
+| [Compute](configuration/compute.md) | Settings for the agent image each runtime runs, and for elastic compute on a Docker host or in Azure Container Instances. |
+| [AI assistant & MCP](configuration/ai.md) | Settings for the AI assistant's model and limits, and for the MCP server that lets an external AI agent work with DuckHaven. |
 | [Metrics](metrics.md) | Every Prometheus metric the API serves at GET /api/metrics. |
 | [SQL support](sql-support.md) | DuckHaven runs DuckDB SQL, checked against an allowlist before an agent runs it; statements such as ATTACH, INSTALL and SET are rejected. |
 | [Dashboard files](dashboard-spec.md) | A dashboard is one YAML file, &lt;name&gt;.dashboard.yml, that lists parameters and rows of widgets. |
@@ -30,6 +35,11 @@ metrics and system tables.
 | [Agent configuration](agent-configuration.md) | Every environment variable an agent reads; an agent needs only CONTROL_PLANE_URL and BOOTSTRAP_TOKEN. |
 | [CLI reference](cli.md) | Every dh command, its summary and its flags. |
 | [REST API](rest-api.md) | DuckHaven's REST API, under /api, does everything the web UI does, so any task can be scripted with a token. |
+| [Queries](rest-api/queries.md) | Endpoints that run a query, describe it, read its results as JSON, Arrow or Parquet, list query history and save queries. |
+| [Workspace content](rest-api/workspace.md) | Endpoints for a workspace's metadata tree, your worksheets, finding things by name, and semantic models. |
+| [Dashboards](rest-api/dashboards.md) | Endpoints that store dashboard files, edit and publish drafts, apply a file from git, preview a file and propose changes. |
+| [Dashboard runs](rest-api/dashboard-runs.md) | Running a dashboard executes each of its data widgets as you and streams every widget's result back as a server-sent event. |
+| [Lineage, migrations & agents](rest-api/lineage-and-agents.md) | Endpoints for a table's lineage graph and lineage import, moving a catalog to another storage backend, and per-agent access and monitoring. |
 | [SQL sessions API](sql-sessions-api.md) | The endpoints a driver uses to open a SQL session, run statements in it, stage files and close it. |
 | [API versions](api-versions.md) | GET /api/version reports api_version, an integer that changes only when a change breaks existing API clients. |
 | [Errors](errors.md) | Every API error has an HTTP status and a stable error code; this page lists each code, what causes it and what to do. |

@@ -23,7 +23,7 @@ directory is unreachable.
 ## Configure DuckHaven
 
 Set these in the Compose `.env` (full list in the
-[configuration reference](../reference/configuration.md#identity-sso)):
+[configuration reference](../reference/configuration/core.md#identity-sso)):
 
 ```bash
 LDAP_ENABLED=true

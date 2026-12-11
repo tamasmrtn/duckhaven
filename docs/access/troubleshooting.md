@@ -25,7 +25,7 @@ and lives in the `api_data` volume, so a replaced container or a lost volume tak
 
 **What to do.** On a stack with no data you want to keep, run `docker compose down -v` and start it again to get a new
 token. Where the API's filesystem is not persistent, set `SETUP_TOKEN` in `.env` to a value of your own (see
-[Configuration](../reference/configuration.md#control-plane-compose-env)).
+[Configuration](../reference/configuration/core.md#control-plane-compose-env)).
 
 ## "Setup already complete: an admin user exists."
 

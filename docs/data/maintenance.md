@@ -7,9 +7,9 @@ type: concept
 The maintenance advisor scans every table, scores its health, and recommends compaction, snapshot expiry and cleanup;
 for DuckLake tables it can also run them.
 
-Tables accumulate snapshots, small files and orphaned data as they are written. The advisor is a background loop in
-the control plane that scans every table in every catalog of both [kinds](catalogs.md#catalog-kinds), configured in
-**Admin → Maintenance** and switched on by an [environment flag](../reference/configuration.md#maintenance-advisor).
+Tables accumulate snapshots, small files and orphaned data as they are written. The advisor is a background loop in the
+control plane that scans every table in every catalog of both [kinds](catalogs.md#catalog-kinds), configured in **Admin
+→ Maintenance** and switched on by an [environment flag](../reference/configuration/data.md#maintenance-advisor).
 
 !!! info "Availability"
     Every deployment. Any member sees a workspace's **Lakehouse Health**; changing the policy needs
@@ -146,7 +146,7 @@ An **Advanced** section (collapsed by default) exposes the resolved threshold va
 Balanced defaults: 256 MB target file size, small-file ratio warns above 30%, 7-day snapshot retention, orphan share
 warns above 5% of data, daily scan with the orphan/storage tier weekly.
 
-See the [configuration reference](../reference/configuration.md#maintenance-advisor) for the scanner environment
+See the [configuration reference](../reference/configuration/data.md#maintenance-advisor) for the scanner environment
 variables.
 
 ## Limitations
@@ -199,4 +199,4 @@ A workable cadence for a mid-sized deployment:
 
 - [Tables & Iceberg](tables.md) — snapshots, data files, and metadata.
 - [Metadata](../metadata/table-metadata.md) — the per-table facts the advisor builds on.
-- [Configuration](../reference/configuration.md#maintenance-advisor) — scanner environment variables.
+- [Configuration](../reference/configuration/data.md#maintenance-advisor) — scanner environment variables.

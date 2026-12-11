@@ -219,7 +219,7 @@ type; for these types the JSON value is a string or another encoding:
 
 Nested types (`LIST`, `STRUCT`, `MAP`, `ARRAY`) arrive as JSON arrays and objects, with the same rules for each element.
 A fixed-size `INTEGER[2]` is reported as `INTEGER[2]` but arrives as an ordinary JSON array. To convert a string value
-back to a number, read its column's type in `column_schema`; see [Result values](rest-api.md#result-values).
+back to a number, read its column's type in `column_schema`; see [Result values](rest-api/queries.md#result-values).
 
 !!! warning "`information_schema.columns` does not work for Iceberg tables"
     For a table in an Iceberg catalog, `information_schema.columns`, `duckdb_columns()`, and the `column_names` and

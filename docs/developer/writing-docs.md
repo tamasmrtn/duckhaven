@@ -314,7 +314,8 @@ The tab bodies are plain indented Markdown, so the assistant reads every interfa
 A how-to lists, under **Before you begin**, what **You need** (the permission or role exactly as named in
 `api/src/api/services/permissions.py`, or the access the task takes, such as a shell on the host). Add what it
 **Applies to** (catalog kind, runtime, deployment) when that is not everything, and what it is **Enabled by** (a
-setting, linked to [Configuration](../reference/configuration.md)) when something has to be turned on.
+setting, linked to its row on the [Configuration](../reference/configuration.md) page for its area) when something has
+to be turned on.
 
 A concept page states the same in an `!!! info "Availability"` admonition right after its lead: where it is available,
 what turns it on or off, and who can use it. The two orientation pages in `getting-started/` that describe the whole

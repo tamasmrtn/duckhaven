@@ -91,7 +91,7 @@ server, with each match opened out. See [Manage catalogs](../data/manage-catalog
 - Each tab shows its own last result. After a reload it comes back for 24 hours, while the agent keeps it.
 - *From an earlier version of this query* means you have edited the SQL since it ran.
 - **Copy** and **Download CSV** take the rows loaded so far. For a whole large result, read it as Parquet or Arrow
-  through the [REST API](../reference/rest-api.md#whole-results-as-arrow-or-parquet).
+  through the [REST API](../reference/rest-api/queries.md#whole-results-as-arrow-or-parquet).
 - To work with results in pandas, Polars or marimo, query from Python; see
   [Use Python data tools](use-python-data-tools.md).
 - The **Profile** tab shows how the query ran; see [Read query profiles](query-profiles.md).

@@ -83,7 +83,7 @@ readers, every browser included: it holds integers exactly only up to 2^53, and 
 The rule follows the column's type, not the value, everywhere rows appear: `GET /api/queries/{query_id}/rows`, a SQL
 statement's `first_page`, and table samples. It applies inside lists, structs and maps too. `count(*)` and `sum()` over
 integers return `BIGINT` or `HUGEINT`, so their results are strings. See
-[Result values](rest-api.md#result-values) for how to read them.
+[Result values](rest-api/queries.md#result-values) for how to read them.
 
 **Upgrade the clients first.** `duckhaven-sql-connector` 0.8.0 reads versions 2 and 3 the same way, so upgrade it
 before the server. `dbt-duckhaven` and `dlt-duckhaven` read results through it:
@@ -151,11 +151,11 @@ These request fields are optional. A server without them ignores the field, so a
 | `wait_timeout_s` | `POST …/queries`, `GET /api/queries/{query_id}` | Hold the response until the query finishes |
 | `wait_timeout_s`, `on_wait_timeout` | `POST …/sql/sessions` | [Wait for compute](sql-sessions-api.md#waiting-for-compute) |
 | `wait_timeout_s`, `first_page_limit`, `inline_format` | `POST …/statements` | [One-call statements](sql-sessions-api.md#waiting-for-a-statement) |
-| `parameters` | `POST …/queries`, `POST …/statements` | [Placeholders](rest-api.md#query-parameters). A server without it fails the statement for missing values |
+| `parameters` | `POST …/queries`, `POST …/statements` | [Placeholders](rest-api/queries.md#query-parameters). A server without it fails the statement for missing values |
 | `tags` | `POST …/queries`, `POST …/statements` | [Labels on the run](rest-api.md#client-and-tags) |
-| `use_cache` | `POST …/queries`, sessions, statements | Skip the [result cache](rest-api.md#result-cache-fields) |
-| `id` | `POST …/queries`, `POST …/statements` | [Choose the run's id](rest-api.md#submitting-a-query). A server without it picks its own, so use the `id` in the response |
-| `schema` | `POST …/queries` | [Resolve unqualified names in that schema](rest-api.md#submitting-a-query). A server without it resolves them in `analytics`, so send it only when `features` lists `query_schema` |
+| `use_cache` | `POST …/queries`, sessions, statements | Skip the [result cache](rest-api/queries.md#result-cache-fields) |
+| `id` | `POST …/queries`, `POST …/statements` | [Choose the run's id](rest-api/queries.md#submitting-a-query). A server without it picks its own, so use the `id` in the response |
+| `schema` | `POST …/queries` | [Resolve unqualified names in that schema](rest-api/queries.md#submitting-a-query). A server without it resolves them in `analytics`, so send it only when `features` lists `query_schema` |
 
 A **202** from `POST …/sql/sessions`, or a **200** from `POST …/queries`, is itself the sign that the server supports
 the matching field.

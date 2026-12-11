@@ -74,8 +74,8 @@ The profile applies per agent and can be changed while it runs, with a
 
 A reservation has two parts, and they answer different questions.
 
-**Required memory** is what the query must have in order to finish — the estimate above, snapped to a bucket. It is
-what the admission gate blocks on, and it is never taken away once granted. The sum of every running query's required
+**Required memory** is what the query must have to finish — the estimate above, snapped to a bucket. It is what the
+admission gate blocks on, and it is never taken away once granted. The sum of every running query's required
 memory always stays inside the agent's budget; that is the guarantee that stops the agent being OOM-killed.
 
 Required memory is **capped** (`SESSION_MAX_BUCKET_FRACTION`, a third of the budget by default), and the cap is about
@@ -235,7 +235,7 @@ Arrow stream or as the Parquet file itself instead of JSON pages (see
 execution profile — see [Read query profiles](query-profiles.md). Queries can be cancelled mid-flight, and a
 wall-clock timeout is enforced agent-side.
 
-[whole-results]: ../reference/rest-api.md#whole-results-as-arrow-or-parquet
+[whole-results]: ../reference/rest-api/queries.md#whole-results-as-arrow-or-parquet
 
 ### Column types
 
@@ -266,7 +266,7 @@ does not.
 !!! note "Exact values in JSON"
     Row values are JSON, so a `DECIMAL`, `BIGINT`, `UBIGINT`, `HUGEINT` or `UHUGEINT` value is sent as a string: a JSON
     number cannot hold them exactly. Read the column's `column_schema` type to convert it, as described in
-    [Result values](../reference/rest-api.md#result-values). `column_schema` is `null` for
+    [Result values](../reference/rest-api/queries.md#result-values). `column_schema` is `null` for
     statements that produce no result grid (DDL and DML), and when the agent did not report the types.
 
 ## Related

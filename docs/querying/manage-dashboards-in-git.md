@@ -63,8 +63,8 @@ dh dashboard preview dashboards/refunds.dashboard.yml --open
 
 ## Apply the files from CI
 
-`dh dashboard apply` [applies each file](../reference/rest-api.md#applying-a-file-from-git) as the dashboard it is
-named after. `--source-id` records the repository and `--source-ref` the commit. It applies every file and reports
+`dh dashboard apply` [applies each file](../reference/rest-api/dashboards.md#applying-a-file-from-git) as the dashboard
+it is named after. `--source-id` records the repository and `--source-ref` the commit. It applies every file and reports
 every one that fails, not only the first, then exits with the first failure's status.
 
 The workflow runs it twice. On a pull request it makes a dry run with `--publish`, which checks each file as
@@ -198,9 +198,9 @@ writers edit it in DuckHaven again. Delete its file from the repository too, or 
 
 ## Without dh
 
-Each command is a call to the [REST API](../reference/rest-api.md#applying-a-file-from-git), which any HTTP client can
-make: `dh dashboard apply` sends each file with `PUT …/dashboards/{dashboard}/source`, and its flags are that route's
-query parameters, such as `dry_run=true&publish=true`.
+Each command is a call to the [REST API](../reference/rest-api/dashboards.md#applying-a-file-from-git), which any HTTP
+client can make: `dh dashboard apply` sends each file with `PUT …/dashboards/{dashboard}/source`, and its flags are that
+route's query parameters, such as `dry_run=true&publish=true`.
 
 ## If it goes wrong
 

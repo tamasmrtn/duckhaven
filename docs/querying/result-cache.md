@@ -129,7 +129,7 @@ lives longer than `RESULT_CACHE_MAX_AGE_HOURS` (7 days). Space for small results
 when it runs out, the entries least worth keeping go first — those that took little time to compute, are rarely hit,
 and are large — and an entry younger than `RESULT_CACHE_MIN_LEASE_S` is never evicted before it has had the chance to
 be hit. On the agent, retained files are bounded by `RESULT_CACHE_MAX_BYTES`. See
-[Configuration](../reference/configuration.md#result-cache).
+[Configuration](../reference/configuration/queries.md#result-cache).
 
 ## Seeing what the cache did
 
@@ -166,4 +166,4 @@ Turn it off when measuring query performance: a benchmark that repeats its queri
 - [Query execution](query-execution.md) — what happens when a query is not answered from the cache.
 - [SQL sessions](sql-sessions.md) — the persistent-connection path.
 - [Permissions](../access/how-access-works.md) — the grants every hit is checked against.
-- [Configuration](../reference/configuration.md#result-cache) — every setting named here.
+- [Configuration](../reference/configuration/queries.md#result-cache) — every setting named here.

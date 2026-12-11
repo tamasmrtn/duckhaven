@@ -105,7 +105,7 @@ including scheduled runs.
 Browse the catalog tree, or call the REST catalog endpoints, to see what exists, and use
 `DESCRIBE ⟨catalog⟩.⟨schema⟩.⟨table⟩` for a table's columns. Both are filtered by your grants, and `DESCRIBE` needs only
 the `metadata` tier. A tool can fetch all of it at once from the
-[workspace metadata report](../reference/rest-api.md#workspace-metadata), which applies the same filter.
+[workspace metadata report](../reference/rest-api/workspace.md#workspace-metadata), which applies the same filter.
 `DESCRIBE PIVOT …` is the exception: a pivot names its columns after values it reads, so it needs `reader`.
 
 In SQL, [`duckhaven.info_schema`](../querying/system-catalog.md#what-info_schema-shows) lists the schemas, tables and

@@ -83,13 +83,13 @@ Each message has an entry in [Troubleshoot sign-in and access](../access/trouble
 |---|---|---|
 | `sql_not_allowed` | 422 | The statement type is not allowed, such as `ATTACH`, `INSTALL` or `SET`, or the statement reads a file by a filesystem path. See [SQL support](sql-support.md). |
 | `statement_not_allowed` | 422 | The same check in a [SQL session](../querying/sql-sessions.md), which allows a few more statements. |
-| `invalid_parameters` | 422 | The [query parameters](sql-support.md#query-parameters) do not fit the placeholders, or a [dashboard run](rest-api.md#running-a-dashboard)'s value does not fit its parameter; `details.parameter` names it. |
+| `invalid_parameters` | 422 | The [query parameters](sql-support.md#query-parameters) do not fit the placeholders, or a [dashboard run](rest-api/dashboard-runs.md#running-a-dashboard)'s value does not fit its parameter; `details.parameter` names it. |
 | `query_id_conflict` | 409 | `A query with id ⟨id⟩ already exists.` The `id` you chose names an earlier run. Ids are unique across the server, and every attempt the server records spends its id, including one it answered with an error such as a 503, so retry an error with a new UUID. After a submit whose answer was lost, a 409 means that submit was recorded: if it was yours, read it with `GET /api/queries/{query_id}`. |
 | `agent_required` | 422 | `agent_id is required`: no agent is connected, elastic compute is off, and the workspace has no default compute. Start an agent, name one, or set a default compute. |
 | `approval_not_pending` | 409 | `Nothing is waiting on that approval.` The [assistant](../ai/use-the-assistant.md#approving-a-write) has no write waiting under that `tool_call_id`: it was answered already, or the conversation has moved on. The first answer stands; read the conversation to see what happened. |
 | `catalog_read_only` | 409 | A [storage migration](../data/migrate-catalog-storage.md) is running, so writes are refused. Reads still work. |
-| `not_describable` | 422 | [Describe](rest-api.md#describing-a-query) cannot type this statement: several statements, a `DESCRIBE`/`SHOW`/`PRAGMA`, or SQL that does not bind. |
-| `too_many_tables` | 422 | The [metadata report](rest-api.md#workspace-metadata) with columns matched more than 1,000 tables. Narrow it with `catalog`, `schema` or `table`. |
+| `not_describable` | 422 | [Describe](rest-api/queries.md#describing-a-query) cannot type this statement: several statements, a `DESCRIBE`/`SHOW`/`PRAGMA`, or SQL that does not bind. |
+| `too_many_tables` | 422 | The [metadata report](rest-api/workspace.md#workspace-metadata) with columns matched more than 1,000 tables. Narrow it with `catalog`, `schema` or `table`. |
 | `invalid_cursor` | 422 | `Malformed cursor.` Send back the cursor exactly as you received it. |
 | `stale_cursor` | 422 | `The row this cursor points at no longer exists. Start again.` Page again from the start. |
 | `system_catalog_unavailable` | 422 | The query reads the [system catalog](../querying/system-catalog.md), and this deployment cannot serve it: it is turned off, or its database cannot be reached. See [Enable the system catalog database](../deployment/system-catalog.md#if-it-goes-wrong). |
@@ -141,10 +141,10 @@ Each message has an entry in [Troubleshoot sign-in and access](../access/trouble
 | `dashboard_conflict` | 409 | The dashboard changed since your `base_version`. `details.current` has the latest draft. |
 | `dashboard_name_taken` | 409 | Another dashboard in the workspace has that name. Choose another `name` in the file. When you apply a file from git over a dashboard made in DuckHaven, apply it with `adopt=true` to manage that dashboard from git. |
 | `managed_dashboard` | 409 | The dashboard is managed in git. Change its file there and apply it again. |
-| `source_changed` | 409 | The dashboard is not the one you [applied the file](rest-api.md#applying-a-file-from-git) against. Its newest file's hash, in `details.current_hash`, is not your `expected_hash`, or another `source_id` manages it. Check what changed, or apply with `force=true` to replace it. |
+| `source_changed` | 409 | The dashboard is not the one you [applied the file](rest-api/dashboards.md#applying-a-file-from-git) against. Its newest file's hash, in `details.current_hash`, is not your `expected_hash`, or another `source_id` manages it. Check what changed, or apply with `force=true` to replace it. |
 | `dashboard_unpublished` | 409 | The dashboard was never published, so its draft is all there is. Delete the dashboard instead of discarding the draft. |
-| `unknown_widget` | 422 | A [dashboard run](rest-api.md#running-a-dashboard) named a widget the dashboard has no data widget for. |
-| `invalid_proposal` | 422 | An operation in a [dashboard proposal](rest-api.md#proposing-changes-to-a-dashboard) cannot apply to the file, such as one naming a widget it does not have, or the operations change nothing. The message names the operation, and `details.operation` is its index, from 0. |
+| `unknown_widget` | 422 | A [dashboard run](rest-api/dashboard-runs.md#running-a-dashboard) named a widget the dashboard has no data widget for. |
+| `invalid_proposal` | 422 | An operation in a [dashboard proposal](rest-api/dashboards.md#proposing-changes-to-a-dashboard) cannot apply to the file, such as one naming a widget it does not have, or the operations change nothing. The message names the operation, and `details.operation` is its index, from 0. |
 | `proposal_decided` | 409 | The dashboard proposal was accepted or discarded already. |
 | `proposal_expired` | 410 | The dashboard proposal expired a day after it was made. Ask for the change again. |
 | `proposal_stale` | 409 | The dashboard changed after the proposal was made, so accepting it would undo that change. `details.current` has the current draft. Ask for the change again. |

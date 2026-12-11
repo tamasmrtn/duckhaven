@@ -10,7 +10,7 @@ each widget reads, where the queries run, and what the [result cache](result-cac
 
 !!! info "Availability"
     Every deployment. A `writer` drafts dashboards and an `owner` publishes them, in the web app under **Dashboards**,
-    the [REST API](../reference/rest-api.md#dashboards), or [from git](manage-dashboards-in-git.md).
+    the [REST API](../reference/rest-api/dashboards.md#dashboards), or [from git](manage-dashboards-in-git.md).
 
 ## Every widget runs as the viewer
 
@@ -51,7 +51,7 @@ each query its own connection and catalog attach. A view sends its queries in as
 at most `DASHBOARD_BATCH_MAX_QUERIES` (20), and past that up to `DASHBOARD_MAX_INFLIGHT` (4) batches run side by side.
 Opening a connection costs the agent more CPU than a typical widget's query, so for a dashboard of small reads one
 batch serves a view sooner than several, and an agent serves about twice as many views. An older agent gets the queries
-one at a time, at most 4 of them running at once. See [Configuration](../reference/configuration.md#dashboards).
+one at a time, at most 4 of them running at once. See [Configuration](../reference/configuration/queries.md#dashboards).
 
 A read that leaves its connection unusable fails, and the agent skips the reads after it in that batch with
 `batch_aborted`. The view sends each skipped read once more, on its own, as a new query. History keeps the skipped run
@@ -95,7 +95,8 @@ Each widget comes back with its rows and with what a reader needs to trust them:
   follows the metric's `polarity`.
 - **Where it came from:** whether the cache answered, the SQL that ran, and the query's id in History.
 
-The event stream itself is described in the [REST API reference](../reference/rest-api.md#running-a-dashboard).
+The event stream itself is described in the [REST API
+reference](../reference/rest-api/dashboard-runs.md#running-a-dashboard).
 
 ## Filtering a dashboard in the app
 
@@ -228,10 +229,11 @@ yours over it. Leaving the editor with unsaved changes asks first.
 ## Trying out a file before saving it
 
 A writer can run a dashboard file without saving it, as a
-[preview](../reference/rest-api.md#previewing-a-dashboard-file); the editor's preview is one. A preview runs as the
-person who made it, exactly as a dashboard would, so it shows the numbers that person would see, not what its eventual
-viewers will. Only they can see it. They replace its file as they edit it, and it expires two hours after it was last
-changed or run. An AI agent connected over [MCP](../ai/mcp-server.md#dashboards) can preview a file the same way.
+[preview](../reference/rest-api/dashboards.md#previewing-a-dashboard-file); the editor's preview is one. A preview runs
+as the person who made it, exactly as a dashboard would, so it shows the numbers that person would see, not what its
+eventual viewers will. Only they can see it. They replace its file as they edit it, and it expires two hours after it
+was last changed or run. An AI agent connected over [MCP](../ai/mcp-server.md#dashboards) can preview a file the same
+way.
 
 The web app shows a preview on a page of its own, at `/{workspace}/dashboard-previews/{id}`, for a tool that sends the
 file from where it is edited. The page runs the file as you and follows it: a couple of seconds after the preview's
@@ -279,7 +281,7 @@ dimension, is refused, and the refusal names the dashboards. Change them first, 
 ## Related
 
 - [Dashboard files](../reference/dashboard-spec.md): the file format.
-- [REST API](../reference/rest-api.md#dashboards): storing, publishing and running dashboards.
+- [REST API](../reference/rest-api/dashboards.md#dashboards): storing, publishing and running dashboards.
 - [Result cache](result-cache.md): when a repeated query is answered without running.
 - [Query execution](query-execution.md#batches-of-reads): how an agent runs a batch.
 - [AI data assistant](../ai/assistant.md#dashboards-and-charts): asking about a number on a dashboard.

@@ -376,9 +376,35 @@ pages:
   summary: Find what you see on the control-plane host, behind your proxy or on the network, then
     follow what to do.
 - path: reference/configuration.md
-  title: Configuration
-  section: Reference
-  summary: Every DuckHaven environment variable, with its default and what it changes.
+  title: Configuration reference
+  section: Configuration
+  summary: Every DuckHaven setting is an environment variable, listed with its default and what it
+    changes on the page for its area.
+- path: reference/configuration/core.md
+  title: Core
+  section: Configuration
+  summary: 'Settings for the control plane itself: images, secrets, its database, Polaris, the bundled
+    object store, browser security, sign-in, the audit log, high availability and telemetry.'
+- path: reference/configuration/data.md
+  title: Catalogs & storage
+  section: Configuration
+  summary: Settings for DuckLake catalogs, the system catalog, the maintenance advisor, lineage ageing
+    and catalog storage migrations.
+- path: reference/configuration/queries.md
+  title: Queries
+  section: Configuration
+  summary: Settings for SQL sessions, the result cache, the scheduler and how a dashboard's queries
+    reach an agent.
+- path: reference/configuration/compute.md
+  title: Compute
+  section: Configuration
+  summary: Settings for the agent image each runtime runs, and for elastic compute on a Docker host
+    or in Azure Container Instances.
+- path: reference/configuration/ai.md
+  title: AI assistant & MCP
+  section: Configuration
+  summary: Settings for the AI assistant's model and limits, and for the MCP server that lets an external
+    AI agent work with DuckHaven.
 - path: reference/metrics.md
   title: Metrics
   section: Reference
@@ -436,9 +462,34 @@ pages:
   summary: Every dh command, its summary and its flags.
 - path: reference/rest-api.md
   title: REST API
-  section: Reference
+  section: REST API
   summary: DuckHaven's REST API, under /api, does everything the web UI does, so any task can be scripted
     with a token.
+- path: reference/rest-api/queries.md
+  title: Queries
+  section: REST API
+  summary: Endpoints that run a query, describe it, read its results as JSON, Arrow or Parquet, list
+    query history and save queries.
+- path: reference/rest-api/workspace.md
+  title: Workspace content
+  section: REST API
+  summary: Endpoints for a workspace's metadata tree, your worksheets, finding things by name, and
+    semantic models.
+- path: reference/rest-api/dashboards.md
+  title: Dashboards
+  section: REST API
+  summary: Endpoints that store dashboard files, edit and publish drafts, apply a file from git, preview
+    a file and propose changes.
+- path: reference/rest-api/dashboard-runs.md
+  title: Dashboard runs
+  section: REST API
+  summary: Running a dashboard executes each of its data widgets as you and streams every widget's
+    result back as a server-sent event.
+- path: reference/rest-api/lineage-and-agents.md
+  title: Lineage, migrations & agents
+  section: REST API
+  summary: Endpoints for a table's lineage graph and lineage import, moving a catalog to another storage
+    backend, and per-agent access and monitoring.
 - path: reference/sql-sessions-api.md
   title: SQL sessions API
   section: Reference

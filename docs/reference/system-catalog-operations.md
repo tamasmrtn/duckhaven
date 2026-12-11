@@ -22,7 +22,7 @@ reads and maintenance checks, are left out, and so are results and profiles.
 | `agent_id`, `agent_name` | `UUID`, `VARCHAR` | The agent that ran it |
 | `runtime_id` | `VARCHAR` | The agent's [runtime](../compute/runtimes.md) |
 | `origin` | `VARCHAR` | The kind of run: empty for a worksheet or API call, or one such as `scheduled`, `session` or `dashboard` |
-| `statement_type` | `VARCHAR` | As in the [query history filters](rest-api.md#query-history): `select`, `insert`, …, `other`, or empty when it did not parse |
+| `statement_type` | `VARCHAR` | As in the [query history filters](rest-api/queries.md#query-history): `select`, `insert`, …, `other`, or empty when it did not parse |
 | `status` | `VARCHAR` | `done`, `failed` or `cancelled` |
 | `error` | `VARCHAR` | Why it failed |
 | `sql` | `VARCHAR` | The SQL as submitted |

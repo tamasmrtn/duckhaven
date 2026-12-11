@@ -142,7 +142,7 @@ read the rows should send `first_page_limit: 0`, which keeps the response small.
 
 With `inline_format: "arrow"`, a result of at most `SQL_STATEMENT_INLINE_ARROW_MAX_BYTES` (256 KiB), both as a file and
 as an Arrow stream, arrives as `inline_arrow`: a base64-encoded
-[Arrow IPC stream](rest-api.md#whole-results-as-arrow-or-parquet), with `first_page_limit` ignored. Otherwise
+[Arrow IPC stream](rest-api/queries.md#whole-results-as-arrow-or-parquet), with `first_page_limit` ignored. Otherwise
 `inline_arrow` is `null`, and the client reads `GET /api/queries/{query_id}/result`: for a larger result, one that could
 not be read, or one whose statement outlasted the wait. `duckhaven-sql-connector` uses this when pyarrow is installed.
 
@@ -225,4 +225,4 @@ answers **409** `session_not_open` with `session is closed`. Closing another mem
 - [SQL sessions](../querying/sql-sessions.md) — the concept.
 - [SQL support](sql-support.md) — the statements a session may run.
 - [Errors](errors.md) — `session_not_open`, `compute_starting`, `statement_not_allowed` and others.
-- [Configuration](configuration.md#sql-sessions) — the settings named here.
+- [Configuration](configuration/queries.md#sql-sessions) — the settings named here.

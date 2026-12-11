@@ -23,13 +23,14 @@ from api.services.assistant.knowledge import generate
 REPO_ROOT = generate._repo_root()
 DOCS_DIR = REPO_ROOT / "docs"
 
-DOC_TYPES = frozenset({"tutorial", "how-to", "concept", "reference", "troubleshooting"})
+DOC_TYPES = frozenset({"tutorial", "how-to", "concept", "reference", "troubleshooting", "overview"})
 REQUIRED_H2 = {
     "tutorial": ("Before you begin", "Next steps"),
     "how-to": ("Before you begin", "If it goes wrong", "Related"),
     "concept": ("Related",),
     "reference": ("Related",),
     "troubleshooting": ("Related",),
+    "overview": ("In this section",),
 }
 # A Related block is a short list of where to go next, not a second table of contents.
 RELATED_LINKS = (2, 5)
@@ -150,7 +151,8 @@ def problems(text: str, path: str = "") -> list[str]:
     headings = {heading.lower() for heading, _ in sections}
     for required in REQUIRED_H2.get(doc_type, ()):
         if required.lower() not in headings:
-            found.append(f"a {doc_type} needs a '## {required}' section")
+            article = "an" if doc_type == "overview" else "a"
+            found.append(f"{article} {doc_type} needs a '## {required}' section")
     if doc_type == "troubleshooting":
         for heading, body in sections:
             if heading.lower() == "related":
@@ -174,6 +176,9 @@ def problems(text: str, path: str = "") -> list[str]:
         before_first_h2 = "\n".join(lines[:first_h2])
         if '!!! info "Availability"' not in before_first_h2:
             found.append("a concept needs an '!!! info \"Availability\"' admonition after its lead")
+
+    if doc_type == "overview" and generate.SECTION_INDEX_START not in text:
+        found.append("an overview's page table goes between the section-index markers")
 
     for run in _tab_runs(lines):
         known = [label for label in run if label in TAB_ORDER]
@@ -423,3 +428,34 @@ def test_tabs_in_the_right_order_pass_and_separate_sets_are_checked_apart():
         '=== "SQL"\n\n    SELECT 1;\n\n=== "dh CLI"\n\n    dh query.\n'
     )
     assert problems(GOOD_CONCEPT.replace("Text.", tabs)) == []
+
+
+GOOD_OVERVIEW = """---
+type: overview
+---
+
+# Querying
+
+Write and run SQL in worksheets, and see what each run did.
+
+**Start here:** [Run queries](run-queries.md)
+
+## In this section
+
+<!-- section-index:start -->
+<!-- section-index:end -->
+"""
+
+
+def test_an_overview_needs_no_related_section():
+    assert problems(GOOD_OVERVIEW) == []
+
+
+def test_an_overview_needs_its_page_table():
+    page = GOOD_OVERVIEW.replace("## In this section", "## Pages")
+    assert problems(page) == ["an overview needs a '## In this section' section"]
+
+
+def test_an_overview_keeps_the_markers_the_table_is_written_between():
+    page = GOOD_OVERVIEW.replace("<!-- section-index:start -->\n", "")
+    assert problems(page) == ["an overview's page table goes between the section-index markers"]

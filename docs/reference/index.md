@@ -1,0 +1,38 @@
+---
+type: overview
+---
+
+# Reference
+
+Exact values for everything: settings, permissions, SQL support, the REST and SQL sessions APIs, the CLI, errors,
+metrics and system tables.
+
+**Start here:** [Configuration](configuration.md) · [Permissions](permissions.md) · [SQL support](sql-support.md) ·
+[Errors](errors.md)
+
+## In this section
+
+<!-- section-index:start -->
+<!-- vale off -->
+| Page | What it covers |
+|---|---|
+| [Configuration](configuration.md) | Every DuckHaven environment variable, with its default and what it changes. |
+| [Metrics](metrics.md) | Every Prometheus metric the API serves at GET /api/metrics. |
+| [SQL support](sql-support.md) | DuckHaven runs DuckDB SQL, checked against an allowlist before an agent runs it; statements such as ATTACH, INSTALL and SET are rejected. |
+| [Dashboard files](dashboard-spec.md) | A dashboard is one YAML file, &lt;name&gt;.dashboard.yml, that lists parameters and rows of widgets. |
+| [Dashboard parameters](dashboard-parameters.md) | A dashboard parameter is a filter above a dashboard's widgets, which they read as $name. |
+| [Permissions](permissions.md) | Every global permission, workspace role, data-grant tier and agent tier in DuckHaven, and what each one allows. |
+| [Audit events](audit-events.md) | Every action the access audit log records, the fields each event carries, and what each action puts in before, after and details. |
+| [System catalog tables](system-catalog.md) | Every table of the duckhaven system catalog: what it holds, the permission it needs, how often it is refreshed and how long it keeps its rows. |
+| [info_schema tables](system-catalog-info-schema.md) | Every column of the duckhaven.info_schema tables, which any member of a workspace queries in SQL to list its catalogs, schemas, tables, columns, macros and semantic models. |
+| [Access and lineage tables](system-catalog-access.md) | Every column of the duckhaven.access and duckhaven.lineage tables: the audit log, current access, accounts, tokens, which tables each query used, and lineage. |
+| [Operations tables](system-catalog-operations.md) | Every column of the duckhaven tables of queries, SQL sessions, schedules, compute, storage and the assistant: the query, jobs, compute, storage and ai schemas. |
+| [Agent configuration](agent-configuration.md) | Every environment variable an agent reads; an agent needs only CONTROL_PLANE_URL and BOOTSTRAP_TOKEN. |
+| [CLI reference](cli.md) | Every dh command, its summary and its flags. |
+| [REST API](rest-api.md) | DuckHaven's REST API, under /api, does everything the web UI does, so any task can be scripted with a token. |
+| [SQL sessions API](sql-sessions-api.md) | The endpoints a driver uses to open a SQL session, run statements in it, stage files and close it. |
+| [API versions](api-versions.md) | GET /api/version reports api_version, an integer that changes only when a change breaks existing API clients. |
+| [Errors](errors.md) | Every API error has an HTTP status and a stable error code; this page lists each code, what causes it and what to do. |
+| [Operator scripts](operator-scripts.md) | The helper scripts under scripts/ back up Postgres, check DuckLake catalogs and stored SQL, review the assistant's answers and wait for the stack to start. |
+<!-- vale on -->
+<!-- section-index:end -->

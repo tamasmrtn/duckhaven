@@ -184,6 +184,48 @@ def test_llms_txt_links_each_pages_markdown_after_its_notes():
     assert text.index("Notes for language models") < text.index("## Data")
 
 
+def test_section_front_pages_list_their_pages_as_the_generator_writes_them():
+    """The table on each section's front page comes from the pages' leads. The
+    pre-commit hook regenerates it, but does not run in CI; this does."""
+    pages, _ = generate.build(DOCS_DIR, REPO_ROOT / "zensical.toml")
+
+    filled = generate.fill_section_indexes(DOCS_DIR, pages)
+
+    assert filled, "no section front page carries the section-index markers"
+    for hub, text in filled.items():
+        assert text == hub.read_text(encoding="utf-8"), f"{hub} is stale; run make docs-index"
+
+
+def test_a_section_table_lists_that_sections_pages_in_order(tmp_path):
+    pages = [
+        generate.Page("data/catalogs.md", "Catalogs", "Data", "A catalog | holds tables."),
+        generate.Page("compute/agents.md", "Agents", "Compute", "An agent runs DuckDB."),
+        generate.Page("data/tables.md", "Tables", "Data", "Write <name>.yml & go."),
+    ]
+    hub = tmp_path / "data" / "index.md"
+    hub.parent.mkdir()
+    hub.write_text(
+        "# Data\n\n<!-- section-index:start -->\nold\n<!-- section-index:end -->\n\nAfter.\n"
+    )
+
+    (text,) = generate.fill_section_indexes(tmp_path, pages).values()
+
+    assert text == (
+        "# Data\n\n<!-- section-index:start -->\n<!-- vale off -->\n"
+        "| Page | What it covers |\n|---|---|\n"
+        "| [Catalogs](catalogs.md) | A catalog \\| holds tables. |\n"
+        "| [Tables](tables.md) | Write &lt;name&gt;.yml &amp; go. |\n"
+        "<!-- vale on -->\n<!-- section-index:end -->\n\nAfter.\n"
+    )
+
+
+def test_section_front_pages_are_not_indexed_for_the_assistant():
+    """They only repeat the summaries the index already carries."""
+    assert not generate._is_indexed("querying/index.md")
+    assert not generate._is_indexed("index.md")
+    assert generate._is_indexed("querying/run-queries.md")
+
+
 def test_a_nav_entry_with_no_title_takes_the_pages_h1(tmp_path):
     """The nav accepts a bare `"guides/foo.md"`; this used to raise AttributeError
     from the middle of `make docs-index`."""

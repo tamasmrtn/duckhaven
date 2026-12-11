@@ -8,6 +8,9 @@ Run with ``make docs-index``. Emits two files from one source of truth:
 - ``docs/llms.txt`` — the same data in the llms.txt convention, replacing a
   hand-maintained file that had drifted to listing 31 of 69 pages.
 
+It also fills the page table of each section's front page, ``docs/⟨section⟩/index.md``,
+between its ``section-index`` markers, so those tables cannot drift from the pages.
+
 Titles, sections and ordering come from ``zensical.toml``'s nav rather than from
 the files, because the nav is what a reader actually sees. That does mean a page
 absent from the nav is absent from the index, and the site build will not
@@ -23,6 +26,7 @@ at read time from ``settings.app_version`` instead.
 
 from __future__ import annotations
 
+import html
 import re
 import tomllib
 from pathlib import Path
@@ -36,7 +40,9 @@ from api.services.assistant.knowledge.loader import Page, strip_front_matter
 # resident index roughly 300 tokens smaller and stops the assistant citing the
 # testing guide at someone asking about time travel.
 EXCLUDED_PREFIXES = ("developer/", "release-notes/", "_snippets/")
-EXCLUDED_PATHS = frozenset({"index.md"})
+# The home page and each section's front page only point at other pages, with the
+# summaries the index already holds.
+HUB_NAME = "index.md"
 
 INDEX_PATH = Path(__file__).with_name("docs_index.yaml")
 
@@ -73,7 +79,7 @@ def load_config(path: Path) -> dict:
 
 
 def _is_indexed(path: str) -> bool:
-    return path not in EXCLUDED_PATHS and not path.startswith(EXCLUDED_PREFIXES)
+    return Path(path).name != HUB_NAME and not path.startswith(EXCLUDED_PREFIXES)
 
 
 def summarise(body: str) -> str:
@@ -239,6 +245,43 @@ def render_llms_txt(pages: list[Page], intro: str, site_url: str) -> str:
     return "\n".join(out) + "\n"
 
 
+SECTION_INDEX_START = "<!-- section-index:start -->"
+SECTION_INDEX_END = "<!-- section-index:end -->"
+_SECTION_INDEX = re.compile(
+    re.escape(SECTION_INDEX_START) + r".*?" + re.escape(SECTION_INDEX_END), re.DOTALL
+)
+
+
+def render_section_index(pages: list[Page], folder: str) -> str:
+    """The table of a section's pages, in nav order, each with its summary."""
+    rows = ["| Page | What it covers |", "|---|---|"]
+    for page in pages:
+        if page.path.startswith(f"{folder}/"):
+            link = page.path.removeprefix(f"{folder}/")
+            # The summary is plain text: `<name>.dashboard.yml` has lost its
+            # backticks, and would render as a tag; a pipe would end the cell.
+            summary = html.escape(page.summary, quote=False).replace("|", "\\|")
+            rows.append(f"| [{page.title}]({link}) | {summary} |")
+    return "\n".join(rows)
+
+
+def fill_section_indexes(docs_dir: Path, pages: list[Page]) -> dict[Path, str]:
+    """Each section front page, with the table between its markers regenerated."""
+    filled: dict[Path, str] = {}
+    for hub in sorted(docs_dir.glob(f"*/{HUB_NAME}")):
+        text = hub.read_text(encoding="utf-8")
+        if SECTION_INDEX_START not in text:
+            continue
+        table = render_section_index(pages, hub.parent.name)
+        # Each summary is linted on its own page; here it is plain text, with the
+        # backticks around names such as `duckhaven` gone, which Vale would flag.
+        block = "\n".join(
+            [SECTION_INDEX_START, "<!-- vale off -->", table, "<!-- vale on -->", SECTION_INDEX_END]
+        )
+        filled[hub] = _SECTION_INDEX.sub(lambda _: block, text, count=1)
+    return filled
+
+
 def build(docs_dir: Path, config_path: Path) -> tuple[list[Page], dict[str, str]]:
     """The index's pages and aliases: what ``make docs-index`` writes, and what the
     drift tests compare the committed file against.
@@ -261,6 +304,8 @@ def main() -> None:
     INDEX_PATH.write_text(render_index(pages, intro, aliases))
     site_url = load_config(config_path)["site_url"]
     (docs_dir / "llms.txt").write_text(render_llms_txt(pages, intro, site_url))
+    for hub, text in fill_section_indexes(docs_dir, pages).items():
+        hub.write_text(text, encoding="utf-8")
     print(f"{INDEX_PATH.relative_to(root)}: {len(pages)} pages")
 
 

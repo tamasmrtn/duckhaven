@@ -39,6 +39,7 @@ The rules come from studies of how developers use documentation and what makes i
 | **Concept** | "What is X, and when does it matter?" Understanding, no steps. | The subject folder |
 | **Reference** | "What exactly are the options?" Complete and terse. | `reference/` if it spans subjects, else the subject folder |
 | **Troubleshooting** | "Why did this fail?" Indexed by the message the reader sees. | The subject folder |
+| **Overview** | "Where do I start in this section?" A section's front page: its first pages, then all of them. | The subject folder's `index.md` |
 
 Declare the type in front matter. `make docs-check` holds typed pages to their template; untyped pages are checked once
 their folder has been rewritten.
@@ -220,6 +221,31 @@ Find the message you see in the results pane or the API response, then follow wh
 ## Related
 ~~~
 
+### Overview
+
+A section's front page, at `⟨folder⟩/index.md` and first in its nav section, so the section's name in the nav opens it.
+It orients rather than explains: a lead, the few pages most readers want first, and a table of every page in the
+folder. `make docs-index` writes that table between the markers from each page's lead, so it never drifts; never edit
+inside them. An overview has no `## Related`, and the assistant does not index it, since it only repeats the summaries
+the assistant already has.
+
+~~~markdown
+---
+type: overview
+---
+
+# Querying
+
+Write and run SQL in worksheets, save and schedule it, and see what each run did.
+
+**Start here:** [Run queries](run-queries.md) · [Query execution](query-execution.md)
+
+## In this section
+
+<!-- section-index:start -->
+<!-- section-index:end -->
+~~~
+
 ## Writing rules
 
 ### The lead
@@ -337,7 +363,7 @@ Zensical expands the include when it builds the site, and the assistant expands 
 | `make docs-build` | A strict build, then installs the generated `llms.txt` and checks each page it links has a Markdown copy |
 | `make docs-lint` | [Vale](https://vale.sh/docs/install) prose rules (`.vale/styles/DuckHaven/`) and markdownlint |
 | `make docs-check` | `docs-lint`, the page-structure tests and `docs-build` (broken links, broken anchors and missing meta descriptions fail) |
-| `make docs-index` | Regenerates the assistant's page index and `docs/llms.txt`; pre-commit and CI fail when they are stale |
+| `make docs-index` | Regenerates the assistant's page index, `docs/llms.txt` and each section's page table; pre-commit and CI fail when they are stale |
 
 In CI, Vale reports only errors, on the lines a pull request adds, and fails the check when it finds one. Warnings and
 suggestions appear only when you run `make docs-lint` yourself.

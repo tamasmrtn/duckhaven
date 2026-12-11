@@ -24,6 +24,7 @@ first sentence, then reads whole pages, cut off at 20,000 characters.
 | Concept | "What is X, and when does it matter?" | Lead, an `!!! info "Availability"` admonition, how it works, limits, `## Related` |
 | Reference | "What exactly are the options?" | Tables or fixed per-entry fields; no narrative; `## Related` |
 | Troubleshooting | "Why did this fail?" | One `##` per symptom, quoting the exact message, each with **What it means.** and **What to do.**; `## Related` |
+| Overview | "Where do I start in this section?" | A section's `index.md`: lead, **Start here:** links, `## In this section` with the table `make docs-index` writes |
 
 Declare it in front matter (`type: how-to`); `make docs-check` holds typed pages to their template. When a change needs
 two types — a new feature usually needs a concept section and a how-to — write both and link them rather than blending

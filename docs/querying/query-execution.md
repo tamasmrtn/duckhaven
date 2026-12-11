@@ -72,93 +72,63 @@ The profile applies per agent and can be changed while it runs, with a
 
 ### What a query is actually given
 
-A reservation has two parts, and they answer different questions.
+A reservation has two parts.
 
-**Required memory** is what the query must have to finish — the estimate above, snapped to a bucket. It is what the
-admission gate blocks on, and it is never taken away once granted. The sum of every running query's required
-memory always stays inside the agent's budget; that is the guarantee that stops the agent being OOM-killed.
+**Required memory** is what the query must have to finish: the estimate above, snapped to a bucket. Admission waits for
+it, and once granted it is never taken back. The running queries' required memory always fits inside the agent's
+budget, which is what keeps the agent from being OOM-killed.
 
-Required memory is **capped** (`SESSION_MAX_BUCKET_FRACTION`, a third of the budget by default), and the cap is about
-concurrency rather than safety. An estimate is a guess made before the query runs, and cardinality estimates are
-routinely out by an order of magnitude; letting one claim most of the budget means everything else queues behind a
-number that may be wrong. Capping it guarantees at least three statements can run at once. It does not cap what a
-query *uses* — elastic memory below still lends it whatever is free — so on an idle agent a heavy query gets the same
-memory it always did. It only stops one query's guess from serializing the agent.
+Required memory is capped at `SESSION_MAX_BUCKET_FRACTION` of the budget, a third by default, so at least three
+statements can run at once. The cap does not limit what a query uses: elastic memory, below, still lends it whatever is
+free, so on an idle agent a heavy query can use all the memory that is free.
 
-Estimates are remembered across sessions, keyed by the query text together with the catalogs and schema it binds
-against, so the same query is planned once rather than once per session. Estimating is also bounded: if DuckDB takes
-too long to plan a query, the agent stops waiting and sizes it from a default instead. The bound covers planning
-only. Opening the connection and attaching the workspace's catalogs comes first and is not counted, because it grows
-with the number of catalogs rather than with the query. A plan that was merely slow gives its worker back when it
-finishes; one that never finishes keeps it, which costs the agent a little capacity, so every abandoned estimate is
-reported as `duckhaven_agent_estimates_abandoned` in [monitoring](../operations/monitoring.md).
+Estimates are remembered across sessions, keyed by the query text and the catalogs and schema it binds against, so the
+same query is planned once. If DuckDB takes too long to plan a query, the agent sizes it from a default instead. That
+bound covers planning only, not opening the connection and attaching the catalogs. A plan that never finishes keeps a
+worker busy; every abandoned estimate counts in `duckhaven_agent_estimates_abandoned` in
+[monitoring](../operations/monitoring.md).
 
 #### Learning from what a query actually used
 
-The plan-based estimate is deliberately pessimistic: it assumes every blocking operator in the plan holds its full
-estimated row count at once. On a TPC-H run at scale factor 10 that came out **five to eleven times** the memory the
-queries really used — one of them reserved 9.8 GB to peak at 875 MB. Because the estimate picks the bucket, and the
-bucket decides how many queries fit at once, that overshoot is paid in concurrency by everything else on the agent.
+The plan's estimate assumes every blocking operator holds its whole estimated row count at once, so it overshoots: on a
+TPC-H run at scale factor 10 it reserved five to eleven times the memory the queries used. Once a query has run, the
+next query of the same shape is sized from its measured peak memory, plus a margin of
+`GRANT_FEEDBACK_SAFETY_MULTIPLIER`. A query that spilled to disk sizes the next run from its grant instead, and the
+margin moves that run to a larger bucket.
 
-So the agent measures. Once a query has run, its observed peak memory is remembered against the same key as its
-estimate, and the next query of that shape is sized from the measurement instead of the plan — the approach SQL Server
-calls *memory grant feedback*. A margin is added on top (`GRANT_FEEDBACK_SAFETY_MULTIPLIER`), because a shape covers
-every query with that text and not every run sees the same data. If a query spilled to disk, its grant was too small
-rather than its peak informative, so the agent remembers the grant and the margin pushes the next run into a larger
-bucket; that is the only way a remembered size grows.
-
-Measurements expire on the same schedule as estimates, and any DDL or DML drops them outright — a write changes how
-much data the next query of that shape will hold. Only queries that return a result set are measured, so `CREATE
-TABLE`/`INSERT` and session commands like `USE` keep their existing sizing. Set `GRANT_FEEDBACK_ENABLED=false` to size
-purely from the plan.
+Measurements expire with the estimates, and any DDL or DML drops them. Only statements that return a result set are
+measured, so `CREATE TABLE`, `INSERT` and `USE` keep their sizing. `GRANT_FEEDBACK_ENABLED=false` sizes from the plan
+alone.
 
 !!! note "Sessions that run many statements learn less"
-    DuckDB reports peak memory as a high-water mark for the whole connection rather than per statement, so the agent
-    can only trust the figure for the first query that runs on a connection. A client that opens a session per query
-    — which is where this pathology showed up — measures every one; a long-lived session measures its first statement
-    and then relies on what other sessions have already learned.
+    DuckDB reports peak memory for a whole connection, so only the first statement on a connection is measured. A
+    client that opens a session per query measures every one; a long-lived session measures its first statement, then
+    uses what other sessions have learned.
 
-**Elastic memory** is spare budget *lent* to a query on top of that. DuckDB's memory limit does not only cap operator
-memory — it also sizes the cache DuckDB keeps of the Parquet files it has read from object storage. A query sized to
-its operators alone has nowhere to keep that cache, so every scan goes back to the object store and re-decompresses
-data it has already read. Lending it the agent's idle memory removes that cost, and costs other tenants nothing:
-elastic memory is **revocable**, so the moment another query needs those bytes the agent takes them back (the lender
-only loses some cache) rather than making the newcomer queue. A query never waits on memory that is only being used
-to cache with. Elastic memory belongs to `auto` alone — a static ladder's slot is a fixed contract, which is the reason
-to choose one, so it neither grows nor shrinks. On a static profile a query gets exactly its slot's share, and a small
-slot on a small agent may be too tight to cache with.
+**Elastic memory**, under the `auto` profile only, lends a query the agent's idle memory on top of its required memory.
+DuckDB uses it to cache the Parquet files it has read from object storage, so a scan does not fetch and decompress the
+same data again. It is revocable: when another query needs the bytes, the agent takes them back, so no query waits on
+memory used only for caching. A static ladder's slot neither grows nor shrinks, and a small slot on a small agent may be
+too tight to cache with.
 
-No query can take more than a **fair share** of the lendable memory — the agent's budget divided by the number of live
-sessions. Without that bound the first query to ask takes everything free and every session behind it runs on the bare
-idle minimum, which is far worse for everyone than an even split. The share is recalculated every time memory is handed
-out, so it shrinks as sessions arrive and each holder gives the excess back when its next statement finishes.
+No query borrows more than a **fair share**: the lendable memory divided by the number of live sessions. The share is
+recalculated each time memory is handed out, so it shrinks as sessions arrive, and each holder gives the excess back
+when its next statement finishes.
 
 ### When the agent is full
 
-Sometimes there is not enough memory to go round — twenty concurrent scans over a large table do not fit in a
-small agent under any allocation. A query that cannot reach a workable fraction of what it asked for **waits** for room
-rather than running in a size it cannot work in, because a query squeezed into the idle minimum spills to disk so hard
-that it hurts everything else running beside it. It stops waiting as soon as memory frees up, when its own timeout
-would be exceeded, or immediately if nothing else is running (in which case no memory is going to be released and
-waiting could only make things slower).
+A query that cannot get a workable fraction of what it asked for **waits** for room, instead of running so small that it
+spills to disk and slows everything beside it. It stops waiting as soon as memory frees up, when its own timeout would
+be exceeded, or at once if nothing else is running. While it waits it gives its memory back down to the idle minimum,
+and waiters are served **one at a time, in the order they arrived**.
 
-A waiting query **gives its memory back** while it waits, keeping only the idle minimum. That matters more than it
-sounds: a query that slept holding a partial allocation would be holding exactly the memory it — and everyone behind
-it — was waiting for, and a group of them can end up holding all of it between them while all of them wait. Waiters are
-then served **one at a time, in the order they arrived**, so whoever is at the front gets the whole of what is free
-rather than every waiter getting a useless slice of it.
+Each query's [profile](query-profiles.md) shows how long it waited for memory, and `duckhaven_agent_growth_waiting` in
+[monitoring](../operations/monitoring.md) counts the queries waiting at any moment, so a query slowed by a busy agent
+can be told from an expensive one. `STATEMENT_ADMISSION_WAIT_S` bounds the wait; `0` runs every query at once, at
+whatever size is free.
 
-Waiting is visible rather than mysterious: every query reports how long it spent waiting for memory in its
-[profile](query-profiles.md), so a query that was slow because the agent was busy is distinguishable from one that was
-slow because it was expensive, and `duckhaven_agent_growth_waiting` in [monitoring](../operations/monitoring.md) shows
-how many are waiting at any moment. `STATEMENT_ADMISSION_WAIT_S` bounds the wait; setting it to `0` makes every query
-run at once, at whatever size is free.
-
-**Threads** are separate from both, and work the same way under **every** profile: each statement is given the agent's
-full core count. Neither the `auto` estimator's buckets nor a static ladder's weights touch it — they divide memory. The
-container's CPU quota is the real limit on how much CPU an agent can use, and the operating system shares it out
-between concurrent queries, so handing one query fewer threads than the agent has cores only makes that query slower
-without leaving anything extra for anyone else.
+**Threads** are not divided under any profile: each statement gets the agent's full core count. The container's CPU
+quota is the real limit, and the operating system shares it between concurrent queries.
 
 What bounds threads is the number of **open connections**. Each connection, a held SQL session or a running query,
 keeps one fewer DuckDB worker thread than the agent has cores alive for as long as it is open, idle or not. On
@@ -239,35 +209,22 @@ wall-clock timeout is enforced agent-side.
 
 ### Column types
 
-A finished query reports its **column types** alongside its rows, so a client never has to guess them from the values.
-The agent reads the types off the DuckDB result before writing the Parquet file, and reports them with the completion —
-which means they are available from the query's status as soon as it is done, without fetching a page. Both
-`GET /api/queries/{query_id}` and `GET /api/queries/{query_id}/rows` carry them as `column_schema`, a list of
-`{"name": …, "type": …}` entries.
+A finished query reports its column types as `column_schema`, a list of `{"name": …, "type": …}` entries, in both
+`GET /api/queries/{query_id}` and `GET /api/queries/{query_id}/rows`, as soon as it is done. It is `null` for
+statements that produce no result grid (DDL and DML), and when the agent did not report the types.
 
-The `type` is spelled exactly the way DuckDB itself prints a logical type — the same string
-[`DESCRIBE`](../reference/sql-support.md) returns. That spelling is self-describing and complete, including
-parameterized and nested types such as `DECIMAL(38,10)`, `STRUCT(a INTEGER, b VARCHAR)`, `ENUM('e', 'f')` and
-`INTEGER[2]`, so a client can map a column without a second lookup.
+Each `type` is spelled the way DuckDB prints it, the same string [`DESCRIBE`](../reference/sql-support.md) returns,
+parameterized and nested types included: `DECIMAL(38,10)`, `STRUCT(a INTEGER, b VARCHAR)`, `ENUM('e', 'f')`,
+`INTEGER[2]`. These are the query's own types. The [Parquet
+result](../reference/rest-api/queries.md#whole-results-as-arrow-or-parquet) stores a few differently: `ENUM` and `BIT`
+as `VARCHAR`, a fixed-size `INTEGER[2]` as `INTEGER[]`, and `HUGEINT` and `UHUGEINT` as `DECIMAL(38,0)`.
 
-Capturing the types *before* materialization matters, because the result file does not preserve all of them: `ENUM`
-and `BIT` become `VARCHAR`, a fixed-size `INTEGER[2]` becomes a variable-length `INTEGER[]`, and `HUGEINT` and
-`UHUGEINT` are stored as `DECIMAL(38,0)`. Reading the types back out of the result file would therefore report the
-file's types rather than the query's.
+`sum()` over a `BIGINT` column returns a `HUGEINT`, so most large aggregates are one. Every `HUGEINT` and `UHUGEINT`
+value of up to 38 digits arrives exact, at any depth in a list, struct or map. A value with more digits fails the query
+rather than arrive rounded; cast that column to `VARCHAR` to get it as text.
 
-`HUGEINT` matters more than it sounds: `sum()` over a `BIGINT` column returns one, so most large aggregates are
-`HUGEINT`. Parquet has no 128-bit integer, and DuckDB's writer would otherwise round these values through `DOUBLE`,
-losing every digit past the sixteenth. The agent writes them as `DECIMAL(38,0)` instead, at any depth in a list, struct
-or map, so every value up to 38 digits arrives exact. A value with more digits than that cannot be stored exactly, so
-the query fails and says so rather than return a rounded number; cast that column to `VARCHAR` to get it as text. The
-[result cache](result-cache.md) never serves a result from an agent that rounds these values in place of one that
-does not.
-
-!!! note "Exact values in JSON"
-    Row values are JSON, so a `DECIMAL`, `BIGINT`, `UBIGINT`, `HUGEINT` or `UHUGEINT` value is sent as a string: a JSON
-    number cannot hold them exactly. Read the column's `column_schema` type to convert it, as described in
-    [Result values](../reference/rest-api/queries.md#result-values). `column_schema` is `null` for
-    statements that produce no result grid (DDL and DML), and when the agent did not report the types.
+Values of `DECIMAL` and 64-bit or wider integer types arrive in JSON as strings; see
+[Result values](../reference/rest-api/queries.md#result-values).
 
 ## Related
 

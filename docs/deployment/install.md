@@ -13,9 +13,8 @@ required.
 
 ## Before you begin
 
-- Linux host with Docker Engine 24+ and Docker Compose v2
-- 8 GB RAM minimum
-- (Recommended) Tailscale or another private network for ingress
+- **You need:** a Linux host with Docker Engine 24+ and Docker Compose v2, and at least 8 GB of RAM.
+- **Recommended:** Tailscale or another private network for ingress.
 
 ## Install
 
@@ -152,7 +151,7 @@ spec:
 - **The browser cannot reach port 8000.** Check the host's firewall, and that you use the host's address on your
   private network.
 
-## Next steps
+## Related
 
 - [Update](updating.md) — pull a new release.
 - [Reverse proxy + TLS](reverse-proxy-tls.md) — front the stack with Caddy.

@@ -7,8 +7,11 @@ type: concept
 A query is checked by the API, sent to an agent, waits until the agent has memory to start it, runs, and is kept as a
 result file read a page at a time.
 
-This page follows that path from **Run** to results, through the control plane and an [agent](../compute/agents.md),
-and explains what decides how long each step takes.
+!!! info "Availability"
+    Every deployment and catalog kind, with nothing to turn on.
+
+This page follows that path through the control plane and an [agent](../compute/agents.md), and what decides how long
+each step takes.
 
 ## Lifecycle
 

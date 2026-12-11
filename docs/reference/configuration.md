@@ -409,3 +409,9 @@ Grafana dashboard, and [Distributed tracing](../operations/tracing.md) for the t
 
 Agents read their own environment, not the control plane's `.env`. Every agent setting is in
 [Agent configuration](agent-configuration.md).
+
+## Related
+
+- [Agent configuration](agent-configuration.md): the settings each agent reads.
+- [Permissions](permissions.md): the roles and permissions settings here refer to.
+- [Docker Compose](../deployment/install.md): where the `.env` these settings go in lives.

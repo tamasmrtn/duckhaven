@@ -7,6 +7,10 @@ type: concept
 DuckHaven's lineage graph shows where a table's data came from and what depends on it, from the SQL it runs and from
 tools such as dbt.
 
+!!! info "Availability"
+    Every deployment and catalog kind, with nothing to turn on: lineage is derived from the SQL DuckHaven runs.
+    [Importing lineage from dbt](import-dbt-lineage.md) needs the workspace `writer` role.
+
 Lineage answers two questions about a table: *where did this data come from*, and *what breaks if I change it*.
 DuckHaven records both as a graph of relationships between datasets, and shows it on the Lineage tab of any table in
 the catalog explorer.

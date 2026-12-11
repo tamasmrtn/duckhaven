@@ -12,9 +12,9 @@ the ones DuckHaven [observes for itself](lineage.md).
 
 ## Before you begin
 
-The `target/manifest.json` your project writes, and a token with **writer** access to the workspace — see [Service
-accounts](../access/service-accounts.md). Where a target table's catalog is attached `scoped`, the token also needs
-`writer` on that catalog.
+- **You need:** the `target/manifest.json` your project writes, and a token with workspace `writer` access — see
+  [Service accounts](../access/service-accounts.md). Where a target table's catalog is attached `scoped`, the token
+  also needs `writer` on that catalog.
 
 ## Publishing the manifest
 

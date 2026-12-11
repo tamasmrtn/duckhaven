@@ -7,6 +7,9 @@ type: concept
 Add agents for more capacity, give an agent more memory for heavier queries, or change how one agent shares its memory
 between queries.
 
+!!! info "Availability"
+    Every deployment, for static and elastic agents alike. Adding an agent needs `agents:manage`.
+
 The control plane stays small; capacity is the agents. Each agent is an independent DuckDB process, so scaling is
 adding agents or making them larger. With [elastic compute](elastic-compute.md), the pool adds and removes agents for
 you, up to `ELASTIC_MAX_AGENTS_PER_POOL`.

@@ -16,7 +16,9 @@ DuckLake needs one command — see [On an existing install](#on-an-existing-inst
 
 ## Before you begin
 
-You need shell access to the control-plane host. DuckLake has these requirements:
+- **You need:** shell access to the control-plane host.
+
+DuckLake has these requirements:
 
 | Requirement | Why |
 |---|---|

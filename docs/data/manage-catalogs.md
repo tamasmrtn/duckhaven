@@ -12,6 +12,8 @@ change the same catalog.
 
 ## Before you begin
 
+**You need** the role or permission each task takes:
+
 | To | You need |
 |---|---|
 | Browse, preview rows, recount | Any workspace role |

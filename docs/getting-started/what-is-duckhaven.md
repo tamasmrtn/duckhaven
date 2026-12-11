@@ -43,7 +43,7 @@ outgrow them, turn on [elastic compute](../compute/elastic-compute.md) when you 
 It is deliberately **not** a Spark replacement or a notebook platform, and it is not built to face the public internet.
 [Architecture](how-duckhaven-works.md) lists the boundaries in full.
 
-## Where to go next
+## Related
 
 - New here? Start with the [Quickstart](quickstart.md).
 - Want the mental model first? Read [Architecture](how-duckhaven-works.md), then [Workspaces](../access/workspaces.md).

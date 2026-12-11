@@ -138,3 +138,9 @@ A healthy server answers with its tool definitions — twenty-one, or nineteen w
 | A tool reports "Access denied" or "Not found" | Your token is working; your grants do not cover that object. Ask for [workspace membership](../access/manage-users.md#give-someone-access-to-a-workspace) or a [grant](../access/how-access-works.md). |
 | "This MCP server is read-only" | Expected. Writes are off unless an operator sets `MCP_ALLOW_WRITES=true`; see [Read-only by default](mcp-server.md#read-only-by-default). |
 | The client cannot connect at all | Check the host and port, and that nothing between you and DuckHaven strips the `Authorization` header. Both `/mcp` and `/mcp/` are served, so a trailing slash is not the cause. |
+
+## Related
+
+- [MCP server](mcp-server.md): what an agent can do through it, and what it cannot.
+- [Service accounts & tokens](../access/service-accounts.md): issuing the token a client connects with.
+- [Configuration](../reference/configuration.md#mcp-server): the MCP server's settings.

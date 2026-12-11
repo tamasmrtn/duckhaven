@@ -11,9 +11,8 @@ mean and why they are shaped this way.
 
 ## Before you begin
 
-You need workspace **writer** to author definitions and **owner** to publish
-them. You also need at least `metadata` access to every table the model binds —
-the same access reading that table's schema needs.
+- **You need:** workspace `writer` to author definitions and `owner` to publish them, and at least `metadata` access
+  to every table the model binds — the same access reading that table's schema needs.
 
 ## 1. Create a model
 

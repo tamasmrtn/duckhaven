@@ -7,6 +7,10 @@ type: concept
 A workspace is where a team works: its members and their roles, the catalogs it uses, and the worksheets, saved
 queries and history of everything run in it.
 
+!!! info "Availability"
+    Every deployment. Creating a workspace needs `workspaces:create`, which the `admin` role holds; its creator becomes
+    its `owner`.
+
 A workspace does not own data. It **attaches** [catalogs](../data/catalogs.md), and the same catalog can be attached to
 several workspaces — a shared `raw` catalog visible from both `dev` and `prod`, for example. Storage belongs to the
 catalog, not the workspace. A common pattern is one workspace per environment or per team, each attaching the catalogs

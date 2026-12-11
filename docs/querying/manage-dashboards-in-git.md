@@ -159,6 +159,11 @@ an owner's token, from the repository's root, give the `--source-id` the workflo
 dh dashboard adopt refunds dashboards/ --source-id acme/bi
 ```
 
+```text
+refunds: update, adopted
+Saved dashboards/refunds.dashboard.yml. Commit it; from now on, apply it to change the dashboard.
+```
+
 `adopt` saves the dashboard's newest file, its draft when it has one, as `dashboards/refunds.dashboard.yml`, and
 applies that file to the dashboard, which is then managed in git. Nothing is published, so readers see what they saw.
 Commit the file. From then on, CI applies it.
@@ -172,6 +177,12 @@ merging, rename it once, with an owner's token:
 ```bash
 dh dashboard rename refunds dashboards/refund-requests.dashboard.yml --source-id acme/bi
 ```
+
+```text
+refund-requests: update, published, renamed from refunds: name changed
+```
+
+A table of the apply's fields follows the summary line.
 
 `rename` applies the renamed file at the old name and publishes it, since a rename takes effect when it is published.
 The old name keeps working in links.
@@ -192,6 +203,13 @@ token:
 dh dashboard detach refunds
 dh dashboard delete refunds
 ```
+
+```text
+Detached 'refunds': writers edit it in DuckHaven again.
+Deleted dashboard 'refunds'.
+```
+
+`delete` asks you to confirm first; in a script, pass `--yes`.
 
 To hand a dashboard back to DuckHaven instead, detach it and stop there. It keeps its file, draft and revisions, and
 writers edit it in DuckHaven again. Delete its file from the repository too, or the next apply is refused.

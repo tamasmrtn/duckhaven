@@ -21,17 +21,23 @@ each value through Python.
 - **Enabled by:** nothing. With `mode="auto"` the connector runs each statement as a one-shot query, so it does not
   need [SQL sessions](sql-sessions.md).
 
-This page reads `sales.analytics.orders` in the workspace `analytics`. To follow along, run these two statements one at
-a time in a [worksheet](run-queries.md), which needs the `writer` role:
+This page reads the `sales.analytics.orders` table from the [Quickstart](../getting-started/quickstart.md), in the
+workspace `analytics`. If you have not made it, run these statements one at a time in a [worksheet](run-queries.md),
+which needs the `writer` role. Run them only once: a second `INSERT` adds the rows again.
 
 ```sql
 CREATE SCHEMA IF NOT EXISTS sales.analytics;
-CREATE OR REPLACE TABLE sales.analytics.orders AS
-SELECT * FROM (VALUES
-    (1, 'acme',   120.50::DECIMAL(18,2), TIMESTAMPTZ '2026-11-02 09:15:00+00'),
-    (2, 'globex',  75.25::DECIMAL(18,2), TIMESTAMPTZ '2026-11-02 11:40:00+00'),
-    (3, 'acme',   310.00::DECIMAL(18,2), TIMESTAMPTZ '2026-11-03 08:05:00+00')
-) AS t(id, customer, amount, ordered_at);
+CREATE TABLE IF NOT EXISTS sales.analytics.orders (
+    order_id INTEGER,
+    customer VARCHAR,
+    amount DECIMAL(10, 2),
+    ordered_on DATE
+);
+INSERT INTO sales.analytics.orders VALUES
+    (1, 'acme', 120.00, DATE '2026-10-01'),
+    (2, 'globex', 75.50, DATE '2026-10-01'),
+    (3, 'acme', 42.25, DATE '2026-10-02'),
+    (4, 'initech', 310.00, DATE '2026-10-03');
 ```
 
 ## 1. Install the connector
@@ -81,7 +87,7 @@ print(cur.fetchall())
 
 ```text
 ('total', 'DECIMAL(38,2)')
-[('acme', Decimal('430.50')), ('globex', Decimal('75.25'))]
+[('acme', Decimal('162.25')), ('globex', Decimal('75.50')), ('initech', Decimal('310.00'))]
 ```
 
 Each column's type is in `cur.description`, spelled as DuckDB prints it. Values come back as the matching Python type:
@@ -90,14 +96,14 @@ rather than formatting them into the SQL:
 
 ```python
 cur.execute(
-    "SELECT id, amount FROM sales.analytics.orders WHERE customer = ? AND amount > ? ORDER BY id;",
+    "SELECT order_id, amount FROM sales.analytics.orders WHERE customer = ? AND amount > ? ORDER BY order_id;",
     ["acme", 100],
 )
 print(cur.fetchall())
 ```
 
 ```text
-[(1, Decimal('120.50')), (3, Decimal('310.00'))]
+[(1, Decimal('120.00'))]
 ```
 
 ## 4. Read into pandas
@@ -105,16 +111,16 @@ print(cur.fetchall())
 ```python
 import pandas as pd
 
-cur.execute("SELECT id, customer, amount, ordered_at FROM sales.analytics.orders ORDER BY id;")
+cur.execute("SELECT order_id, customer, amount, ordered_on FROM sales.analytics.orders ORDER BY order_id;")
 df = cur.fetch_arrow_table().to_pandas(types_mapper=pd.ArrowDtype)
 print(df.dtypes)
 ```
 
 ```text
-id                            int32[pyarrow]
-customer                     string[pyarrow]
-amount            decimal128(18, 2)[pyarrow]
-ordered_at    timestamp[us, tz=UTC][pyarrow]
+order_id                  int32[pyarrow]
+customer                 string[pyarrow]
+amount        decimal128(10, 2)[pyarrow]
+ordered_on          date32[day][pyarrow]
 dtype: object
 ```
 
@@ -129,22 +135,23 @@ and turns every `DECIMAL` into a `float64`.
 ```python
 import polars as pl
 
-cur.execute("SELECT id, customer, amount, ordered_at FROM sales.analytics.orders ORDER BY id;")
+cur.execute("SELECT order_id, customer, amount, ordered_on FROM sales.analytics.orders ORDER BY order_id;")
 df = pl.from_arrow(cur.fetch_arrow_table())
 print(df)
 ```
 
 ```text
-shape: (3, 4)
-┌─────┬──────────┬───────────────┬─────────────────────────┐
-│ id  ┆ customer ┆ amount        ┆ ordered_at              │
-│ --- ┆ ---      ┆ ---           ┆ ---                     │
-│ i32 ┆ str      ┆ decimal[18,2] ┆ datetime[μs, UTC]       │
-╞═════╪══════════╪═══════════════╪═════════════════════════╡
-│ 1   ┆ acme     ┆ 120.50        ┆ 2026-11-02 09:15:00 UTC │
-│ 2   ┆ globex   ┆ 75.25         ┆ 2026-11-02 11:40:00 UTC │
-│ 3   ┆ acme     ┆ 310.00        ┆ 2026-11-03 08:05:00 UTC │
-└─────┴──────────┴───────────────┴─────────────────────────┘
+shape: (4, 4)
+┌──────────┬──────────┬───────────────┬────────────┐
+│ order_id ┆ customer ┆ amount        ┆ ordered_on │
+│ ---      ┆ ---      ┆ ---           ┆ ---        │
+│ i32      ┆ str      ┆ decimal[10,2] ┆ date       │
+╞══════════╪══════════╪═══════════════╪════════════╡
+│ 1        ┆ acme     ┆ 120.00        ┆ 2026-10-01 │
+│ 2        ┆ globex   ┆ 75.50         ┆ 2026-10-01 │
+│ 3        ┆ acme     ┆ 42.25         ┆ 2026-10-02 │
+│ 4        ┆ initech  ┆ 310.00        ┆ 2026-10-03 │
+└──────────┴──────────┴───────────────┴────────────┘
 ```
 
 ## 6. Query from a marimo notebook

@@ -110,6 +110,10 @@ address. **204** means success with no body. Everything else that succeeds is **
 Every failure has one body shape, `{"error": …, "message": …, "details": …}`. Branch on `error`, which is stable, and
 show `message` to people. Every code is in [Errors](errors.md).
 
+Any endpoint can answer with the [general codes](errors.md#general-codes), such as `unauthorized` or `not_found`.
+Each endpoint's **Errors** line lists the codes particular to it, and a general code only where it says when the
+endpoint answers with it.
+
 ### Pagination
 
 Collections that grow with use, such as query history, users and saved queries, return a page:
@@ -214,10 +218,12 @@ The agents' own control channel is a WebSocket at `/agents/connect`, not part of
 | [Lineage, migration & agent endpoints](rest-api/lineage-and-agents.md) | Lineage graphs and import, catalog storage migrations, per-agent access and monitoring |
 | [SQL sessions API](sql-sessions-api.md) | Sessions and statements for dbt, dlt and drivers |
 
-## Your preferences
+## `PATCH /api/me` {#your-preferences}
 
-`GET /api/me` returns you, with your resolved `permissions`. `PATCH /api/me` changes your own preferences and returns
-the same object. Only the fields you send change.
+Changes your own preferences and returns you, as `GET /api/me` does, with your resolved `permissions`. Only the fields
+you send change.
+
+**Requires:** any signed-in user, for themselves.
 
 | Field | Values | Meaning |
 |---|---|---|
@@ -239,7 +245,13 @@ curl -s -X PATCH "$DH/api/me" \
 An unknown value, or a field that is not a preference such as `role`, answers **422**. Your role and whether your
 account is active are changed by an admin, at `/api/admin/users/{user_id}`.
 
-## Your own tokens
+**Errors:** `validation_error`. See [Errors](errors.md).
+
+## `POST /api/me/pats` {#your-own-tokens}
+
+Issues you a personal access token.
+
+**Requires:** a signed-in person, through a session cookie, not a bearer token; service accounts cannot.
 
 A signed-in person can issue themselves a token, for a command-line client, without an admin. `dh auth login` does this
 for you. The call needs the session cookie:
@@ -266,9 +278,15 @@ Issuing needs a password sign-in, because `dh auth login` is the only client tha
 a deployment that signs in only through an identity provider, ask an admin for a
 [service-account token](../access/service-accounts.md).
 
-### Managing your own tokens
+**Errors:** `session_required`, `too_many_tokens`, `service_account_tokens_are_managed`. See [Errors](errors.md).
 
-`GET /api/me/pats` lists your tokens, and `DELETE /api/me/pats/{pat_id}` revokes one. Both accept a bearer token as
+### `GET /api/me/pats` and `DELETE /api/me/pats/{pat_id}` {#managing-your-own-tokens}
+
+List your tokens, and revoke one.
+
+**Requires:** any signed-in user, for their own tokens.
+
+Both accept a bearer token as
 well as a session, so a client can warn you before its own token expires, and a token can revoke itself.
 
 ```bash
@@ -283,6 +301,8 @@ curl -s -H "Authorization: Bearer $DH_TOKEN" "$DH/api/me/pats"
 The list never includes the secret, which is not stored. `current` marks the token that made the request, so you can
 tell which expiry applies to you. Revoking another user's token answers **404**, so the endpoint does not reveal that
 it exists.
+
+**Errors:** only the [general codes](errors.md#general-codes).
 
 ## Related
 

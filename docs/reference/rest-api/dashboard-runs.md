@@ -7,11 +7,16 @@ type: reference
 Running a dashboard executes each of its data widgets as you and streams every widget's result back as a server-sent
 event.
 
-## Running a dashboard
+## `POST /api/workspaces/{workspace}/dashboards/{dashboard}/run` {#running-a-dashboard}
 
-`POST …/dashboards/{dashboard}/run` runs every data widget as you and answers with a stream of
-[server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html), one JSON object per `data:` line.
-[Dashboards](../../querying/dashboards.md) explains whose data each widget reads and where its queries run.
+Runs every data widget as you.
+
+**Requires:** any member of the workspace, and `writer` for the draft. Each widget reads with your grants: one that
+reads what you may not arrives with state `no_access`, and the others still run.
+
+It answers with a stream of [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html), one
+JSON object per `data:` line. [Dashboards](../../querying/dashboards.md) explains whose data each widget reads and where
+its queries run.
 
 ```json
 {"params": {"period": "last_90_days", "country": "NL"}, "widgets": ["revenue"], "draft": false, "use_cache": true}
@@ -34,6 +39,25 @@ Every field is optional:
 A request that cannot run is refused before the stream starts: **422** `invalid_parameters` for a value that does not
 fit its parameter or a parameter the dashboard lacks, with its name under `details.parameter`, and **422**
 `unknown_widget` for an id in `widgets` that is not a data widget.
+
+Run the `sales-overview` dashboard from [Applying a file from git](dashboards.md#applying-a-file-from-git), which has
+one table widget and no parameters:
+
+```bash
+curl -s -N -X POST "$DH/api/workspaces/analytics/dashboards/sales-overview/run" \
+  -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" -d '{}'
+```
+
+The stream, one event per `data:` line, shortened here with `…` and one event wrapped:
+
+```text
+data: {"type": "start", "run_id": "099fefd7-…", "dashboard": {"name": "sales-overview", …}, "widgets": […]}
+
+data: {"type": "widget", "id": "revenue_by_customer", "state": "ok", "rows": {"columns": […], "data":
+  [["initech", "310.00"], ["acme", "162.25"], ["globex", "75.50"]], …}, "cache": "hit", "sql": "SELECT …", …}
+
+data: {"type": "done", "elapsed_ms": 42, "widgets": {"ok": 1}, "statements": 1, "cache_hits": 1, …}
+```
 
 The events, in order:
 
@@ -115,6 +139,9 @@ Values of `DECIMAL` and 64-bit or wider integer columns arrive as strings, as [q
 do, so `delta` is a string when its values are.
 
 Closing the stream cancels the view's queries still waiting or running.
+
+**Errors:** before the stream starts, `invalid_parameters` and `unknown_widget`. After it starts, a widget that fails
+reports its error in its own event. See [Errors](../errors.md).
 
 ## Related
 

@@ -16,14 +16,59 @@ results: each run executes the SQL again, unless the [result cache](result-cache
 
 ## Save a query
 
-1. In a worksheet, press **Ctrl+S**, or click **Save…**.
-2. Enter a name. Names are unique in the workspace, ignoring case: `Daily report` and `daily report` are the same query.
-3. Optionally choose a **default agent**, which a [schedule](schedule-queries.md) without an agent of its own runs on.
-   It starts on the worksheet's agent; choose *None — schedules pick one* to leave it to the schedule.
-4. Click **Save**. If the name is taken, DuckHaven says so and the button becomes **Replace**: click it only if you mean
-   to overwrite that query, which others and their schedules may rely on.
+Names are unique in the workspace, ignoring case: `Daily report` and `daily report` are the same query. A **default
+agent** is optional; a [schedule](schedule-queries.md) without an agent of its own runs on it.
 
-Saving links the worksheet to the saved query, and its tab shows a link icon.
+=== "Web app"
+
+    1. In a worksheet, press ++ctrl+s++, or click **Save…**.
+    2. Enter a name.
+    3. Optionally choose a **default agent**. It starts on the worksheet's agent; choose *None — schedules pick one* to
+       leave it to the schedule.
+    4. Click **Save**. If the name is taken, DuckHaven says so and the button becomes **Replace**: click it only if you
+       mean to overwrite that query, which others and their schedules may rely on.
+
+    Saving links the worksheet to the saved query, and its tab shows a link icon.
+
+=== "dh CLI"
+
+    ```bash
+    dh saved-query create "Revenue by customer" \
+      -q "SELECT customer, sum(amount) AS revenue FROM sales.analytics.orders GROUP BY customer ORDER BY revenue DESC;"
+    ```
+
+    `dh` prints the saved query (some fields omitted):
+
+    ```text
+    field             value
+    id                7eb33b0f-7915-460d-b9d7-7d2fb962702a
+    name              Revenue by customer
+    sql               SELECT customer, sum(amount) AS revenue FROM sales.analytics.orders GROUP BY customer ORDER BY …
+    default_agent_id  -
+    last_run_at       -
+    ```
+
+    `-f report.sql` reads the SQL from a file, and `--agent` sets the default agent. A taken name replaces that query;
+    `--on-conflict error` fails instead, with exit code 5.
+
+=== "REST API"
+
+    ```bash
+    curl -s -X POST "$DH/api/workspaces/analytics/saved-queries" \
+      -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
+      -d '{"name": "Revenue by customer",
+           "sql": "SELECT customer, sum(amount) AS revenue FROM sales.analytics.orders GROUP BY 1 ORDER BY 2 DESC;"}'
+    ```
+
+    **201** with the saved query (some fields omitted):
+
+    ```json
+    {"id": "12cb2cf2-ba69-4096-84d0-af3b294eab1e", "name": "Revenue by customer", "default_agent_id": null,
+     "last_run_at": null}
+    ```
+
+    A taken name replaces that query, as in `dh`; `?on_conflict=error` answers **409** instead. See
+    [Saving a query](../reference/rest-api/queries.md#saving-a-query).
 
 ## Keep editing a saved query
 

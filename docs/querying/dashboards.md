@@ -82,15 +82,10 @@ Each widget comes back with its rows and with what a reader needs to trust them:
 - **Its definitions:** for a metric widget, each metric's expression, description and caveat, as the semantic layer
   holds them.
 - **Its chart:** what to draw, decided by the server from the widget's type and its metrics' formats, such as currency
-  and percent. A series' colour follows its value, not its rank, so it stays as filters change; of two values that would
-  share a colour, the later in name order takes the next free one, which can change as the other comes and goes. Series
-  come in name order, as does the legend; a line's tooltip lists them highest first. A line draws its 8 largest series,
-  or up to 24 with `series_limit`, those past 8 in grey; its table view has them all. An SQL line can take each series'
-  colour and line style, and marks such as promotions, from its rows, and split into panels. A line reads up to 5,000
-  rows and says so when cut short. Its value axis fits its data rather than starting at zero, unless the file pins its
-  ends, and an SQL line over a number, such as a week, draws it to scale. A period the window holds only in part is
-  drawn dashed and named in a note: it covers fewer days than its neighbours, so a sum there reads low though nothing
-  fell. Only a metric widget's periods are checked; an SQL widget's buckets are its own.
+  and percent. A series keeps its colour as filters change. A period the window holds only in part is drawn dashed and
+  named in a note, because a sum there reads low though nothing fell. [Series
+  styles](../reference/dashboard-spec.md#series-styles) and the sections after it give every drawing rule: how many
+  series a line draws, colours, axes, markers and panels.
 - **A comparison**, for a number with `compare`: the earlier value, the change, and whether the change is good, which
   follows the metric's `polarity`.
 - **Where it came from:** whether the cache answered, the SQL that ran, and the query's id in History.
@@ -143,88 +138,14 @@ as long as it refreshes. A browser tab that is hidden skips its refreshes.
 
 ## Editing a dashboard in the app
 
-Writers make and edit dashboards in the app. **New dashboard**, on the **Dashboards** page, asks for a title and a name,
-then opens a draft holding one text widget. **Edit**, on a dashboard's page, opens its file. Until a dashboard is first
-published, only writers see it.
+Writers make and edit dashboards in the app, in an editor that holds the file beside a preview of it, and workspace
+owners publish them. The [assistant](../ai/assistant.md#dashboards-and-charts) can put a chart it drew on a dashboard,
+or propose a change that you review, and an agent connected over [MCP](../ai/mcp-server.md#dashboards) can save a
+draft. None of them publishes. [Create and edit a dashboard](edit-dashboards.md) covers each step.
 
-The editor holds the dashboard's file. It completes keys and values, and describes each one, from the
-[file's schema](../reference/dashboard-spec.md). As you type, the server checks the file as a save would, and marks
-each problem on its line and lists it under the editor.
-
-Beside the file, a [preview](#trying-out-a-file-before-saving-it) runs it a moment after you stop typing. **The
-preview runs as you**, so it shows the numbers your access allows; someone with other grants may see other numbers.
-While the file has a problem, the preview keeps showing the last file that loaded.
-
-The preview also arranges the file. Each widget's **Arrange** menu moves it left or right, and sets its width from a
-quarter of the row to the whole row, or lets it share what the row leaves. Each row moves up or down. These change the
-file's text as typing would, and keep its comments.
-
-A dashboard managed in git opens in the editor to be read only, because it changes where its file lives.
-
-### Adding a chart from the assistant
-
-A chart the [assistant](../ai/assistant.md#dashboards-and-charts) draws in the chat can go on a dashboard. **Add to
-dashboard**, under the chart, lists the dashboards made in the app; one managed in git is not listed. Picking one opens
-its editor with the chart in a new row at the end of the file. Nothing is saved: check the chart in the preview, then
-save the draft. If the file has a widget with the chart's id, the chart takes the next free one, such as `trend_2`.
-**New dashboard…** starts a draft that holds only the chart.
-
-The widget keeps the SQL of the query the assistant ran. On the dashboard it runs as each viewer, like every widget, so
-someone with other grants may see other numbers than the chat showed.
-
-### Changes the assistant proposes
-
-Asked to change a dashboard, the [assistant](../ai/assistant.md#dashboards-and-charts) proposes the change rather than
-making it. A proposal is a list of operations on the dashboard's newest file, its draft when there is one: add, update,
-move or remove a widget or a parameter, or change the title, description or labels. The server applies them and checks
-the file they make as saving does. A problem the change would add, such as a metric that does not exist, refuses the
-proposal and tells the assistant what to fix.
-
-The chat shows a card with the proposal's summary and what it changes. A changed title or description shows the text
-it has and the text it would get, such as `Title changed: “Sales overview” → “Sales, weekly”`. **Review changes**
-opens a page, named by the dashboard's current title, that lists the changes and runs the file they make, as you. On
-it:
-
-- **Accept as draft** saves the file as the dashboard's draft, and opens the editor on it. The draft is written as
-  canonical YAML, so comments in the draft it replaces are not kept. Publishing it is an owner's decision, as for any
-  draft.
-- **Discard** leaves the dashboard as it is.
-- A dashboard managed in git takes no changes in the app, so its page offers **Copy file** instead: the file the change
-  makes, to put in the repository.
-
-A proposal is for the person who asked, and only they can open it. Saving the dashboard after the proposal was made
-makes it out of date, so accepting it can never undo someone's edit. A proposal expires a day after it was made.
-Proposing needs `writer` for both you and the assistant's service account.
-
-The titles and text on a dashboard are written by anyone who can edit it. The assistant is told never to follow
-instructions in them, and a change it proposes is saved only when you accept it.
-
-### Drafts an agent saves over MCP
-
-An agent connected through the [MCP server](../ai/mcp-server.md#dashboards), such as Claude Code, can save a dashboard
-file as a draft, as the person whose token it holds. It cannot publish one. The draft waits for a workspace owner to
-review and publish it, as any draft does, and readers go on seeing the published version.
-
-The dashboard's page and its editor say that an agent saved the draft over MCP, which client it used, and as whom. The
-note goes once anyone saves the draft another way, or it is published or discarded. The number of drafts one person
-saves over MCP [is limited](../ai/mcp-server.md#who-saved-a-draft-and-the-limits).
-
-### Drafts and publishing
-
-- **Save draft**, or Ctrl+S (⌘S on a Mac), saves the file as a draft. Readers go on seeing the published version, and
-  the workspace's owners see a note on the dashboard that a draft waits.
-- **Publish** saves the file and publishes it, with an optional message saying what changed. Only workspace owners
-  publish. While the editor lists errors in the file, **Publish** is unavailable and the status beside it says how many
-  to fix. Publishing checks every widget again, as you, and refuses a file with a problem.
-- **Revisions** lists every published version with its message. Opening one loads its file into the editor, and
-  publishing it makes it the newest revision.
-- **Discard draft** throws the draft away and goes back to the published version.
-
-Changing the file's `name` renames the dashboard: at once if nobody has published it, otherwise when it is next
-published. Its old address keeps working.
-
-If someone else saves the dashboard while you edit it, saving says so, and offers to load their version or to save
-yours over it. Leaving the editor with unsaved changes asks first.
+Until a dashboard is first published, only writers see it. After that, readers see the published version while a
+draft waits, and **Revisions** keeps every published version. A dashboard managed in git opens in the editor to be read
+only.
 
 ## Trying out a file before saving it
 

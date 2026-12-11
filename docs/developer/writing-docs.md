@@ -297,7 +297,7 @@ the ones that do not apply. `content.tabs.link` keeps the reader's choice across
 === "dh CLI"
 
     ```bash
-    dh query "SELECT count(*) FROM sales.analytics.orders;"
+    dh sql -q "SELECT count(*) FROM sales.analytics.orders;"
     ```
 
 === "REST API"

@@ -64,6 +64,37 @@ Key properties:
 - **A timeout** is enforced agent-side by the supervisor, also via
   `conn.interrupt()`.
 
+### Admission control design
+
+[Query execution](../querying/query-execution.md#admission-control-and-concurrency) describes what admission does.
+These are the reasons behind it:
+
+- **The plan estimate is pessimistic on purpose, and measurement corrects it.** It assumes every blocking operator holds
+  its full estimated row count at once. On TPC-H at scale factor 10 that was five to eleven times what queries used:
+  one reserved 9.8 GB to peak at 875 MB. The estimate picks the bucket and the bucket decides how many queries fit, so
+  the overshoot costs everyone else concurrency. Sizing the next run of a shape from its observed peak is what SQL
+  Server calls *memory grant feedback*.
+- **A spilled query remembers its grant, not its peak.** Its peak only shows the grant was too small. Remembering the
+  grant, plus the margin, is the only way a remembered size grows.
+- **Only the first statement on a connection is measured.** DuckDB reports peak memory as a high-water mark for the
+  connection, not per statement.
+- **Required memory is capped for concurrency, not safety.** Cardinality estimates are often out by an order of
+  magnitude. One uncapped guess claiming most of the budget would make everything else queue behind a number that may
+  be wrong.
+- **Elastic memory exists because DuckDB's memory limit also sizes its Parquet cache.** A query sized to its operators
+  alone has no room to cache, so every scan goes back to object storage and decompresses again. Lending idle memory
+  costs other queries nothing because it is revocable: the lender loses some cache, and the newcomer does not queue.
+- **Without a fair share, the first query to ask takes everything free.** Every session behind it would run on the
+  idle minimum, which is worse for everyone than an even split.
+- **A query too small to work waits instead of running.** Squeezed into the idle minimum it spills so hard that it
+  slows its neighbours. Waiting is pointless when nothing else runs, since no memory will free up.
+- **Waiters give their memory back and are served in arrival order.** A query that slept holding a partial
+  allocation would hold exactly the memory that it and the queries behind it wait for, and a group of them can hold all
+  of it while all of them wait. Serving one at a time gives the front of the queue everything free, not every waiter a
+  useless slice.
+- **Threads are not divided.** The container's CPU quota already limits CPU, and the OS shares it. Giving a query fewer
+  threads than the agent has cores only slows that query and frees nothing for anyone else.
+
 ### Agent connection lifecycle
 
 ```mermaid

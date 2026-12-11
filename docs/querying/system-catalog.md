@@ -25,6 +25,10 @@ WHERE catalog_name = 'sales'
 ORDER BY schema_name, table_name;
 ```
 
+| schema_name | table_name | row_count | bytes | last_altered |
+|---|---|---|---|---|
+| analytics | orders | 4 | 725 | 2026-12-11T19:19:35.404000+00:00 |
+
 ## What it holds
 
 - `info_schema`: the catalogs attached to the workspace, and in them the schemas, tables, columns, DuckLake macros and
@@ -66,6 +70,8 @@ WHERE h.workspace_slug = 'analytics'
 ORDER BY h.finished_at DESC;
 ```
 
+It returns one row per query, newest first, and nothing in a week when no one changed a grant.
+
 To see who read a table in the last week, and how often:
 
 ```sql
@@ -76,6 +82,12 @@ WHERE catalog_name = 'sales' AND schema_name = 'analytics' AND table_name = 'ord
 GROUP BY user_email
 ORDER BY queries DESC;
 ```
+
+On a stack where one person has been querying the table:
+
+| user_email | queries | last_read |
+|---|---|---|
+| admin@admin.com | 13 | 2026-12-11T19:43:25.462286+00:00 |
 
 To see how busy each agent was each day of the last month:
 
@@ -88,6 +100,14 @@ GROUP BY agent_name, day
 ORDER BY agent_name, day;
 ```
 
+The first rows on a stack with two benchmark agents and some elastic ones:
+
+| agent_name | day | cpu_percent | most_queued |
+|---|---|---|---|
+| bench-duckdb15 | 2026-12-03T00:00:00+00:00 | 4.0 | 0 |
+| bench-duckdb15 | 2026-12-04T00:00:00+00:00 | 1.1 | 0 |
+| elastic-e590bbb9 | 2026-12-04T00:00:00+00:00 | 2.6 | 17 |
+
 `before`, `after` and `details` in `access.audit`, and `tags` in `query.history`, are JSON text. Read a field with
 `->>`:
 
@@ -97,6 +117,10 @@ FROM duckhaven.access.audit
 WHERE action = 'catalog_grant.create'
 ORDER BY event_time DESC;
 ```
+
+| event_time | actor_email | subject_email | tier |
+|---|---|---|---|
+| 2026-12-03T12:33:41.978513+00:00 | admin@admin.com | connector-ci@service-account.local | writer |
 
 In a [SQL session](sql-sessions.md), the first statement that names it attaches it for the rest of the session, and
 each later statement is checked again. That first statement also loads the DuckDB extension the catalog is read
@@ -120,6 +144,13 @@ FROM duckhaven.info_schema.columns
 WHERE catalog_name = 'sales' AND schema_name = 'analytics'
 ORDER BY table_name, ordinal_position;
 ```
+
+| table_name | column_name | data_type | is_nullable |
+|---|---|---|---|
+| orders | order_id | INTEGER | YES |
+| orders | customer | VARCHAR | YES |
+| orders | amount | DECIMAL(10,2) | YES |
+| orders | ordered_on | DATE | YES |
 
 It is read from each catalog's own metadata, so it trails changes:
 

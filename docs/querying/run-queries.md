@@ -51,11 +51,52 @@ default.
 
 ## Run a statement
 
-1. Type SQL, or drag a table from the catalog tree into the editor to insert its full `catalog.schema.table` name.
-2. Put the cursor in the statement and press **Ctrl+Enter**, or click **Run**. Only the statement under the cursor
-   runs.
-3. To stop it, click **Cancel**. A run stops on its own after the worksheet's timeout, ten minutes unless you change it
-   under the toolbar's settings icon.
+=== "Web app"
+
+    1. Type SQL, or drag a table from the catalog tree into the editor to insert its full `catalog.schema.table` name.
+    2. Put the cursor in the statement and press ++ctrl+enter++, or click **Run**. Only the statement under the cursor
+       runs.
+    3. To stop it, click **Cancel**. A run stops on its own after the worksheet's timeout, ten minutes unless you change
+       it under the toolbar's settings icon.
+
+    The result appears below the editor; see [Read the result](#read-the-result).
+
+=== "dh CLI"
+
+    ```bash
+    dh sql -q "SELECT customer, sum(amount) AS revenue
+               FROM sales.analytics.orders GROUP BY customer ORDER BY revenue DESC;"
+    ```
+
+    `dh sql` waits for the query and prints every row:
+
+    ```text
+    customer  revenue
+    initech   310.00
+    acme      162.25
+    globex    75.50
+    ```
+
+    Press ++ctrl+c++ to stop it: `dh` cancels the query on the server before it exits. The
+    [CLI quickstart](../getting-started/cli-quickstart.md) sets up `dh`.
+
+=== "REST API"
+
+    ```bash
+    curl -s -X POST "$DH/api/workspaces/analytics/queries" \
+      -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
+      -d '{"sql": "SELECT customer, sum(amount) AS revenue FROM sales.analytics.orders GROUP BY 1 ORDER BY 2 DESC;",
+           "wait_timeout_s": 30}'
+    ```
+
+    **200** with the finished query (some fields omitted):
+
+    ```json
+    {"id": "aa2fdaa8-553e-446d-85e0-607e6d95c848", "status": "done", "row_count": 3, "has_result": true}
+    ```
+
+    Its rows are at `GET /api/queries/aa2fdaa8-553e-446d-85e0-607e6d95c848/rows`. Cancel a run with
+    `DELETE /api/queries/{query_id}`; see [Query endpoints](../reference/rest-api/queries.md#submitting-a-query).
 
 What SQL you can run is in [SQL support](../reference/sql-support.md).
 
@@ -102,8 +143,24 @@ To list what a catalog holds, or a table's columns, query them:
 
 ```sql
 SELECT table_schema, table_name FROM information_schema.tables WHERE table_catalog = 'sales';
+```
+
+| table_schema `VARCHAR` | table_name `VARCHAR` |
+|---|---|
+| analytics | orders |
+
+```sql
 DESCRIBE sales.analytics.orders;
 ```
+
+| column_name | column_type | null |
+|---|---|---|
+| order_id | INTEGER | YES |
+| customer | VARCHAR | YES |
+| amount | DECIMAL(10,2) | YES |
+| ordered_on | DATE | YES |
+
+`DESCRIBE` also returns `key`, `default` and `extra`, which are empty for these tables.
 
 `information_schema` appears in the catalog tree under each catalog, marked *read-only*. In a workspace with a
 [scoped catalog](../access/scoped-access.md) it is refused, and `DESCRIBE` works for tables you can read; see

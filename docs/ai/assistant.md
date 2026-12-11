@@ -258,13 +258,13 @@ previews](../reference/rest-api/dashboards.md#previewing-a-dashboard-file), so b
 
 To change a dashboard, it proposes operations on the newest file, such as adding, moving or removing a widget. The
 server checks the file they make as a save does, and the panel shows a card that links to a
-[review page](../querying/dashboards.md#changes-the-assistant-proposes). Accepting saves the file as the draft, and
+[review page](../querying/edit-dashboards.md#changes-the-assistant-proposes). Accepting saves the file as the draft, and
 nothing is published. Proposing needs `writer` for both you and its service account.
 
 It draws a chart from a query it ran in the conversation, as a dashboard widget: a line, a bar, a KPI or a table. The
 rows come from the query's stored result, never from the model, and a result over 1,000 rows, or 50 bars, is refused
 rather than cut. It streams as a `chart` frame and is kept, with its rows, in the conversation. **Add to dashboard**
-puts it [on a dashboard](../querying/dashboards.md#adding-a-chart-from-the-assistant), unsaved in the editor, or on a
+puts it [on a dashboard](../querying/edit-dashboards.md#add-a-chart-from-the-assistant), unsaved in the editor, or on a
 new draft.
 
 Under an answer, the panel lists numbers no tool returned and you did not write (`unsupported_numbers` in the `done`

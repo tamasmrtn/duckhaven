@@ -69,6 +69,11 @@ pages:
   section: Querying
   summary: A dashboard is a page of widgets, each showing a number, a chart or a table, written as
     one dashboard file.
+- path: querying/edit-dashboards.md
+  title: Create and edit a dashboard
+  section: Querying
+  summary: Make a dashboard in the web app, edit its file beside a live preview, and save drafts that
+    a workspace owner publishes.
 - path: querying/manage-dashboards-in-git.md
   title: Manage dashboards in git
   section: Querying

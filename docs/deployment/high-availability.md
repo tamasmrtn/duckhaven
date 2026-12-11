@@ -60,7 +60,7 @@ query only on the connection it arrived on. Run it again.
 
 ## Configure it
 
-Set a few values in `deploy/.env` (see [Configuration](../reference/configuration.md#high-availability)):
+Set a few values in `deploy/.env` (see [Configuration](../reference/configuration/core.md#high-availability)):
 
 ```bash
 # A fixed app secret shared by every replica (so cookies/tokens verify anywhere):
@@ -261,6 +261,6 @@ same way as on the single-node stack; see
 ## Related
 
 - [HA failover runbook](../operations/ha-failover.md): drills that prove the topology survives a failure.
-- [Configuration](../reference/configuration.md#high-availability): every setting the replicas read.
+- [Configuration](../reference/configuration/core.md#high-availability): every setting the replicas read.
 - [Docker Compose](install.md): the single-node install this topology replaces.
 - [Backup & restore](backup-restore.md): protecting the Postgres cluster.

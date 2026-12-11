@@ -28,7 +28,7 @@ Note each IdP's discovery document URL, which ends in `/.well-known/openid-confi
 ## Configure DuckHaven
 
 Set one `OIDC_PROVIDERS` entry per IdP — a JSON list — in the Compose `.env` (full list in the
-[configuration reference](../reference/configuration.md#identity-sso)):
+[configuration reference](../reference/configuration/core.md#identity-sso)):
 
 ```bash
 OIDC_PROVIDERS='[

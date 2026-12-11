@@ -9,9 +9,9 @@ metric from the [semantic layer](../metadata/semantic-layer.md) or runs its own 
 the file format, version 1.
 
 !!! note "What exists today"
-    The server validates, stores, publishes and [runs](../querying/dashboards.md) dashboard files through the
-    [REST API](rest-api.md#dashboards), and publishes the format's JSON Schema at `GET /api/dashboard-schema`.
-    Dashboards do not show in the web app.
+    The server validates, stores, publishes and [runs](../querying/dashboards.md) dashboard files through the [REST
+    API](rest-api/dashboards.md), and publishes the format's JSON Schema at `GET /api/dashboard-schema`. Dashboards do
+    not show in the web app.
 
 ## An example
 
@@ -135,9 +135,9 @@ Every widget has an `id`, unique in the dashboard, and a `type`. Data widgets al
 
 A data widget reads from exactly one of:
 
-- `query`: a metric query, the same object the [semantic compile endpoint](rest-api.md#semantic-layer) takes. Its
-  `time_range` can be `$name` instead of a window. This is the preferred form, because the metric means the same thing
-  on every dashboard and carries its own format, such as a currency.
+- `query`: a metric query, the same object the [semantic compile endpoint](rest-api/workspace.md#semantic-layer) takes.
+  Its `time_range` can be `$name` instead of a window. This is the preferred form, because the metric means the same
+  thing on every dashboard and carries its own format, such as a currency.
 - `sql`: inline SQL, up to 20,000 characters, checked and granted like any other query.
 
 How a widget draws follows from its type and its query. A file can add [axis titles and ranges](#axes). An SQL widget
@@ -147,9 +147,9 @@ real total. Bars run horizontally, ranked, unless the query orders them by their
 
 ### SQL widgets
 
-An SQL widget uses `$name` placeholders, as [query parameters](rest-api.md#query-parameters) do, and `params` says which
-dashboard parameter each placeholder takes, such as `from: $period.start`. An SQL widget is filtered only by what
-`params` binds. [Binding parameters in SQL](dashboard-parameters.md#binding-parameters-in-sql) gives each binding's
+An SQL widget uses `$name` placeholders, as [query parameters](rest-api/queries.md#query-parameters) do, and `params`
+says which dashboard parameter each placeholder takes, such as `from: $period.start`. An SQL widget is filtered only by
+what `params` binds. [Binding parameters in SQL](dashboard-parameters.md#binding-parameters-in-sql) gives each binding's
 type, and how to filter by a list.
 
 `kpi`, `line` and `bar` SQL widgets name the result columns to draw, in `columns`:
@@ -370,5 +370,5 @@ it.
 - [Dashboard parameters](dashboard-parameters.md): the filters a file declares, and how widgets bind them.
 - [Semantic layer](../metadata/semantic-layer.md): the models, metrics and dimensions widgets read.
 - [Dashboards](../querying/dashboards.md): what happens when a dashboard is viewed.
-- [REST API](rest-api.md#dashboards): storing, editing, publishing and running dashboards.
+- [REST API](rest-api/dashboards.md): storing, editing, publishing and running dashboards.
 - [Errors](errors.md#dashboards): `invalid_dashboard`, `unsupported_spec_version` and the rest.

@@ -91,11 +91,9 @@ def test_contributor_docs_are_left_out():
 # surface they document: cutting them means deleting documentation of real
 # settings or endpoints, so they are recorded rather than fixed. A *new* entry
 # here is the thing to argue about — see the truncation marker in loader.py for
-# what the assistant is told when it opens one.
-TRUNCATES = {
-    "reference/configuration.md",
-    "reference/rest-api.md",
-}
+# what the assistant is told when it opens one. None does: the configuration and
+# REST API references, the last two, were split into pages that each fit.
+TRUNCATES: set[str] = set()
 
 
 def test_no_new_page_grows_past_what_the_reader_can_return():

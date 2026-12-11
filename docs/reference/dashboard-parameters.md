@@ -195,9 +195,9 @@ A filter's choices are read when the dashboard opens, as the viewer, with the wi
 
 ## Binding parameters in SQL
 
-An [SQL widget](dashboard-spec.md#sql-widgets) uses `$name` placeholders, as
-[query parameters](rest-api.md#query-parameters) do, and `params` says which dashboard parameter each placeholder takes.
-So do `options` and `bounds`.
+An [SQL widget](dashboard-spec.md#sql-widgets) uses `$name` placeholders, as [query
+parameters](rest-api/queries.md#query-parameters) do, and `params` says which dashboard parameter each placeholder
+takes. So do `options` and `bounds`.
 
 | Binding | Value |
 |---|---|
@@ -268,4 +268,4 @@ With the season select on Summer, the page reads **Wait times, Summer**.
 
 - [Dashboard files](dashboard-spec.md): the rest of the file format.
 - [Dashboards](../querying/dashboards.md#filtering-a-dashboard-in-the-app): the filters as a viewer uses them.
-- [REST API](rest-api.md#dashboards): the `parameter` events a run streams.
+- [REST API](rest-api/dashboards.md#dashboards): the `parameter` events a run streams.

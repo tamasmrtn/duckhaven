@@ -147,3 +147,73 @@ def test_every_agent_setting_is_documented():
     documented = set(re.findall(r"^\| `([A-Z][A-Z0-9_]+)` \|", text, flags=re.MULTILINE))
 
     assert documented == _agent_settings()
+
+
+SETTINGS_PAGES = sorted((DOCS_DIR / "reference/configuration").glob("*.md"))
+SETTING_HEADER = "| Variable | Default | Allowed values | Description |"
+# Set by the image at build time, never by an operator.
+IMAGE_SETTINGS = {"APP_VERSION", "STATIC_DIR", "SETUP_TOKEN_PATH"}
+# Read by Docker Compose or by Polaris, not by the API's settings.
+COMPOSE_SETTINGS = {
+    "DUCKHAVEN_IMAGE_TAG",
+    "POSTGRES_PASSWORD",
+    "POSTGRES_USER",
+    "POSTGRES_HOST",
+    "POSTGRES_PORT",
+    "POSTGRES_DB",
+    "POLARIS_IMAGE_TAG",
+    "OBJECT_STORE_IMAGE",
+    "OBJECT_STORE_IMAGE_TAG",
+    "OBJECT_STORE_CLI_IMAGE_TAG",
+    "OBJECT_STORE_ACCESS_KEY",
+    "OBJECT_STORE_SECRET_KEY",
+    "AZURE_TENANT_ID",
+    "AZURE_CLIENT_ID",
+    "AZURE_CLIENT_SECRET",
+    "AWS_ENDPOINT_URL_STS",
+}
+
+
+def _setting_rows() -> list[tuple[str, list[str]]]:
+    """(page name, cells) for every row of every settings table."""
+    rows = []
+    for page in SETTINGS_PAGES:
+        in_table = False
+        for line in page.read_text(encoding="utf-8").splitlines():
+            if line.startswith("| Variable |"):
+                assert line == SETTING_HEADER, f"{page.name}: {line}"
+                in_table = True
+            elif in_table and line.startswith("| `"):
+                rows.append((page.name, re.split(r"(?<!\\)\|", line)[1:-1]))
+            elif not line.startswith("|"):
+                in_table = False
+    return rows
+
+
+def test_every_setting_row_gives_variable_default_allowed_values_and_description():
+    rows = _setting_rows()
+
+    assert rows
+    assert [
+        (page, cells[0])
+        for page, cells in rows
+        if len(cells) != 4 or not all(c.strip() for c in cells)
+    ] == []
+
+
+def test_each_settings_page_says_where_its_settings_are_read():
+    assert [p.name for p in SETTINGS_PAGES if "Compose stack's `.env`" not in p.read_text()] == []
+
+
+def test_every_api_setting_is_documented():
+    from api.config import Settings
+
+    documented = {
+        name
+        for _, cells in _setting_rows()
+        for name in re.findall(r"`([A-Z][A-Z0-9_]+)`", cells[0])
+    }
+    code = {name.upper() for name in Settings.model_fields} - IMAGE_SETTINGS
+
+    assert code - documented == set()
+    assert documented - code == COMPOSE_SETTINGS

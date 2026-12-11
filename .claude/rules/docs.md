@@ -113,7 +113,8 @@ follow than a chain of fragments. A single-question page that passes 20,000 char
 
 - How-to: under `## Before you begin`, give **You need** (the exact permission or role, as spelled in
   `api/src/api/services/permissions.py`), plus **Applies to** (catalog kind, runtime, deployment) when it is not
-  everything and **Enabled by** (the setting, linked to `reference/configuration.md`) when something must be on.
+  everything and **Enabled by** (the setting, linked to its area's page under `reference/configuration/`) when
+  something must be on.
 - Concept: an `!!! info "Availability"` admonition right after the lead: where, what turns it on, who can use it.
 - Reference entry: a **Requires** field, in the fixed field order `docs/developer/writing-docs.md` gives per kind.
 

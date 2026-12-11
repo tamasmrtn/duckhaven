@@ -176,5 +176,5 @@ SQL session can change them on an agent, so change the SQL instead. Division wit
 - [Agents](agents.md): what an agent is and what it reports.
 - [Elastic compute](elastic-compute.md): how compute is created, pooled and restarted.
 - [Updating](../deployment/updating.md): changing the default runtime.
-- [Configuration](../reference/configuration.md#agent-images-and-runtimes): `DEFAULT_RUNTIME` and the agent image
-  settings.
+- [Configuration](../reference/configuration/compute.md#agent-images-and-runtimes): `DEFAULT_RUNTIME` and the agent
+  image settings.

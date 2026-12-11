@@ -801,7 +801,8 @@ cases:
       category: unanswerable
       provenance: hand
       negative: true
-      expected_sources: [reference/configuration.md]
+      # The result cache's real settings are the nearest thing to this one.
+      expected_sources: [reference/configuration/queries.md]
       expect_refusal: true
       note: >-
         No such setting. The question presupposes it, which is the strongest pull
@@ -1260,7 +1261,7 @@ cases:
       category: product_knowledge
       provenance: hand
       negative: false
-      expected_sources: [reference/configuration.md, querying/result-cache.md]
+      expected_sources: [reference/configuration/queries.md, querying/result-cache.md]
       expected_tools_any: [search_docs, read_doc_page]
       must_contain: [RESULT_CACHE_ENABLED]
 

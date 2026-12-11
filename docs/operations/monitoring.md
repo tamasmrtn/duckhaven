@@ -36,7 +36,7 @@ so you can alert on saturation and failure rates instead of polling the REST API
 The endpoint is **unauthenticated**, exactly like `/api/healthz` and `/api/readyz`: Prometheus
 scrapers carry no session cookie, and DuckHaven already assumes no public ingress. Keep it on
 the internal network. Set `METRICS_ENABLED=false` (see the
-[configuration reference](../reference/configuration.md#observability)) to remove it entirely.
+[configuration reference](../reference/configuration/core.md#observability)) to remove it entirely.
 
 The bundled Grafana is wired to Tempo for [traces](tracing.md) only; DuckHaven does **not**
 ship a Prometheus. The scrape config and starter dashboard below, with the
@@ -239,4 +239,4 @@ out-of-memory kills, and open maintenance recommendations — extend it from the
 - [Distributed tracing](tracing.md) — per-request OpenTelemetry traces, the other half of observability.
 - [Query execution](../querying/query-execution.md) — what the counters reflect.
 - [Troubleshoot the deployment](troubleshooting.md) — problems on the host and network.
-- [Configuration reference](../reference/configuration.md#observability) — the `METRICS_ENABLED` knob.
+- [Configuration reference](../reference/configuration/core.md#observability) — the `METRICS_ENABLED` knob.

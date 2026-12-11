@@ -71,7 +71,7 @@ log.
 ## Retention and integrity
 
 Events are kept for `AUDIT_RETENTION_DAYS`, 365 days by default, and a daily purge deletes older ones. Set it to `0`
-to keep every event; see the [configuration reference](../reference/configuration.md#audit-log).
+to keep every event; see the [configuration reference](../reference/configuration/core.md#audit-log).
 
 The log lives in the `duckhaven` Postgres database, so [backups](../deployment/backup-restore.md) include it. Nothing
 in DuckHaven can change or delete an event except the purge: the table refuses `UPDATE`, `DELETE` and `TRUNCATE`

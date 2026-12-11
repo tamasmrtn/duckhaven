@@ -48,7 +48,7 @@ the assistant can see and do with the same grants they already use for people.
 
 It runs one turn at a time in a conversation, and each conversation is private to the person who started it. Each
 person can have two turns running at once across their conversations; a third is refused with a message to wait (see
-`ASSISTANT_MAX_CONCURRENCY_PER_USER` in [Configuration](../reference/configuration.md#ai-assistant)).
+`ASSISTANT_MAX_CONCURRENCY_PER_USER` in [Configuration](../reference/configuration/ai.md)).
 
 To use an AI agent you already have — Claude Code, Claude Desktop, Cursor — against the same data instead, see the
 [MCP server](mcp-server.md). It inherits the governance described below, but acts as the caller's own identity rather
@@ -172,7 +172,7 @@ data.
 
 The provider and model are deployment configuration. The assistant supports Anthropic, OpenAI, and Mistral natively,
 and any OpenAI-compatible endpoint (for example a self-hosted Ollama or vLLM server) via a base URL, so a fully
-self-hosted, keyless deployment is possible. See [Configuration](../reference/configuration.md#ai-assistant).
+self-hosted, keyless deployment is possible. See [Configuration](../reference/configuration/ai.md).
 
 ## Product knowledge
 
@@ -251,9 +251,10 @@ A turn's `page_context` names the page it came from: a worksheet's SQL and selec
 parameter values and the widget picked with **Ask about this widget**. A dashboard context carries no file and no
 numbers, so a page cannot hand the assistant figures to repeat, and a turn from a dashboard runs no write.
 
-It can try out up to eight widgets it writes, without saving them, with advice on what reads badly, such as a number
-in a title or more than 12 bars. This uses [dashboard previews](../reference/rest-api.md#previewing-a-dashboard-file),
-so both you and its service account need `writer`.
+It can try out up to eight widgets it writes, without saving them, with advice on what reads badly, such as a number in
+a title or more than 12 bars. This uses [dashboard
+previews](../reference/rest-api/dashboards.md#previewing-a-dashboard-file), so both you and its service account need
+`writer`.
 
 To change a dashboard, it proposes operations on the newest file, such as adding, moving or removing a widget. The
 server checks the file they make as a save does, and the panel shows a card that links to a

@@ -140,4 +140,4 @@ the id is shared, this finds the line on both services even though the query cro
 ## Related
 
 - [Monitoring](monitoring.md) — Prometheus metrics, the other half of observability.
-- [Configuration reference](../reference/configuration.md#observability) — the `OTEL_*` knobs.
+- [Configuration reference](../reference/configuration/core.md#observability) — the `OTEL_*` knobs.

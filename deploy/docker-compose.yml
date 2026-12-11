@@ -258,7 +258,7 @@ services:
       # should serve — until then the assistant panel says it cannot be used there.
       # ASSISTANT_API_KEY is a secret (rotate it); a self-hosted OpenAI-compatible
       # endpoint via ASSISTANT_OPENAI_BASE_URL can run keyless. See
-      # docs/reference/configuration.md#ai-assistant.
+      # docs/reference/configuration/ai.md#ai-assistant.
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
       ASSISTANT_MODEL: ${ASSISTANT_MODEL:-anthropic:claude-sonnet-5}
       ASSISTANT_OPENAI_BASE_URL: ${ASSISTANT_OPENAI_BASE_URL:-}

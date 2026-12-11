@@ -15,7 +15,7 @@ agent you already use bring DuckHaven into whatever it is doing — reviewing a 
 pipeline.
 
 !!! info "Availability"
-    On by default; `MCP_ENABLED=false` turns it off ([settings](../reference/configuration.md#mcp-server)).
+    On by default; `MCP_ENABLED=false` turns it off ([settings](../reference/configuration/ai.md#mcp-server)).
     [Connect a client](connect-mcp-client.md) with a token.
 
 ## It acts as you
@@ -130,9 +130,9 @@ still sit behind the same front door — an anonymous caller cannot reach them �
 because the pages are the same for everyone.
 
 !!! note "One switch, shared with the assistant"
-    `ASSISTANT_DOCS_ENABLED=false` withholds these two tools here as well as in the assistant panel — it is the
-    deployment's single decision about whether AI may read the shipped documentation. They are also withheld
-    automatically when the corpus is not on disk, so the agent is never offered a tool that cannot answer.
+    `ASSISTANT_DOCS_ENABLED=false` withholds these two tools here and in the assistant panel — it is the deployment's
+    single decision about whether AI may read the shipped documentation. They are also withheld when the corpus is
+    not on disk, so the agent is never offered a tool that cannot answer.
 
 ### Results are sampled, not streamed whole
 
@@ -184,7 +184,7 @@ owner reviews the draft and publishes it, so a person checks every dashboard bef
   path, line and column. `preview_dashboard` runs the file as you. It returns each widget's first rows, how the widget
   would draw, and advice on what would make it read badly, such as a title holding a number other than a date, or a
   series colour too faint to see. Both need the writer role in the workspace, as
-  [previews](../reference/rest-api.md#previewing-a-dashboard-file) and validations do in the REST API.
+  [previews](../reference/rest-api/dashboards.md#previewing-a-dashboard-file) and validations do in the REST API.
 - **Reading one.** `run_dashboard` runs a saved dashboard as you, as its page does, so the numbers match the page. Each
   widget says which window its numbers cover, and which parameters did and did not filter it; each parameter, its
   filter's first 20 choices. A reader can run a published dashboard; running the draft needs the writer role.
@@ -210,7 +210,7 @@ Two limits stop an agent that saves in a loop. Saves from the web app, `dh` and 
 - **Saves.** One person can save 30 drafts over MCP in a workspace in an hour.
 
 Past either, the save is refused with **429** `draft_quota_exceeded`, and the message says when to try again or what
-to publish or discard. The limits are [settings](../reference/configuration.md#mcp-server).
+to publish or discard. The limits are [settings](../reference/configuration/ai.md#mcp-server).
 
 Results are cut to fit an agent's context. A call returns at most 12 widgets and at most 20 rows of each, 5 unless the
 agent asks for more. Cells are cut to 80 characters. The widgets share about 6 KB, and rows are dropped until each

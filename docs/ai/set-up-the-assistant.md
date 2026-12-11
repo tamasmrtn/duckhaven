@@ -42,7 +42,7 @@ ASSISTANT_OPENAI_BASE_URL=http://ollama.internal:11434/v1
 `ASSISTANT_MODEL` is a Pydantic AI model string: `anthropic:…`, `openai:…` or `mistral:…`. Instead of
 `ASSISTANT_API_KEY` you can set the provider's own variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or
 `MISTRAL_API_KEY`). The other settings, such as limits per turn, are in
-[Configuration](../reference/configuration.md#ai-assistant).
+[Configuration](../reference/configuration/ai.md#ai-assistant).
 
 Apply it:
 

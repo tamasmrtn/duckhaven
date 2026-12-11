@@ -48,7 +48,7 @@ repos:
       - id: docs-index-drift
         name: docs index is current
         language: system
-        entry: bash -c 'make docs-index >/dev/null && git diff --exit-code -- api/src/api/services/assistant/knowledge/docs_index.yaml docs/llms.txt || { echo "The docs index was stale and has been regenerated in your working tree. Review the changes and git add them, then commit again."; exit 1; }'
+        entry: bash -c 'make docs-index >/dev/null && git diff --exit-code -- api/src/api/services/assistant/knowledge/docs_index.yaml docs/llms.txt "docs/*/index.md" || { echo "The docs index was stale and has been regenerated in your working tree. Review the changes and git add them, then commit again."; exit 1; }'
         files: ^(docs/.*\.md|docs/llms\.txt|zensical\.toml|api/src/api/services/assistant/knowledge/(generate|docs_index)\.(py|yaml))$
         pass_filenames: false
 

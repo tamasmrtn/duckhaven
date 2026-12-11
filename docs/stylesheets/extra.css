@@ -48,8 +48,9 @@ body[data-md-color-primary] .md-tabs {
 }
 
 /* Glossary abbreviations are underlined where they help, in running text; a
- * heading full of dotted lines does not. The tooltip still shows on hover. */
-.md-typeset :is(h1, h2, h3, h4) abbr {
+ * heading or a link, already underlined, does not need dotted lines too. The
+ * tooltip still shows on hover. */
+.md-typeset :is(h1, h2, h3, h4, a) abbr {
   text-decoration: none;
 }
 

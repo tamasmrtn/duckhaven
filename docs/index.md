@@ -9,109 +9,67 @@ hide:
   - toc
 ---
 
-<div class="grid cards" markdown>
-
--   :material-table-edit:{ .lg .middle } __Browser worksheets__
-
-    ---
-
-    A Monaco SQL editor with tabs, a results grid, and CSV export. Write and run queries together without
-    emailing `.sql` snippets around.
-
--   :material-file-tree:{ .lg .middle } __Shared lakehouse catalogs__
-
-    ---
-
-    Browse schemas and tables with sample rows. Tables are Apache Iceberg or DuckLake, with snapshot history and
-    "query at this snapshot" time travel.
-
--   :material-shield-account:{ .lg .middle } __Governed workspaces__
-
-    ---
-
-    Per-workspace permissions scoped down to catalog/schema/table grants, service-account machine auth,
-    Apache Polaris catalog integration, and a full audit trail of who ran what, where, and when.
-
--   :material-server-network:{ .lg .middle } __Transparent compute__
-
-    ---
-
-    You pick the DuckDB agent per query. No opaque optimizer, no surprise costs, no hidden resource
-    allocation. Scale by adding agents.
-
--   :material-memory:{ .lg .middle } __Right-sized memory__
-
-    ---
-
-    Each query's memory reservation is estimated from DuckDB's `EXPLAIN` plan, so cheap queries pack in and
-    heavy ones queue instead of OOM-ing the agent.
-
--   :material-chart-timeline-variant:{ .lg .middle } __Query profiles__
-
-    ---
-
-    After each run, inspect an interactive operator graph with rows, bytes, and timing per step, plus flags
-    for spills, scan blow-ups, and bad estimates.
-
--   :material-robot:{ .lg .middle } __AI data assistant__
-
-    ---
-
-    An opt-in, governed chat assistant that browses the catalog, writes and runs SQL, and proposes
-    worksheet edits — audited like any other user.
-
-</div>
-
-## Explore the docs
+## What do you want to do?
 
 <div class="grid cards" markdown>
 
--   :material-rocket-launch:{ .lg .middle } __Quickstart__
+-   :material-rocket-launch:{ .lg .middle } __Run your first query__
 
     ---
 
-    Stand up the full stack with one `docker compose` command and run your first query.
+    - [Quickstart](getting-started/quickstart.md): install the stack and query a table in fifteen minutes
+    - [Run queries](querying/run-queries.md): worksheets, agents and History
+    - [Command line (dh)](getting-started/cli-quickstart.md): query from a terminal or a script
 
-    [:octicons-arrow-right-24: Get started](getting-started/quickstart.md)
-
--   :material-sitemap:{ .lg .middle } __Architecture__
-
-    ---
-
-    The control-plane / compute split, invariants, and data flow — the defining idea behind DuckHaven.
-
-    [:octicons-arrow-right-24: Understand the design](getting-started/how-duckhaven-works.md)
-
--   :material-server:{ .lg .middle } __Deployment__
+-   :material-connection:{ .lg .middle } __Query from your tools__
 
     ---
 
-    Install, add agents, front the stack with TLS, update, and back up your data.
+    - [Connect dbt](querying/connect-dbt.md)
+    - [Use Python data tools](querying/use-python-data-tools.md): pandas, Polars, marimo
+    - [Load data with dlt](querying/load-data-with-dlt.md)
+    - [Connect an MCP client](ai/connect-mcp-client.md): Claude Code, Cursor
 
-    [:octicons-arrow-right-24: Self-host DuckHaven](deployment/install.md)
-
--   :material-tools:{ .lg .middle } __Administration__
-
-    ---
-
-    Day-2 operations: monitoring, backups, updates and troubleshooting.
-
-    [:octicons-arrow-right-24: Operate a cluster](operations/troubleshooting.md)
-
--   :material-cog:{ .lg .middle } __Configuration__
+-   :material-shield-account:{ .lg .middle } __Control who sees what__
 
     ---
 
-    Every control-plane and agent environment variable, consolidated into one reference.
+    - [How access works](access/how-access-works.md): the four layers
+    - [Manage users & access](access/manage-users.md)
+    - [Connect an IdP (SSO)](access/connect-idp.md)
+    - [Scoped access](access/scoped-access.md): grants down to one table
 
-    [:octicons-arrow-right-24: Configure DuckHaven](reference/configuration.md)
-
--   :material-source-pull:{ .lg .middle } __Contributing__
+-   :material-database:{ .lg .middle } __Store and keep data__
 
     ---
 
-    Local development, the four-layer test architecture, the design system, and cutting a release.
+    - [Catalogs](data/catalogs.md): Iceberg or DuckLake
+    - [Configure storage](data/configure-storage.md): your own S3 or ADLS bucket
+    - [Snapshots & time travel](data/snapshots-time-travel.md)
+    - [Lakehouse maintenance](data/maintenance.md)
 
-    [:octicons-arrow-right-24: Start contributing](developer/development.md)
+-   :material-server-network:{ .lg .middle } __Run and scale compute__
+
+    ---
+
+    - [Agents](compute/agents.md)
+    - [Elastic compute](compute/elastic-compute.md): agents that start on demand
+    - [Scaling compute](compute/scaling.md)
+
+-   :material-lifebuoy:{ .lg .middle } __Fix a problem__
+
+    ---
+
+    - [Troubleshoot queries](querying/troubleshooting.md)
+    - [Troubleshoot sign-in and access](access/troubleshooting.md)
+    - [Troubleshoot compute](compute/troubleshooting.md)
+    - [Troubleshoot the deployment](operations/troubleshooting.md)
 
 </div>
+
+## Browse by section
+
+[Get started](getting-started/index.md) · [Querying](querying/index.md) · [Data & storage](data/index.md) ·
+[Metadata & lineage](metadata/index.md) · [AI assistant & MCP](ai/index.md) · [Access](access/index.md) ·
+[Compute](compute/index.md) · [Deploy](deployment/index.md) · [Operate](operations/index.md) ·
+[Reference](reference/index.md) · [Contributing](developer/contributing.md)

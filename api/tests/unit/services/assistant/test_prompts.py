@@ -327,8 +327,9 @@ def test_each_resident_block_is_within_budget():
     # the configuration and REST API references were split into: each was cut off
     # at the read_doc_page cap, and every sub-page is now read whole. Raised from
     # 5,600 for the dashboard editing how-to split out of the dashboards concept,
-    # which sat at the read_doc_page cap.
-    assert len(DOCS_INDEX_PROMPT.format(index=load_index().prompt_block)) <= 5_650
+    # which sat at the read_doc_page cap. Raised from 5,650 for the how-to that
+    # grants data access, which no page walked through.
+    assert len(DOCS_INDEX_PROMPT.format(index=load_index().prompt_block)) <= 5_700
 
 
 def test_the_ducklake_block_is_injected_only_where_ducklake_exists():
@@ -407,8 +408,8 @@ def test_the_assembled_instructions_are_within_budget():
     # reference was split into, and from 12,200 for the dashboard parameters page
     # split out of the dashboard file format's, and from 12,300 for the ten pages the
     # configuration and REST API references were split into, and from 12,950 for
-    # the dashboard editing how-to.
-    assert len(build_instructions(ctx())) <= 13_000
+    # the dashboard editing how-to, and from 13,000 for the data grant how-to.
+    assert len(build_instructions(ctx())) <= 13_050
 
     everything = build_instructions(
         ctx(
@@ -438,8 +439,9 @@ def test_the_assembled_instructions_are_within_budget():
     # audit log's three, from 19,100 for the system catalog's two, and from
     # 19,200 for the three pages its reference was split into, and from 19,400
     # for the ten the configuration and REST API references were split into, and
-    # from 20,100 for the dashboard editing how-to.
-    assert len(everything) <= 20_150
+    # from 20,100 for the dashboard editing how-to, and from 20,150 for the data
+    # grant how-to.
+    assert len(everything) <= 20_200
 
 
 def test_a_dashboard_page_names_where_the_user_is_and_what_they_chose():

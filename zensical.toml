@@ -88,6 +88,7 @@ nav = [
       { "Agent access" = "access/agent-access.md" },
       { "Workspaces" = "access/workspaces.md" },
       { "Manage users & access" = "access/manage-users.md" },
+      { "Grant access to data" = "access/grant-data-access.md" },
       { "Service accounts & tokens" = "access/service-accounts.md" },
       { "Connect an IdP (SSO)" = "access/connect-idp.md" },
       { "Connect LDAP / AD" = "access/connect-ldap.md" },

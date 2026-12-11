@@ -128,7 +128,7 @@ is there. Tutorials end with `## Next steps`.
 - Second person, present tense, active voice; short sentences.
 - UI labels in bold, exactly as on screen; click paths as **Compute** → **New compute**.
 - Admonitions: `warning` for data loss or security, `note` for scope limits, `tip` for shortcuts. The body starts on
-  the line after the title, with no blank line between them (markdownlint MD046).
+  the line after the title, with no blank line between them.
 - `deploy/` files link to some anchors (`#ai-assistant`, `#cost`). Keep those headings, or pin them with `{#id}`.
 - Lines wrap at 120 characters.
 

@@ -459,3 +459,102 @@ def test_an_overview_needs_its_page_table():
 def test_an_overview_keeps_the_markers_the_table_is_written_between():
     page = GOOD_OVERVIEW.replace("<!-- section-index:start -->\n", "")
     assert problems(page) == ["an overview's page table goes between the section-index markers"]
+
+
+# The REST endpoint template in docs/developer/writing-docs.md.
+REST_PAGES = ("reference/rest-api.md", "reference/sql-sessions-api.md", "reference/rest-api/")
+_ENDPOINT_HEADING = re.compile(r"^#{2,4} `(GET|POST|PUT|PATCH|DELETE) /api[^`]*`")
+_ENDPOINT_TABLE = re.compile(r"^\| (Method and path|Endpoint) \|")
+
+
+def rest_problems(text: str) -> list[str]:
+    """What a REST reference page lacks of the endpoint template."""
+    found = []
+    lines = _outside_fences(text)
+    blocks: list[tuple[str, list[str]]] = [("", [])]
+    for line in lines:
+        if re.match(r"^#{2,4} ", line):
+            blocks.append((line, []))
+        else:
+            blocks[-1][1].append(line)
+    for i, (heading, body) in enumerate(blocks):
+        if _ENDPOINT_HEADING.match(heading):
+            name = heading.lstrip("# ")
+            level = len(heading) - len(heading.lstrip("#"))
+            # An endpoint's section runs to the next heading at its level or above.
+            section = list(body)
+            for sub, sub_body in blocks[i + 1 :]:
+                if len(sub) - len(sub.lstrip("#")) <= level:
+                    break
+                section += sub_body
+            if not re.search(r"\{#[a-z0-9-]+\}$", heading):
+                found.append(f"{name}: pin its anchor with {{#…}}")
+            for field in ("**Requires:**", "**Errors:**"):
+                if not any(line.startswith(field) for line in section):
+                    found.append(f"{name}: needs a {field} line")
+        for line in body:
+            if _ENDPOINT_TABLE.match(line) and "Requires" not in line:
+                if not any(b.startswith("**Requires:**") for b in body):
+                    found.append(f"the table under {heading or 'the lead'!r} needs who may call it")
+    fences = re.findall(r"^```(\w*)\n(.*?)^```", text, flags=re.MULTILINE | re.DOTALL)
+    if not any(
+        lang == "bash" and "curl" in code and nxt[0] in ("json", "text")
+        for (lang, code), nxt in zip(fences, fences[1:])
+    ):
+        found.append("show the page's main call as a curl and what it returns")
+    return found
+
+
+@pytest.mark.parametrize("path", [p for p in _pages() if p.startswith(REST_PAGES)])
+def test_rest_pages_follow_the_endpoint_template(path):
+    assert rest_problems((DOCS_DIR / path).read_text(encoding="utf-8")) == []
+
+
+GOOD_REST = """# Things
+
+## `POST /api/workspaces/{workspace}/things` {#making-a-thing}
+
+Makes a thing.
+
+**Requires:** `writer` in the workspace.
+
+```bash
+curl -s -X POST "$DH/api/workspaces/analytics/things"
+```
+
+```json
+{"id": "1"}
+```
+
+**Errors:** only the general codes.
+
+## Listing
+
+| Method and path | Requires | Does |
+|---|---|---|
+| `GET /api/things` | Any member | Lists them |
+"""
+
+
+def test_a_conforming_rest_page_passes():
+    assert rest_problems(GOOD_REST) == []
+
+
+def test_an_endpoint_needs_requires_errors_and_a_pinned_anchor():
+    page = GOOD_REST.replace(" {#making-a-thing}", "").replace(
+        "**Errors:** only the general codes.\n", ""
+    )
+    assert rest_problems(page) == [
+        "`POST /api/workspaces/{workspace}/things`: pin its anchor with {#…}",
+        "`POST /api/workspaces/{workspace}/things`: needs a **Errors:** line",
+    ]
+
+
+def test_an_endpoint_table_needs_who_may_call_it():
+    page = GOOD_REST.replace("| Method and path | Requires | Does |", "| Method and path | Does |")
+    assert rest_problems(page) == ["the table under '## Listing' needs who may call it"]
+
+
+def test_a_rest_page_needs_a_curl_with_its_response():
+    page = GOOD_REST.replace('```json\n{"id": "1"}\n```\n', "")
+    assert rest_problems(page) == ["show the page's main call as a curl and what it returns"]

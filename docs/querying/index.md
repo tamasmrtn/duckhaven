@@ -23,6 +23,7 @@ queries](troubleshooting.md)
 | [Read query profiles](query-profiles.md) | Open a query's profile to see where its time and memory went, and whether it was slow because it waited or because it worked. |
 | [Result cache](result-cache.md) | The result cache answers a repeated query from an earlier run's result when nothing it reads has changed, so it does not run again. |
 | [Dashboards](dashboards.md) | A dashboard is a page of widgets, each showing a number, a chart or a table, written as one dashboard file. |
+| [Create and edit a dashboard](edit-dashboards.md) | Make a dashboard in the web app, edit its file beside a live preview, and save drafts that a workspace owner publishes. |
 | [Manage dashboards in git](manage-dashboards-in-git.md) | Keep each dashboard's file in a git repository, review changes in pull requests, and let CI apply them to DuckHaven with dh. |
 | [SQL sessions](sql-sessions.md) | A SQL session is a database connection that DuckHaven holds open on one agent, so a tool can run many statements that share state. |
 | [Use Python data tools](use-python-data-tools.md) | Query DuckHaven from Python and read results into pandas, Polars or a marimo notebook with duckhaven-sql-connector. |

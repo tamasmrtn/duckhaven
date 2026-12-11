@@ -12,23 +12,28 @@ What a session is, and what it may run, is in [SQL sessions](../querying/sql-ses
 
 ## Endpoints
 
-| Method and path | Does |
-|---|---|
-| `POST /api/workspaces/{workspace}/sql/sessions` | Open a session (**201**), or **202** while compute starts |
-| `GET /api/sql/sessions/{session_id}` | The session and its status |
-| `POST /api/sql/sessions/{session_id}/statements` | Run one statement (**200** finished, **202** still running) |
-| `POST /api/sql/sessions/{session_id}/staging-files` | Presigned URLs to upload files to the session's staging prefix (**201**) |
-| `DELETE /api/sql/sessions/{session_id}` | Close the session (**204**) |
-| `GET /api/workspaces/{workspace}/sql/sessions` | The workspace's sessions, as a [page](rest-api.md#pagination) |
-| `GET /api/sql/sessions/{session_id}/statements` | The session's statements, as a page |
+| Method and path | Requires | Does |
+|---|---|---|
+| `POST /api/workspaces/{workspace}/sql/sessions` | Any member | [Open a session](#opening-a-session) (**201**), or **202** while compute starts |
+| `GET /api/sql/sessions/{session_id}` | Any member | The session and its status |
+| `POST /api/sql/sessions/{session_id}/statements` | The member who opened it | [Run one statement](#running-a-statement) (**200** finished, **202** still running) |
+| `POST /api/sql/sessions/{session_id}/staging-files` | The member who opened it | [Presigned URLs](#staging-files) to upload files to the session's staging prefix (**201**) |
+| `DELETE /api/sql/sessions/{session_id}` | Its opener, or `queries:admin` | [Close the session](#closing-a-session) (**204**) |
+| `GET /api/workspaces/{workspace}/sql/sessions` | Any member; `queries:admin` to filter by `user_id`, `agent_id` or `since` | The workspace's sessions, as a [page](rest-api.md#pagination) |
+| `GET /api/sql/sessions/{session_id}/statements` | Any member | The session's statements, as a page |
 
 A statement is an ordinary query: read its status at `GET /api/queries/{query_id}` and its rows at
 `GET /api/queries/{query_id}/rows`, as for any query.
 
 Every workspace member can read a session and its statements. Only the member who opened it can run statements or
-stage files in it; anyone else gets **403**.
+stage files in it, because each statement runs with the opener's grants; anyone else gets **403**.
 
-## Opening a session
+## `POST /api/workspaces/{workspace}/sql/sessions` {#opening-a-session}
+
+Opens a session: a connection held on one agent between statements.
+
+**Requires:** any member of the workspace. Naming an agent needs its `use` [tier](../access/agent-access.md), unless
+it is the workspace's default compute.
 
 ```bash
 curl -s -X POST "$DH/api/workspaces/analytics/sql/sessions" \
@@ -78,12 +83,21 @@ After a **202**, poll `GET /api/sql/sessions/{session_id}` until `status` is `op
 **409** `session_not_open`. After a **503** `compute_starting`, retry after `Retry-After` seconds: the agent keeps
 starting, and the retry lands on it.
 
-## Running a statement
+**Errors:** `compute_starting`, `compute_unavailable`, `compute_queue_full`, `session_open_failed`, `agent_forbidden`,
+`agent_required`, `unavailable`, `default_compute_unavailable`, `no_compute_available`, `grant_denied`,
+`upstream_timeout`, and when the agent cannot hold the session, `agent_sandbox_unverified`, `agent_incompatible`,
+`runtime_retired`, `runtime_unsupported` or `ducklake_format_unsupported`. See [Errors](errors.md).
+
+## `POST /api/sql/sessions/{session_id}/statements` {#running-a-statement}
+
+Runs one statement in the session, as the member who opened it.
+
+**Requires:** the member who opened the session. The statement needs the opener's grants, as a query does.
 
 ```bash
 curl -s -X POST "$DH/api/sql/sessions/$SESSION/statements" \
   -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
-  -d '{"sql": "SELECT customer, sum(amount) AS revenue FROM analytics.orders GROUP BY 1 ORDER BY 2 DESC",
+  -d '{"sql": "SELECT customer, sum(amount) AS revenue FROM sales.analytics.orders GROUP BY 1 ORDER BY 2 DESC",
        "first_page_limit": 2}'
 ```
 
@@ -164,7 +178,14 @@ Two server-side deadlines resolve a statement whose messages are lost between th
 Such a statement is never retried automatically, because it may have run. Closing the session, by the client, the
 reaper or an agent disconnect, also fails any statement still `queued` or `running` in it.
 
-## Staging files
+**Errors:** `session_not_open`, `statement_not_allowed`, `invalid_parameters`, `grant_denied`, `catalog_read_only`,
+`query_id_conflict`, `agent_incompatible`, `ducklake_format_unsupported`. See [Errors](errors.md).
+
+## `POST /api/sql/sessions/{session_id}/staging-files` {#staging-files}
+
+Returns presigned URLs to upload files to the session's staging prefix.
+
+**Requires:** the member who opened the session.
 
 A load uploads files to the session's staging prefix, then reads them with a statement.
 
@@ -181,7 +202,7 @@ curl -s -X POST "$DH/api/sql/sessions/$SESSION/staging-files" \
   "files": [{
     "name": "orders.parquet",
     "key": "s3://warehouse/_staging/0934b473-7f4c-47a0-880a-e89dbf8060c9/orders.parquet",
-    "put_url": "http://localhost:19000/warehouse/_staging/0934b473-…/orders.parquet?X-Amz-Signature=…",
+    "put_url": "http://localhost:9000/warehouse/_staging/0934b473-…/orders.parquet?X-Amz-Signature=…",
     "get_url": "http://objectstore:9000/warehouse/_staging/0934b473-…/orders.parquet?X-Amz-Signature=…"
   }],
   "expires_at": "2026-10-19T18:57:00.065819Z"
@@ -198,11 +219,18 @@ object store at, `S3_ENDPOINT_PUBLIC` on the bundled stack; `get_url` uses the a
 with SigV4, Azure with SAS. A request for a closed session is a **409**; a catalog whose storage cannot stage files is a
 **422** `staging_unavailable`.
 
-## Closing a session
+**Errors:** `session_not_open`, `staging_unavailable`. See [Errors](errors.md).
 
-`DELETE /api/sql/sessions/{session_id}` answers **204**, also for a session that has already ended. A later statement
-answers **409** `session_not_open` with `session is closed`. Closing another member's session needs the
-`queries:admin` permission, and otherwise answers **403**; anything it had in flight fails.
+## `DELETE /api/sql/sessions/{session_id}` {#closing-a-session}
+
+Closes the session, and fails anything it had in flight.
+
+**Requires:** the member who opened the session, or the `queries:admin` permission.
+
+It answers **204**, also for a session that has already ended. A later statement answers **409** `session_not_open`
+with `session is closed`.
+
+**Errors:** only the [general codes](errors.md#general-codes).
 
 ### Close reasons
 

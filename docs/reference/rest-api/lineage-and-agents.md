@@ -11,16 +11,53 @@ access and monitoring.
 
 Read the [lineage](../../metadata/lineage.md) graph around a table, and import lineage produced elsewhere.
 
-| Method and path | Purpose |
-|---|---|
-| `GET …/catalogs/{catalog}/schemas/{schema}/tables/{table}/lineage` | The graph around a table. `metadata` tier on the table |
-| `POST …/lineage/imports` | Import edges from any producer. Workspace `writer`, plus `writer` on each target's catalog |
-| `POST …/lineage/imports/{provider}` | Import a producer's own file: `dbt` takes a `manifest.json`, or `{"manifest": …, "catalog": …}` for column detail. Same access |
-| `DELETE …/lineage/imports?provider=⟨name⟩` | Remove every edge a producer asserted. Workspace `owner` |
+| Method and path | Requires | Purpose |
+|---|---|---|
+| `GET …/catalogs/{catalog}/schemas/{schema}/tables/{table}/lineage` | Any member, with the `metadata` tier on the table | [The graph around a table](#lineage-graph) |
+| `POST …/lineage/imports` | `writer`, plus the `writer` tier on each target table | [Import edges](#importing-lineage) from any producer |
+| `POST …/lineage/imports/{provider}` | `writer`, plus the `writer` tier on each target table | Import a producer's own file: `dbt` takes a `manifest.json`, or `{"manifest": …, "catalog": …}` for column detail |
+| `DELETE …/lineage/imports?provider=⟨name⟩` | `owner` | Remove every edge a producer asserted |
 
 `…` stands for `/api/workspaces/{workspace}`.
 
-The read takes `direction` (`upstream`, `downstream` or `both`, the default), `depth` (1–5, default 2), a repeatable
+### `GET /api/workspaces/{workspace}/catalogs/{catalog}/schemas/{schema}/tables/{table}/lineage` {#lineage-graph}
+
+Returns the lineage graph around a table.
+
+**Requires:** any member of the workspace, with the `metadata` tier on the table. Without it the table answers
+**404**, as one that does not exist.
+
+```bash
+curl -s -H "Authorization: Bearer $DH_TOKEN" \
+  "$DH/api/workspaces/analytics/catalogs/sales/schemas/analytics/tables/orders/lineage?direction=upstream&depth=1"
+```
+
+With the edge from [Importing lineage](#importing-lineage) in place (edge totals and timestamps omitted):
+
+```json
+{
+  "root": "cat:ecdd66cf-26b8-45cd-ab42-c224a5d60d00/analytics/orders",
+  "nodes": [
+    {"key": "ext:shopify/public/orders", "kind": "external", "catalog": null, "schema_name": "public",
+     "table": "orders", "system": "shopify", "distance": -1, "column_count": 1},
+    {"key": "cat:ecdd66cf-26b8-45cd-ab42-c224a5d60d00/analytics/orders", "kind": "table", "catalog": "sales",
+     "schema_name": "analytics", "table": "orders", "system": null, "distance": 0, "column_count": 1}
+  ],
+  "edges": [{
+    "source_key": "ext:shopify/public/orders",
+    "target_key": "cat:ecdd66cf-26b8-45cd-ab42-c224a5d60d00/analytics/orders",
+    "providers": [{"name": "shop-sync", "observation_count": 1, "stale": false, "column_lineage": "derived"}],
+    "stale": false,
+    "columns": [],
+    "column_lineage": "derived"
+  }],
+  "truncated": false,
+  "hidden": false,
+  "columns_truncated": false
+}
+```
+
+It takes `direction` (`upstream`, `downstream` or `both`, the default), `depth` (1–5, default 2), a repeatable
 `provider` filter, and a repeatable `columns_for` of node keys. The response has `nodes`, `edges`, `truncated`, `hidden`
 and `columns_truncated`:
 
@@ -37,6 +74,8 @@ Each edge has a `providers` list, one entry per producer with its own `first_see
 `observation_count`, `stale` and `column_lineage`, plus edge totals and a `stale` that is `true` only when every
 producer's claim is stale.
 
+**Errors:** only the [general codes](../errors.md#general-codes).
+
 ### Column detail
 
 `columns` is filled only for edges that touch a node named in `columns_for`. Column detail grows with the tables'
@@ -52,7 +91,31 @@ limit cut it short; the graph's shape is still complete. Each entry has `source_
 | `unsupported` | Something tried and could not establish it |
 | `unknown` | Nothing tried |
 
-On import, an edge takes a `columns` list of `{source_column, target_column}` and an optional `column_lineage`. Left
+### `POST /api/workspaces/{workspace}/lineage/imports` {#importing-lineage}
+
+Imports lineage edges from any producer; `POST …/lineage/imports/{provider}` takes a producer's own file instead.
+
+**Requires:** `writer` in the workspace, plus the `writer` tier on each target table. A target you may not write
+answers **404**, and nothing is imported.
+
+This records that `amount` in `sales.analytics.orders` comes from `total` in an outside system's `orders` table:
+
+```bash
+curl -s -X POST "$DH/api/workspaces/analytics/lineage/imports" \
+  -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
+  -d '{"provider": "shop-sync", "edges": [{
+        "source": {"system": "shopify", "schema": "public", "table": "orders"},
+        "target": {"catalog": "sales", "schema": "analytics", "table": "orders"},
+        "columns": [{"source_column": "total", "target_column": "amount"}]}]}'
+```
+
+```json
+{"created": 1, "updated": 0, "removed": 0, "skipped": []}
+```
+
+A `source` or `target` names a DuckHaven table by `catalog`, or something outside DuckHaven by `system`.
+
+An edge takes a `columns` list of `{source_column, target_column}` and an optional `column_lineage`. Left
 out, it is `derived` when columns were sent and `unknown` otherwise. Send `derived` with an empty list to state that
 you checked and nothing flows; any other value is a **422**.
 
@@ -60,11 +123,15 @@ The provider name `execution` is reserved for lineage DuckHaven derives from SQL
 **422**, and it cannot be removed. Imports are idempotent. Edges whose ends cannot be resolved are returned in
 `skipped`, with a **200**, instead of failing the batch.
 
+**Errors:** `unprocessable_content` for the reserved `execution` provider, a `column_lineage` other than `derived` with
+an empty `columns`, or a file the provider cannot read. See [Errors](../errors.md).
+
 ## Catalog storage migrations
 
-Move a catalog to another [storage backend](../../data/storage-backends.md). Every endpoint needs the catalog's creator,
-or an admin with `catalogs:admin`; starting one also needs `storage:manage`. See
+Move a catalog to another [storage backend](../../data/storage-backends.md). See
 [Migrate a catalog's storage](../../data/migrate-catalog-storage.md).
+
+**Requires:** the catalog's creator, or the `catalogs:admin` permission; starting one also needs `storage:manage`.
 
 | Method and path | Purpose |
 |---|---|
@@ -76,6 +143,9 @@ or an admin with `catalogs:admin`; starting one also needs `storage:manage`. See
 
 While a migration runs, the catalog is read-only: writes in any workspace that attaches it answer **409**
 `catalog_read_only`. Reads work.
+
+**Errors:** starting one, `conflict` while another migration of the catalog runs, and `unprocessable_content` when
+the target backend cannot take it; cancelling after cutover, `conflict`. See [Errors](../errors.md).
 
 ## Agents
 
@@ -101,6 +171,8 @@ An agent you hold no tier on is invisible: it is left out of `GET /api/agents`, 
 
 Every agent object has `access_tier`, your tier on it, and `access_mode`, `open` or `restricted`.
 
+**Requires:** the `admin` tier on the agent.
+
 | Method and path | Purpose |
 |---|---|
 | `GET /api/admin/agents/{agent_id}/access` | The access mode, the grants, and the people and workspaces you could grant to |
@@ -110,12 +182,14 @@ Every agent object has `access_tier`, your tier on it, and `access_mode`, `open`
 
 ### Agent monitoring
 
-The two endpoints behind an agent's [Monitoring tab](../../compute/agent-monitoring.md):
+The two endpoints behind an agent's [Monitoring tab](../../compute/agent-monitoring.md).
+
+**Requires:** the `use` tier on the agent; the list of runs also needs `queries:admin`.
 
 | Method and path | Purpose |
 |---|---|
 | `GET /api/admin/agents/{agent_id}/monitoring` | Every series for one time range on a shared bucket grid: `buckets`, lifecycle `spans` and a `summary`. Takes `window` (`1h`, `3h`, `8h`, `12h`, `24h`, `3d`, `7d`; default `8h`, up to the present) **or** `start` and `end` (at least 5 minutes, clamped to the present and to retention). **422** for both, an unknown window, only one of `start` and `end`, or too short a range |
-| `GET /api/admin/agents/{agent_id}/queries` | The runs that were running or waiting between `start` and `end` (both required), as a page. `sort` by `started_at`, `duration`, `wait`, `peak_memory`, `cpu_time`, `spill` or `bytes_read`, with `dir`; runs without a value sort last. Optional `status`, `cursor` and `limit` (at most 200). Needs `use` and `queries:admin`, because it lists other workspaces' SQL |
+| `GET /api/admin/agents/{agent_id}/queries` | The runs that were running or waiting between `start` and `end` (both required), as a page. `sort` by `started_at`, `duration`, `wait`, `peak_memory`, `cpu_time`, `spill` or `bytes_read`, with `dir`; runs without a value sort last. Optional `status`, `cursor` and `limit` (at most 200). It needs `queries:admin` because it lists other workspaces' SQL |
 
 ## Related
 

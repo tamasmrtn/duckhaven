@@ -13,30 +13,30 @@ Store [dashboard files](../dashboard-spec.md), edit drafts and publish them. A d
 every workspace member sees, and a draft, which writers edit. Saving replaces the draft; publishing makes it the
 published file and keeps the old one as a revision.
 
-| Method and path | Purpose |
-|---|---|
-| `GET …/dashboards` | The dashboards, by name, as a [page](../rest-api.md#pagination). Optional `status`, `source`, `source_id`, `q`, and `uses` |
-| `POST …/dashboards` | Create one, as a draft, from its file (**201**). `writer` |
-| `GET …/dashboards/{dashboard}` | One dashboard and its published file. `?draft=true` shows the draft instead. `writer` for the draft |
-| `PATCH …/dashboards/{dashboard}` | Save the draft, with `base_version`. `writer` |
-| `DELETE …/dashboards/{dashboard}` | Delete it with its revisions (**204**). `owner` |
-| `DELETE …/dashboards/{dashboard}/draft` | Discard the draft (**204**). `writer` |
-| `POST …/dashboards/{dashboard}/publish` | Publish the draft, with `base_version` and an optional `message`. `owner` |
-| `GET …/dashboards/{dashboard}/source` | The file as YAML. `?draft=true` for the draft |
-| `PUT …/dashboards/{dashboard}/source` | [Apply a file from git](#applying-a-file-from-git), creating the dashboard if need be (**201**). `writer`; `owner` to publish or adopt |
-| `DELETE …/dashboards/{dashboard}/source` | Detach it from git, so it is edited in DuckHaven again (**204**). `owner` |
-| `GET …/dashboards/{dashboard}/revisions` | Every publish, newest first, as a page |
-| `GET …/dashboards/{dashboard}/revisions/{revision}` | One revision and its file, numbered from 1 |
-| `POST …/dashboards/{dashboard}/run` | [Run it](dashboard-runs.md#running-a-dashboard) as you, streaming each widget's data. `writer` for the draft |
-| `POST …/dashboard-validations` | Check a file the way publishing does, and store nothing. `writer` |
-| `POST …/dashboard-previews` | [Hold a file to try out](#previewing-a-dashboard-file) without saving it (**201**). `writer` |
-| `GET …/dashboard-previews/{dashboard_preview_id}` | Your preview and its file. `writer` |
-| `PUT …/dashboard-previews/{dashboard_preview_id}` | Replace your preview's file. `writer` |
-| `POST …/dashboard-previews/{dashboard_preview_id}/run` | Run your preview as you, as a dashboard runs. `writer` |
-| `POST …/dashboard-proposals` | [Propose changes](#proposing-changes-to-a-dashboard) to a dashboard, to accept or discard (**201**). `writer` |
-| `GET …/dashboard-proposals/{dashboard_proposal_id}` | Your proposal, what it changes, and the file it makes. `writer` |
-| `POST …/dashboard-proposals/{dashboard_proposal_id}/accept` | Save your proposal's file as the dashboard's draft. `writer` |
-| `DELETE …/dashboard-proposals/{dashboard_proposal_id}` | Discard your proposal (**204**). `writer` |
+| Method and path | Requires | Purpose |
+|---|---|---|
+| `GET …/dashboards` | Any member | The dashboards, by name, as a [page](../rest-api.md#pagination). Optional `status`, `source`, `source_id`, `q`, and `uses` |
+| `POST …/dashboards` | `writer` | Create one, as a draft, from its file (**201**) |
+| `GET …/dashboards/{dashboard}` | Any member; `writer` for the draft | One dashboard and its published file. `?draft=true` shows the draft instead |
+| `PATCH …/dashboards/{dashboard}` | `writer` | Save the draft, with `base_version` |
+| `DELETE …/dashboards/{dashboard}` | `owner` | Delete it with its revisions (**204**) |
+| `DELETE …/dashboards/{dashboard}/draft` | `writer` | Discard the draft (**204**). A dashboard never published is a **409** `dashboard_unpublished`: delete it instead |
+| `POST …/dashboards/{dashboard}/publish` | `owner` | Publish the draft, with `base_version` and an optional `message` |
+| `GET …/dashboards/{dashboard}/source` | Any member; `writer` for the draft | The file as YAML. `?draft=true` for the draft |
+| `PUT …/dashboards/{dashboard}/source` | `writer`; `owner` to publish or adopt | [Apply a file from git](#applying-a-file-from-git), creating the dashboard if need be (**201**) |
+| `DELETE …/dashboards/{dashboard}/source` | `owner` | [Detach it from git](#detaching-a-dashboard-from-git) (**204**) |
+| `GET …/dashboards/{dashboard}/revisions` | Any member | Every publish, newest first, as a page |
+| `GET …/dashboards/{dashboard}/revisions/{revision}` | Any member | One revision and its file, numbered from 1 |
+| `POST …/dashboards/{dashboard}/run` | Any member; `writer` for the draft | [Run it](dashboard-runs.md#running-a-dashboard) as you, streaming each widget's data |
+| `POST …/dashboard-validations` | `writer` | Check a file the way publishing does, and store nothing |
+| `POST …/dashboard-previews` | `writer` | [Hold a file to try out](#previewing-a-dashboard-file) without saving it (**201**) |
+| `GET …/dashboard-previews/{dashboard_preview_id}` | `writer`, its maker | Your preview and its file |
+| `PUT …/dashboard-previews/{dashboard_preview_id}` | `writer`, its maker | Replace your preview's file |
+| `POST …/dashboard-previews/{dashboard_preview_id}/run` | `writer`, its maker | Run your preview as you, as a dashboard runs |
+| `POST …/dashboard-proposals` | `writer` | [Propose changes](#proposing-changes-to-a-dashboard) to a dashboard, to accept or discard (**201**) |
+| `GET …/dashboard-proposals/{dashboard_proposal_id}` | `writer`, its maker | Your proposal, what it changes, and the file it makes |
+| `POST …/dashboard-proposals/{dashboard_proposal_id}/accept` | `writer`, its maker | [Save your proposal's file](#accepting-a-proposal) as the dashboard's draft |
+| `DELETE …/dashboard-proposals/{dashboard_proposal_id}` | `writer`, its maker | [Discard your proposal](#discarding-a-proposal) (**204**) |
 
 `…` stands for `/api/workspaces/{workspace}`.
 
@@ -78,16 +78,55 @@ The old name keeps working in every path until another dashboard takes it.
 A dashboard managed in git (`managed: true`) is changed only by [applying its file](#applying-a-file-from-git). Every
 other write answers **409** `managed_dashboard`.
 
-### Applying a file from git
+**Errors:** `invalid_dashboard`, `dashboard_conflict`, `dashboard_name_taken`, `managed_dashboard`,
+`dashboard_unpublished`, `draft_quota_exceeded`. See [Errors](../errors.md).
 
-`PUT …/dashboards/{dashboard}/source` takes the dashboard file as the request body, byte for byte as it is in git, and
+### `PUT /api/workspaces/{workspace}/dashboards/{dashboard}/source` {#applying-a-file-from-git}
+
+Applies a dashboard file from git.
+
+**Requires:** `writer` in the workspace; `owner` to `publish` or `adopt`, except on a dry run.
+
+It takes the dashboard file as the request body, byte for byte as it is in git, and
 keeps it that way, comments included. It creates the dashboard, or replaces its file, and the dashboard is then managed
 in git. [Manage dashboards in git](../../querying/manage-dashboards-in-git.md) sets this up in CI.
 
+For this file, `sales-overview.dashboard.yml`:
+
+```yaml
+version: 1
+name: sales-overview
+title: Sales overview
+
+rows:
+  - widgets:
+      - id: revenue_by_customer
+        type: table
+        title: Revenue by customer
+        sql: SELECT customer, sum(amount) AS revenue FROM sales.analytics.orders GROUP BY 1 ORDER BY 2 DESC;
+```
+
 ```bash
-curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/yaml" \
+curl -s -X PUT -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/yaml" \
   --data-binary @sales-overview.dashboard.yml \
-  "$DUCKHAVEN_URL/api/workspaces/analytics/dashboards/sales-overview/source?publish=true&source_id=acme/bi"
+  "$DH/api/workspaces/analytics/dashboards/sales-overview/source?publish=true&source_id=acme/bi"
+```
+
+**201**, as the dashboard did not exist (the `dashboard` object omitted):
+
+```json
+{
+  "dry_run": false,
+  "action": "create",
+  "name": "sales-overview",
+  "renamed_from": null,
+  "adopted": false,
+  "published": true,
+  "current_hash": null,
+  "spec_hash": "d8d39c7c2c3278e1ef2d4385acf9dbe900a884a614ea46c0ac65763f931add7a",
+  "changes": [{"path": "widgets.revenue_by_customer", "change": "added"}],
+  "warnings": []
+}
 ```
 
 Every query parameter is optional:
@@ -131,11 +170,25 @@ The apply is refused, and nothing changes, when:
 A dashboard managed in git also has `source_id`, `source_ref`, and `source_hash`, the sha256 of the file's bytes as
 `sha256sum` prints it. Compare that with the file in git to check the server has the file you expect.
 
-`DELETE …/dashboards/{dashboard}/source` detaches the dashboard from git. It keeps its files, draft and revisions, and
+**Errors:** `invalid_dashboard`, `dashboard_name_taken`, `source_changed`. See [Errors](../errors.md).
+
+### `DELETE /api/workspaces/{workspace}/dashboards/{dashboard}/source` {#detaching-a-dashboard-from-git}
+
+Detaches the dashboard from git.
+
+**Requires:** `owner` in the workspace.
+
+It keeps its files, draft and revisions, and
 forgets `source_id`, `source_ref` and `source_hash`, so writers can edit its draft in DuckHaven again. A dashboard not
 managed in git is left as it is.
 
-### Previewing a dashboard file
+**Errors:** only the [general codes](../errors.md#general-codes).
+
+### `POST /api/workspaces/{workspace}/dashboard-previews` {#previewing-a-dashboard-file}
+
+Holds a dashboard file you are trying out, so a page can run it before it is saved anywhere.
+
+**Requires:** `writer` in the workspace. Only the person who made a preview can read, replace or run it.
 
 A preview holds a dashboard file you are trying out, so a page can run it before it is saved anywhere. Create one with
 `POST …/dashboard-previews`, sending the file as for `POST …/dashboards`, and replace its file with
@@ -150,14 +203,20 @@ dashboard](dashboard-runs.md#running-a-dashboard). It takes the same body, excep
 `preview` is `null`. Each query is recorded in History with origin `dashboard`, tagged `dashboard.preview` with the
 preview's id.
 
-Every request needs `writer`, and only the person who made a preview can read, replace or run it: to anyone else it is
-a **404**, as is a preview that does not exist. A preview expires two hours after it was last changed or run, and is
-then a **404** too.
+To anyone but its maker a preview is a **404**, as is a preview that does not exist. A preview expires two hours after
+it was last changed or run, and is then a **404** too.
 
 The web app shows a preview at `/{workspace}/dashboard-previews/{dashboard_preview_id}`, a page that reads the preview
 every two seconds and runs its file again whenever `spec_hash` changes. Reading a preview does not extend it.
 
-### Proposing changes to a dashboard
+**Errors:** `invalid_dashboard`; running it, as for [running a dashboard](dashboard-runs.md#running-a-dashboard). See
+[Errors](../errors.md).
+
+### `POST /api/workspaces/{workspace}/dashboard-proposals` {#proposing-changes-to-a-dashboard}
+
+Proposes changes to a dashboard, to accept or discard.
+
+**Requires:** `writer` in the workspace. Only the person who made a proposal can read or decide it.
 
 A proposal holds changes to a dashboard for one person to accept as its draft or discard. The
 [assistant](../../ai/assistant.md#dashboards-and-charts) makes them; nothing changes until they are accepted.
@@ -185,9 +244,22 @@ The response has the proposal's `id`, its `status`, the `changes` it makes, as a
 `result_source`. `status` is `pending`, `accepted`, `discarded`, `stale` once the dashboard's `version` is not
 `base_version`, or `expired` a day after it was made. `managed` says the dashboard is managed in git.
 
-`POST …/dashboard-proposals/{dashboard_proposal_id}/accept` saves `result_source` as the draft and answers with the
-dashboard, as `?draft=true` reads it, with `updated_via` set to `assistant`. It is refused when the proposal cannot be
-accepted:
+A proposal the assistant makes belongs to the person it acted for, so the assistant cannot read, accept or discard
+it. Expired proposals are deleted when the next proposal is made.
+
+The web app shows a proposal at `/{workspace}/dashboard-proposals/{dashboard_proposal_id}`, a page that runs its file
+as you before you decide.
+
+**Errors:** `invalid_proposal`, `invalid_dashboard`. See [Errors](../errors.md).
+
+### `POST /api/workspaces/{workspace}/dashboard-proposals/{dashboard_proposal_id}/accept` {#accepting-a-proposal}
+
+Saves the proposal's file as the dashboard's draft.
+
+**Requires:** `writer` in the workspace, and to be the proposal's maker.
+
+It saves `result_source` as the draft and answers with the dashboard, as `?draft=true` reads it, with `updated_via` set
+to `assistant`. It is refused when the proposal cannot be accepted:
 
 - **409** `proposal_decided` when it was accepted or discarded already.
 - **410** `proposal_expired` a day after it was made.
@@ -195,13 +267,18 @@ accepted:
 - **409** `proposal_stale` when the dashboard changed after it was made, with the current draft under
   `details.current`, so a newer edit is never overwritten.
 
-`DELETE …/dashboard-proposals/{dashboard_proposal_id}` discards it, and discarding it again changes nothing; one
-already accepted is a **409** `proposal_decided`. Only the person who made a proposal can read or decide it: to anyone
-else it is a **404**. A proposal the assistant makes belongs to the person it acted for, so the assistant cannot read,
-accept or discard it. Expired proposals are deleted when the next proposal is made.
+**Errors:** `proposal_decided`, `proposal_expired`, `managed_dashboard`, `proposal_stale`, `dashboard_name_taken`. See
+[Errors](../errors.md).
 
-The web app shows a proposal at `/{workspace}/dashboard-proposals/{dashboard_proposal_id}`, a page that runs its file
-as you before you decide.
+### `DELETE /api/workspaces/{workspace}/dashboard-proposals/{dashboard_proposal_id}` {#discarding-a-proposal}
+
+Discards a proposal; discarding it again changes nothing.
+
+**Requires:** `writer` in the workspace, and to be the proposal's maker.
+
+One already accepted is a **409** `proposal_decided`. To anyone but its maker a proposal is a **404**.
+
+**Errors:** `proposal_decided`. See [Errors](../errors.md).
 
 ## Related
 

@@ -196,7 +196,7 @@ The other entry kinds, each as one `###` per entry:
 |---|---|
 | SQL statement | **Syntax** (a code block), **Parameters**, **Requires**, **Usage notes**, **Examples** (each with its result) |
 | Setting | One table row: **Variable**, **Default**, **Allowed values**, **Description**, on its area's page under `reference/configuration/`, which says where its settings are read; `test_docs_reference.py` fails on a setting the API reads that no row lists |
-| REST endpoint | Method and path as the heading, then **Requires**, **Parameters**, **Request** (the full `curl`), **Response** (the JSON), **Errors** (codes linked to [Errors](../reference/errors.md)) |
+| REST endpoint | An endpoint the page explains: the method and path, in backticks, as its heading, with `{#anchor}` pinned; then a one-line summary, **Requires**, what the OpenAPI schema cannot say, and **Errors**, the codes beyond the general ones. An endpoint a page only lists: a table row, with a **Requires** column or a **Requires** line above the table. Each page shows its main call as a full `curl` and the JSON it returns. Parameters and response shapes are in the server's OpenAPI schema; repeat them only where they need explaining |
 | Error code | **Code**, **HTTP status**, the exact **Message**, **Cause**, **What to do** |
 
 **Requires** names the permission, role or grant, as in [Who it applies to](#who-it-applies-to), or says "any member".

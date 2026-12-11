@@ -9,9 +9,52 @@ queries.
 
 ## Queries
 
-### Submitting a query
+### `POST /api/workspaces/{workspace}/queries` {#submitting-a-query}
 
-`POST /api/workspaces/{workspace}/queries` runs one statement. The body takes:
+Submits one statement to run.
+
+**Requires:** any member of the workspace. The statement needs `reader` on each table it reads and `writer` on each
+table it writes, which a [workspace role](../permissions.md#workspace-roles) caps; naming an agent needs its `use`
+[tier](../../access/agent-access.md), unless it is the workspace's default compute.
+
+Submit without waiting, then poll until the query ends:
+
+```bash
+curl -s -X POST "$DH/api/workspaces/analytics/queries" \
+  -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
+  -d '{"sql": "SELECT count(*) AS order_count FROM sales.analytics.orders;"}'
+```
+
+**202** with the query, still `queued` (some fields omitted):
+
+```json
+{"id": "15e41737-528a-435b-b39d-4dea336482c7", "status": "queued", "statement_type": "select", "has_result": null}
+```
+
+```bash
+curl -s -H "Authorization: Bearer $DH_TOKEN" \
+  "$DH/api/queries/15e41737-528a-435b-b39d-4dea336482c7?wait_timeout_s=30"
+```
+
+**200** once it is `done`:
+
+```json
+{
+  "id": "15e41737-528a-435b-b39d-4dea336482c7",
+  "status": "done",
+  "statement_type": "select",
+  "row_count": 1,
+  "duration_ms": 17,
+  "column_schema": [{"name": "order_count", "type": "BIGINT"}],
+  "has_result": true,
+  "error": null
+}
+```
+
+Its rows, at `GET /api/queries/15e41737-528a-435b-b39d-4dea336482c7/rows`, are
+`[{"order_count": "4"}]`: a `BIGINT` arrives as a string, as [Result values](#result-values) explains.
+
+The body takes:
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -34,11 +77,6 @@ Without `wait_timeout_s` the call answers **202** at once with the query, `queue
 
 `has_result` says whether a finished query has rows to read: `false` for DDL and DML, `null` until the query is done.
 
-`DELETE /api/queries/{query_id}` cancels a query that is `queued` or `running`, stops it on the agent, and answers
-**204**. A query that has already finished keeps its status and its result; cancelling it changes nothing and still
-answers **204**, so a cancel that loses a race with the result is harmless. The reverse holds too: a query that is
-`cancelled`, or `failed` because its agent went away, keeps that status even if the agent reports a result afterwards.
-
 Naming an agent that is offline, and that the API cannot start, answers **503** `unavailable` with "Agent not
 connected". The attempt is recorded as a failed query, so it appears in history; its id is in `details.query_id`.
 
@@ -52,6 +90,23 @@ every call from the assistant account, answers **503** `no_compute_available` wh
 has no default. When too many queries already wait for compute, the call answers **429** or **503** `compute_queue_full`
 with a `Retry-After`; see [Work waiting for compute](../../compute/elastic-compute.md#work-waiting-for-compute).
 
+**Errors:** `query_id_conflict`, `sql_not_allowed`, `invalid_parameters`, `grant_denied`, `catalog_read_only`,
+`agent_forbidden`, `agent_required`, `unavailable`, `default_compute_unavailable`, `no_compute_available`,
+`compute_queue_full`, and when the agent cannot take the query, `agent_incompatible`, `runtime_retired`,
+`runtime_unsupported` or `ducklake_format_unsupported`. See [Errors](../errors.md).
+
+### `DELETE /api/queries/{query_id}` {#cancelling-a-query}
+
+Cancels a query that is `queued` or `running`, stops it on the agent, and answers **204**.
+
+**Requires:** any member of the query's workspace, whoever ran it.
+
+A query that has already finished keeps its status and its result; cancelling it changes nothing and still answers
+**204**, so a cancel that loses a race with the result is harmless. The reverse holds too: a query that is `cancelled`,
+or `failed` because its agent went away, keeps that status even if the agent reports a result afterwards.
+
+**Errors:** only the [general codes](../errors.md#general-codes).
+
 ### Query parameters
 
 `POST /api/workspaces/{workspace}/queries` and `POST /api/sql/sessions/{session_id}/statements` take `parameters`:
@@ -59,11 +114,12 @@ values for the placeholders in `sql`, as a list or an object. See [Query paramet
 for the placeholder styles and typed values. Values that do not fit the placeholders answer **422**
 `invalid_parameters`.
 
-### Describing a query
+### `POST /api/workspaces/{workspace}/queries/describe` {#describing-a-query}
 
-`POST /api/workspaces/{workspace}/queries/describe` returns a query's result columns and types without running it,
-which a driver or BI tool needs before executing. The agent binds the statement but reads no rows, so you need only the
-`metadata` tier on the tables it names.
+Returns a query's result columns and types without running it, which a driver or BI tool needs before executing.
+
+**Requires:** any member of the workspace, with the `metadata` tier on the tables the statement names: the agent binds
+the statement but reads no rows. Naming an agent needs its `use` tier.
 
 ```bash
 curl -s -X POST "$DH/api/workspaces/analytics/queries/describe" \
@@ -90,6 +146,10 @@ curl -s -X POST "$DH/api/workspaces/analytics/queries/describe" \
   `Retry-After`; the retry lands on the agent that is starting.
 - Describes do not appear in history and record no lineage.
 
+**Errors:** `not_describable`, `sql_not_allowed`, `invalid_parameters`, `grant_denied`, `agent_forbidden`,
+`agent_required`, `unavailable`, `compute_starting`, `compute_queue_full`, `default_compute_unavailable`,
+`no_compute_available`, `upstream_timeout`, and the agent codes above. See [Errors](../errors.md).
+
 ### Reading results
 
 | Endpoint | Returns |
@@ -97,6 +157,8 @@ curl -s -X POST "$DH/api/workspaces/analytics/queries/describe" \
 | `GET /api/queries/{query_id}/rows` | One page of rows as JSON. `limit` (default 100, at most 1000) and `cursor` |
 | `GET /api/queries/{query_id}/result` | The whole result as Arrow or Parquet; see [below](#whole-results-as-arrow-or-parquet) |
 | `GET /api/queries/{query_id}/profile` | The query's [profile](../../querying/query-profiles.md) |
+
+**Requires:** any member of the query's workspace, holding the grants that running the query would need.
 
 `/rows` and `/result` answer **409** `Query not done` while the query runs, and **410** `gone` once the result has
 been deleted after its retention period. All three answer **403** `grant_denied` when your current grants would not
@@ -126,9 +188,11 @@ structs and maps, in `first_page`, and in table samples. `count(*)` and `sum()` 
 type of 64 bits or more (`BigInt` in JavaScript), decimals to a decimal type. Or read the result as Arrow, which keeps
 every type.
 
-### Whole results as Arrow or Parquet
+### `GET /api/queries/{query_id}/result` {#whole-results-as-arrow-or-parquet}
 
-`GET /api/queries/{query_id}/result` returns a finished query's entire result in one response, in a columnar format:
+Returns a finished query's entire result in one response, in a columnar format.
+
+**Requires:** any member of the query's workspace, holding the grants that running the query would need.
 
 | `format` | Media type | What you get |
 |---|---|---|
@@ -155,6 +219,8 @@ table = pa.ipc.open_stream(resp.content).read_all()
 - An `INTERVAL` column arrives in Arrow as Parquet's raw 12-byte interval (months, days, milliseconds), because no Arrow
   type maps it without loss.
 
+**Errors:** `grant_denied`; `conflict` (**409**) while the query runs; `gone` (**410**) once its result is deleted.
+
 ### Result cache fields
 
 A query can be answered from the [result cache](../../querying/result-cache.md) instead of running. `use_cache: false`
@@ -174,10 +240,12 @@ member. It also sets `timezone`, an IANA name such as `Europe/London`, which is 
 
 A hit is created already `done` and has a `null` `agent_id`, because no agent ran it.
 
-### Query history
+### `GET /api/workspaces/{workspace}/queries` {#query-history}
 
-`GET /api/workspaces/{workspace}/queries` lists runs, newest first, as a [page](../rest-api.md#pagination). It has the
-fullest filter set in the API:
+Lists runs, newest first, as a [page](../rest-api.md#pagination). It has the fullest filter set in the API.
+
+**Requires:** any member of the workspace for their own workspace's runs. Another person's `user_id`, and
+`all_workspaces`, need the `queries:admin` permission.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -199,9 +267,10 @@ fullest filter set in the API:
 - **`statement_type`** `null` means the statement did not parse; `other` means it parsed and nothing more specific fit.
   Rows with `null` are left out only when you filter by `statement_type`.
 - **A cursor belongs to its sort.** Reusing one after changing `sort` is a **422**.
-- **Permissions.** Any member can use every filter on their own workspace, including their own `user_id`. Another
-  person's `user_id`, and `all_workspaces`, need the `queries:admin` permission and are otherwise a **403**.
 - Runs that DuckHaven makes for samples, metadata and maintenance are never listed.
+
+**Errors:** `forbidden` for another person's runs without `queries:admin`; `unprocessable_content` for a malformed
+cursor, a cursor reused after changing `sort`, or an unknown `status` or `statement_type`.
 
 ## SQL sessions
 
@@ -211,18 +280,31 @@ staged files are in the [SQL sessions API](../sql-sessions-api.md).
 
 ## Saved queries
 
-`POST /api/workspaces/{workspace}/saved-queries` saves SQL under a name. Names are unique per workspace, ignoring case.
+### `POST /api/workspaces/{workspace}/saved-queries` {#saving-a-query}
+
+Saves SQL under a name. Names are unique per workspace, ignoring case.
+
+**Requires:** `writer` or `owner` in the workspace; a `default_agent_id` needs that agent's `use` tier.
+
 `on_conflict` decides what happens when the name is taken:
 
 - `replace` (the default) replaces that query's SQL and default agent and answers **200**. A new name answers **201**.
 - `error` answers **409** `saved_query_exists`, with the existing query's `id` and `name` in `details`, so a client can
   ask before overwriting a query others rely on.
 
-`PATCH …/saved-queries/{saved_query_id}` edits or renames one; renaming onto a taken name is also a **409**.
-
 Saved queries carry `created_by`, `updated_by` and `updated_at`. Changing the SQL or the default agent makes you the
 `updated_by`, and a [scheduled run](../../querying/schedule-queries.md#whose-data-grants-a-run-uses) uses
 `updated_by`'s data grants.
+
+**Errors:** `saved_query_exists`, `agent_forbidden`.
+
+### `PATCH /api/workspaces/{workspace}/saved-queries/{saved_query_id}` {#editing-a-saved-query}
+
+Edits or renames a saved query. Only the fields you send change.
+
+**Requires:** `writer` or `owner` in the workspace; a new `default_agent_id` needs that agent's `use` tier.
+
+**Errors:** `saved_query_exists` when renaming onto a taken name, `agent_forbidden`.
 
 ## Related
 

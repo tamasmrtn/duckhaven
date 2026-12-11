@@ -6,11 +6,12 @@ type: reference
 
 Endpoints for a workspace's metadata tree, your worksheets, finding things by name, and semantic models.
 
-## Workspace metadata
+## `GET /api/workspaces/{workspace}/metadata` {#workspace-metadata}
 
-`GET /api/workspaces/{workspace}/metadata` returns everything you may see in a workspace as one tree: catalogs with
-their kind and access mode, schemas, tables, and with `columns=true`, each table's columns. Drivers and BI tools answer
-their catalog listings from it.
+Returns everything you may see in a workspace as one tree: catalogs with their kind and access mode, schemas, tables,
+and with `columns=true`, each table's columns. Drivers and BI tools answer their catalog listings from it.
+
+**Requires:** any member of the workspace. What it returns is filtered by your grants.
 
 ```bash
 curl -s -H "Authorization: Bearer $DH_TOKEN" "$DH/api/workspaces/analytics/metadata?catalog=sales&columns=true"
@@ -46,6 +47,9 @@ curl -s -H "Authorization: Bearer $DH_TOKEN" "$DH/api/workspaces/analytics/metad
   answers **503** `compute_starting` if it is not up in time, as [describing a query](queries.md#describing-a-query)
   does.
 
+**Errors:** `too_many_tables`, `grant_denied`, `compute_starting`, `compute_queue_full`, `unavailable`,
+`upstream_timeout`. See [Errors](../errors.md).
+
 ## Worksheets
 
 A worksheet is one editor tab: a private draft of its owner. Another member's worksheet answers **404**, like one that
@@ -59,10 +63,16 @@ does not exist. Every workspace member, readers included, can keep worksheets.
 | `PATCH /api/workspaces/{workspace}/worksheets/{worksheet_id}` | Save content, or change other fields |
 | `DELETE /api/workspaces/{workspace}/worksheets/{worksheet_id}` | Delete it (**204**). A linked saved query is kept |
 
+**Requires:** any member of the workspace, for their own worksheets; naming an `agent_id` needs its `use` tier.
+
 The list takes `status` (`open` or `closed`, repeatable), `saved_query_id`, `q` (a case-insensitive title substring),
 `sort` (`updated_at`, `title` or `position`) and `dir`. `updated_at` sorts newest first.
 
-### Saving content without losing a concurrent edit
+### `PATCH /api/workspaces/{workspace}/worksheets/{worksheet_id}` {#saving-content-without-losing-a-concurrent-edit}
+
+Saves a worksheet's content, or changes its other fields, without losing a concurrent edit.
+
+**Requires:** the worksheet's owner; a new `agent_id` needs that agent's `use` tier.
 
 `sql` and `title` are versioned. Send the `version` you last read as `base_version`:
 
@@ -78,10 +88,16 @@ The other fields, `agent_id`, `catalog`, `timeout_s`, `saved_query_id`, `last_qu
 are last-write-wins and need no version; changing them moves neither `version` nor `updated_at`. `saved_query_id` and
 `last_query_id` must name a saved query or query in the same workspace, and `agent_id` an agent you may use.
 
-## Search endpoint
+**Errors:** `worksheet_conflict`, `base_version_required`, `saved_query_not_found`, `query_not_found`,
+`agent_forbidden`. See [Errors](../errors.md).
 
-`GET /api/workspaces/{workspace}/search?q=` finds catalogs, schemas, tables, saved queries, dashboards and semantic
-models whose names contain `q`, ignoring case. It returns `{"items": […], "has_more": …}`. `limit` (default 20, at most
+## `GET /api/workspaces/{workspace}/search` {#search-endpoint}
+
+Finds catalogs, schemas, tables, saved queries, dashboards and semantic models whose names contain `q`, ignoring case.
+
+**Requires:** any member of the workspace.
+
+The search returns `{"items": […], "has_more": …}`. `limit` (default 20, at most
 200) caps it, and there is no cursor: narrow the query instead.
 
 You find only what you could open:
@@ -99,35 +115,43 @@ Saved queries, dashboards and semantic models come first, so a term that matches
 `types` (repeatable: `catalog`, `schema`, `table`, `saved_query`, `dashboard`, `semantic_model`) limits the kinds
 returned and skips the work the others need: asking for catalogs and schemas only never lists tables.
 
+**Errors:** only the [general codes](../errors.md#general-codes).
+
 ## Semantic layer
 
 Define what business terms mean, and compile questions into SQL from those definitions. See
 [Semantic layer](../../metadata/semantic-layer.md).
 
-| Method and path | Purpose |
-|---|---|
-| `GET …/semantic/models` | List models. Optional `status`. A model that binds a table you cannot read is left out |
-| `POST …/semantic/models` | Create a model. Workspace `writer` |
-| `GET …/semantic/models/{model}` | One model with its datasets, dimensions, metrics and relationships |
-| `PATCH …/semantic/models/{model}` | Rename or re-describe. **409** `imported_model` on an imported model |
-| `DELETE …/semantic/models/{model}` | Delete. Workspace `owner` |
-| `POST …/semantic/models/{model}/publish` | Make it authoritative to the assistant. Validates first; **422** if anything is broken. `owner` |
-| `POST …/semantic/models/{model}/deprecate` | Retire it: still readable, left out of new answers. `owner` |
-| `POST …/semantic/models/{model}/validate` | Resolve every binding against the live catalog and record the outcome |
-| `POST …/semantic/models/{model}/{datasets,dimensions,metrics,relationships}` | Add a definition. `writer`, plus the `metadata` tier on any table a dataset binds. **409** if the name is taken |
-| `PATCH …/semantic/models/{model}/metrics/{metric}` | Edit a metric. Its validation state returns to `unchecked` |
-| `DELETE …/semantic/models/{model}/{metrics,dimensions,relationships}/{name}` | Remove one definition. `writer`. A dimension a metric is measured on answers **409** `dimension_in_use` |
-| `DELETE …/semantic/models/{model}/datasets/{dataset}` | Remove a dataset. **409** `dataset_in_use`, naming the dependents, while anything binds it |
-| `GET …/semantic/models/{model}/metrics/{metric}/dimensions` | The dimensions this metric can be sliced by |
-| `GET …/semantic/search?q=` | Rank metrics and dimensions against a question. Returns `items`, `ambiguous` (equally good metrics) and `broken` (matches whose bindings fail to resolve) |
-| `POST …/semantic/compile` | Compile a metric request to SQL. Does not run it: submit the SQL as a query |
-| `POST …/semantic/imports/{provider}` | Publish definitions from a producer, as `text/plain`: a YAML document for `duckhaven`, a `manifest.json` for `dbt`. `?reconcile=provider_run` (the default) retires models missing from the payload. `?dry_run=true` reports what it would do and changes nothing. `writer` |
-| `DELETE …/semantic/imports?provider=⟨name⟩` | Remove everything a provider published. `owner` |
-| `GET …/catalogs/{catalog}/schemas/{schema}/tables/{table}/semantic` | The definitions that depend on this table. Optional `column`. `metadata` tier |
+| Method and path | Requires | Purpose |
+|---|---|---|
+| `GET …/semantic/models` | Any member | List models. Optional `status`. A model that binds a table you cannot read is left out |
+| `POST …/semantic/models` | `writer` | Create a model |
+| `GET …/semantic/models/{model}` | Any member | One model with its datasets, dimensions, metrics and relationships |
+| `PATCH …/semantic/models/{model}` | `writer`; `owner` once published | Rename or re-describe. **409** `imported_model` on an imported model |
+| `DELETE …/semantic/models/{model}` | `owner` | Delete |
+| `POST …/semantic/models/{model}/publish` | `owner` | Make it authoritative to the assistant. Validates first; **422** if anything is broken |
+| `POST …/semantic/models/{model}/deprecate` | `owner` | Retire it: still readable, left out of new answers |
+| `POST …/semantic/models/{model}/validate` | `writer` | Resolve every binding against the live catalog and record the outcome |
+| `POST …/semantic/models/{model}/{datasets,dimensions,metrics,relationships}` | `writer`, plus the `metadata` tier on any table a dataset binds; `owner` once published | Add a definition. **409** if the name is taken |
+| `PATCH …/semantic/models/{model}/metrics/{metric}` | `writer`; `owner` once published | Edit a metric. Its validation state returns to `unchecked` |
+| `DELETE …/semantic/models/{model}/{metrics,dimensions,relationships}/{name}` | `writer`; `owner` once published | Remove one definition. A dimension a metric is measured on answers **409** `dimension_in_use` |
+| `DELETE …/semantic/models/{model}/datasets/{dataset}` | `writer`; `owner` once published | Remove a dataset. **409** `dataset_in_use`, naming the dependents, while anything binds it |
+| `GET …/semantic/models/{model}/metrics/{metric}/dimensions` | Any member | The dimensions this metric can be sliced by |
+| `GET …/semantic/search?q=` | Any member | Rank metrics and dimensions against a question. Returns `items`, `ambiguous` (equally good metrics) and `broken` (matches whose bindings fail to resolve) |
+| `POST …/semantic/compile` | Any member | Compile a metric request to SQL; see [below](#compiling-a-metric-request) |
+| `POST …/semantic/imports/{provider}` | `writer`, plus the `metadata` tier on every table it touches | Publish definitions from a producer; see [below](#importing-definitions) |
+| `DELETE …/semantic/imports?provider=⟨name⟩` | `owner` | Remove everything a provider published |
+| `GET …/catalogs/{catalog}/schemas/{schema}/tables/{table}/semantic` | Any member, with the `metadata` tier on the table | The definitions that depend on this table. Optional `column` |
 
 `…` stands for `/api/workspaces/{workspace}`.
 
-`POST …/semantic/compile` takes structured input only: metric and dimension names, operators from a fixed set, values
+### `POST /api/workspaces/{workspace}/semantic/compile` {#compiling-a-metric-request}
+
+Compiles a metric request to SQL. It does not run it: submit the SQL as a query.
+
+**Requires:** any member of the workspace.
+
+It takes structured input only: metric and dimension names, operators from a fixed set, values
 as JSON, and a time window. No field accepts SQL. A refusal is a **422** that names the legal alternatives: the real
 metrics for an unknown one, both candidates for an ambiguous join path, the supported grains for a dimension.
 
@@ -137,11 +161,26 @@ Time windows are stated explicitly, because "last month" means different windows
 (`previous_period` or `previous_year`) to also get `compare` in the response: `kind`, `start`, `end` (exclusive) and
 the `sql` of the same question over that earlier window. It is `null` when not asked for, and needs a `time_range`.
 
+**Errors:** `semantic_error`. See [Errors](../errors.md).
+
+### `POST /api/workspaces/{workspace}/semantic/imports/{provider}` {#importing-definitions}
+
+Publishes definitions from a producer, sent as `text/plain`: a YAML document for `duckhaven`, a `manifest.json` for
+`dbt`. `?reconcile=provider_run` (the default) retires models missing from the payload. `?dry_run=true` reports what
+it would do and changes nothing.
+
+**Requires:** `writer` in the workspace, plus the `metadata` tier on every table it touches.
+
 A file the provider cannot read, such as YAML sent to `dbt` or an empty body, answers **422** naming the format that
 provider expects. It is not a 5xx, because resending the same file will never work.
 
 An import answers with what it did: `created`, `updated` and `removed` models, then what it took away by name, in
 `removed_models`, `removed_metrics` and `removed_dimensions` (`model.name`), and `affected_dashboards`.
+
+**Errors:** `unprocessable_content` for an unknown provider, an unknown `reconcile` mode or a file the provider cannot
+read; `breaking_dashboards`. See [Errors](../errors.md).
+
+### Changes that break dashboards
 
 A change that removes something a published [dashboard](dashboards.md) reads breaks that dashboard, since dashboards
 read published models and metrics only. Each of these answers **409** `breaking_dashboards` when it would:

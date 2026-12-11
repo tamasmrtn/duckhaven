@@ -18,11 +18,11 @@ For task-oriented guidance see [Install](../deployment/install.md). An agent's o
 
 | Area | Settings for |
 |---|---|
-| [Core settings](configuration/core.md) | Images, secrets, the control-plane database, Polaris, the bundled object store, browser security, sign-in (OIDC, LDAP), the audit log, high availability, metrics and tracing |
-| [Catalog & storage settings](configuration/data.md) | DuckLake, the system catalog, the maintenance advisor, lineage ageing, catalog storage migrations |
-| [Query settings](configuration/queries.md) | SQL sessions, the result cache, the scheduler, dashboard queries |
-| [Compute settings](configuration/compute.md) | Agent images and runtimes, elastic compute on Docker or Azure |
-| [AI assistant & MCP settings](configuration/ai.md) | The AI assistant and the MCP server |
+| [Core configuration](configuration/core.md) | Images, secrets, the control-plane database, Polaris, the bundled object store, browser security, sign-in (OIDC, LDAP), the audit log, high availability, metrics and tracing |
+| [Catalog configuration](configuration/data.md) | DuckLake, the system catalog, the maintenance advisor, lineage ageing, catalog storage migrations |
+| [Query configuration](configuration/queries.md) | SQL sessions, the result cache, the scheduler, dashboard queries |
+| [Compute configuration](configuration/compute.md) | Agent images and runtimes, elastic compute on Docker or Azure |
+| [AI assistant & MCP configuration](configuration/ai.md) | The AI assistant and the MCP server |
 
 ## Agent
 

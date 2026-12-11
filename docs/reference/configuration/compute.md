@@ -2,7 +2,7 @@
 type: reference
 ---
 
-# Compute settings
+# Compute configuration
 
 Settings for the agent image each runtime runs, and for elastic compute on a Docker host or in Azure Container
 Instances.

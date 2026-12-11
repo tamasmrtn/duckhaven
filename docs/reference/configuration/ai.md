@@ -2,7 +2,7 @@
 type: reference
 ---
 
-# AI assistant & MCP settings
+# AI assistant & MCP configuration
 
 Settings for the AI assistant's model and limits, and for the MCP server that lets an external AI agent work with
 DuckHaven.

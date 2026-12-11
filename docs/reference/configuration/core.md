@@ -2,7 +2,7 @@
 type: reference
 ---
 
-# Core settings
+# Core configuration
 
 Settings for the control plane itself: images, secrets, its database, Polaris, the bundled object store, browser
 security, sign-in, the audit log, high availability and telemetry.

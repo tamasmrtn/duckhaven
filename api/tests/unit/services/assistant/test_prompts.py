@@ -326,7 +326,7 @@ def test_each_resident_block_is_within_budget():
     # which the assistant can each read whole. Raised from 4,900 for the ten pages
     # the configuration and REST API references were split into: each was cut off
     # at the read_doc_page cap, and every sub-page is now read whole.
-    assert len(DOCS_INDEX_PROMPT.format(index=load_index().prompt_block)) <= 5_500
+    assert len(DOCS_INDEX_PROMPT.format(index=load_index().prompt_block)) <= 5_600
 
 
 def test_the_ducklake_block_is_injected_only_where_ducklake_exists():
@@ -405,7 +405,7 @@ def test_the_assembled_instructions_are_within_budget():
     # reference was split into, and from 12,200 for the dashboard parameters page
     # split out of the dashboard file format's, and from 12,300 for the ten pages the
     # configuration and REST API references were split into.
-    assert len(build_instructions(ctx())) <= 12_850
+    assert len(build_instructions(ctx())) <= 12_950
 
     everything = build_instructions(
         ctx(
@@ -435,7 +435,7 @@ def test_the_assembled_instructions_are_within_budget():
     # audit log's three, from 19,100 for the system catalog's two, and from
     # 19,200 for the three pages its reference was split into, and from 19,400
     # for the ten the configuration and REST API references were split into.
-    assert len(everything) <= 20_000
+    assert len(everything) <= 20_100
 
 
 def test_a_dashboard_page_names_where_the_user_is_and_what_they_chose():

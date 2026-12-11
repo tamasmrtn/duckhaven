@@ -2,7 +2,7 @@
 type: reference
 ---
 
-# Query settings
+# Query configuration
 
 Settings for SQL sessions, the result cache, the scheduler and how a dashboard's queries reach an agent.
 

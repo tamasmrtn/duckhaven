@@ -381,27 +381,27 @@ pages:
   summary: Every DuckHaven setting is an environment variable, listed with its default and what it
     changes on the page for its area.
 - path: reference/configuration/core.md
-  title: Core
+  title: Core configuration
   section: Configuration
   summary: 'Settings for the control plane itself: images, secrets, its database, Polaris, the bundled
     object store, browser security, sign-in, the audit log, high availability and telemetry.'
 - path: reference/configuration/data.md
-  title: Catalogs & storage
+  title: Catalog configuration
   section: Configuration
   summary: Settings for DuckLake catalogs, the system catalog, the maintenance advisor, lineage ageing
     and catalog storage migrations.
 - path: reference/configuration/queries.md
-  title: Queries
+  title: Query configuration
   section: Configuration
   summary: Settings for SQL sessions, the result cache, the scheduler and how a dashboard's queries
     reach an agent.
 - path: reference/configuration/compute.md
-  title: Compute
+  title: Compute configuration
   section: Configuration
   summary: Settings for the agent image each runtime runs, and for elastic compute on a Docker host
     or in Azure Container Instances.
 - path: reference/configuration/ai.md
-  title: AI assistant & MCP
+  title: AI assistant & MCP configuration
   section: Configuration
   summary: Settings for the AI assistant's model and limits, and for the MCP server that lets an external
     AI agent work with DuckHaven.
@@ -466,27 +466,27 @@ pages:
   summary: DuckHaven's REST API, under /api, does everything the web UI does, so any task can be scripted
     with a token.
 - path: reference/rest-api/queries.md
-  title: Queries
+  title: Query endpoints
   section: REST API
   summary: Endpoints that run a query, describe it, read its results as JSON, Arrow or Parquet, list
     query history and save queries.
 - path: reference/rest-api/workspace.md
-  title: Workspace content
+  title: Workspace content endpoints
   section: REST API
   summary: Endpoints for a workspace's metadata tree, your worksheets, finding things by name, and
     semantic models.
 - path: reference/rest-api/dashboards.md
-  title: Dashboards
+  title: Dashboard endpoints
   section: REST API
   summary: Endpoints that store dashboard files, edit and publish drafts, apply a file from git, preview
     a file and propose changes.
 - path: reference/rest-api/dashboard-runs.md
-  title: Dashboard runs
+  title: Dashboard run endpoint
   section: REST API
   summary: Running a dashboard executes each of its data widgets as you and streams every widget's
     result back as a server-sent event.
 - path: reference/rest-api/lineage-and-agents.md
-  title: Lineage, migrations & agents
+  title: Lineage, migration & agent endpoints
   section: REST API
   summary: Endpoints for a table's lineage graph and lineage import, moving a catalog to another storage
     backend, and per-agent access and monitoring.

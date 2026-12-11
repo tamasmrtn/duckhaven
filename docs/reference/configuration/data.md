@@ -2,7 +2,7 @@
 type: reference
 ---
 
-# Catalog & storage settings
+# Catalog configuration
 
 Settings for DuckLake catalogs, the system catalog, the maintenance advisor, lineage ageing and catalog storage
 migrations.

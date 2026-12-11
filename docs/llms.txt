@@ -123,11 +123,11 @@ Notes for language models:
 ## Configuration
 
 - [Configuration reference](https://tamasmrtn.github.io/duckhaven/reference/configuration/index.md): Every DuckHaven setting is an environment variable, listed with its default and what it changes on the page for its area.
-- [Core](https://tamasmrtn.github.io/duckhaven/reference/configuration/core/index.md): Settings for the control plane itself: images, secrets, its database, Polaris, the bundled object store, browser security, sign-in, the audit log, high availability and telemetry.
-- [Catalogs & storage](https://tamasmrtn.github.io/duckhaven/reference/configuration/data/index.md): Settings for DuckLake catalogs, the system catalog, the maintenance advisor, lineage ageing and catalog storage migrations.
-- [Queries](https://tamasmrtn.github.io/duckhaven/reference/configuration/queries/index.md): Settings for SQL sessions, the result cache, the scheduler and how a dashboard's queries reach an agent.
-- [Compute](https://tamasmrtn.github.io/duckhaven/reference/configuration/compute/index.md): Settings for the agent image each runtime runs, and for elastic compute on a Docker host or in Azure Container Instances.
-- [AI assistant & MCP](https://tamasmrtn.github.io/duckhaven/reference/configuration/ai/index.md): Settings for the AI assistant's model and limits, and for the MCP server that lets an external AI agent work with DuckHaven.
+- [Core configuration](https://tamasmrtn.github.io/duckhaven/reference/configuration/core/index.md): Settings for the control plane itself: images, secrets, its database, Polaris, the bundled object store, browser security, sign-in, the audit log, high availability and telemetry.
+- [Catalog configuration](https://tamasmrtn.github.io/duckhaven/reference/configuration/data/index.md): Settings for DuckLake catalogs, the system catalog, the maintenance advisor, lineage ageing and catalog storage migrations.
+- [Query configuration](https://tamasmrtn.github.io/duckhaven/reference/configuration/queries/index.md): Settings for SQL sessions, the result cache, the scheduler and how a dashboard's queries reach an agent.
+- [Compute configuration](https://tamasmrtn.github.io/duckhaven/reference/configuration/compute/index.md): Settings for the agent image each runtime runs, and for elastic compute on a Docker host or in Azure Container Instances.
+- [AI assistant & MCP configuration](https://tamasmrtn.github.io/duckhaven/reference/configuration/ai/index.md): Settings for the AI assistant's model and limits, and for the MCP server that lets an external AI agent work with DuckHaven.
 
 ## Reference
 
@@ -147,11 +147,11 @@ Notes for language models:
 ## REST API
 
 - [REST API](https://tamasmrtn.github.io/duckhaven/reference/rest-api/index.md): DuckHaven's REST API, under /api, does everything the web UI does, so any task can be scripted with a token.
-- [Queries](https://tamasmrtn.github.io/duckhaven/reference/rest-api/queries/index.md): Endpoints that run a query, describe it, read its results as JSON, Arrow or Parquet, list query history and save queries.
-- [Workspace content](https://tamasmrtn.github.io/duckhaven/reference/rest-api/workspace/index.md): Endpoints for a workspace's metadata tree, your worksheets, finding things by name, and semantic models.
-- [Dashboards](https://tamasmrtn.github.io/duckhaven/reference/rest-api/dashboards/index.md): Endpoints that store dashboard files, edit and publish drafts, apply a file from git, preview a file and propose changes.
-- [Dashboard runs](https://tamasmrtn.github.io/duckhaven/reference/rest-api/dashboard-runs/index.md): Running a dashboard executes each of its data widgets as you and streams every widget's result back as a server-sent event.
-- [Lineage, migrations & agents](https://tamasmrtn.github.io/duckhaven/reference/rest-api/lineage-and-agents/index.md): Endpoints for a table's lineage graph and lineage import, moving a catalog to another storage backend, and per-agent access and monitoring.
+- [Query endpoints](https://tamasmrtn.github.io/duckhaven/reference/rest-api/queries/index.md): Endpoints that run a query, describe it, read its results as JSON, Arrow or Parquet, list query history and save queries.
+- [Workspace content endpoints](https://tamasmrtn.github.io/duckhaven/reference/rest-api/workspace/index.md): Endpoints for a workspace's metadata tree, your worksheets, finding things by name, and semantic models.
+- [Dashboard endpoints](https://tamasmrtn.github.io/duckhaven/reference/rest-api/dashboards/index.md): Endpoints that store dashboard files, edit and publish drafts, apply a file from git, preview a file and propose changes.
+- [Dashboard run endpoint](https://tamasmrtn.github.io/duckhaven/reference/rest-api/dashboard-runs/index.md): Running a dashboard executes each of its data widgets as you and streams every widget's result back as a server-sent event.
+- [Lineage, migration & agent endpoints](https://tamasmrtn.github.io/duckhaven/reference/rest-api/lineage-and-agents/index.md): Endpoints for a table's lineage graph and lineage import, moving a catalog to another storage backend, and per-agent access and monitoring.
 
 ## Reference
 

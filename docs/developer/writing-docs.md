@@ -195,7 +195,7 @@ The other entry kinds, each as one `###` per entry:
 | Entry | Fields, in order |
 |---|---|
 | SQL statement | **Syntax** (a code block), **Parameters**, **Requires**, **Usage notes**, **Examples** (each with its result) |
-| Setting | One table row: **Variable**, **Default**, **Allowed values**, **Description**; grouped by area under a `##` that names where the setting is read |
+| Setting | One table row: **Variable**, **Default**, **Allowed values**, **Description**, on its area's page under `reference/configuration/`, which says where its settings are read; `test_docs_reference.py` fails on a setting the API reads that no row lists |
 | REST endpoint | Method and path as the heading, then **Requires**, **Parameters**, **Request** (the full `curl`), **Response** (the JSON), **Errors** (codes linked to [Errors](../reference/errors.md)) |
 | Error code | **Code**, **HTTP status**, the exact **Message**, **Cause**, **What to do** |
 

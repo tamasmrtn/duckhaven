@@ -33,9 +33,9 @@ Give it `admin` only if it really administers DuckHaven.
 1. Open the account's **⋯** → **Manage workspaces**.
 2. Choose a role in each workspace it needs. The change saves immediately.
 
-In an open catalog, any role lets it read and write tables. In a [scoped catalog](scoped-access.md) it needs a grant
-on the tables it uses, like any member, and its role caps that grant: a `reader` cannot write. Give it `writer` if it
-loads data or runs dbt, so it keeps working when a catalog is scoped.
+In an open catalog, any role lets it read and write tables. In a [scoped catalog](scoped-access.md) it needs a
+[grant](grant-data-access.md) on the tables it uses, like any member, and its role caps that grant: a `reader` cannot
+write. Give it `writer` if it loads data or runs dbt, so it keeps working when a catalog is scoped.
 
 ## Issue a token
 
@@ -79,10 +79,16 @@ curl -s -X POST "$DH/api/workspaces/analytics/queries" \
       }'
 ```
 
-The response is the query, with `"status": "done"` and its `id`. Read the result with that id:
+The response is the query, with its `id`, its `status` and how many rows it returned (some fields omitted):
+
+```json
+{"id": "0975481c-1caa-4b6d-b664-50388205a019", "status": "done", "row_count": 3, "has_result": true}
+```
+
+Read the result with that id:
 
 ```bash
-curl -s -H "Authorization: Bearer $DH_TOKEN" "$DH/api/queries/⟨id⟩/rows?limit=100"
+curl -s -H "Authorization: Bearer $DH_TOKEN" "$DH/api/queries/0975481c-1caa-4b6d-b664-50388205a019/rows?limit=100"
 ```
 
 ```json
@@ -93,12 +99,12 @@ curl -s -H "Authorization: Bearer $DH_TOKEN" "$DH/api/queries/⟨id⟩/rows?limi
     {"customer": "globex", "revenue": "75.50"}
   ],
   "columns": ["customer", "revenue"],
+  "cursor": null,
+  "total": 3,
   "column_schema": [
     {"name": "customer", "type": "VARCHAR"},
     {"name": "revenue", "type": "DECIMAL(38,2)"}
-  ],
-  "cursor": null,
-  "total": 3
+  ]
 }
 ```
 

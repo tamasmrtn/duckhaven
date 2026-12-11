@@ -15,16 +15,62 @@ A schedule runs one [saved query](saved-queries.md) on one agent, without a work
 
 ## Add a schedule
 
-1. Open **Schedules** in the left navigation. The **Schedules** tab lists the workspace's schedules, and **Runs** lists
-   every scheduled run.
-2. Click **New schedule** and fill in:
-    - **Saved query**: the query to run.
-    - **Cron expression**: five fields, `minute hour day-of-month month day-of-week`, evaluated in **UTC**. `0 2 * * *`
-      runs daily at 02:00; `*/15 * * * *` runs every fifteen minutes.
-    - **Enabled**: a schedule runs only while enabled. Turn it off to pause without losing it.
-    - **Agent**: where each run executes. It starts on the saved query's default agent, and lists only agents you may
-      use. A run never moves to a different agent.
-3. Save it. The row shows the cron, agent, status, and next and last run. Click a row to edit or remove it.
+A schedule takes:
+
+- **Saved query**: the query to run.
+- **Cron expression**: five fields, `minute hour day-of-month month day-of-week`, evaluated in **UTC**. `0 2 * * *` runs
+  daily at 02:00; `*/15 * * * *` runs every fifteen minutes.
+- **Enabled**: a schedule runs only while enabled. Turn it off to pause without losing it.
+- **Agent**: where each run executes, from the agents you may use. Left empty, each run uses the saved query's default
+  agent, else the workspace's [default compute](../access/workspaces.md#default-compute), else a connected agent that
+  can serve the workspace. A named agent is never swapped for another.
+
+=== "Web app"
+
+    1. Open **Schedules** in the left navigation. The **Schedules** tab lists the workspace's schedules, and **Runs**
+       lists every scheduled run.
+    2. Click **New schedule**, and fill in the fields above. **Agent** starts on the saved query's default agent.
+    3. Save it. The row shows the cron, agent, status, and next and last run. Click a row to edit or remove it.
+
+=== "dh CLI"
+
+    Find the saved query's id with `dh saved-query list`, then:
+
+    ```bash
+    dh schedule create 7eb33b0f-7915-460d-b9d7-7d2fb962702a --cron "0 2 * * *"
+    ```
+
+    `dh` prints the schedule (some fields omitted):
+
+    ```text
+    field              value
+    id                 28f46fa3-0b81-42ef-823f-464f0ed32bac
+    saved_query_id     7eb33b0f-7915-460d-b9d7-7d2fb962702a
+    agent_id           -
+    cron               0 2 * * *
+    enabled            true
+    next_run_at        2026-12-12T02:00:00Z
+    ```
+
+    `--agent` names the agent and `--disabled` creates it paused. `dh schedule runs` lists its runs.
+
+=== "REST API"
+
+    ```bash
+    curl -s -X POST "$DH/api/workspaces/analytics/schedules" \
+      -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
+      -d '{"saved_query_id": "12cb2cf2-ba69-4096-84d0-af3b294eab1e", "cron": "0 2 * * *"}'
+    ```
+
+    **201** with the schedule (some fields omitted):
+
+    ```json
+    {"id": "b236b1b3-a43a-40f6-9f92-86b1bbddd4fe", "saved_query_id": "12cb2cf2-ba69-4096-84d0-af3b294eab1e",
+     "agent_id": null, "cron": "0 2 * * *", "enabled": true, "next_run_at": "2026-12-12T02:00:00Z"}
+    ```
+
+    `PATCH …/schedules/{schedule_id}` changes it, and `GET …/schedules/{schedule_id}/runs` lists its runs; the
+    server's Swagger UI at `/api/docs` has every field.
 
 ## Check that it worked
 

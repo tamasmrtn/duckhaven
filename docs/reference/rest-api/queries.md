@@ -288,7 +288,8 @@ Saves SQL under a name. Names are unique per workspace, ignoring case.
 
 `on_conflict` decides what happens when the name is taken:
 
-- `replace` (the default) replaces that query's SQL and default agent and answers **200**. A new name answers **201**.
+- `replace` (the default) replaces that query's name, SQL and default agent, and answers **200**. A `default_agent_id`
+  left out clears the query's default agent. A new name answers **201**.
 - `error` answers **409** `saved_query_exists`, with the existing query's `id` and `name` in `details`, so a client can
   ask before overwriting a query others rely on.
 

@@ -31,7 +31,7 @@ dh --version
 ```
 
 ```text
-0.2.0
+0.6.0
 ```
 
 ## 2. Sign in
@@ -61,9 +61,9 @@ user              admin@example.com
 name              Admin
 role              admin
 workspace         analytics
-token_expires_at  2027-01-17T14:23:12.113093Z
-server_version    0.9.0
-api_version       3
+token_expires_at  2027-03-12T15:37:46.398248Z
+server_version    0.11.0
+api_version       4
 ```
 
 ## 3. Run a query
@@ -87,13 +87,24 @@ an interactive shell.
 
 ```bash
 dh catalog list
-dh table list analytics
-dh table get analytics.orders
-dh table sample analytics.orders
+dh table list sales.analytics
+dh table get sales.analytics.orders
+dh table sample sales.analytics.orders
 ```
 
-A table is `schema.table` in your default catalog, or `catalog.schema.table` for any other. `dh table get` prints the
-table's columns, format and storage location; `dh table sample` returns a 20-row preview.
+`dh catalog list` and `dh table list` print one row per catalog or table. `dh table get` prints the table's columns,
+format, storage location and size; `dh table sample` returns a preview of up to 20 rows:
+
+```text
+order_id  customer  amount  ordered_on
+1         acme      120.00  2026-10-01
+2         globex    75.50   2026-10-01
+3         acme      42.25   2026-10-02
+4         initech   310.00  2026-10-03
+```
+
+A table can also be `schema.table`, which `dh` looks up in the workspace's default catalog, or a schema and
+`--catalog`, as in `dh table list analytics --catalog sales`.
 
 ## 5. Use it from a script
 
@@ -127,8 +138,9 @@ The exit code says what went wrong, so a pipeline can tell bad SQL from an unrea
 
 Commands that destroy data — `workspace delete`, `catalog drop`, `catalog detach`, `schema drop`, `table drop`,
 `lineage purge` and `semantic purge` — ask before acting at a terminal, and the default answer is no. Without a
-terminal, in a pipeline or a cron job, there is nobody to ask: they exit `9` without sending anything. Pass `--yes`
-when you mean it.
+terminal, in a pipeline or a cron job, there is nobody to ask: they exit `9` without sending anything, with a
+`confirmation_required` error: "Drop table sales.analytics.nope: refusing to act without confirmation. Pass --yes to
+confirm, or run this from a terminal." Pass `--yes` when you mean it.
 
 In CI, set `DH_HOST`, `DH_TOKEN` and `DH_WORKSPACE` instead of using a config file:
 

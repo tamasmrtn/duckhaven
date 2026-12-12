@@ -243,6 +243,11 @@ pages:
   section: Access
   summary: Add people to DuckHaven, give them a global role, and give them a role in the workspaces
     they work in.
+- path: access/grant-data-access.md
+  title: Grant access to data
+  section: Access
+  summary: Scope a catalog so members see only what you grant, then give one person reader on a schema
+    and check what they see.
 - path: access/service-accounts.md
   title: Service accounts & tokens
   section: Access

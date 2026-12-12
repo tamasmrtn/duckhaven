@@ -111,7 +111,9 @@ print(cur.fetchall())
 ```python
 import pandas as pd
 
-cur.execute("SELECT order_id, customer, amount, ordered_on FROM sales.analytics.orders ORDER BY order_id;")
+cur.execute(
+    "SELECT order_id, customer, amount, ordered_on FROM sales.analytics.orders ORDER BY order_id;"
+)
 df = cur.fetch_arrow_table().to_pandas(types_mapper=pd.ArrowDtype)
 print(df.dtypes)
 ```
@@ -135,7 +137,9 @@ and turns every `DECIMAL` into a `float64`.
 ```python
 import polars as pl
 
-cur.execute("SELECT order_id, customer, amount, ordered_on FROM sales.analytics.orders ORDER BY order_id;")
+cur.execute(
+    "SELECT order_id, customer, amount, ordered_on FROM sales.analytics.orders ORDER BY order_id;"
+)
 df = pl.from_arrow(cur.fetch_arrow_table())
 print(df)
 ```

@@ -58,7 +58,8 @@ The API creates the **Assistant** service account on startup.
 2. Choose its role in each workspace where people should use it:
     - `reader` lets it browse and read;
     - `writer` lets it propose writes, which still need a person's approval each time.
-3. In a [scoped catalog](../access/scoped-access.md), also grant it the tables it should see, as for any member.
+3. In a [scoped catalog](../access/scoped-access.md), also [grant it](../access/grant-data-access.md) the tables it
+   should see, as for any member.
 
 Leave it out of a workspace and the assistant cannot be used there. The same assistant can be broad in a sandbox and
 narrow in production.

@@ -24,9 +24,8 @@ Each catalog attachment has an **access mode**:
 - **`open`** (the default) — every member of the workspace can read and write every object, whatever their role.
 - **`scoped`** — the workspace role alone is not enough; a member sees only what a **grant** gives them.
 
-Choose the mode when you create the catalog — the **New catalog** dialog asks **Who can see its data** — or switch an
-existing one from its **Permissions** dialog (right-click the catalog in the tree), or from **Admin** → **Catalog
-access**, which lists every attached catalog with its mode.
+Choose the mode when you create the catalog, or switch it later; [Grant access to data](grant-data-access.md) shows
+both. **Admin** → **Catalog access** lists every attached catalog with its mode.
 
 Attaching an existing catalog to another workspace keeps it restricted: the new attachment starts `scoped` when the
 catalog is scoped in any workspace or carries grants, and `open` otherwise. Its grants apply in every workspace that
@@ -60,17 +59,8 @@ Two rules keep the result predictable:
   does not let a workspace `reader` write. To restrict someone to part of a catalog, grant narrowly.
 - **Grants add up, and there is no deny.** Where several grants cover an object, the highest tier wins.
 
-Manage grants from the catalog tree: right-click a catalog, schema or table, or open a table's **Permissions** tab,
-and grant a principal access at that level. The same changes are scriptable, which suits access control that should be
-reviewed rather than clicked:
-
-```bash
-dh grant access-mode scoped --catalog finance
-dh grant set --user analyst@example.com --tier reader --schema marketing --catalog finance
-dh grant list --catalog finance
-```
-
-`--user` takes an email, a name or an id. See [the CLI reference](../reference/cli.md#dh-grant).
+To scope a catalog, grant a tier and check what someone sees, in the web app, with `dh` or over REST, follow
+[Grant access to data](grant-data-access.md).
 
 ## What is checked, and when
 
@@ -117,6 +107,13 @@ FROM duckhaven.info_schema.columns
 WHERE catalog_name = 'sales'
 ORDER BY schema_name, table_name, ordinal_position;
 ```
+
+| schema_name | table_name | column_name | data_type |
+|---|---|---|---|
+| analytics | orders | order_id | INTEGER |
+| analytics | orders | customer | VARCHAR |
+| analytics | orders | amount | DECIMAL(10,2) |
+| analytics | orders | ordered_on | DATE |
 
 What you cannot do is ask the query engine to list objects for you. These are rejected:
 
@@ -186,6 +183,7 @@ tier on keeps its place in the graph but loses its name, and the link to the que
 
 ## Related
 
+- [Grant access to data](grant-data-access.md) — scope a catalog and grant a tier, step by step.
 - [How access works](how-access-works.md) — how scoped access fits with the other layers.
 - [Permissions reference](../reference/permissions.md#data-grant-tiers) — the grant tiers.
 - [SQL support](../reference/sql-support.md#inspecting-metadata-information_schema) — inspecting metadata.

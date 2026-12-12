@@ -11,8 +11,8 @@ covered by [Scoped access](scoped-access.md), and reserving compute by [Agent ac
 
 ## Before you begin
 
-- **You need:** the `users:manage` permission, which the `admin` role holds. A workspace `owner` can also manage the
-  members of their own workspace.
+- **You need:** the `users:manage` permission, which the `admin` role holds. A workspace `owner` without it can add new
+  members to their own workspace, but cannot change or remove a membership.
 - **Applies to:** local accounts and accounts from single sign-on or LDAP alike. The first admin is created during
   [installation](../getting-started/quickstart.md#2-create-the-first-admin).
 
@@ -21,22 +21,109 @@ covered by [Scoped access](scoped-access.md), and reserving compute by [Agent ac
 People who sign in through [single sign-on](connect-idp.md) or [LDAP](connect-ldap.md) get an account automatically the
 first time they sign in; skip to [giving them a workspace](#give-someone-access-to-a-workspace). For a local account:
 
-1. Open **Admin** → **Users** → **New user**.
-2. Enter their **Email**, **Name** and a **Temporary password**, and choose a **Role**: `user` for everyone who does not
-   administer DuckHaven, `admin` for those who do.
-3. Click **Create user**, and send them the password through a channel you trust.
+=== "Web app"
 
-The new account appears in the list, but it can reach no data until it has a workspace. Only an `admin` can create
-one, so add a `user` to an existing workspace.
+    1. Open **Admin** → **Users** → **New user**.
+    2. Enter their **Email**, **Name** and a **Temporary password**, and choose a **Role**: `user` for everyone who
+       does not administer DuckHaven, `admin` for those who do.
+    3. Click **Create user**, and send them the password through a channel you trust.
+
+=== "dh CLI"
+
+    `dh` prompts for the password unless you pass `--password`:
+
+    ```bash
+    dh admin user create analyst@example.com --name "Ana Analyst" --role user
+    ```
+
+    ```text
+    field          value
+    id             95f900a9-6a34-4112-82c8-590eb976da50
+    email          analyst@example.com
+    name           Ana Analyst
+    role           user
+    theme          system
+    sidebar        -
+    auth_provider  local
+    is_active      true
+    permissions    []
+    created_at     2026-12-11T20:02:35.612324Z
+    ```
+
+=== "REST API"
+
+    ```bash
+    curl -s -X POST "$DH/api/admin/users" \
+      -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
+      -d '{"email": "analyst@example.com", "name": "Ana Analyst", "role": "user",
+           "password": "⟨temporary password⟩"}'
+    ```
+
+    **201** with the account; an email that is taken answers **409**:
+
+    ```json
+    {
+      "id": "95f900a9-6a34-4112-82c8-590eb976da50",
+      "email": "analyst@example.com",
+      "name": "Ana Analyst",
+      "role": "user",
+      "theme": "system",
+      "sidebar": null,
+      "auth_provider": "local",
+      "is_active": true,
+      "permissions": [],
+      "created_at": "2026-12-11T20:02:35.612324Z"
+    }
+    ```
+
+Send them the password through a channel you trust. The new account can reach no data until it has a workspace. Only
+an `admin` can create one, so add a `user` to an existing workspace.
 
 ## Give someone access to a workspace
 
-1. In **Admin** → **Users**, open the person's **⋯** → **Manage workspaces**.
-2. Choose their role in each workspace: `reader`, `writer` or `owner`. The change saves immediately, and **No access**
-   removes them.
+=== "Web app"
+
+    1. In **Admin** → **Users**, open the person's **⋯** → **Manage workspaces**.
+    2. Choose their role in each workspace: `reader`, `writer` or `owner`. The change saves immediately, and **No
+       access** removes them.
+
+=== "dh CLI"
+
+    The command takes the person's id, which `dh admin user list` shows. It adds them to the workspace, or changes the
+    role they hold there:
+
+    ```bash
+    dh admin user set-workspace-role 95f900a9-6a34-4112-82c8-590eb976da50 analytics reader
+    ```
+
+    ```text
+    field         value
+    workspace_id  f0f4e944-24c2-41a5-844e-08c06d48bb49
+    slug          analytics
+    name          Analytics
+    role          reader
+    ```
+
+    `dh admin user remove-from-workspace ⟨user id⟩ analytics` removes them.
+
+=== "REST API"
+
+    ```bash
+    curl -s -X PUT "$DH/api/admin/users/95f900a9-6a34-4112-82c8-590eb976da50/workspaces/analytics" \
+      -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
+      -d '{"role": "reader"}'
+    ```
+
+    **200** with the membership. `DELETE` on the same path removes it.
+
+    ```json
+    {"workspace_id": "f0f4e944-24c2-41a5-844e-08c06d48bb49", "slug": "analytics", "name": "Analytics",
+     "role": "reader"}
+    ```
 
 What each role allows is in the [permissions reference](../reference/permissions.md#workspace-roles). A workspace
-`owner` can manage the same memberships for their own workspace without `users:manage`.
+`owner` without `users:manage` can add new members to their workspace with
+`dh workspace member add ⟨user id⟩ --role reader`; changing or removing a membership takes `users:manage`.
 
 Workspace membership is always set in DuckHaven. Identity-provider groups decide only the global role.
 
@@ -70,8 +157,8 @@ in the identity provider.
 
 ### A deactivate or demote is refused
 
-DuckHaven never lets the last active admin be deactivated or demoted, so it cannot lock itself out. Make another
-account an admin first.
+The message is "Cannot remove the last active admin." DuckHaven never lets the last active admin be deactivated or
+demoted, so it cannot lock itself out. Make another account an admin first.
 
 ### Someone is still an admin after leaving the admin group
 
@@ -88,7 +175,7 @@ one you expected, they signed in with another account: **Sign out** on the same 
 
 ### Someone sees the workspace but not a catalog's tables
 
-The catalog is scoped and they have no grant on it. See [Scoped access](scoped-access.md).
+The catalog is scoped and they have no grant on it. Give them one as in [Grant access to data](grant-data-access.md).
 
 ## Related
 

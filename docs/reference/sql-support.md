@@ -201,25 +201,8 @@ in its `column_schema` (see [Column types](../querying/query-execution.md#column
 `PRAGMA table_info('catalog.schema.table')` gives the same facts in another shape, but only `DESCRIBE` composes into a
 larger query.
 
-#### Types whose values arrive in a different shape
-
-Rows travel from the agent as Parquet, then to the client as JSON. `column_schema` always reports the query's real
-type; for these types the JSON value is a string or another encoding:
-
-| Type | What you receive |
-|---|---|
-| `BIGINT`, `UBIGINT`, `HUGEINT`, `UHUGEINT` | A JSON string with the exact value (`"9007199254740993"`), because a JSON number cannot hold every value. A `HUGEINT` with more than 38 digits fails the query; cast it to `VARCHAR` to get it as text |
-| `DECIMAL(p, s)` | A JSON string with the exact value (`"1.5000000000"`) |
-| `BLOB` | Lowercase hex text (`"616263"`) |
-| `BIT` | Bit-string text (`"0101"`) |
-| `ENUM(…)` | The label text (`"e"`) |
-| `UUID` | The canonical hyphenated string |
-| `INTERVAL` | An ISO 8601 duration (`"P3D"`) |
-| `DATE`, `TIME`, `TIMESTAMP`, `TIMESTAMPTZ` | ISO 8601 strings |
-
-Nested types (`LIST`, `STRUCT`, `MAP`, `ARRAY`) arrive as JSON arrays and objects, with the same rules for each element.
-A fixed-size `INTEGER[2]` is reported as `INTEGER[2]` but arrives as an ordinary JSON array. To convert a string value
-back to a number, read its column's type in `column_schema`; see [Result values](rest-api/queries.md#result-values).
+A result's values arrive in JSON by those types, some as strings; see
+[Result values](rest-api/queries.md#result-values).
 
 !!! warning "`information_schema.columns` does not work for Iceberg tables"
     For a table in an Iceberg catalog, `information_schema.columns`, `duckdb_columns()`, and the `column_names` and
@@ -290,30 +273,87 @@ placeholder styles, a missing or unused value, a type outside the list above, or
 placeholder inside an expression there is a value and is allowed: `ORDER BY CASE WHEN n > ? THEN 0 END` or
 `GROUP BY time_bucket(?, ts)`.
 
-## Time-travel syntax
+## Statements with DuckHaven behavior
 
-Query an Iceberg or DuckLake table as of an earlier snapshot with DuckDB's `AT` clause (see
-[Snapshots & time travel](../data/snapshots-time-travel.md)):
+### `AT` (time travel) {#time-travel-syntax}
 
-```sql
-SELECT * FROM sales.analytics.orders AT (VERSION => 9069188923474265502);
-SELECT * FROM sales.analytics.orders AT (TIMESTAMP => TIMESTAMP '2026-12-12 07:06:16');
-```
+Reads an Iceberg or DuckLake table as of an earlier snapshot. The clause is DuckDB's; what follows is how it behaves
+on DuckHaven's catalogs.
 
-`VERSION` takes an Iceberg snapshot id or a DuckLake catalog snapshot number. `TIMESTAMP` takes any expression and
-reads the latest snapshot committed at or before it; a plain `TIMESTAMP` is read in UTC.
-
-## Concurrency control command
-
-A worksheet can change the selected agent's [concurrency profile](../compute/scaling.md) with a DuckHaven command, run
-as its own statement:
+**Syntax:**
 
 ```sql
-SET duckhaven_concurrency = 'auto';   -- auto | single | equal_2 | decaying_2 | decaying_3
-RESET duckhaven_concurrency;          -- back to the default
+SELECT ⟨columns⟩ FROM ⟨catalog⟩.⟨schema⟩.⟨table⟩ AT (VERSION => ⟨snapshot⟩);
+SELECT ⟨columns⟩ FROM ⟨catalog⟩.⟨schema⟩.⟨table⟩ AT (TIMESTAMP => ⟨moment⟩);
 ```
 
-It applies to every query on that agent, not only yours, until the agent restarts, and it is recorded in History.
+**Parameters:**
+
+| Parameter | Value |
+|---|---|
+| `VERSION` | An Iceberg snapshot id, or a DuckLake catalog's snapshot number. |
+| `TIMESTAMP` | Any expression that gives a moment. The latest snapshot committed at or before it is read. A plain `TIMESTAMP` is read in UTC. |
+
+**Requires:** read access to the table, as for any `SELECT`.
+
+**Usage notes:**
+
+- An unknown `VERSION` fails with `Could not find snapshot with id ⟨snapshot⟩`.
+- Find snapshot ids on the table's **Snapshots** tab or with `iceberg_snapshots`; see
+  [Snapshots & time travel](../data/snapshots-time-travel.md).
+
+**Examples:**
+
+`sales.analytics.orders` holds 4 rows today; snapshot `9069188923474265502`, from the morning of 2026-12-12, held 5:
+
+```sql
+SELECT count(*) AS n FROM sales.analytics.orders AT (VERSION => 9069188923474265502);
+SELECT count(*) AS n FROM sales.analytics.orders AT (TIMESTAMP => TIMESTAMP '2026-12-12 07:06:16');
+```
+
+Each returns:
+
+| n |
+|---|
+| 5 |
+
+### `SET duckhaven_concurrency` {#concurrency-control-command}
+
+Changes an agent's [concurrency profile](../compute/scaling.md), which decides how many queries share its memory.
+DuckHaven handles the statement itself; it never reaches DuckDB.
+
+**Syntax:**
+
+```sql
+SET duckhaven_concurrency = '⟨profile⟩';
+RESET duckhaven_concurrency;
+```
+
+**Parameters:**
+
+| Parameter | Value |
+|---|---|
+| `⟨profile⟩` | `auto`, `single`, `equal_2`, `decaying_2` or `decaying_3`. `RESET` sets `auto`. |
+
+**Requires:** the `operate` [agent tier](../access/agent-access.md) on the agent.
+
+**Usage notes:**
+
+- Run it on its own, on the query path: in a worksheet with the agent selected, or with `agent_id` in
+  `POST …/queries`. Without an agent the request answers **404** `Agent not found`; in a SQL session it is rejected.
+- It applies to every query on that agent, not only yours, until the agent restarts. History records it as a finished
+  query with no rows.
+- An unknown profile answers **422** `sql_not_allowed`:
+  `Unknown concurrency profile 'fast'. Valid: auto, single, equal_2, decaying_2, decaying_3.`
+
+**Examples:**
+
+```sql
+SET duckhaven_concurrency = 'decaying_3';
+```
+
+The query finishes with no rows, and the agent logs `Concurrency profile set to decaying_3`. `RESET
+duckhaven_concurrency;` puts it back to `auto`.
 
 ## Related
 

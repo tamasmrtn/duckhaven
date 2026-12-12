@@ -173,15 +173,23 @@ prints and that you can cast to (`DECIMAL(38,10)`). Precision, scale and nested 
 
 #### Result values
 
-A JSON number is a 64-bit float in most readers, so it holds integers exactly only up to 2^53 and no decimal fraction
-exactly. Values of these column types are therefore sent as strings:
+Rows travel from the agent as Parquet, then to the client as JSON, and `column_schema` always reports the query's real
+type. A JSON number is a 64-bit float in most readers, so it holds integers exactly only up to 2^53 and no decimal
+fraction exactly. Values of these column types therefore arrive as strings or in another encoding:
 
-| Column type | Example value |
+| Column type | What you receive |
 |---|---|
-| `DECIMAL(p,s)` | `"12.50"`: every digit, scale kept |
+| `DECIMAL(p,s)` | `"1.5000000000"`: every digit, scale kept |
 | `BIGINT`, `UBIGINT` | `"9007199254740993"` |
-| `HUGEINT`, `UHUGEINT` | `"12345678901234567890123"` |
+| `HUGEINT`, `UHUGEINT` | `"12345678901234567890123"`. More than 38 digits fails the query; cast to `VARCHAR` for text |
+| `BLOB` | Lowercase hex: `"616263"` |
+| `BIT` | Bit-string text: `"0101"` |
+| `ENUM(…)` | The label: `"e"` |
+| `UUID` | The hyphenated string |
+| `INTERVAL` | An ISO 8601 duration: `"P3D"` |
+| `DATE`, `TIME`, `TIMESTAMP`, `TIMESTAMPTZ` | ISO 8601 strings: `"2026-10-01T10:00:00+00:00"` |
 
+`LIST`, `STRUCT`, `MAP` and `ARRAY` arrive as JSON arrays and objects; a fixed-size `INTEGER[2]` is an ordinary array.
 The rule follows the column's type, not the value, so a column always has one JSON shape. It applies inside lists,
 structs and maps, in `first_page`, and in table samples. `count(*)` and `sum()` over integers return `BIGINT` or
 `HUGEINT`, so their results are strings too. Convert each value by its column's type in `column_schema`: integers to a

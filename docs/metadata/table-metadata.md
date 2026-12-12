@@ -45,9 +45,11 @@ source of truth for catalog structure — the sidecar never becomes a catalog ca
 
 ## Querying metadata as SQL
 
-The same structure is queryable read-only from a worksheet through each catalog's built-in `information_schema`. This is
-not a second copy of the metadata: it is DuckDB's native, live projection of the catalogs attached to your query —
-computed per query, never cached — so the metastore stays the single source of truth. See
+The same structure is queryable read-only from a worksheet through DuckDB's `information_schema`: one set of views
+spanning every catalog attached to your query, narrowed to one with `table_catalog`. There is no per-catalog
+`⟨catalog⟩.information_schema`. This is not a second copy of the metadata: it is DuckDB's native, live projection of
+the attached catalogs — computed per query, never cached — so the metastore stays the single source of truth. A
+workspace with a scoped catalog refuses these views, because they cannot be filtered by grant. See
 [Inspecting metadata](../reference/sql-support.md#inspecting-metadata-information_schema) for the supported views
 and the `DESCRIBE` path for columns.
 

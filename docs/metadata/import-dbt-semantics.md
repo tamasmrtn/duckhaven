@@ -29,25 +29,36 @@ dbt parse                       # writes target/manifest.json
 dh semantic import dbt target/manifest.json
 ```
 
-Without the CLI, the endpoint takes the artifact as its body. Send it as raw bytes
-rather than re-encoded JSON, so a parse error points at the line you wrote:
+`dh` prints ``Imported as drafts. Promote with `dh semantic validate` then `publish`.``, then what landed and what
+did not, as a table.
+
+Without the CLI, the endpoint takes the artifact as its body. Send it as raw bytes rather than re-encoded JSON, so a
+parse error points at the line you wrote:
 
 ```bash
-curl -X POST "$DH/api/workspaces/$WS/semantic/imports/dbt" \
-  -H 'Content-Type: text/plain' \
+curl -s -X POST "$DH/api/workspaces/analytics/semantic/imports/dbt" \
+  -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: text/plain" \
   --data-binary @target/manifest.json
 ```
 
-The response reports what landed and what did not:
+For a project named `shop` with a ratio metric and a metric filtered on another semantic model's dimension, the
+response is:
 
 ```json
 {
   "provider": "dbt",
+  "run_id": "73e670d8-38df-46af-a529-9465417b72ac",
+  "dry_run": false,
   "created": 1,
   "updated": 0,
   "removed": 0,
+  "removed_models": [],
+  "removed_metrics": [],
+  "removed_dimensions": [],
+  "affected_dashboards": [],
   "skipped": [
-    {"ref": "metric.shop.avg_order_value", "reason": "unsupported_metric_type_ratio"}
+    {"ref": "metric.shop.us_revenue", "reason": "untranslatable_filter", "detail": null},
+    {"ref": "metric.shop.avg_order_value", "reason": "unsupported_metric_type_ratio", "detail": null}
   ]
 }
 ```
@@ -93,7 +104,7 @@ metrics:
     config:
       meta:
         duckhaven:
-          caveat: Excludes refunds.
+          caveat: Excludes refunds, recorded as negative amounts.
           format: currency
           currency: USD
           polarity: up_good
@@ -112,7 +123,7 @@ than approximated. Each entry comes back in `skipped` with a reason.
 | --- | --- |
 | `unsupported_metric_type_*` | Ratio, derived, cumulative and conversion metrics. V1 metrics do not compose out of other metrics, so there is nothing honest to map them onto. |
 | `unsupported_aggregation_*` | `median`, `percentile` and `sum_boolean` have no V1 equivalent. |
-| `untranslatable_filter` | Part of the metric's filter could not be resolved to a column. |
+| `untranslatable_filter` | Part of the metric's filter could not be resolved to a column. A filter can name only dimensions of the metric's own semantic model; a dimension of another one, or an `Entity()`, is not translated. |
 | `invalid_presentation` | The metric's `meta.duckhaven` display settings do not fit together. Only the settings are dropped; the metric imports. |
 | `no_primary_entity` | A foreign entity nobody declares as a key — there is no provable unique side, so the join could multiply rows. |
 | `unknown_catalog` | The relation lives in a catalog this workspace does not attach. |
@@ -179,8 +190,9 @@ A purge is refused in the same way while a published dashboard reads one of the 
 
 ## If it goes wrong
 
-### The import is refused with a 422 naming the expected format
+### "Could not parse the artifact as JSON: …"
 
+The import is refused with 422, and the message goes on to say a YAML document belongs to the `duckhaven` provider.
 The body is not a dbt `manifest.json`, such as a YAML file or an empty body. Send the file `dbt parse` writes.
 
 ### Publishing is refused
@@ -188,15 +200,16 @@ The body is not a dbt `manifest.json`, such as a YAML file or an empty body. Sen
 `This model cannot be published until its definitions resolve.` A binding names a table or column the catalog does
 not have. Run `dh semantic validate`, fix the definition in dbt, and import again.
 
-### A definition you edit in DuckHaven is refused with 409
+### "'shop' was imported from 'dbt' and is edited there, not here."
 
-Imported models are edited at their source, dbt. Change the dbt project and import again.
+Every edit to an imported model is refused with 409: it is edited at its source, dbt. Change the dbt project and
+import again.
 
-### The import is refused with 409 `breaking_dashboards`
+### "This import breaks 1 published dashboard: …"
 
-The import removes a metric, dimension or model that a published dashboard reads. `dh` lists each dashboard and what
-it reads, from the refusal's `details.affected_dashboards`. Change those dashboards, then import again, or import with
-`--allow-breaking`.
+The import is refused with 409 `breaking_dashboards`: it removes a metric, dimension or model that a published
+dashboard reads. `dh` lists each dashboard and what it reads, from the refusal's `details.affected_dashboards`. Change
+those dashboards, then import again, or import with `--allow-breaking`.
 
 ### A dashboard says the model is still a draft
 

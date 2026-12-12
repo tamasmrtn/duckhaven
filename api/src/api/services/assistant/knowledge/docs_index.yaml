@@ -131,8 +131,8 @@ pages:
 - path: data/snapshots-time-travel.md
   title: Snapshots & time travel
   section: Data & storage
-  summary: Browse a table's snapshot history and query the table as it was at an earlier snapshot
-    or time.
+  summary: Query a table as it was at an earlier time or snapshot with AT (TIMESTAMP => …) or AT (VERSION
+    => …), and browse its snapshot history.
 - path: data/ducklake.md
   title: DuckLake
   section: Data & storage
@@ -252,7 +252,7 @@ pages:
   title: Service accounts & tokens
   section: Access
   summary: Create a service account, give it access to a workspace, and call the API with its token,
-    for CI pipelines, schedulers and other unattended clients.
+    for scripts, CI pipelines, schedulers and other unattended clients.
 - path: access/connect-idp.md
   title: Connect an IdP (SSO)
   section: Access

@@ -292,13 +292,16 @@ placeholder inside an expression there is a value and is allowed: `ORDER BY CASE
 
 ## Time-travel syntax
 
-Query an Iceberg table as of an earlier snapshot with DuckDB's `AT` clause (see
+Query an Iceberg or DuckLake table as of an earlier snapshot with DuckDB's `AT` clause (see
 [Snapshots & time travel](../data/snapshots-time-travel.md)):
 
 ```sql
-SELECT * FROM analytics.events AT (VERSION => 7287998166701990000);
-SELECT * FROM analytics.events AT (TIMESTAMP => '2026-05-01 00:00:00');
+SELECT * FROM sales.analytics.orders AT (VERSION => 9069188923474265502);
+SELECT * FROM sales.analytics.orders AT (TIMESTAMP => TIMESTAMP '2026-12-12 07:06:16');
 ```
+
+`VERSION` takes an Iceberg snapshot id or a DuckLake catalog snapshot number. `TIMESTAMP` takes any expression and
+reads the latest snapshot committed at or before it; a plain `TIMESTAMP` is read in UTC.
 
 ## Concurrency control command
 

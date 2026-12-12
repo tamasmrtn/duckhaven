@@ -19,16 +19,58 @@ snapshot history.
 
 ## Create the catalog
 
-1. In the catalog tree, click **+** (*Create*) and choose **Create catalog**.
-2. In **New catalog**, fill in:
-    - **Name:** lowercase letters, digits and underscores, starting with a letter, and not a
-      [reserved name](../reference/sql-support.md#reserved-catalog-names). It is the name you use in SQL
-      (`raw.staging.events`), and names the PostgreSQL schema that holds the catalog's metadata (`cat_raw`).
-    - **Catalog kind:** *DuckLake*. The choice appears only when DuckLake is enabled.
-    - **Storage backend:** *Bundled object storage*, or any registered S3 or ADLS Gen2 backend. The backend is
-      independent of the kind.
-    - **Who can see its data:** open or scoped, as for any catalog; see [Scoped access](../access/scoped-access.md).
-3. Create it. The catalog is attached to the current workspace.
+The name is lowercase letters, digits and underscores, starting with a letter, and not a
+[reserved name](../reference/sql-support.md#reserved-catalog-names). It is the name you use in SQL
+(`raw.staging.events`), and names the PostgreSQL schema that holds the catalog's metadata (`cat_raw`).
+
+=== "Web app"
+
+    1. In the catalog tree, click **+** (*Create*) and choose **Create catalog**.
+    2. In **New catalog**, fill in:
+        - **Name:** `raw`.
+        - **Catalog kind:** *DuckLake*. The choice appears only when DuckLake is enabled.
+        - **Storage backend:** *Bundled object storage*, or any registered S3 or ADLS Gen2 backend. The backend is
+          independent of the kind.
+        - **Who can see its data:** open or scoped, as for any catalog; see
+          [Scoped access](../access/scoped-access.md).
+    3. Create it. The catalog is attached to the current workspace.
+
+=== "dh CLI"
+
+    ```bash
+    dh catalog create raw --kind ducklake
+    ```
+
+    `dh` prints the catalog (some fields omitted):
+
+    ```text
+    field                     value
+    id                        a2ae2463-7747-4a03-b3c2-75d9e17ef132
+    slug                      raw
+    name                      raw
+    kind                      ducklake
+    metadata_schema           cat_raw
+    storage_backend_kind      object_store
+    attached_workspaces       1
+    access_mode               open
+    ```
+
+    `--storage-backend` takes a registered backend's id, and `--access-mode scoped` makes it scoped.
+
+=== "REST API"
+
+    ```bash
+    curl -s -X POST "$DH/api/workspaces/analytics/catalogs" \
+      -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
+      -d '{"name": "raw", "kind": "ducklake"}'
+    ```
+
+    **201** with the catalog (some fields omitted):
+
+    ```json
+    {"id": "a2ae2463-7747-4a03-b3c2-75d9e17ef132", "name": "raw", "kind": "ducklake", "metadata_schema": "cat_raw",
+     "access_mode": "open", "attached_workspaces": 1}
+    ```
 
 Until an agent first attaches the catalog, its metadata schema exists but holds no tables: the DuckLake extension
 creates them on first use. Browsing it before then shows nothing.
@@ -55,8 +97,16 @@ A query can join DuckLake and Iceberg catalogs:
 ```sql
 SELECT e.id, o.customer
 FROM raw.staging.events e
-JOIN sales.analytics.orders o ON o.order_id = e.id;
+JOIN sales.analytics.orders o ON o.order_id = e.id
+ORDER BY e.id;
 ```
+
+| id | customer |
+|---|---|
+| 1 | acme |
+| 2 | globex |
+| 3 | acme |
+| 4 | initech |
 
 Change a table's columns with `ALTER TABLE`. A type change must widen the column, such as `INTEGER` to `BIGINT` or
 `FLOAT` to `DOUBLE`.
@@ -64,9 +114,18 @@ Change a table's columns with `ALTER TABLE`. A type change must widen the column
 ```sql
 ALTER TABLE raw.staging.events ADD COLUMN source VARCHAR;
 ALTER TABLE raw.staging.events RENAME payload TO body;
+DESCRIBE raw.staging.events;
 ```
 
-Snapshots are catalog-wide, and a table's **History** tab lists the catalog snapshots in which it changed; see
+| column_name | column_type | null |
+|---|---|---|
+| id | BIGINT | YES |
+| occurred_at | TIMESTAMP | YES |
+| body | VARCHAR | YES |
+| source | VARCHAR | YES |
+
+Snapshots are catalog-wide: each statement above committed one, numbered 1 to 6. A table's **History** tab lists those
+that added it or changed its rows, but not schema changes; see
 [Snapshots & time travel](snapshots-time-travel.md).
 
 ## Check that it worked
@@ -75,15 +134,21 @@ Snapshots are catalog-wide, and a table's **History** tab lists the catalog snap
 SELECT count(*) FROM raw.staging.events;
 ```
 
-The count is `100000`, and the catalog appears in the tree with its schema and table.
+| count_star() |
+|---|
+| 100000 |
+
+The catalog appears in the tree with its schema and table.
 
 ## Drop the catalog
 
 Dropping a catalog **deletes its data**: the object-storage prefix is purged and the metadata schema dropped, with no
 undo.
 
-1. Detach the catalog from every workspace that attaches it: right-click it and choose **Detach from workspace**.
-2. Drop it: right-click and choose **Drop catalog**, or run `dh api DELETE /catalogs/⟨catalog id⟩`.
+1. Detach the catalog from every workspace that attaches it: right-click it and choose **Detach from workspace**, or
+   run `dh catalog detach raw --yes` in each workspace.
+2. Drop it: right-click and choose **Drop catalog**, or run `dh catalog drop ⟨catalog id⟩ --yes` with the id from the
+   first column of `dh catalog list`. `dh` prints `Dropped catalog ⟨catalog id⟩.`
 
 A catalog still attached somewhere is refused with `Catalog 'raw' is still attached to 1 workspace(s). Detach it
 everywhere before dropping.`

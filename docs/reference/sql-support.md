@@ -201,25 +201,8 @@ in its `column_schema` (see [Column types](../querying/query-execution.md#column
 `PRAGMA table_info('catalog.schema.table')` gives the same facts in another shape, but only `DESCRIBE` composes into a
 larger query.
 
-#### Types whose values arrive in a different shape
-
-Rows travel from the agent as Parquet, then to the client as JSON. `column_schema` always reports the query's real
-type; for these types the JSON value is a string or another encoding:
-
-| Type | What you receive |
-|---|---|
-| `BIGINT`, `UBIGINT`, `HUGEINT`, `UHUGEINT` | A JSON string with the exact value (`"9007199254740993"`), because a JSON number cannot hold every value. A `HUGEINT` with more than 38 digits fails the query; cast it to `VARCHAR` to get it as text |
-| `DECIMAL(p, s)` | A JSON string with the exact value (`"1.5000000000"`) |
-| `BLOB` | Lowercase hex text (`"616263"`) |
-| `BIT` | Bit-string text (`"0101"`) |
-| `ENUM(…)` | The label text (`"e"`) |
-| `UUID` | The canonical hyphenated string |
-| `INTERVAL` | An ISO 8601 duration (`"P3D"`) |
-| `DATE`, `TIME`, `TIMESTAMP`, `TIMESTAMPTZ` | ISO 8601 strings |
-
-Nested types (`LIST`, `STRUCT`, `MAP`, `ARRAY`) arrive as JSON arrays and objects, with the same rules for each element.
-A fixed-size `INTEGER[2]` is reported as `INTEGER[2]` but arrives as an ordinary JSON array. To convert a string value
-back to a number, read its column's type in `column_schema`; see [Result values](rest-api/queries.md#result-values).
+A result's values arrive in JSON by those types, some as strings; see
+[Result values](rest-api/queries.md#result-values).
 
 !!! warning "`information_schema.columns` does not work for Iceberg tables"
     For a table in an Iceberg catalog, `information_schema.columns`, `duckdb_columns()`, and the `column_names` and

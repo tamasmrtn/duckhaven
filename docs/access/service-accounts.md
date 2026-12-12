@@ -4,8 +4,8 @@ type: how-to
 
 # Service accounts & tokens
 
-Create a service account, give it access to a workspace, and call the API with its token, for CI pipelines,
-schedulers and other unattended clients.
+Create a service account, give it access to a workspace, and call the API with its token, for scripts, CI
+pipelines, schedulers and other unattended clients.
 
 A service account is a non-human principal. It has a global role and workspace roles like a person, is checked and
 audited the same way, and signs in only with a personal access token (`dh_pat_…`), never a password. A person who wants

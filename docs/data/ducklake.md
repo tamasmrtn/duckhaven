@@ -101,13 +101,23 @@ An Iceberg snapshot belongs to one table. A **DuckLake snapshot is a commit agai
 schema, inserting into a table and dropping another are each one snapshot of the catalog, numbered in a single
 sequence.
 
-A table's **History** tab therefore shows the catalog snapshots in which *that table* changed, and says so. Time travel
-works the same way as for Iceberg, with DuckLake's syntax:
+A table's **History** tab therefore shows the catalog snapshots that created *that table* or changed its rows. A
+schema change such as `ALTER TABLE` commits a snapshot that the tab leaves out. Time travel works as for Iceberg, with
+the catalog's snapshot number as the `VERSION`. In the catalog the
+[DuckLake how-to](create-a-ducklake-catalog.md) builds, snapshot 3 created `raw.staging.events` and snapshot 4 loaded
+100,000 rows:
 
 ```sql
-SELECT * FROM raw.analytics.events AT (VERSION => 42);
-SELECT * FROM raw.analytics.events AT (TIMESTAMP => TIMESTAMP '2026-09-01 00:00:00');
+SELECT
+    (SELECT count(*) FROM raw.staging.events AT (VERSION => 3)) AS at_3,
+    (SELECT count(*) FROM raw.staging.events AT (VERSION => 4)) AS at_4;
 ```
+
+| at_3 | at_4 |
+|---|---|
+| 0 | 100000 |
+
+`AT (TIMESTAMP => …)` works the same way; see [Snapshots & time travel](snapshots-time-travel.md#query-a-past-time).
 
 !!! note "Very small writes are stored in the catalog, not in a file"
     DuckLake keeps changes below `DUCKLAKE_DATA_INLINING_ROW_LIMIT` (ten rows by default) in the catalog database
@@ -156,9 +166,19 @@ Start an export with the [command line](../reference/cli.md), `dh` 0.3.0 or late
 backend:
 
 ```bash
-dh catalog export create ⟨catalog id⟩ --target-name ⟨new catalog name⟩ --storage-backend ⟨backend id⟩
+dh catalog export create ⟨catalog id⟩ --target-name raw_iceberg --storage-backend ⟨backend id⟩
 dh catalog export list ⟨catalog id⟩
 ```
+
+The export starts as `pending`, moves through `copying`, and ends `completed` or `failed`, with the reason in `error`.
+`dh catalog export list` shows its progress (some columns omitted):
+
+```text
+id                                    target_storage_backend_id             status     tables_total  tables_done
+d38ee62f-168b-409d-bea2-e18a9a82045b  0bc505a5-af4c-4e4d-9529-06e7701e9958  completed  1             1
+```
+
+A 100,000-row table copied in about 30 seconds on the single-host stack.
 
 The new catalog is attached to your current workspace, on the storage backend you choose. The export runs in the
 background and appears in [History](../querying/run-queries.md#find-an-earlier-run) under your name. The web app has no
@@ -191,11 +211,17 @@ Invalid Input Error: 'iceberg_to_ducklake' only support version 0.4 currently, d
 This is an upstream limitation, tracked as [duckdb/ducklake#1278](https://github.com/duckdb/ducklake/issues/1278).
 DuckHaven does not hand-roll a replacement, because one would lose the snapshot history, which is most of the point.
 
-To move data between kinds, create the new catalog and copy with SQL:
+To move data between kinds, create the new catalog and copy each table with SQL. This copies the Iceberg
+`sales.analytics.orders` into the DuckLake catalog `raw`, then compares the copy:
 
 ```sql
-CREATE TABLE lake.analytics.events AS SELECT * FROM raw.analytics.events;
+CREATE TABLE raw.staging.orders AS SELECT * FROM sales.analytics.orders;
+SELECT count(*) AS n, sum(amount) AS total FROM raw.staging.orders;
 ```
+
+| n | total |
+|---|---|
+| 4 | 547.75 |
 
 That rewrites the data and starts fresh history. Verify it, then drop the source catalog — which purges its files, so
 be sure first.

@@ -22,7 +22,7 @@ that access.
 | [Workspaces](workspaces.md) | A workspace is where a team works: its members and their roles, the catalogs it uses, and the worksheets, saved queries and history of everything run in it. |
 | [Manage users & access](manage-users.md) | Add people to DuckHaven, give them a global role, and give them a role in the workspaces they work in. |
 | [Grant access to data](grant-data-access.md) | Scope a catalog so members see only what you grant, then give one person reader on a schema and check what they see. |
-| [Service accounts & tokens](service-accounts.md) | Create a service account, give it access to a workspace, and call the API with its token, for CI pipelines, schedulers and other unattended clients. |
+| [Service accounts & tokens](service-accounts.md) | Create a service account, give it access to a workspace, and call the API with its token, for scripts, CI pipelines, schedulers and other unattended clients. |
 | [Connect an IdP (SSO)](connect-idp.md) | Let people sign in to DuckHaven through your OpenID Connect identity provider, such as Microsoft Entra ID, Okta, Keycloak, Authentik, AWS Cognito or Google Workspace. |
 | [Connect LDAP / AD](connect-ldap.md) | Let people sign in to DuckHaven with their LDAP or Active Directory credentials on the normal login form. |
 | [Offboarding & break-glass](offboarding.md) | Remove someone's access cleanly when they leave, and keep a way in when your identity provider is down. |

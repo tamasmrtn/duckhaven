@@ -19,7 +19,7 @@ storage](configure-storage.md)
 | [Catalogs](catalogs.md) | A catalog is a collection of schemas and tables with its own metadata store and storage, which any number of workspaces can attach. |
 | [Manage catalogs](manage-catalogs.md) | Browse a workspace's catalogs, create, attach, detach and drop catalogs, and create and drop their schemas and tables. |
 | [Tables & Iceberg](tables.md) | A table in an Iceberg catalog is an Apache Iceberg table that Polaris manages, with snapshots, schema evolution and time travel. |
-| [Snapshots & time travel](snapshots-time-travel.md) | Browse a table's snapshot history and query the table as it was at an earlier snapshot or time. |
+| [Snapshots & time travel](snapshots-time-travel.md) | Query a table as it was at an earlier time or snapshot with AT (TIMESTAMP =&gt; …) or AT (VERSION =&gt; …), and browse its snapshot history. |
 | [DuckLake](ducklake.md) | A DuckLake catalog keeps its metadata in PostgreSQL and its data as Parquet in object storage; only DuckDB can read it, but DuckHaven can maintain it. |
 | [Create a DuckLake catalog](create-a-ducklake-catalog.md) | Create a DuckLake catalog, create and query its tables, and drop it when you are done with it. |
 | [Storage backends](storage-backends.md) | A storage backend is an object-storage location, such as a bucket and prefix, where the tables of one or more catalogs live. |

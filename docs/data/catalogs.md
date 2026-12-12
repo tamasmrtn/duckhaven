@@ -57,10 +57,18 @@ attaches](../querying/query-execution.md#which-catalogs-a-query-attaches)). Unqu
 catalog, and a query can join across catalogs with fully-qualified `catalog.schema.table` references:
 
 ```sql
-SELECT *
-FROM raw.analytics.events e
-JOIN curated.analytics.users u ON e.user_id = u.id;
+SELECT e.id, o.customer
+FROM raw.staging.events e
+JOIN sales.analytics.orders o ON o.order_id = e.id
+ORDER BY e.id;
 ```
+
+| id | customer |
+|---|---|
+| 1 | acme |
+| 2 | globex |
+| 3 | acme |
+| 4 | initech |
 
 The active catalog is chosen per worksheet.
 

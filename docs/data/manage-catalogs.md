@@ -97,9 +97,18 @@ attaches only the catalogs it names (see
 [which catalogs a query attaches](../querying/query-execution.md#which-catalogs-a-query-attaches)):
 
 ```sql
-SELECT * FROM raw.analytics.events e
-JOIN curated.analytics.users u ON e.user_id = u.id;
+SELECT e.id, o.customer
+FROM raw.staging.events e
+JOIN sales.analytics.orders o ON o.order_id = e.id
+ORDER BY e.id;
 ```
+
+| id | customer |
+|---|---|
+| 1 | acme |
+| 2 | globex |
+| 3 | acme |
+| 4 | initech |
 
 Refresh also fills in row counts and sizes. A table's row count is measured by an agent and cached; tables created
 through the worksheet (rather than the create-table dialog) start out with no count and show blank in the tree. The

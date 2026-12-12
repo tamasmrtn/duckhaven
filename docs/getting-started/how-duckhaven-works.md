@@ -57,7 +57,7 @@ flowchart TB
 | Postgres | Stores users, workspaces, saved queries and history, the Polaris metastore, and DuckLake catalog metadata | The control-plane stack |
 | Apache Polaris | Owns the structure of Iceberg catalogs and hands agents short-lived storage credentials | The control-plane stack |
 | Bundled object store | S3-compatible storage for catalogs that do not use your own bucket | The control-plane stack |
-| Agent | Embeds DuckDB, runs queries, keeps their results for 24 hours | Any host that can reach the API |
+| Agent | Embeds DuckDB, runs queries, keeps their results for 24 hours | Any host that can reach the API, Polaris and storage, and that the API can reach on port 8001 |
 | Tracing (OpenTelemetry Collector, Tempo, Grafana) | Records request traces; see [Distributed tracing](../operations/tracing.md) | The control-plane stack |
 
 Everything the control plane knows is in Postgres, so [backing up](../deployment/backup-restore.md) Postgres and the
@@ -82,9 +82,10 @@ Cancelling a query, or hitting its timeout, stops it on the agent. Every run is 
 
 ## How agents connect
 
-An agent opens the connection, not the control plane: it dials the API's `/agents/connect` WebSocket and keeps it
-open. So an agent can sit behind NAT or a firewall that allows outbound traffic, and adding one needs no change on the
-control plane. The API connects back to an agent only to read result pages, over HTTP.
+An agent opens the control connection, not the control plane: it dials the API's `/agents/connect` WebSocket and
+keeps it open, so adding one needs no change on the control plane. The API connects back to an agent only to read
+result pages, over HTTP on port 8001, so a firewall or NAT in front of an agent must let the control plane reach that
+port.
 
 An agent registers once with a single-use bootstrap token, which it exchanges for its own long-lived credential. See
 [Add an agent](../compute/add-agent.md).

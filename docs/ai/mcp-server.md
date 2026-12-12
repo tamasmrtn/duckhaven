@@ -68,7 +68,7 @@ owner publishes it. `MCP_ALLOW_DASHBOARD_DRAFTS=false` turns it off.
 
 ## What it can do
 
-Twenty-one tools. Twelve work with your data:
+Twenty-three tools. Twelve work with your data:
 
 | Tool | What it does |
 |---|---|
@@ -270,16 +270,16 @@ Two things follow from being reachable over the network:
   allowlist the web app uses (`CORS_ORIGINS`) — the spec requires this, and it is what stops a web page you visit from
   driving a DuckHaven server on your network. Ordinary MCP clients send no `Origin` at all and are unaffected.
 
-    Being on the allowlist is not enough to make a **browser-based** MCP client work, and none is supported today: the
+    Being on the allowlist is not enough to make a **browser-based** MCP client work, and none is supported: the
     endpoint serves no CORS response headers and answers the preflight `OPTIONS` with a 401, so the browser blocks the
     request. The allowlist narrows who is refused; it does not open a door.
 
-!!! note "Scope of this first version"
+!!! note "Scope"
     The server exposes tools, the [dashboard resources and prompts](#resources-and-prompts), and no *sampling*.
-    There is no OAuth authorization
-    server: DuckHaven issues its own access tokens, and the MCP endpoint accepts one directly rather than brokering a
-    third-party one, so an MCP client's "sign in with the server" flow does not apply here — configure the token
-    yourself. Writes have no approval step, which is why they are off by default rather than gated.
+    There is no OAuth authorization server: DuckHaven issues its own access tokens, and the MCP endpoint accepts one
+    directly rather than brokering a third-party one, so an MCP client's "sign in with the server" flow does not apply
+    here — configure the token yourself. Writes have no approval step, which is why they are off by default rather
+    than gated.
 
 ## Related
 

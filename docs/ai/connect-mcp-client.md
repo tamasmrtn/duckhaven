@@ -60,7 +60,21 @@ claude mcp add --transport http duckhaven https://duckhaven.example.com/mcp \
   --header "Authorization: Bearer dh_pat_xxxxxxxx"
 ```
 
-Then `/mcp` inside Claude Code lists the server and its tools.
+Check that Claude Code reached it:
+
+```sh
+claude mcp get duckhaven
+```
+
+```text
+duckhaven:
+  Scope: Local config (private to you in this project)
+  Status: ✔ Connected
+  Type: http
+  URL: https://duckhaven.example.com/mcp
+```
+
+Inside Claude Code, `/mcp` lists the server and its tools.
 
 ### Claude Desktop
 
@@ -109,11 +123,17 @@ curl -sS -X POST https://duckhaven.example.com/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{
         "io.modelcontextprotocol/protocolVersion":"2026-07-28",
         "io.modelcontextprotocol/clientInfo":{"name":"curl","version":"1"},
-        "io.modelcontextprotocol/clientCapabilities":{}}}}'
+        "io.modelcontextprotocol/clientCapabilities":{}}}}' \
+  | jq '.result.tools | length'
 ```
 
-A healthy server answers with its tool definitions — twenty-one, or nineteen where the deployment has
-[documentation lookup](mcp-server.md#documentation-lookup) turned off.
+```text
+23
+```
+
+That is every tool, with the defaults. A deployment with [documentation lookup](mcp-server.md#documentation-lookup)
+or [dashboard drafts](mcp-server.md#who-saved-a-draft-and-the-limits) turned off lists 21, and one with both off
+lists 19.
 
 ## Getting more out of it
 
@@ -130,14 +150,38 @@ A healthy server answers with its tool definitions — twenty-one, or nineteen w
 
 ## If it goes wrong
 
-| What you see | What it means |
-|---|---|
-| `401` with a `WWW-Authenticate` header | No token, or one that is expired, revoked, or belongs to a deactivated account. Issue a fresh one. |
-| `403` | The request carried an `Origin` header that is not in `CORS_ORIGINS`. Expected from a browser-based client; ordinary MCP clients send none. |
-| `503`, "The MCP server is not enabled" | `MCP_ENABLED=false` on this deployment. See [Configuration](../reference/configuration/ai.md#mcp-server). |
-| A tool reports "Access denied" or "Not found" | Your token is working; your grants do not cover that object. Ask for [workspace membership](../access/manage-users.md#give-someone-access-to-a-workspace) or a [grant](../access/how-access-works.md). |
-| "This MCP server is read-only" | Expected. Writes are off unless an operator sets `MCP_ALLOW_WRITES=true`; see [Read-only by default](mcp-server.md#read-only-by-default). |
-| The client cannot connect at all | Check the host and port, and that nothing between you and DuckHaven strips the `Authorization` header. Both `/mcp` and `/mcp/` are served, so a trailing slash is not the cause. |
+### "Authentication required."
+
+The server answers `401` with a `WWW-Authenticate` header: the request had no token, or one that is expired, revoked,
+or belongs to a deactivated account. Issue a fresh token, and check the client sends it as
+`Authorization: Bearer dh_pat_…`.
+
+### "Origin '…' is not allowed."
+
+The server answers `403`: the request carried an `Origin` header that is not in `CORS_ORIGINS`. Browser-based clients
+send one; ordinary MCP clients send none. Add the client's origin to `CORS_ORIGINS`, or use a client that runs outside
+a browser.
+
+### "The MCP server is not enabled in this deployment."
+
+The server answers `503`: `MCP_ENABLED=false` on this deployment. See
+[Configuration](../reference/configuration/ai.md#mcp-server).
+
+### A tool reports "Access denied: …" or "Not found (or not accessible): …"
+
+Your token works; your grants do not cover that object, or it does not exist. Check the name, then ask for
+[workspace membership](../access/manage-users.md#give-someone-access-to-a-workspace) or a
+[grant](../access/how-access-works.md).
+
+### "This MCP server is read-only: only SELECT statements are permitted."
+
+Expected: `run_sql` refuses writes unless an operator sets `MCP_ALLOW_WRITES=true`. See
+[Read-only by default](mcp-server.md#read-only-by-default).
+
+### The client cannot connect at all
+
+Check the host and port, and that nothing between you and DuckHaven strips the `Authorization` header. Both `/mcp`
+and `/mcp/` are served, so a trailing slash is not the cause.
 
 ## Related
 

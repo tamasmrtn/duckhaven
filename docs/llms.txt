@@ -95,7 +95,7 @@ Notes for language models:
 ## Compute
 
 - [Agents](https://tamasmrtn.github.io/duckhaven/compute/agents/index.md): An agent is a process running DuckDB on its own host that connects out to the control plane and runs the queries it is sent.
-- [Add an agent](https://tamasmrtn.github.io/duckhaven/compute/add-agent/index.md): Run a static agent on another host: generate a bootstrap snippet, start it with Docker Compose, and watch it register.
+- [Add an agent](https://tamasmrtn.github.io/duckhaven/compute/add-agent/index.md): Run a static agent on another host: mint a bootstrap token, start the agent with Docker Compose, and watch it register.
 - [Runtimes](https://tamasmrtn.github.io/duckhaven/compute/runtimes/index.md): A runtime is the DuckDB an agent runs, together with the extensions baked into its image.
 - [Elastic compute](https://tamasmrtn.github.io/duckhaven/compute/elastic-compute/index.md): Elastic compute starts agents when work arrives and none is running, and stops them after they sit idle, so nothing runs, or is billed, between queries.
 - [Elastic compute on a single Docker host](https://tamasmrtn.github.io/duckhaven/compute/elastic-docker/index.md): Turn on elastic compute with the Docker backend, so DuckHaven starts agent containers on the host running your stack when work arrives and removes them when idle.

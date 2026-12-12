@@ -11,7 +11,8 @@ sent.
     Every deployment; the stack ships one agent. Adding an agent, or creating compute, needs `agents:manage`.
 
 Agents are DuckHaven's unit of compute and the only component that executes user SQL. Each one dials home over a
-WebSocket, so the control plane needs no inbound route to it.
+WebSocket, and the control plane reads query results back from the agent's result server on port 8001, so that port
+must be reachable from the control plane.
 
 ## Transparent compute
 

@@ -181,10 +181,9 @@ become yours to provide:
 - both databases must exist (`postgres_database_name` and
   `postgres_polaris_database_name`),
 - the server must be reachable from the Container Apps subnet,
-- Microsoft Entra authentication must be enabled, with a login role for the API's
-  identity — `terraform output -raw api_identity_name` — holding `CONNECT` on the DuckHaven
-  database and `USAGE, CREATE` on its `public` schema, since the API runs its own
-  migrations.
+- Microsoft Entra authentication must be enabled, with a login role for the API's identity holding `CONNECT` on the
+  DuckHaven database and `USAGE, CREATE` on its `public` schema, since the API runs its own migrations. The role's
+  name is the identity's: `echo 'module.duckhaven.api_identity_name' | terraform console` in the quickstart prints it.
 - unless `system_catalog_enabled = false`, the system catalog's database
   (`postgres_system_database_name`) must exist, password authentication must be enabled,
   and the API's role needs `CREATEROLE` and `CONNECT, CREATE` on that database

@@ -24,10 +24,16 @@ Send the artifact exactly as dbt wrote it. There is nothing to extract or transf
 dh lineage import dbt target/manifest.json
 ```
 
-The response says what changed:
+It says what changed. For a project with one model, `revenue_by_country`, that reads two sources, `orders` and
+`customers`:
 
-```json
-{ "created": 24, "updated": 3, "removed": 1, "skipped": [] }
+```text
+created 2, updated 0, removed 0, skipped 0
+field    value
+created  2
+updated  0
+removed  0
+skipped  []
 ```
 
 Adding `--catalog-json target/catalog.json` also imports
@@ -35,15 +41,17 @@ Adding `--catalog-json target/catalog.json` also imports
 
 ### Without the CLI
 
-The endpoint takes the artifact as its body, so `curl` works too. The two-file form goes under one
-object, which is the part worth getting right:
+The endpoint takes the artifact as its body, so `curl` works too. The
+[two-file form](#column-level-lineage) goes under one object, which is the part worth getting right:
 
 ```sh
-curl -fsS -X POST \
-  -H "Authorization: Bearer $DUCKHAVEN_PAT" \
-  -H "Content-Type: application/json" \
-  --data @target/manifest.json \
-  https://duckhaven.internal/api/workspaces/<workspace>/lineage/imports/dbt
+curl -fsS -X POST "$DH/api/workspaces/analytics/lineage/imports/dbt" \
+  -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
+  --data @target/manifest.json
+```
+
+```json
+{"created": 2, "updated": 0, "removed": 0, "skipped": []}
 ```
 
 Open any imported table in the catalog explorer and the Lineage tab shows the graph, with each edge labelled `dbt`.
@@ -141,18 +149,19 @@ dbt docs generate                      # writes manifest.json *and* catalog.json
 dh lineage import dbt target/manifest.json --catalog-json target/catalog.json
 ```
 
-The endpoint takes both artifacts under one object, so without the CLI you assemble that yourself:
+The endpoint takes both artifacts under one object, so without the CLI you assemble that yourself. Pipe it into
+`curl` rather than passing it as an argument: a manifest is hundreds of kilobytes, more than a shell accepts on one
+command line.
 
 ```sh
-curl -X POST \
-  -H "Authorization: Bearer $DUCKHAVEN_PAT" \
-  -H "Content-Type: application/json" \
-  --data "$(jq -n \
-      --slurpfile m target/manifest.json \
-      --slurpfile c target/catalog.json \
-      '{manifest: $m[0], catalog: $c[0]}')" \
-  "https://duckhaven.internal/api/workspaces/<workspace>/lineage/imports/dbt"
+jq -n --slurpfile m target/manifest.json --slurpfile c target/catalog.json \
+    '{manifest: $m[0], catalog: $c[0]}' \
+  | curl -fsS -X POST "$DH/api/workspaces/analytics/lineage/imports/dbt" \
+      -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
+      --data @-
 ```
+
+The response has the same counts as for the manifest alone.
 
 Publishing the manifest on its own still works and still gives you table-level lineage; nothing about the existing
 request shape changed.
@@ -176,10 +185,10 @@ rather than claiming nothing flows.
 
 ## Check that it worked
 
-The response counts what changed, such as `{"created": 1, "updated": 0, "removed": 0, "skipped": []}` for one model
-that reads one source. Open a model's table in the catalog explorer: on the **Lineage** tab its upstream edge lists
-`dbt` among its producers. If the model has also run through DuckHaven, the same edge lists `execution` too, with
-column detail from the SQL.
+The response counts what changed, such as `{"created": 2, "updated": 0, "removed": 0, "skipped": []}` for one model
+that reads two sources; publishing the same manifest again counts them as `updated`. Open a model's table in the
+catalog explorer: on the **Lineage** tab its upstream edge lists `dbt` among its producers. If the model has also run
+through DuckHaven, the same edge lists `execution` too, with column detail from the SQL.
 
 ## Show the dashboards in dbt's lineage
 
@@ -209,9 +218,10 @@ The manifest declares no dependencies DuckHaven can map. dbt records an edge onl
 model that names its tables directly (`from sales.analytics.orders`) has none. Declare the table as a source and read
 it with `{{ source('analytics', 'orders') }}`.
 
-### A model is listed in `skipped`
+### A model is listed in `skipped` with `unknown_catalog`
 
-Its `database` is not a catalog the workspace attaches. Attach the catalog, or make the dbt target's `database`
+The entry names the relation, such as `{"ref": "warehouse.analytics.elsewhere", "reason": "unknown_catalog"}`: the
+model's `database` is not a catalog the workspace attaches. Attach the catalog, or make the dbt target's `database`
 match the catalog's slug.
 
 ### `403` on publish

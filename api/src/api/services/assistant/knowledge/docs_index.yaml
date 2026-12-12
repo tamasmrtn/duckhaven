@@ -291,7 +291,7 @@ pages:
 - path: compute/add-agent.md
   title: Add an agent
   section: Compute
-  summary: 'Run a static agent on another host: generate a bootstrap snippet, start it with Docker
+  summary: 'Run a static agent on another host: mint a bootstrap token, start the agent with Docker
     Compose, and watch it register.'
 - path: compute/runtimes.md
   title: Runtimes

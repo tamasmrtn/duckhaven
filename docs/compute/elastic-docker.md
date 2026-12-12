@@ -178,19 +178,38 @@ The lifecycle knobs — `ELASTIC_IDLE_TIMEOUT_S`, `ELASTIC_MAX_LIFETIME_S`,
 
 Check the proxy is reachable from the API and from nowhere else:
 
-```bash
-# Works: the API can list containers through the proxy.
-docker compose exec api curl -sf docker-socket-proxy:2375/v1.44/containers/json
+The API image has no `curl`, so the check uses its Python. Run it from `deploy/`:
 
-# Refused: exec and secrets are denied even to the API.
-docker compose exec api curl -s -o /dev/null -w '%{http_code}\n' \
-  docker-socket-proxy:2375/v1.44/secrets
+```bash
+docker compose exec -T api python -c "
+import urllib.request as u, urllib.error as e
+for method, path in [('GET', '/v1.44/containers/json'), ('GET', '/v1.44/secrets'), ('POST', '/v1.44/exec/x/start')]:
+    try:
+        print(method, path, u.urlopen(u.Request('http://docker-socket-proxy:2375' + path, method=method)).status)
+    except e.HTTPError as x:
+        print(method, path, x.code)
+"
 ```
 
-Then run a query against the elastic pool and watch an agent appear, serve it, and go away:
+Listing containers works; secrets and starting an exec are refused, even to the API:
+
+```text
+GET /v1.44/containers/json 200
+GET /v1.44/secrets 403
+POST /v1.44/exec/x/start 403
+```
+
+Then run a query against the elastic pool and watch an agent appear, serve it, and go away. Use a query the
+[result cache](../querying/result-cache.md) cannot answer, such as one that calls `now()`; a cached result starts
+no agent.
 
 ```bash
-docker ps --filter label=duckhaven-managed=true
+docker ps --filter label=duckhaven-managed=true --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+```
+
+```text
+NAMES                                  IMAGE                                                       STATUS
+dh-agent-ac6ba96e396347709e91-814cd3   ghcr.io/tamasmrtn/duckhaven-agent:main-c9909ad5-duckdb2.0   Up 16 seconds
 ```
 
 Leave it idle past `ELASTIC_IDLE_TIMEOUT_S` and the reaper terminates it. A container carrying that

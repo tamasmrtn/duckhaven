@@ -73,8 +73,11 @@ narrow in production.
 ## Check that it worked
 
 Open a worksheet in a workspace you gave it, open the assistant panel, and ask "Which tables are in this workspace?".
-It answers with the tables both its grants and yours show. Its queries appear in History under the **Assistant**
-account, with the client `duckhaven-assistant` and your name beneath.
+It answers with the tables both its grants and yours show, grouped by catalog and schema. **Activity** under the answer
+lists the tools it called: `list_catalogs`, then `list_schemas` and `list_tables` for each catalog and schema.
+
+Any query it runs appears in History under the **Assistant** account, with the client `duckhaven-assistant` and your
+name beneath.
 
 ## Watch what it costs
 
@@ -90,7 +93,14 @@ GROUP BY ALL
 ORDER BY tokens DESC;
 ```
 
-You see one row per person and workspace, the heaviest first. `duckhaven.ai.tool_calls` holds each call's tool and
+You see one row per person and workspace, the heaviest first:
+
+| workspace_slug | user_email | tokens |
+|---|---|---|
+| analytics | admin@example.com | 51897 |
+
+A question that walks every catalog, like the one in [Check that it worked](#check-that-it-worked), can take tens of
+thousands of tokens. `duckhaven.ai.tool_calls` holds each call's tool and
 outcome, as listed in [How governance works](assistant.md#how-governance-works). Every column is in the
 [system catalog reference](../reference/system-catalog-operations.md#aiassistant_usage).
 

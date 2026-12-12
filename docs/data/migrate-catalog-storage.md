@@ -34,11 +34,40 @@ verified. Until then it stays on the original backend, so a failure never loses 
 
 ## Run a migration
 
-1. Open **Admin → Migrations**.
-2. Find the catalog and click **Migrate…**.
-3. Choose the target backend (the current one is not offered) and click **Start migration**.
-4. The migration appears under the catalog with a status and progress bar. Select it to follow its log and per-table
-   progress.
+=== "Web app"
+
+    1. Open **Admin → Migrations**.
+    2. Find the catalog and click **Migrate…**.
+    3. Choose the target backend (the current one is not offered) and click **Start migration**.
+    4. The migration appears under the catalog with a status and progress bar. Select it to follow its log and
+       per-table progress.
+
+=== "REST API"
+
+    Look up the target backend's id with `GET /api/admin/storage-backends`, and the catalog's id with
+    `dh catalog list`. Then start the migration:
+
+    ```bash
+    curl -s -X POST "$DH/api/catalogs/a2ae2463-7747-4a03-b3c2-75d9e17ef132/migrations" \
+      -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
+      -d '{"target_storage_backend_id": "cb3774dc-7d8f-4cfe-9f02-25556c60c8eb"}'
+    ```
+
+    **202** with the migration, `pending` (some fields omitted):
+
+    ```json
+    {"id": "5af83838-42b0-406d-8305-ab7f07f11c97", "catalog_id": "a2ae2463-7747-4a03-b3c2-75d9e17ef132",
+     "status": "pending", "tables_total": 0, "tables_done": 0, "error": null}
+    ```
+
+    Follow it with `GET` on `/api/catalogs/⟨catalog id⟩/migrations/⟨migration id⟩`, which ends with:
+
+    ```json
+    {"id": "5af83838-42b0-406d-8305-ab7f07f11c97", "status": "completed", "tables_total": 1, "tables_done": 1,
+     "error": null, "cutover_at": "2026-12-12T07:13:51.660013Z", "finished_at": "2026-12-12T07:13:51.660013Z"}
+    ```
+
+    `…/logs` returns its log, and `POST …/cancel` cancels it before `cutover`.
 
 The status moves through `pending`, `copying`, `verifying`, `cutover` and `completed`. Until `cutover`, **Cancel** stops
 it, removes the partial copy and leaves the catalog where it was.

@@ -9,7 +9,7 @@ dependencies = [
     "duckdb>=2.0.1,<2.1",
     "websockets>=17.4",
     "httpx>=0.29.0",
-    "pydantic-settings>=2.16.3",
+    "pydantic-settings>=2.16.4",
     "duckhaven-shared",
     "starlette>=1.7.0",
     "uvicorn>=0.53.0",

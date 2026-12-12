@@ -58,7 +58,7 @@ docker compose down -v
 
 ## Add agents
 
-Agents are deployed to separate hosts. See [add-agent.md](../compute/add-agent.md).
+Agents are deployed to separate hosts. See [Add an agent](../compute/add-agent.md).
 
 ## Agent network egress
 
@@ -75,12 +75,14 @@ An agent needs real outbound access when any of these are true:
 - Polaris runs off-host
 - the OTLP collector runs off-host
 
-Apply the shipped override:
+Apply the shipped override, from the directory that holds `docker-compose.yml`:
 
 ```sh
-docker compose -f deploy/docker-compose.yml \
-               -f deploy/docker-compose.egress-opt-out.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.egress-opt-out.yml up -d
 ```
+
+It adds the stack's default network to the agent, beside the isolated one. Pass the same two `-f` files to every later
+`docker compose` command, or the next `up -d` puts the agent back on the isolated network alone.
 
 !!! warning "Opting out removes a security layer"
     With the agent back on the default network, the API statement policy is the only thing left between a session
@@ -89,8 +91,8 @@ docker compose -f deploy/docker-compose.yml \
 
 ### On Kubernetes
 
-DuckHaven does not ship Kubernetes manifests yet, so this is a recipe rather than something the product applies for
-you. A default-deny egress policy for the agent, allowing only DNS plus the hosts it needs:
+DuckHaven ships no Kubernetes manifests, so this is a recipe rather than something the product applies for you. A
+default-deny egress policy for the agent, allowing only DNS plus the hosts it needs:
 
 ```yaml
 apiVersion: networking.k8s.io/v1
@@ -113,7 +115,7 @@ spec:
       ports:
         - protocol: UDP
           port: 53
-    # The control plane, Polaris, and the object store.
+    # The control plane and Polaris.
     - to:
         - podSelector:
             matchLabels:

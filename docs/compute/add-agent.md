@@ -85,7 +85,7 @@ settings, with an address the agent's host can reach, and the `ports` entry that
 ```yaml
 services:
   duckhaven-agent:
-    image: ghcr.io/tamasmrtn/duckhaven-agent:0.12.0-duckdb2.0
+    image: ghcr.io/tamasmrtn/duckhaven-agent:0.11.0-duckdb2.0  # the agent_image step 1 printed
     restart: unless-stopped
     environment:
       CONTROL_PLANE_URL: wss://duckhaven.example.com/agents/connect

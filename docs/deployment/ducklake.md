@@ -16,7 +16,11 @@ DuckLake needs one command — see [On an existing install](#on-an-existing-inst
 
 ## Before you begin
 
-- **You need:** shell access to the control-plane host.
+- **You need:** shell access to the control-plane host. On an install that predates DuckLake, also a checkout of the
+  repository: `scripts/enable-ducklake.sh` runs against the checkout's `deploy/docker-compose.yml`, which the
+  [install](install.md)'s download does not include.
+- **For the REST call,** `DH` set to your DuckHaven's address and `DH_TOKEN` to an admin's
+  [personal access token](../access/service-accounts.md).
 
 DuckLake has these requirements:
 
@@ -54,8 +58,14 @@ If the deployment already has DuckLake catalogs — from a version before per-ca
 step rather than waiting for each to be browsed:
 
 ```bash
-curl -X POST -H "Authorization: Bearer $PAT" \
-    http://localhost:8000/api/admin/catalogs/ducklake/reconcile-roles
+curl -s -X POST "$DH/api/admin/catalogs/ducklake/reconcile-roles" \
+  -H "Authorization: Bearer $DH_TOKEN"
+```
+
+It answers with how many catalogs it found and how many logins it brought in line:
+
+```json
+{"catalogs": 3, "reconciled": 3}
 ```
 
 Agents need an image containing the `ducklake` and `postgres` extensions. An older agent keeps working for other

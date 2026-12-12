@@ -4,8 +4,8 @@ type: how-to
 
 # Enable the system catalog database
 
-DuckHaven keeps a read-only copy of its own records and of each catalog's metadata in a second Postgres database,
-`duckhaven_system`, refreshed every 10 seconds.
+DuckHaven keeps a read-only copy of its own records and each catalog's metadata in a second Postgres database,
+`duckhaven_system`, refreshed every 10 seconds to 5 minutes.
 
 People query the copy in SQL as the `duckhaven` catalog, each table with the permission it needs; see
 [System catalog](../querying/system-catalog.md). It is kept apart from `duckhaven`, the database that holds users,

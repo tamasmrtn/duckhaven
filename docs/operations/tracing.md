@@ -37,9 +37,11 @@ execution — not two disconnected halves.
   retention** (`deploy/tempo/tempo.yaml`). It runs as a single instance in both stacks — the observability plane is
   not HA.
 - **`grafana`** is bundled **only in the single-node stack** (`deploy/docker-compose.yml`) as a dev convenience:
-  anonymous admin on [http://localhost:3000](http://localhost:3000) with the Tempo datasource pre-provisioned. Do not
-  expose it beyond localhost. The HA stack ships no Grafana — add a Tempo datasource pointing at `http://tempo:3200`
-  to your own Grafana, next to the Prometheus datasource you already run for the metrics.
+  anonymous admin on `http://localhost:3000` with the Tempo datasource pre-provisioned. The compose file publishes
+  port 3000 on every interface, so anyone who can reach the host on that port is a Grafana admin: block the port in
+  the host's firewall, or remove the `grafana` service on a host others can reach. The HA stack ships no Grafana —
+  add a Tempo datasource pointing at `http://tempo:3200` to your own Grafana, next to the Prometheus datasource you
+  already run for the metrics.
 
 To export to a different OTLP backend (another collector, or a SaaS), point `OTEL_EXPORTER_OTLP_ENDPOINT` at it or
 edit the collector's exporter block — the services only ever talk to the collector.
@@ -67,7 +69,7 @@ by default.
 |---|---|
 | FastAPI (automatic) | One server span per API request, named by route template. Health probes (`/api/healthz`, `/api/readyz`) and `/api/metrics` scrapes are excluded. So are the per-message ASGI spans (`http send`, `http receive`, and `websocket receive` for every frame an agent sends on its control socket): they recorded each piece of a response, not an operation, and cost more than the request's own span to produce. |
 | httpx (automatic) | A client span for every request to Apache Polaris and for cross-replica dispatch forwards, as children of the request that caused them. |
-| SQLAlchemy (automatic) | A span per database statement, with the SQL as an attribute. |
+| SQLAlchemy | None. The instrumentation supports SQLAlchemy below 2.1, and the API runs 2.1, so the API's own database statements do not appear in traces; the API logs `SQLAlchemyInstrumentor only instruments "sqlalchemy >= 1.0.0, < 2.1.0"` at startup. |
 | `dispatch_query` (manual, api) | Wraps handing a query to an agent over the WebSocket control channel. Its W3C trace context rides inside the `DISPATCH_QUERY` frame so the agent's span below continues the same trace instead of starting a new one. Carries `duckhaven.origin` (`interactive` for a user's query, or the schedule/maintenance origin) so automated runs are distinguishable from clicks. |
 | `provision_agent` (manual, api) | Wraps asking a compute backend to create an [elastic agent](../compute/elastic-compute.md). Carries `duckhaven.agent_id`, `duckhaven.compute_provider`, and the requested vCPU/memory. Without it a cold start is an unexplained gap in the trace: the query's own `dispatch_query` span cannot begin until an agent exists, so the wait belongs to no span at all. Failures set the span to an error status. |
 | `handle_dispatch` (manual, agent) | The agent's per-query span: admission queueing, running the query, and sending the result back. Continues the api's trace when the frame carried one; starts a fresh trace otherwise (for example from an older peer without tracing). Failures set the span to an error status. |
@@ -126,16 +128,21 @@ also queryable directly (Tempo's TraceQL: `{ .service.name = "duckhaven-api" }`)
 
 ## Correlating logs with traces
 
-Every log line from the api and agent carries the active span's trace and span id:
+Every log line from the agent carries the active span's trace and span id:
 
 ```text
-09:14:02 INFO api.services.query [trace_id=4bf92f3577b34da6a3ce929d0e0e4736 span_id=00f067aa0ba902b7] dispatched
+2026-12-12 19:56:05,622 INFO agent.control.channel [trace_id=d5708b2e0b0d050deb1c7887644f23dc span_id=426d9a76472e8ab9]
+  Catalog sales refused for query 0b9e4c61-2f7a-4d3e-8c15-6a9d2e7f1b40: runtime_unsupported
 ```
 
+The line is wrapped here to fit; the agent prints it on one line.
+
+The API's own log lines print the message alone, with no time, level or trace id: the MCP server library sets up the
+API's log format before DuckHaven does. Find an API request's trace in Tempo by route and time instead.
+
 Outside a span (startup, background loops between requests) both fields print as `-` rather than being omitted, so
-the log shape stays consistent and grep-able either way. To find every log line for one query: get its trace id from
-Tempo (or from any log line for that query) and search `docker compose logs api agent | grep trace_id=<id>` — since
-the id is shared, this finds the line on both services even though the query crossed the WebSocket in between.
+the log shape stays consistent and grep-able either way. To find an agent's log lines for one query, get its trace id
+from Tempo and search the agent's logs for it, such as `docker compose logs agent | grep trace_id=⟨trace id⟩`.
 
 ## Related
 

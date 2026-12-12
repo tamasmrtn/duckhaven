@@ -18,8 +18,9 @@ the Docker API.
 
 **What to do.**
 
-- To read a file, copy it out: `docker compose cp api:/var/duckhaven/setup_token ./setup_token`. This does not run
-  anything in the container.
+- To read a file, copy it out, such as the setup token on a stack that has no admin:
+  `docker compose cp api:/var/duckhaven/setup_token ./setup_token`. This does not run anything in the container. Once
+  the first admin exists the file is deleted, and `cp` says `Could not find the file`.
 - For a shell, attach a debug sidecar with `docker debug ⟨container⟩`, which works on distroless images. It ships with
   Docker Desktop; check it exists on your host's Docker before you rely on it.
 - As a last resort, run the service temporarily on a `-dev` build of the base image, which has a shell, knowing it is

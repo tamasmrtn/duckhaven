@@ -344,8 +344,8 @@ pages:
 - path: deployment/system-catalog.md
   title: Enable the system catalog
   section: Deploy
-  summary: DuckHaven keeps a read-only copy of its own records and of each catalog's metadata in a
-    second Postgres database, duckhaven_system, refreshed every 10 seconds.
+  summary: DuckHaven keeps a read-only copy of its own records and each catalog's metadata in a second
+    Postgres database, duckhaven_system, refreshed every 10 seconds to 5 minutes.
 - path: deployment/high-availability.md
   title: High availability
   section: Deploy

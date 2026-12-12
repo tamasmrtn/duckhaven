@@ -73,7 +73,8 @@ sudo systemctl enable --now duckhaven-backup.timer
 systemctl list-timers duckhaven-backup.timer
 ```
 
-Point `DUCKHAVEN_BACKUP_DIR` at a second disk or a NAS mount; it defaults to `/var/duckhaven/backups`. The script
+Point `DUCKHAVEN_BACKUP_DIR` at a second disk or a NAS mount: the shipped unit sets `/mnt/backup-disk/duckhaven`, and
+the script falls back to `/var/duckhaven/backups` when it is unset. The script
 writes each dump readable by its owner only, root under the shipped unit, and limits the directory to its owner, which
 also covers dumps already in it. A NAS mount that does not keep Unix modes, such as CIFS, makes the script print a
 warning, and the mount options decide who can read the dumps: mount it owner-only, for example with
@@ -103,9 +104,10 @@ warning, and the mount options decide who can read the dumps: mount it owner-onl
 
 4. Start the rest of the stack: `docker compose up -d`.
 
-Each DuckLake catalog's login role (`dl_⟨catalog⟩`) is a Postgres role, which `pg_dump` does not include. It is
-recreated when the catalog is next used, or for every catalog at once with the `reconcile-roles` call in
-[Enable DuckLake](ducklake.md).
+Each DuckLake catalog's login role (`dl_⟨catalog⟩`) is a Postgres role, which `pg_dump` does not include. On a fresh
+Postgres, loading the `ducklake` dump prints `ERROR:  role "dl_⟨catalog⟩" does not exist` for each of the catalog's
+grants, hundreds of times for a large catalog; the tables and rows still load. The role is recreated when the catalog
+is next used, or for every catalog at once with the `reconcile-roles` call in [Enable DuckLake](ducklake.md).
 
 The system catalog's reader login, `dh_system_reader`, is left out the same way. On a fresh Postgres, loading the
 `duckhaven_system` dump prints `ERROR:  role "dh_system_reader" does not exist` for its grants; that is harmless, as the

@@ -47,7 +47,7 @@ services:
 
   # Drop the direct port 8000 publish; only Caddy is exposed.
   api:
-    ports: []
+    ports: !reset []
 
 volumes:
   caddy_data:
@@ -58,6 +58,18 @@ Launch with the overlay:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
+```
+
+`!reset` needs Docker Compose 2.24 or later. A plain `ports: []` does not remove the port: Compose merges the two
+files' lists, and the API stays published on 8000. Check that only Caddy publishes ports:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.tls.yml config --format json \
+  | jq -c '{api: .services.api.ports, caddy: [.services.caddy.ports[].published]}'
+```
+
+```json
+{"api":null,"caddy":["80","443"]}
 ```
 
 Set `COOKIE_SECURE=true` in `.env` so the api issues `Secure`-flagged session
@@ -108,13 +120,13 @@ volumes:
   npm_letsencrypt:
 ```
 
-In DuckHaven's compose file, add the same external network to the api
-service and drop the direct port 8000 publish:
+Beside DuckHaven's compose file, add an overlay, `docker-compose.npm.yml`, that puts the api service on the same
+external network and drops the direct port 8000 publish, so NPM is the only ingress:
 
 ```yaml
 services:
   api:
-    # ports: []   # remove the "8000:8000" publish — NPM is the only ingress
+    ports: !reset []
     networks:
       - default
       - proxy
@@ -123,6 +135,9 @@ networks:
   proxy:
     external: true
 ```
+
+Start the stack with it, `docker compose -f docker-compose.yml -f docker-compose.npm.yml up -d`, and pass both files
+to every later `docker compose` command.
 
 ### Create the proxy host in the NPM UI
 

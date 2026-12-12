@@ -25,8 +25,7 @@ the `objectstore` service.
 
 !!! warning "The bundled store is pinned to a release candidate"
     RustFS has no general-availability release, so DuckHaven pins `1.0.0-rc.6`. Upgrades between release candidates
-    have broken deployments upstream, so do not set `OBJECT_STORE_IMAGE_TAG` to `latest`. If your deployment ran the
-    bundled MinIO, see [Moving off the bundled MinIO](#moving-off-the-bundled-minio).
+    have broken deployments upstream, so do not set `OBJECT_STORE_IMAGE_TAG` to `latest`.
 
 ## Enable external storage types
 
@@ -100,64 +99,6 @@ When you create a [catalog](manage-catalogs.md), choose the backend under **Stor
 `storage:manage`. Every table in that
 catalog lives under the backend's location. An admin can move a catalog to another backend later with a
 [storage migration](migrate-catalog-storage.md).
-
-## Moving off the bundled MinIO
-
-Deployments created before the bundled store became RustFS keep their data in the `minio_data` Docker volume. The new
-`objectstore` service uses a **new, empty** volume (`objectstore_data`) and does not read the old one, so after
-upgrading the compose stack your tables are still on disk but the store in front of them is empty. Copy them across
-before you rely on the upgraded stack.
-
-!!! warning "Back up `minio_data` first"
-    Nothing here writes to the old volume, but the copy is the only step between your tables and an empty bucket.
-    Take a backup, and keep the old volume until you have confirmed a query reads real data.
-
-### First: update your `.env`
-
-The service is called `objectstore`, and nothing answers to the name `minio`. If your `deploy/.env` pins the endpoints,
-as the old `.env.example` suggested, change them before bringing the stack up:
-
-```diff
--S3_ENDPOINT=http://minio:9000
--S3_ENDPOINT_INTERNAL=http://minio:9000
-+S3_ENDPOINT=http://objectstore:9000
-+S3_ENDPOINT_INTERNAL=http://objectstore:9000
-```
-
-Leaving them unset is also fine — the compose defaults are already correct. Miss this and the stack starts cleanly but
-every catalog created afterwards records an endpoint that does not resolve, and its queries fail to reach storage. The
-bundled backend's **Test access** button in Admin → Storage reports exactly this, so check it after the upgrade.
-
-The copy runs S3-to-S3, with both stores up. Bring the stack up, then run the old store alongside it on a spare port:
-
-```sh
-cd deploy
-docker compose up -d                       # starts objectstore and creates the bucket
-
-docker run -d --name dh-minio-old \
-  --network deploy_default -p 9500:9000 \
-  -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
-  -v deploy_minio_data:/data \
-  --entrypoint /bin/sh quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z \
-  -c 'exec minio server /data'
-```
-
-Use the credentials your old stack actually ran with — `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` from your `.env`, or
-`minioadmin` if you never set them. Then mirror the bucket:
-
-```sh
-docker run --rm --network deploy_default rustfs/rc:v0.1.35 sh -c "
-  rc alias set old http://dh-minio-old:9000 minioadmin minioadmin &&
-  rc alias set new http://objectstore:9000 \"\$OBJECT_STORE_ACCESS_KEY\" \"\$OBJECT_STORE_SECRET_KEY\" &&
-  rc mirror old/warehouse new/warehouse"
-```
-
-Confirm a table reads, then remove the old container (`docker rm -f dh-minio-old`). Keep the `minio_data` volume until
-you are satisfied; deleting it is the irreversible step.
-
-Catalogs created before the upgrade have the old endpoint recorded in Polaris, which is what Polaris vends to DuckDB.
-You do not need to edit them: DuckHaven reconciles a catalog's stored endpoints with the configured ones the next time
-the catalog is browsed, so each one heals itself on first use.
 
 ## If it goes wrong
 

@@ -132,14 +132,17 @@ known-good tag and `docker compose up -d`.
 
 ## Agents
 
-Update each agent host independently (the protocol is forward-compatible):
+Update each agent host independently (the protocol is forward-compatible). Set the `image:` in the host's
+`docker-compose.yml` to the new release, such as `ghcr.io/tamasmrtn/duckhaven-agent:0.11.0-duckdb2.0`, then, in that
+directory:
 
 ```bash
-docker pull ghcr.io/tamasmrtn/duckhaven-agent:latest-duckdb2.0
-docker restart duckhaven-agent
+docker compose pull
+docker compose up -d
 ```
 
-Pull the tag for the runtime the host runs. Plain `:latest` keeps working as the default runtime's
+`up -d` recreates the agent on the new image; `docker restart` would keep the old one. Use the tag for the runtime the
+host runs. Plain `:latest` keeps working as the default runtime's
 image. **Upgrade the control plane first** whenever a release adds a runtime you want to use: an
 agent reporting a runtime the control plane doesn't know is refused work until the control
 plane is upgraded too. With DuckLake catalogs on ADLS Gen 2, upgrade the control plane before

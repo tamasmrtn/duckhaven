@@ -87,6 +87,28 @@ def test_every_documented_error_code_exists_in_the_api():
     assert {c for c in _documented_error_codes() if f'"{c}"' not in source} == set()
 
 
+# What a quoted message leaves out: a `⟨placeholder⟩` with any quotes or parentheses
+# around it, an elided tail, or a number the API fills in from a setting.
+_MESSAGE_GAP = re.compile(r"\s?\(?'?⟨[^⟩]*⟩'?\)?|…|\d+")
+
+
+def test_every_quoted_error_message_is_in_the_api_source():
+    """The Message column quotes what the API sends, so readers can search for it."""
+    text = (DOCS_DIR / "reference/errors.md").read_text(encoding="utf-8")
+    tables = text.split("## General codes\n", 1)[1]
+    # Join implicitly concatenated literals, so a message split across lines matches.
+    source = re.sub(r'"\s+f?"', "", _api_source())
+    missing = []
+    for row in re.findall(r"^\| `[a-z_]+`.*$", tables, flags=re.MULTILINE):
+        message = row.split(" | ")[2]
+        for quoted in re.findall(r"`([^`]+)`", message):
+            for part in _MESSAGE_GAP.split(quoted):
+                if len(part.strip()) >= 12 and part not in source:
+                    missing.append(part)
+
+    assert missing == []
+
+
 _STAGING = "s3://bucket/staging/session-1"
 
 

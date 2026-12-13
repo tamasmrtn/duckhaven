@@ -27,9 +27,8 @@ Rather than a directory per environment. Duplicated roots drift: a fix applied t
 silently misses staging. Environments differ only by their `.tfvars` and their state
 key.
 
-`envs/stg.tfvars` is therefore **production-shaped**, and costs roughly what
-production costs. That is deliberate — an environment that differs from production does
-not verify production. For a cheap environment to try DuckHaven in, use
+`envs/stg.tfvars` is therefore production-shaped, and costs roughly what
+production costs, so staging tests the same topology production runs. For a cheap environment to try DuckHaven in, use
 [`../quickstart`](../quickstart), which keeps the same network topology and drops the
 SKUs.
 
@@ -40,7 +39,7 @@ Everything else is set in `main.tf`, which is where this example's opinion lives
 | Input | Why it cannot have a default |
 |---|---|
 | `location` | PostgreSQL Flexible Server is offer-restricted in some regions on some subscriptions. Check with `az postgres flexible-server list-skus -l <region>` first, and prefer a three-zone region. |
-| `name_suffix` | Makes the storage account, registry and Key Vault names globally unique to you. Keep it stable — those names stay reserved during their soft-delete window. |
+| `name_suffix` | Makes the storage account, registry and Key Vault names globally unique to you. Keep it stable: those names stay reserved during their soft-delete window. |
 | `duckhaven_image_tag` | An implicit `latest` is how a deployment silently changes version. It also selects the agent image provisioned container groups run. |
 | `management_plane_allowed_ips` | The Terraform runner's egress address. Creating the warehouse filesystem is a data-plane call the storage firewall otherwise refuses. |
 | `alert_email_addresses` | Empty disables every alert. Set it once someone is actually on the hook. |

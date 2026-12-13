@@ -28,7 +28,7 @@ real data over these paths, so the isolation is the deployment rather than a tie
 Private endpoints are consequently the largest line item here after PostgreSQL, at
 roughly $7/month each.
 
-The registry SKU costs nothing in security either way — every image pull is
+The registry SKU costs nothing in security either way: every image pull is
 authenticated by a managed identity holding `AcrPull`, on Basic exactly as on Premium.
 
 ## Elastic compute is off
@@ -45,8 +45,8 @@ Turn them on together for a session that exercises agents:
 terraform apply ... -var nat_gateway_enabled=true -var elastic_compute_enabled=true
 ```
 
-…after adding those two as variables here, or by editing `main.tf` — this root sets them
-directly, since a quickstart that asks about NAT gateways is not a quickstart.
+…after adding those two as variables here, or by editing `main.tf`. This root sets them
+directly, so the quickstart asks no questions about NAT gateways.
 
 ## Destroying is the real saving
 

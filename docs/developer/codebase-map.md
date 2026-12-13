@@ -115,7 +115,7 @@ surface:
 result files. An agent is a single Python process running three concurrent
 tasks (`src/agent/main.py` gathers them):
 
-1. **Control channel** (`control/channel.py`) — opens the outbound WebSocket,
+1. **Control channel** (`control/channel.py`): opens the outbound WebSocket,
    authenticates, advertises `AgentCapabilities`, then loops handling frames
    (`dispatch_query`, `dispatch_batch`, `cancel_query`, `heartbeat`, `set_concurrency`,
    and the SQL-session frames `open_session`/`exec_statement`/`close_session`). Reconnects
@@ -127,12 +127,12 @@ tasks (`src/agent/main.py` gathers them):
    lifetime; a statement runs on its held connection via `run_statement_sync`. A
    batch of reads registers its connection there too, as an internal session, and
    runs its queries one after another through the same path (`_run_on_state`).
-2. **Result server** (`results/server.py`) — an HTTP server bound to
+2. **Result server** (`results/server.py`): an HTTP server bound to
    `RESULTS_HTTP_HOST` (`0.0.0.0` in compose) that advertises its port to the
    control plane, serving `results/{query_id}.parquet` with **HTTP `Range`**
    support, gated
    by a Bearer token (the agent's session token, held in `auth.py:TokenHolder`).
-3. **Retention sweep** (`results/retention.py`) — periodically deletes result
+3. **Retention sweep** (`results/retention.py`): periodically deletes result
    Parquet files older than the retention window.
 
 **Query execution** is split for testability and cancellation:
@@ -448,7 +448,7 @@ Notes that matter for changes:
   Polaris catalog + storage backend); `workspace_catalogs` binds catalogs to
   workspaces many-to-many, with exactly one `is_default` per workspace. Storage
   is catalog-scoped — a backend cannot be deleted while any catalog references it.
-- **`table_metadata` is the catalog sidecar** — keyed by `catalog_id` (the table's
+- **`table_metadata` is the catalog sidecar**: keyed by `catalog_id` (the table's
   true home; a shared catalog has one ownership/stats row). It holds what Polaris
   does not track: `owner_id`, `last_write_*`, and agent-computed
   `row_count`/`size_bytes`. Populated on table create and on sample/stats

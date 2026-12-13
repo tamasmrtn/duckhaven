@@ -262,10 +262,10 @@ momentary and decorative, where resting `#64748b` keeps 4.4:1.
   body text.
 - **Never emoji**, anywhere — including empty states and toasts.
 - Two custom SVGs we maintain in-repo:
-   - **DuckHaven mark** — a duck silhouette nested inside a rounded
+   - **DuckHaven mark**: a duck silhouette nested inside a rounded
      junction-point shape (a nod to DuckDB's railroad-diagram motif and to
      DuckHaven being a "haven" — a port of call for a duck).
-   - **Storage backend glyphs** — object storage (database), S3 (object cube),
+   - **Storage backend glyphs**: object storage (database), S3 (object cube),
      ADLS (cloud), each 20 px, single-color, currentColor.
 
 ### 2.6 Motion
@@ -504,7 +504,7 @@ Notes:
   with a back button before the title that returns to the tree; a table's schema column stacks above its tabs instead
   of sitting beside them. The worksheet toolbar wraps, and its Save labels collapse to named icons below `sm`.
 - **Breadcrumb is clickable** all the way up. ⌘-click to open in a new tab.
-- **No edit-schema form** — the pencil icon top-right opens "Rename / Drop".
+- **No edit-schema form**: the pencil icon top-right opens "Rename / Drop".
   Column changes are offered as generated `ALTER TABLE` SQL dropped into a
   worksheet (`worksheetSql.ts`) rather than applied from a dialog, so what
   the engine supports is visible before it runs.

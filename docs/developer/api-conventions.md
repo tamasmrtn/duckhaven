@@ -262,10 +262,10 @@ Every `4xx` and `5xx` response uses one envelope:
 }
 ```
 
-- **`error`** — stable machine-readable `snake_case` code. Branch on this, never on
+- **`error`**: stable machine-readable `snake_case` code. Branch on this, never on
   `message`.
-- **`message`** — human-readable and safe to display.
-- **`details`** — optional object carrying endpoint-specific structured context.
+- **`message`**: human-readable and safe to display.
+- **`details`**: optional object carrying endpoint-specific structured context.
 
 The envelope is produced centrally by an exception handler, so handlers keep raising
 `HTTPException` as they always have. A `dict` detail carrying `error` maps straight through;

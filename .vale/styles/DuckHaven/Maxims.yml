@@ -1,0 +1,11 @@
+# A rule of thumb dressed as a finding. Say what DuckHaven does in the case
+# instead: "the assistant says it does not know" beats "a wrong answer is
+# worse than none".
+extends: existence
+message: "'%s' is a maxim. Say what happens instead."
+level: warning
+ignorecase: true
+tokens:
+  - is worse than (?:none|no answer)
+  - a real claim rather than
+  - rather than a slogan

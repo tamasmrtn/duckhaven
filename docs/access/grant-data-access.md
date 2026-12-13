@@ -182,7 +182,7 @@ A view over the table may be granted, and a view shows what its author could rea
 
 ## Related
 
-- [Scoped access](scoped-access.md) — tiers, what is checked, and how scoped catalogs behave.
-- [How access works](how-access-works.md) — where grants sit among roles and agent access.
-- [Review access changes](review-access-changes.md) — who granted what, and when.
-- [Permissions](../reference/permissions.md) — every role and permission.
+- [Scoped access](scoped-access.md): tiers, what is checked, and how scoped catalogs behave.
+- [How access works](how-access-works.md): where grants sit among roles and agent access.
+- [Review access changes](review-access-changes.md): who granted what, and when.
+- [Permissions](../reference/permissions.md): every role and permission.

@@ -75,6 +75,6 @@ restricted one.
 
 ## Related
 
-- [How access works](../access/how-access-works.md) — how the layers combine.
-- [Scoped access](../access/scoped-access.md) — grants inside a catalog.
-- [Agent access](../access/agent-access.md) — reserving compute.
+- [How access works](../access/how-access-works.md): how the layers combine.
+- [Scoped access](../access/scoped-access.md): grants inside a catalog.
+- [Agent access](../access/agent-access.md): reserving compute.

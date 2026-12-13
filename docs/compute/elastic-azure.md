@@ -200,5 +200,5 @@ route to it; see [Agent networking](#agent-networking). A start that does not re
 
 ## Related
 
-- [Elastic compute](elastic-compute.md) — the concept and lifecycle.
-- [Add an agent](add-agent.md) — the static, manual equivalent.
+- [Elastic compute](elastic-compute.md): the concept and lifecycle.
+- [Add an agent](add-agent.md): the static, manual equivalent.

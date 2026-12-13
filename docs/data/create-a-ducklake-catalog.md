@@ -187,6 +187,6 @@ the data and starts a new history; see
 
 ## Related
 
-- [DuckLake](ducklake.md) — the concept and its limits.
-- [Enable DuckLake](../deployment/ducklake.md) — operator setup.
-- [Manage catalogs](manage-catalogs.md) — the same operations for either kind.
+- [DuckLake](ducklake.md): the concept and its limits.
+- [Enable DuckLake](../deployment/ducklake.md): operator setup.
+- [Manage catalogs](manage-catalogs.md): the same operations for either kind.

@@ -96,10 +96,10 @@ Holders of `audit:read` can also query the whole graph in SQL, every catalog and
 
 Every edge records, **for each producer separately**:
 
-- **Provider** — what asserted it. `execution` is lineage DuckHaven derived from SQL it ran; anything else is the name
+- **Provider**: what asserted it. `execution` is lineage DuckHaven derived from SQL it ran; anything else is the name
   of an importer, such as `dbt`.
-- **Operation** — the kind of statement, from the table above.
-- **First seen, last seen, and an observation count** — when that producer first reported the relationship, when it
+- **Operation**: the kind of statement, from the table above.
+- **First seen, last seen, and an observation count**: when that producer first reported the relationship, when it
   last did, and how many times.
 - **The producing query**, for execution-derived edges, so you can open the exact SQL from the graph.
 
@@ -279,8 +279,8 @@ Other limits worth knowing:
 
 ## Related
 
-- [Import lineage from dbt](import-dbt-lineage.md) — the first importer.
-- [Metadata](table-metadata.md) — what else DuckHaven records about a table.
-- [Semantic layer](semantic-layer.md) — which business definitions depend on a table, which lineage alone cannot say.
-- [Permissions](../access/how-access-works.md) — the grant tiers redaction is based on.
-- [Query execution](../querying/query-execution.md) — where execution-derived lineage comes from.
+- [Import lineage from dbt](import-dbt-lineage.md): the first importer.
+- [Metadata](table-metadata.md): what else DuckHaven records about a table.
+- [Semantic layer](semantic-layer.md): which business definitions depend on a table, which lineage alone cannot say.
+- [Permissions](../access/how-access-works.md): the grant tiers redaction is based on.
+- [Query execution](../querying/query-execution.md): where execution-derived lineage comes from.

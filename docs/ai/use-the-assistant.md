@@ -189,6 +189,6 @@ Only the most recent turns are kept. Start a new conversation for a new topic.
 
 ## Related
 
-- [AI data assistant](assistant.md) — how it is governed and what it cannot do.
-- [Set up the assistant](set-up-the-assistant.md) — for operators.
-- [Run queries](../querying/run-queries.md) — the worksheet it edits.
+- [AI data assistant](assistant.md): how it is governed and what it cannot do.
+- [Set up the assistant](set-up-the-assistant.md): for operators.
+- [Run queries](../querying/run-queries.md): the worksheet it edits.

@@ -37,8 +37,8 @@ For an Iceberg catalog, credential vending happens inside Polaris; for a DuckLak
 and sends them with each query (see [Enable DuckLake](../deployment/ducklake.md)). Either way, no long-lived storage key
 is written to an agent. The two clouds differ in what Polaris itself needs:
 
-- **AWS S3** — no static credentials anywhere; Polaris assumes the backend's IAM role via STS.
-- **Azure ADLS Gen2** — Polaris mints SAS tokens through a service principal read from *its own* environment
+- **AWS S3**: no static credentials anywhere; Polaris assumes the backend's IAM role via STS.
+- **Azure ADLS Gen2**: Polaris mints SAS tokens through a service principal read from *its own* environment
   (`AZURE_TENANT_ID` / `AZURE_CLIENT_ID` / `AZURE_CLIENT_SECRET`, the Azure `DefaultAzureCredential` chain). Set these
   in `.env` to the SP that holds **Storage Blob Data Contributor** on the account; the per-backend config only carries
   the tenant id. Without them, ADLS vending fails.
@@ -124,5 +124,5 @@ A backend that any catalog uses cannot be deleted. Migrate or drop those catalog
 
 ## Related
 
-- [Storage backends](storage-backends.md) — credentials, security baseline and data layout.
-- [Migrate a catalog's storage](migrate-catalog-storage.md) — move a catalog to a new backend.
+- [Storage backends](storage-backends.md): credentials, security baseline and data layout.
+- [Migrate a catalog's storage](migrate-catalog-storage.md): move a catalog to a new backend.

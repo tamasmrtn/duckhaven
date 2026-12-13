@@ -56,9 +56,9 @@ unprivileged, and it is not a sandbox.
     options below bound the blast radius regardless of what a compromised control plane asks for,
     and neither is enabled by this override — they are host configuration you apply yourself.
 
-- **[Rootless mode](https://docs.docker.com/engine/security/rootless/)** — the daemon and every
+- **[Rootless mode](https://docs.docker.com/engine/security/rootless/)**: the daemon and every
   container run as an unprivileged user, so a container that maps "root" maps to your user.
-- **[userns-remap](https://docs.docker.com/engine/security/userns-remap/)** — keeps the daemon as
+- **[userns-remap](https://docs.docker.com/engine/security/userns-remap/)**: keeps the daemon as
   root but remaps container UIDs into an unprivileged range.
 
 This is a genuine step down from the Azure deployment, where the control plane holds a custom role
@@ -241,6 +241,6 @@ label on anything else.
 
 ## Related
 
-- [Elastic compute](elastic-compute.md) — what the lifecycle does and why.
-- [Elastic compute on Azure](elastic-azure.md) — the same feature against Container Instances.
-- [Add an agent](add-agent.md) — running a static agent by hand, which still works alongside.
+- [Elastic compute](elastic-compute.md): what the lifecycle does and why.
+- [Elastic compute on Azure](elastic-azure.md): the same feature against Container Instances.
+- [Add an agent](add-agent.md): running a static agent by hand, which still works alongside.

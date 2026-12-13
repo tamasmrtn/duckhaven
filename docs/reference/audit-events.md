@@ -130,6 +130,6 @@ whether or not it names an account, and the event looks the same either way.
 
 ## Related
 
-- [Access audit log](../access/audit-log.md) — what is recorded, when, and for how long.
-- [Review access changes](../access/review-access-changes.md) — filtering the log.
-- [Permissions](permissions.md) — `audit:read`, which reading the log needs.
+- [Access audit log](../access/audit-log.md): what is recorded, when, and for how long.
+- [Review access changes](../access/review-access-changes.md): filtering the log.
+- [Permissions](permissions.md): `audit:read`, which reading the log needs.

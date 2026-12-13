@@ -179,6 +179,6 @@ The catalog is scoped and they have no grant on it. Give them one as in [Grant a
 
 ## Related
 
-- [How access works](how-access-works.md) — the four layers.
-- [Service accounts & tokens](service-accounts.md) — accounts for automation.
-- [Offboarding & break-glass](offboarding.md) — removing access cleanly.
+- [How access works](how-access-works.md): the four layers.
+- [Service accounts & tokens](service-accounts.md): accounts for automation.
+- [Offboarding & break-glass](offboarding.md): removing access cleanly.

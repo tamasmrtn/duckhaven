@@ -168,6 +168,6 @@ config file.
 
 ## Next steps
 
-- [CLI reference](../reference/cli.md) — every command and flag.
-- [Import lineage from dbt](../metadata/import-dbt-lineage.md) — publish lineage from CI.
-- [Service accounts & tokens](../access/service-accounts.md) — credentials for automation.
+- [CLI reference](../reference/cli.md): every command and flag.
+- [Import lineage from dbt](../metadata/import-dbt-lineage.md): publish lineage from CI.
+- [Service accounts & tokens](../access/service-accounts.md): credentials for automation.

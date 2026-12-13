@@ -65,7 +65,7 @@ right-click menu.
 
 ## Catalogs
 
-- **Create a catalog** — the **+ → Create catalog** provisions a new catalog (its own Polaris catalog + storage) and
+- **Create a catalog**: the **+ → Create catalog** provisions a new catalog (its own Polaris catalog + storage) and
   attaches it to the workspace. Give it a **name** — identifier-safe (lowercase letters, digits, underscores; the name
   is also the slug used in `catalog.schema.table` SQL), and not one of the
   [reserved names](../reference/sql-support.md#reserved-catalog-names) — and **choose its storage backend** right in
@@ -73,16 +73,16 @@ right-click menu.
   choice; there is no separate workspace storage.) The choice needs `storage:manage`, since a catalog on a backend
   writes to its bucket with its credentials; without it, the dialog has no **Storage backend** field and the catalog
   goes on the bundled object store.
-- **Catalog information** — right-click a catalog node → *Catalog information* opens a panel with its name, Polaris
+- **Catalog information**: right-click a catalog node → *Catalog information* opens a panel with its name, Polaris
   name, storage backend (kind, name, and root URI — where the data lives), default flag, attached-workspace count, and
   creation time.
-- **Attach an existing catalog** — the **link** button binds a catalog that already exists (possibly created in another
+- **Attach an existing catalog**: the **link** button binds a catalog that already exists (possibly created in another
   workspace) to this one. The same catalog can be attached to several workspaces. The list offers the catalogs you
   created; with `catalogs:admin` it offers every catalog. The attachment starts `scoped` when the catalog is scoped in
   any other workspace or carries grants, and `open` otherwise; see [Scoped access](../access/scoped-access.md).
-- **Detach** — right-click a catalog node → *Detach from workspace*. The catalog survives for any other workspace it is
+- **Detach**: right-click a catalog node → *Detach from workspace*. The catalog survives for any other workspace it is
   attached to; if you detach the default, another attached catalog is promoted.
-- **Drop** — right-click → *Drop catalog*. Refused while the catalog is still attached to any workspace, so a shared
+- **Drop**: right-click → *Drop catalog*. Refused while the catalog is still attached to any workspace, so a shared
   catalog is never pulled out from under a peer. Drop everywhere (detach), then drop.
 
 Creating, attaching and detaching a catalog require workspace `owner`. Attaching an existing catalog also requires its
@@ -123,8 +123,8 @@ its cached value and updates the count in place.
 
 ## Create
 
-- **Schema** — create a namespace from the UI, or `CREATE SCHEMA` from a worksheet.
-- **Table** — use the create-table dialog (specify columns and types) or `CREATE TABLE` from a worksheet.
+- **Schema**: create a namespace from the UI, or `CREATE SCHEMA` from a worksheet.
+- **Table**: use the create-table dialog (specify columns and types) or `CREATE TABLE` from a worksheet.
 
 ```sql
 CREATE SCHEMA analytics;
@@ -136,8 +136,8 @@ extension version on the executing agent.
 
 ## Drop
 
-- **Drop a schema** — optionally cascade to drop the tables and views it contains.
-- **Drop a table** — on an Iceberg catalog, `DROP TABLE` purges the table's data and metadata files
+- **Drop a schema**: optionally cascade to drop the tables and views it contains.
+- **Drop a table**: on an Iceberg catalog, `DROP TABLE` purges the table's data and metadata files
   (drop-with-purge is enabled). Polaris deletes them in a background task, so storage frees a few seconds after the
   drop returns. On a DuckLake catalog the files stay for time travel until snapshots expire and the catalog's old
   files are cleaned up — see [maintenance](maintenance.md).
@@ -161,6 +161,6 @@ Click **refresh** at the top of the tree; a worksheet `CREATE` does not update a
 
 ## Related
 
-- [Catalogs](catalogs.md) — what a catalog is, and how workspaces share one.
-- [Create a DuckLake catalog](create-a-ducklake-catalog.md) — the other catalog kind.
-- [Configure storage](configure-storage.md) — the backends a catalog can use.
+- [Catalogs](catalogs.md): what a catalog is, and how workspaces share one.
+- [Create a DuckLake catalog](create-a-ducklake-catalog.md): the other catalog kind.
+- [Configure storage](configure-storage.md): the backends a catalog can use.

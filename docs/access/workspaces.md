@@ -89,7 +89,7 @@ neighbouring day. A `DATE` or plain `TIMESTAMP` column has no such gap.
 
 ## Related
 
-- [Catalogs](../data/catalogs.md) — what a workspace attaches.
-- [How access works](how-access-works.md) — roles and the other access layers.
-- [Manage catalogs](../data/manage-catalogs.md) — create, attach, detach and drop catalogs.
-- [Manage users & access](manage-users.md) — add members and assign roles.
+- [Catalogs](../data/catalogs.md): what a workspace attaches.
+- [How access works](how-access-works.md): roles and the other access layers.
+- [Manage catalogs](../data/manage-catalogs.md): create, attach, detach and drop catalogs.
+- [Manage users & access](manage-users.md): add members and assign roles.

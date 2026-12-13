@@ -34,7 +34,7 @@ DuckHaven's own database keeps a small `table_metadata` sidecar for facts no met
 schema/table name:
 
 - **Ownership** and **last-write provenance** (who wrote a table last, when, and from which agent).
-- **Agent-computed stats** — row count and size in bytes.
+- **Agent-computed stats**: row count and size in bytes.
 - **Table-format facts** mirrored for display — the data-file count, whether delete files are present, and the
   snapshot the table last changed in. Recorded for both kinds. For DuckLake that snapshot id is a *catalog* snapshot:
   a DuckLake commit covers the whole catalog, so the id names the commit in which this table last changed rather than a
@@ -55,8 +55,8 @@ and the `DESCRIBE` path for columns.
 
 ## Related
 
-- [Catalogs](../data/catalogs.md) — the structure authority, and the two kinds it comes in.
-- [Tables & Iceberg](../data/tables.md) — what the sidecar describes.
-- [SQL support](../reference/sql-support.md) — querying metadata with `information_schema`.
-- [Semantic layer](semantic-layer.md) — business meaning layered over this structure. Kept per *workspace* rather than
+- [Catalogs](../data/catalogs.md): the structure authority, and the two kinds it comes in.
+- [Tables & Iceberg](../data/tables.md): what the sidecar describes.
+- [SQL support](../reference/sql-support.md): querying metadata with `information_schema`.
+- [Semantic layer](semantic-layer.md): business meaning layered over this structure. Kept per *workspace* rather than
   per catalog, because what a term means is an organizational decision rather than an intrinsic fact about the data.

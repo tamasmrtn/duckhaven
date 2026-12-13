@@ -172,6 +172,6 @@ workspace owner for one.
 
 ## Related
 
-- [SQL sessions](sql-sessions.md) — what each dbt thread holds.
-- [Load data with dlt](load-data-with-dlt.md) — load raw data for dbt to transform.
-- [Import dbt lineage](../metadata/import-dbt-lineage.md) — show your models' lineage in DuckHaven.
+- [SQL sessions](sql-sessions.md): what each dbt thread holds.
+- [Load data with dlt](load-data-with-dlt.md): load raw data for dbt to transform.
+- [Import dbt lineage](../metadata/import-dbt-lineage.md): show your models' lineage in DuckHaven.

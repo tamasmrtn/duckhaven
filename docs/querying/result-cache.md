@@ -25,8 +25,8 @@ single run — see [Turning it off](#turning-it-off).
 
 A run is served from the cache when all of these hold:
 
-- **It is the same query** — the same statement as DuckDB parses it, so whitespace, comments and keyword case don't
-  matter, but literals, aliases and identifiers do — run in the same workspace.
+- **It is the same query**: the same statement as DuckDB parses it, run in the same workspace. Whitespace, comments
+  and keyword case don't matter; literals, aliases and identifiers do.
 - **It would run in the same context**: the same catalog and schema for unqualified table names, the same catalogs
   attached for it (the ones it names; see [what a query attaches](query-execution.md#which-catalogs-a-query-attaches)),
   the same DuckDB [runtime](../compute/runtimes.md), the same time zone (which decides how `TIMESTAMPTZ` values read),
@@ -116,7 +116,7 @@ until a later statement reports it again, rather than being looked up in the con
 
 ## Where cached results are kept, and for how long {#where-results-are-kept-and-for-how-long}
 
-- **Small results** — up to `RESULT_CACHE_INLINE_MAX_BYTES`, 1 MiB by default — are copied into the control plane's
+- **Small results**: up to `RESULT_CACHE_INLINE_MAX_BYTES` (1 MiB by default), copied into the control plane's
   database. Serving one needs no agent at all: it works while the agent that ran it is down, and an
   [elastic pool](../compute/elastic-compute.md) scaled to zero answers it without a cold start. A
   [dashboard](dashboards.md) whose widgets are all answered this way opens without starting compute.
@@ -163,7 +163,7 @@ Turn it off when measuring query performance: a benchmark that repeats its queri
 
 ## Related
 
-- [Query execution](query-execution.md) — what happens when a query is not answered from the cache.
-- [SQL sessions](sql-sessions.md) — the persistent-connection path.
-- [Permissions](../access/how-access-works.md) — the grants every hit is checked against.
-- [Configuration](../reference/configuration/queries.md#result-cache) — every setting named here.
+- [Query execution](query-execution.md): what happens when a query is not answered from the cache.
+- [SQL sessions](sql-sessions.md): the persistent-connection path.
+- [Permissions](../access/how-access-works.md): the grants every hit is checked against.
+- [Configuration](../reference/configuration/queries.md#result-cache): every setting named here.

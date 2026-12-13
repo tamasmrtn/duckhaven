@@ -469,7 +469,7 @@ the model in `skipped`. Delete the other model, or give the imported one a diffe
 
 ## Related
 
-- [Semantic layer](semantic-layer.md) — what models, metrics and dimensions mean, and their lifecycle.
-- [Import dbt semantic models](import-dbt-semantics.md) — the same definitions, from a dbt project.
-- [Use the AI assistant](../ai/use-the-assistant.md) — asking questions the model answers.
-- [How access works](../access/how-access-works.md) — the roles that author and publish.
+- [Semantic layer](semantic-layer.md): what models, metrics and dimensions mean, and their lifecycle.
+- [Import dbt semantic models](import-dbt-semantics.md): the same definitions, from a dbt project.
+- [Use the AI assistant](../ai/use-the-assistant.md): asking questions the model answers.
+- [How access works](../access/how-access-works.md): the roles that author and publish.

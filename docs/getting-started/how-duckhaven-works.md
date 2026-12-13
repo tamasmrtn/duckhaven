@@ -135,7 +135,7 @@ DuckHaven deliberately is **not**:
 
 ## Related
 
-- [What is DuckHaven?](what-is-duckhaven.md) — why it exists and who it is for.
-- [Query execution](../querying/query-execution.md) — admission, memory and results in detail.
-- [Agents](../compute/agents.md) — choosing, adding and restricting compute.
-- [Architecture for contributors](../developer/architecture.md) — the same system in terms of the code.
+- [What is DuckHaven?](what-is-duckhaven.md): why it exists and who it is for.
+- [Query execution](../querying/query-execution.md): admission, memory and results in detail.
+- [Agents](../compute/agents.md): choosing, adding and restricting compute.
+- [Architecture for contributors](../developer/architecture.md): the same system in terms of the code.

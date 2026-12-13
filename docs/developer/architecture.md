@@ -54,7 +54,7 @@ Key properties:
   `query_done` frame; the API persists it on `Query.profile` and serves it from
   `GET /api/queries/{query_id}/profile` for the worksheet's Profile tab. Best-effort, so a
   profiling failure never fails the query.
-- **Results are materialized where they are produced** — Parquet on the
+- **Results are materialized where they are produced**: Parquet on the
   executing agent. The control plane fetches that Parquet and decodes the
   requested page to JSON (`RowsPageOut`) with `duckdb`; `total` comes from the
   persisted `Query.row_count`. Result lifetime is bounded by the agent's
@@ -273,6 +273,6 @@ it explicitly rather than working around it.
 
 ## Related
 
-- [How DuckHaven works](../getting-started/how-duckhaven-works.md) — the same system for users and operators.
-- [Codebase map](codebase-map.md) — the repository layout and where to make a change.
-- [API conventions](api-conventions.md) — the rules every REST endpoint follows.
+- [How DuckHaven works](../getting-started/how-duckhaven-works.md): the same system for users and operators.
+- [Codebase map](codebase-map.md): the repository layout and where to make a change.
+- [API conventions](api-conventions.md): the rules every REST endpoint follows.

@@ -216,7 +216,7 @@ not give transactions across agents.
 
 ## Related
 
-- [SQL sessions API](../reference/sql-sessions-api.md) — endpoints, fields and close reasons.
-- [Connect dbt](connect-dbt.md) and [Load data with dlt](load-data-with-dlt.md) — sessions from a tool.
-- [Query execution](query-execution.md) — the query path sessions sit beside.
-- [Configuration](../reference/configuration/queries.md#sql-sessions) — every setting named here.
+- [SQL sessions API](../reference/sql-sessions-api.md): endpoints, fields and close reasons.
+- [Connect dbt](connect-dbt.md) and [Load data with dlt](load-data-with-dlt.md): sessions from a tool.
+- [Query execution](query-execution.md): the query path sessions sit beside.
+- [Configuration](../reference/configuration/queries.md#sql-sessions): every setting named here.

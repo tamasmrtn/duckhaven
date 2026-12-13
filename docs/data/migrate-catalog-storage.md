@@ -115,7 +115,7 @@ Within `MIGRATION_RETENTION_DAYS` of the switch, start a new migration back to t
 
 ## Related
 
-- [Storage backends](storage-backends.md) — registering the target backend.
-- [Catalogs](catalogs.md#storage-migration) — what a migration changes for users.
-- [REST API → Catalog storage migrations](../reference/rest-api/lineage-and-agents.md#catalog-storage-migrations) — the
+- [Storage backends](storage-backends.md): registering the target backend.
+- [Catalogs](catalogs.md#storage-migration): what a migration changes for users.
+- [REST API → Catalog storage migrations](../reference/rest-api/lineage-and-agents.md#catalog-storage-migrations): the
   same steps from a script.

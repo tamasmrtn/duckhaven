@@ -190,6 +190,6 @@ your agents show `healthy` under **Compute**.
 
 ## Related
 
-- [API versions](../reference/api-versions.md) — what each `api_version` changed.
+- [API versions](../reference/api-versions.md): what each `api_version` changed.
 - [Backup and restore](backup-restore.md)
 - [Release notes](../release-notes/index.md)

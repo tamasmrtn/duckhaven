@@ -239,7 +239,7 @@ The token's account is not a `writer` in the workspace, or lacks `writer` on a s
 
 ## Related
 
-- [Lineage](lineage.md) — how the graph works and what it means.
-- [SQL sessions](../querying/sql-sessions.md) — connecting dbt to DuckHaven.
-- [Service accounts](../access/service-accounts.md) — minting a token for automation.
-- [Manage dashboards in git](../querying/manage-dashboards-in-git.md) — applying dashboard files from CI.
+- [Lineage](lineage.md): how the graph works and what it means.
+- [SQL sessions](../querying/sql-sessions.md): connecting dbt to DuckHaven.
+- [Service accounts](../access/service-accounts.md): minting a token for automation.
+- [Manage dashboards in git](../querying/manage-dashboards-in-git.md): applying dashboard files from CI.

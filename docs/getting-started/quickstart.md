@@ -177,8 +177,8 @@ the bundled object store, and an `orders` table you queried through the bundled 
 
 ## Next steps
 
-- [Run queries](../querying/run-queries.md) — everything a worksheet does.
-- [Manage users & access](../access/manage-users.md) — invite your team and give them roles.
-- [Command line (dh)](cli-quickstart.md) — the same work from a terminal or a CI job.
-- [Install DuckHaven](../deployment/install.md) — before production: TLS, external storage, backups.
-- [Add an agent](../compute/add-agent.md) — more compute, on another host.
+- [Run queries](../querying/run-queries.md): everything a worksheet does.
+- [Manage users & access](../access/manage-users.md): invite your team and give them roles.
+- [Command line (dh)](cli-quickstart.md): the same work from a terminal or a CI job.
+- [Install DuckHaven](../deployment/install.md): before production: TLS, external storage, backups.
+- [Add an agent](../compute/add-agent.md): more compute, on another host.

@@ -209,10 +209,10 @@ bound to.
 
 Four tools, in the order they are normally called:
 
-1. `search_semantic` — match the question to definitions, by name or synonym.
-2. `get_semantic_model` — read the relevant subject area.
-3. `query_metric` — compile and run, using the stored definition.
-4. `explain_metric` — answer "how is this calculated?" from the definition.
+1. `search_semantic`: match the question to definitions, by name or synonym.
+2. `get_semantic_model`: read the relevant subject area.
+3. `query_metric`: compile and run, using the stored definition.
+4. `explain_metric`: answer "how is this calculated?" from the definition.
 
 The assistant can still write its own SQL with `run_sql`, and should for
 anything the semantic models do not cover. When it aggregates a column that a
@@ -247,7 +247,7 @@ Every column is in
 
 ## Related
 
-- [AI assistant](../ai/assistant.md) — how the assistant uses these definitions
-- [Lineage](lineage.md) — where a table's data comes from
-- [Metadata](table-metadata.md) — what DuckHaven records about tables
-- [Define metrics](define-metrics.md) — the authoring task
+- [AI assistant](../ai/assistant.md): how the assistant uses these definitions
+- [Lineage](lineage.md): where a table's data comes from
+- [Metadata](table-metadata.md): what DuckHaven records about tables
+- [Define metrics](define-metrics.md): the authoring task

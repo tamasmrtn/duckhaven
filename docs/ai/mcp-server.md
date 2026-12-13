@@ -283,7 +283,7 @@ Two things follow from being reachable over the network:
 
 ## Related
 
-- [Connect an MCP client](connect-mcp-client.md) — the setup walkthrough.
-- [AI assistant](assistant.md) — the same governance, pointed inward.
-- [Service accounts & tokens](../access/service-accounts.md) — issuing the token a client authenticates with.
-- [Permissions](../access/how-access-works.md) — what a token can reach.
+- [Connect an MCP client](connect-mcp-client.md): the setup walkthrough.
+- [AI assistant](assistant.md): the same governance, pointed inward.
+- [Service accounts & tokens](../access/service-accounts.md): issuing the token a client authenticates with.
+- [Permissions](../access/how-access-works.md): what a token can reach.

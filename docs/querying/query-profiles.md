@@ -30,11 +30,11 @@ and sends it to the control plane.
 
 - A **summary strip** — latency, CPU time, rows returned, result size, peak memory, the reserved memory and CPU the
   query ran under, spill-to-disk, bytes read/written, and the two waiting measures below.
-- **Per-operator metrics** — rows read to rows produced (rows produced alone for a scan of files on DuckDB 2.0),
+- **Per-operator metrics**: rows read to rows produced (rows produced alone for a scan of files on DuckDB 2.0),
   bytes, a time-share bar, and the operator's join conditions, filters, and group keys.
-- **Named operators** — each entry in the ranked list and the diagnostics identifies itself: *Scan analytics.events*,
+- **Named operators**: each entry in the ranked list and the diagnostics identifies itself: *Scan analytics.events*,
   *Inner join on o_custkey = c_custkey*, *Group by c_name*. You can see which table is slow without opening it.
-- **Share of operator time** — a rollup by kind of operator (scans, joins, aggregates, sorts) answering "where did the
+- **Share of operator time**: a rollup by kind of operator (scans, joins, aggregates, sorts) answering "where did the
   time go" in one line.
 - **Inefficiency highlights** computed from the profile — spills (worth a larger reservation), scan blow-ups (a scan
   reading far more rows than **it** emitted, the mark of a filter that never reached the reader; not detected for a
@@ -45,11 +45,11 @@ and sends it to the control plane.
 
 Three separate measurements, deliberately not stacked into a single bar:
 
-- **Admission wait** — how long the statement queued for its memory and thread reservation before it could start.
+- **Admission wait**: how long the statement queued for its memory and thread reservation before it could start.
   DuckHaven's own measurement. A large value means the query was slow because the agent was busy, not because the
   query was expensive.
-- **Blocked** — time DuckDB's threads spent parked waiting on I/O or on another operator instead of working.
-- **CPU time** — DuckDB's own counter, summed across threads.
+- **Blocked**: time DuckDB's threads spent parked waiting on I/O or on another operator instead of working.
+- **CPU time**: DuckDB's own counter, summed across threads.
 
 !!! note "These do not add up to latency"
     They overlap, and CPU time is a sum across threads so it can exceed wall clock on a parallel plan. Read them as
@@ -60,10 +60,10 @@ Three separate measurements, deliberately not stacked into a single bar:
 
 For a selected scan the profile reports what DuckDB actually measured:
 
-- **Files read** — how many data files the scan opened. Where DuckDB reports a ratio (a partitioned Parquet read), it
+- **Files read**: how many data files the scan opened. Where DuckDB reports a ratio (a partitioned Parquet read), it
   shows files read of files considered.
-- **Rows produced** — rows the scan emitted.
-- **Filters pushed down** — the predicates the reader applied itself rather than leaving to a later operator.
+- **Rows produced**: rows the scan emitted.
+- **Filters pushed down**: the predicates the reader applied itself rather than leaving to a later operator.
 
 !!! note "Why a scan blow-up is judged against the scan, not the query"
     An aggregate is *supposed* to reduce a lot of rows to a few, so comparing a scan's input against the query's final
@@ -107,5 +107,5 @@ and [Scaling compute](../compute/scaling.md).
 
 ## Related
 
-- [Query execution](query-execution.md) — how memory is reserved for a query.
-- [Run queries](run-queries.md) — the worksheet and History.
+- [Query execution](query-execution.md): how memory is reserved for a query.
+- [Run queries](run-queries.md): the worksheet and History.

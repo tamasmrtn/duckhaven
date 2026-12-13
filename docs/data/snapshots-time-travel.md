@@ -165,7 +165,7 @@ the **History** tab, `dh table snapshots` or the REST endpoint.
 
 ## Related
 
-- [Tables & Iceberg](tables.md) — how snapshots are produced.
-- [DuckLake](ducklake.md#snapshots-are-catalog-wide) — catalog-wide snapshots.
-- [SQL support](../reference/sql-support.md#time-travel-syntax) — the `AT` clause.
-- [Maintenance](maintenance.md) — when snapshots expire.
+- [Tables & Iceberg](tables.md): how snapshots are produced.
+- [DuckLake](ducklake.md#snapshots-are-catalog-wide): catalog-wide snapshots.
+- [SQL support](../reference/sql-support.md#time-travel-syntax): the `AT` clause.
+- [Maintenance](maintenance.md): when snapshots expire.

@@ -102,7 +102,7 @@ are still saved.
 
 ## Related
 
-- [Review access changes](review-access-changes.md) — find a change in the web app or with the REST API.
-- [Audit events](../reference/audit-events.md) — every action and field.
-- [How access works](how-access-works.md) — the access the log records changes to.
-- [Offboarding & break-glass](offboarding.md) — removing access, and reviewing the break-glass admin's use.
+- [Review access changes](review-access-changes.md): find a change in the web app or with the REST API.
+- [Audit events](../reference/audit-events.md): every action and field.
+- [How access works](how-access-works.md): the access the log records changes to.
+- [Offboarding & break-glass](offboarding.md): removing access, and reviewing the break-glass admin's use.

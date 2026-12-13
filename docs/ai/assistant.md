@@ -21,29 +21,29 @@ the assistant can see and do with the same grants they already use for people.
 
 ## What it can do
 
-- **Use your curated definitions** — when the workspace has published [semantic models](../metadata/semantic-layer.md),
+- **Use your curated definitions**: when the workspace has published [semantic models](../metadata/semantic-layer.md),
   the assistant answers metric questions from those definitions rather than working the calculation out from column
   names. It looks up what a business term means, compiles the query from the stored definition, and can explain how a
   metric is calculated and what it excludes.
-- **Browse metadata** — list the catalogs, schemas, and tables visible to it, and describe a table's columns, row count,
+- **Browse metadata**: list the catalogs, schemas, and tables visible to it, and describe a table's columns, row count,
   and size.
-- **Trace lineage** — answer "where does this come from?" and "what breaks if I change it?" from the recorded [lineage
+- **Trace lineage**: answer "where does this come from?" and "what breaks if I change it?" from the recorded [lineage
   graph](../metadata/lineage.md) rather than by guessing from column names. A source it holds no grant on comes back
   unnamed but still present, and it is told to say so rather than report the path as ending there.
-- **Run SQL** — write and execute a query, then reason over a capped sample of the results. The full result set is
+- **Run SQL**: write and execute a query, then reason over a capped sample of the results. The full result set is
   available to you in the UI, exactly as if you had run the query yourself. Decimals and large integers reach it as
   exact values with each column's type, so it quotes them as they are rather than as rounded approximations.
-- **Read and change dashboards** — run a [dashboard](../querying/dashboards.md)'s widgets as you to explain a number,
+- **Read and change dashboards**: run a [dashboard](../querying/dashboards.md)'s widgets as you to explain a number,
   saying which window and filters it covers, and propose changes for you to accept. See
   [Dashboards and charts](#dashboards-and-charts).
-- **Propose editor edits** — on the worksheet, write or change the SQL in your editor as a highlighted, accept-or-reject
+- **Propose editor edits**: on the worksheet, write or change the SQL in your editor as a highlighted, accept-or-reject
   suggestion (it never edits or runs on its own). If your worksheet has a non-empty text selection when you ask, the
   proposed edit is scoped to just that selection instead of rewriting the whole worksheet.
-- **Explain** — summarise what it found and show the SQL it ran.
-- **Answer questions about DuckHaven itself** — which SQL statements are allowed, how to query a table as of a past
+- **Explain**: summarise what it found and show the SQL it ran.
+- **Answer questions about DuckHaven itself**: which SQL statements are allowed, how to query a table as of a past
   snapshot, why `DESCRIBE` rather than `information_schema.columns` reads an Iceberg table's columns, and what
   DuckHaven does not do. See [Product knowledge](#product-knowledge) below.
-- **Ask when unsure** — if a request is missing something it needs to answer correctly (the grain, a time window,
+- **Ask when unsure**: if a request is missing something it needs to answer correctly (the grain, a time window,
   which table), it asks a short clarifying question rather than guessing.
 
 It runs one turn at a time in a conversation, and each conversation is private to the person who started it. Each
@@ -273,8 +273,8 @@ numbers it gives. The answer is never edited: a listed number may be right, and 
 
 ## Related
 
-- [Set up the assistant](set-up-the-assistant.md) — turning it on.
-- [MCP server](mcp-server.md) — the same governance, for an AI agent you already use.
-- [Semantic layer](../metadata/semantic-layer.md) — the definitions the assistant answers metric questions from.
-- [Permissions](../access/how-access-works.md) — the grants that bound what it can reach.
-- [Use the AI assistant](use-the-assistant.md) — turning it on and working with it.
+- [Set up the assistant](set-up-the-assistant.md): turning it on.
+- [MCP server](mcp-server.md): the same governance, for an AI agent you already use.
+- [Semantic layer](../metadata/semantic-layer.md): the definitions the assistant answers metric questions from.
+- [Permissions](../access/how-access-works.md): the grants that bound what it can reach.
+- [Use the AI assistant](use-the-assistant.md): turning it on and working with it.

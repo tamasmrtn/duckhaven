@@ -21,8 +21,8 @@ works](how-access-works.md).
 
 Each catalog attachment has an **access mode**:
 
-- **`open`** (the default) — every member of the workspace can read and write every object, whatever their role.
-- **`scoped`** — the workspace role alone is not enough; a member sees only what a **grant** gives them.
+- **`open`** (the default): every member of the workspace can read and write every object, whatever their role.
+- **`scoped`**: the workspace role alone is not enough; a member sees only what a **grant** gives them.
 
 Choose the mode when you create the catalog, or switch it later; [Grant access to data](grant-data-access.md) shows
 both. **Admin** → **Catalog access** lists every attached catalog with its mode.
@@ -41,9 +41,9 @@ made it, because the workspace role only caps a grant and never supplies one.
 A grant names one principal — a person or a [service account](service-accounts.md) — and one object, and covers
 everything beneath that object, including tables created after the grant:
 
-- **catalog** — every schema and table in the catalog
-- **schema** — every current and future table in the schema
-- **table** — one table
+- **catalog**: every schema and table in the catalog
+- **schema**: every current and future table in the schema
+- **table**: one table
 
 Each grant has a **tier**:
 
@@ -183,8 +183,8 @@ tier on keeps its place in the graph but loses its name, and the link to the que
 
 ## Related
 
-- [Grant access to data](grant-data-access.md) — scope a catalog and grant a tier, step by step.
-- [How access works](how-access-works.md) — how scoped access fits with the other layers.
-- [Permissions reference](../reference/permissions.md#data-grant-tiers) — the grant tiers.
-- [SQL support](../reference/sql-support.md#inspecting-metadata-information_schema) — inspecting metadata.
-- [Troubleshoot sign-in and access](troubleshooting.md) — what a refused query looks like.
+- [Grant access to data](grant-data-access.md): scope a catalog and grant a tier, step by step.
+- [How access works](how-access-works.md): how scoped access fits with the other layers.
+- [Permissions reference](../reference/permissions.md#data-grant-tiers): the grant tiers.
+- [SQL support](../reference/sql-support.md#inspecting-metadata-information_schema): inspecting metadata.
+- [Troubleshoot sign-in and access](troubleshooting.md): what a refused query looks like.

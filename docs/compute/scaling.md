@@ -58,6 +58,6 @@ that machine failing, run Postgres highly available and several API replicas beh
 
 ## Related
 
-- [Agent monitoring](agent-monitoring.md) — whether an agent is saturated.
-- [Agent configuration](../reference/agent-configuration.md) — the admission settings.
-- [Elastic compute](elastic-compute.md) — agents that start and stop with demand.
+- [Agent monitoring](agent-monitoring.md): whether an agent is saturated.
+- [Agent configuration](../reference/agent-configuration.md): the admission settings.
+- [Elastic compute](elastic-compute.md): agents that start and stop with demand.

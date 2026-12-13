@@ -18,9 +18,9 @@ alongside them, so an admin can still sign in when the provider is down.
 
 For each provider, register a **confidential** (server-side) application in that IdP with:
 
-- **Redirect URI** — `https://<your-duckhaven-host>/api/auth/oidc/<id>/callback`, where `<id>` is the short slug you
+- **Redirect URI**: `https://<your-duckhaven-host>/api/auth/oidc/<id>/callback`, where `<id>` is the short slug you
   give the provider in DuckHaven (for example `entra`, `okta` or `authentik`).
-- **Scopes** — `openid email profile` (plus a groups claim if you want [group-to-role mapping](#map-groups-to-roles)).
+- **Scopes**: `openid email profile` (plus a groups claim if you want [group-to-role mapping](#map-groups-to-roles)).
 - A **client ID** and **client secret**.
 
 Note each IdP's discovery document URL, which ends in `/.well-known/openid-configuration`.
@@ -68,18 +68,18 @@ the API container with the new settings.
 
 All speak standard OIDC, so only the discovery URL and the app-registration knobs differ:
 
-- **Microsoft Entra ID** — discovery is tenant-scoped:
+- **Microsoft Entra ID**: discovery is tenant-scoped:
   `https://login.microsoftonline.com/<tenant-id>/v2.0/.well-known/openid-configuration`. **Do not** add `groups` to
   `scopes` (not a valid Entra scope — sign-in fails with `invalid_scope`); Entra emits group claims from the app
   registration's **groupMembershipClaims** (for example *SecurityGroup*) and puts group **object IDs** (GUIDs) in the
   `groups` claim, so `group_role_map` keys are those GUIDs. Entra omits the `email` claim for some accounts — DuckHaven
   falls back to `preferred_username`.
-- **Authentik / Keycloak** — self-hosted; discovery is
+- **Authentik / Keycloak**: self-hosted; discovery is
   `https://<host>/application/o/<app>/.well-known/openid-configuration` (Authentik) or
   `https://<host>/realms/<realm>/.well-known/openid-configuration` (Keycloak). Add a groups mapper to the client so the
   `groups` claim is emitted.
-- **Okta** — discovery `https://<org>.okta.com/.well-known/openid-configuration` (or an auth-server-scoped variant).
-- **AWS Cognito** — discovery
+- **Okta**: discovery `https://<org>.okta.com/.well-known/openid-configuration` (or an auth-server-scoped variant).
+- **AWS Cognito**: discovery
   `https://cognito-idp.<region>.amazonaws.com/<user-pool-id>/.well-known/openid-configuration`. Cognito groups arrive
   in the `cognito:groups` claim — set that provider's `groups_claim` accordingly.
 
@@ -153,6 +153,6 @@ The API did not pick up the settings. Run `docker compose up -d` so the containe
 
 ## Related
 
-- [How access works](how-access-works.md#signing-in) — how sign-in methods combine.
-- [Connect LDAP / AD](connect-ldap.md) — the directory alternative.
-- [Offboarding & break-glass](offboarding.md) — removing access, and signing in when the provider is down.
+- [How access works](how-access-works.md#signing-in): how sign-in methods combine.
+- [Connect LDAP / AD](connect-ldap.md): the directory alternative.
+- [Offboarding & break-glass](offboarding.md): removing access, and signing in when the provider is down.

@@ -99,6 +99,6 @@ agent is reached at another address than it connects from, set `RESULT_ADVERTISE
 ## Related
 
 - [Add an agent](add-agent.md)
-- [Agent monitoring](agent-monitoring.md) — whether an agent is saturated.
+- [Agent monitoring](agent-monitoring.md): whether an agent is saturated.
 - [Troubleshoot queries](../querying/troubleshooting.md)
 - [Troubleshooting the deployment](../operations/troubleshooting.md)

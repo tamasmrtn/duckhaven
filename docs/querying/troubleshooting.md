@@ -223,7 +223,7 @@ disconnected, and the statement was refused (**409** `session_not_open`). The se
 
 ## Related
 
-- [Errors](../reference/errors.md) — every error code.
-- [Run queries](run-queries.md) — the worksheet and History.
+- [Errors](../reference/errors.md): every error code.
+- [Run queries](run-queries.md): the worksheet and History.
 - [Troubleshoot sign-in and access](../access/troubleshooting.md)
 - [Troubleshooting the deployment](../operations/troubleshooting.md)

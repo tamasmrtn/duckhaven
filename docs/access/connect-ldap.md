@@ -87,6 +87,6 @@ failed bind, so repeated lockouts point at people retrying a wrong password.
 
 ## Related
 
-- [How access works](how-access-works.md#signing-in) — how sign-in methods combine.
-- [Connect an IdP (SSO)](connect-idp.md) — the recommended primary path.
-- [Offboarding & break-glass](offboarding.md) — removing access, and signing in when the directory is down.
+- [How access works](how-access-works.md#signing-in): how sign-in methods combine.
+- [Connect an IdP (SSO)](connect-idp.md): the recommended primary path.
+- [Offboarding & break-glass](offboarding.md): removing access, and signing in when the directory is down.

@@ -250,7 +250,7 @@ with `session is closed`.
 
 ## Related
 
-- [SQL sessions](../querying/sql-sessions.md) — the concept.
-- [SQL support](sql-support.md) — the statements a session may run.
-- [Errors](errors.md) — `session_not_open`, `compute_starting`, `statement_not_allowed` and others.
-- [Configuration](configuration/queries.md#sql-sessions) — the settings named here.
+- [SQL sessions](../querying/sql-sessions.md): the concept.
+- [SQL support](sql-support.md): the statements a session may run.
+- [Errors](errors.md): `session_not_open`, `compute_starting`, `statement_not_allowed` and others.
+- [Configuration](configuration/queries.md#sql-sessions): the settings named here.

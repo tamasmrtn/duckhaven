@@ -246,11 +246,11 @@ Max 72 characters in the subject line. No trailing period.
 
 Branch prefixes:
 
-- `feat/` — new feature
-- `fix/` — bug fix
-- `chore/` — maintenance, deps, config
-- `docs/` — documentation only
-- `refactor/` — behavior-preserving restructure
-- `test/` — test additions or corrections
+- `feat/`: new feature
+- `fix/`: bug fix
+- `chore/`: maintenance, deps, config
+- `docs/`: documentation only
+- `refactor/`: behavior-preserving restructure
+- `test/`: test additions or corrections
 
 See [CLAUDE.md](https://github.com/tamasmrtn/duckhaven/blob/main/CLAUDE.md) for the full development guidelines.

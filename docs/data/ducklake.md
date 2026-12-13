@@ -243,7 +243,7 @@ Everything DuckHaven enforces, it enforces the same way for both kinds, because 
 
 ## Related
 
-- [Enable DuckLake](../deployment/ducklake.md) — turning it on, and what it needs from Postgres.
-- [Create a DuckLake catalog](create-a-ducklake-catalog.md) — the operator walkthrough.
-- [Catalogs](catalogs.md) — how a catalog of either kind binds to a workspace.
-- [Storage backends](storage-backends.md) — the orthogonal axis.
+- [Enable DuckLake](../deployment/ducklake.md): turning it on, and what it needs from Postgres.
+- [Create a DuckLake catalog](create-a-ducklake-catalog.md): the operator walkthrough.
+- [Catalogs](catalogs.md): how a catalog of either kind binds to a workspace.
+- [Storage backends](storage-backends.md): the orthogonal axis.

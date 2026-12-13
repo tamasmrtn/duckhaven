@@ -12,7 +12,7 @@ builds a `sales` model over `sales.analytics.orders` and `sales.analytics.custom
 ## Before you begin
 
 - **You need:** workspace `writer` to author definitions and `owner` to publish them, and at least `metadata` access
-  to every table the model binds — the same access reading that table's schema needs.
+  to every table the model binds, the same access that reading the table's schema needs.
 - **The tables.** `orders` is the table from the [Quickstart](../getting-started/quickstart.md). Create `customers`
   beside it, in a worksheet:
 
@@ -29,8 +29,8 @@ builds a `sales` model over `sales.analytics.orders` and `sales.analytics.custom
 
 ## 1. Create a model
 
-A model is one subject area. Keep it focused: accuracy falls off noticeably past about ten tables, and the fix is to
-split it rather than to grow it.
+A model is one subject area. Keep it focused: accuracy falls off noticeably past about ten tables, so split a model
+rather than grow it past that.
 
 === "Web app"
 
@@ -62,8 +62,8 @@ split it rather than to grow it.
     }
     ```
 
-The identifier is used in URLs and by the assistant. It can be renamed later without breaking anything — the model's
-identity is not its name.
+The identifier is used in URLs and by the assistant. It can be renamed later without breaking anything, because the
+model's identity is not its name.
 
 In the web app, the model's page has a **Dataset**, **Join**, **Dimension** and **Metric** button, each opening a form
 for one of the steps below. The steps show the REST request, which takes the same fields and can be scripted.
@@ -101,7 +101,7 @@ Each response is the dataset, with `validation_state` `unchecked` until you [val
 ```
 
 Declare `primary_key` on any dataset you intend to join *to*. Without it, that dataset cannot be the unique side of a
-relationship — a join without a key cannot promise one match per row.
+relationship, because a join without a key cannot promise one match per row.
 
 ## 3. Declare joins
 
@@ -185,7 +185,7 @@ The response is the metric, as a draft, with the calculation it compiles to in `
 
 Two fields do the most work here:
 
-- **`filter`** applies every single time this metric is computed. It is where "excluding refunds" belongs, so it can
+- **`filter`** applies every time this metric is computed. It is where "excluding refunds" belongs, so it can
   never be forgotten.
 - **`time_dimension`** decides which column a time filter uses. Without it, a question about "last month" may silently
   measure on the wrong date.
@@ -226,9 +226,9 @@ Most metrics are first written as SQL in a worksheet. Rather than retyping the c
 expression and choose **Save as metric…** from the worksheet toolbar.
 
 DuckHaven splits what it can prove: `SUM(amount) AS revenue` arrives as `agg: sum`, `expr: amount`, named `revenue`.
-Anything it cannot split faithfully — an arithmetic expression, two aggregates added together — arrives whole in the
-expression field with `sum` as a starting point, for you to correct. Both fields are on the form, so a wrong reading
-is visible before you save.
+Anything it cannot split faithfully, such as an arithmetic expression or two aggregates added together, arrives whole
+in the expression field with `sum` as a starting point, for you to correct. Both fields are on the form, so a wrong
+reading is visible before you save.
 
 You still choose the model and the dataset, because a worksheet cannot know which subject area a calculation belongs
 to. The metric is created as a **draft**, like any other.
@@ -253,7 +253,7 @@ In the web app, **Validate** does the same and lists whatever failed.
 ## 7. Check the SQL
 
 Open the model and look at the **Preview** under each metric. It shows the SQL that definition compiles to, generated
-by the same endpoint the assistant uses — so what you read is what will run.
+by the same endpoint the assistant uses, so it is the SQL that will run.
 
 Compile without executing at any time; `published_only=false` includes drafts:
 
@@ -297,8 +297,8 @@ window you asked for.
 
 ## 8. Publish
 
-Publishing takes two steps, both needing workspace **owner**: publish the model, then each metric the assistant should
-use. Publishing a model validates it first, and leaves its metrics as they are.
+Publishing takes two steps, both needing the workspace `owner` role: publish the model, then each metric the assistant
+should use. Publishing a model validates it first, and leaves its metrics as they are.
 
 ```bash
 curl -s -X POST "$DH/api/workspaces/analytics/semantic/models/sales/publish" \
@@ -393,14 +393,13 @@ Notes on importing:
 - A typo in one metric costs that metric, not the whole file. Anything unusable comes back in `skipped` with a reason.
 - Display settings that do not fit together, such as `format: percent` with a `currency`, are dropped together and
   reported as `invalid_presentation`. The metric itself still imports, as a plain number.
-- Imported models are **read-only in the UI**. A model has exactly one owner, so edit it at the source and import
+- Imported models are read-only in the UI. A model has exactly one owner, so edit it at the source and import
   again.
 - Imports arrive as drafts. Publishing the model stays a person's decision.
 
 ## Removing a definition
 
-Definitions are meant to be corrected, so removing one needs no more ceremony than adding it — workspace **writer**,
-and the table underneath is never touched:
+Removing a definition needs the same workspace `writer` role as adding one, and never touches the table underneath:
 
 ```bash
 curl -s -X DELETE "$DH/api/workspaces/analytics/semantic/models/sales/metrics/revenue" \
@@ -409,13 +408,12 @@ curl -s -X DELETE "$DH/api/workspaces/analytics/semantic/models/sales/metrics/re
 
 It returns `204` with no body.
 
-Two removals have consequences worth knowing before you make them.
+Two removals are refused while something depends on what they remove.
 
 **Deleting a dimension is refused while a metric is measured on it.** Rebind the metric to another time dimension, or
-remove it, and the delete succeeds. A metric whose time axis is merely *absent* looks exactly like one that never had
-an axis, and the compiler answers that kind using the dataset's default date. Clearing the binding would therefore
-start measuring revenue on a different date column — the same question, a different number, and no error anywhere.
-The metric is never deleted as a side effect either way.
+remove it, and the delete succeeds. With the binding cleared, the metric would look like one that never had a time
+axis, and the compiler would measure it on the dataset's default date: the same question would return a different
+number, with no error. The metric is never deleted as a side effect either way.
 
 **Deleting a dataset is refused while anything still binds it.** The 409, with the error code `dataset_in_use`, names
 every dimension, metric and relationship in the way, and lists them again in `details.dependents`: "'orders' still has

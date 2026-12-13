@@ -12,7 +12,7 @@ the ones DuckHaven [observes for itself](lineage.md).
 
 ## Before you begin
 
-- **You need:** the `target/manifest.json` your project writes, and a token with workspace `writer` access — see
+- **You need:** the `target/manifest.json` your project writes, and a token with workspace `writer` access; see
   [Service accounts](../access/service-accounts.md). Where a target table's catalog is attached `scoped`, the token
   also needs `writer` on that catalog.
 
@@ -41,8 +41,8 @@ Adding `--catalog-json target/catalog.json` also imports
 
 ### Without the CLI
 
-The endpoint takes the artifact as its body, so `curl` works too. The
-[two-file form](#column-level-lineage) goes under one object, which is the part worth getting right:
+The endpoint takes the artifact as its body, so `curl` works too. To send `catalog.json` as well, use the
+[two-file form](#column-level-lineage), which wraps both artifacts in one object. For the manifest alone:
 
 ```sh
 curl -fsS -X POST "$DH/api/workspaces/analytics/lineage/imports/dbt" \
@@ -58,12 +58,10 @@ Open any imported table in the catalog explorer and the Lineage tab shows the gr
 
 ### When to publish
 
-**Publish when the project changes, not when it runs.** The manifest describes the dependencies your *code* declares,
-so it changes when someone edits a model — not when a schedule fires. Re-posting an unchanged manifest is harmless but
-achieves nothing.
+Publish when the project changes, not each time it runs. The manifest describes the dependencies your *code*
+declares, so it changes when someone edits a model. Re-posting an unchanged manifest is harmless and changes nothing.
 
-The natural home is therefore the pipeline that deploys the project — a merge to your main branch — rather than the
-job that runs it:
+Publish from the pipeline that deploys the project, such as a merge to your main branch:
 
 ```yaml
 # CI, on merge. `dbt parse` needs no warehouse: it reads the project and
@@ -80,8 +78,8 @@ job that runs it:
     `--target`. Publishing a developer's local target into a shared workspace would add that developer's personal
     schema to everyone's graph.
 
-Keep publishing an explicit step rather than something a `dbt run` does implicitly. Lineage is a governance side
-effect: if the API is unreachable, that should fail a small visible CI step, not the pipeline that moves your data.
+Keep publishing as its own CI step, separate from `dbt run`, so that an unreachable API fails that small step and not
+the pipeline that moves your data.
 
 !!! tip "Credentials for CI"
     `dh` reads `DH_HOST`, `DH_TOKEN` and `DH_WORKSPACE` from the environment, so no config file is
@@ -104,7 +102,7 @@ is only the handle `source('crm', 'customers')` uses.
 | `invocation_id` | the import batch |
 
 **Models, seeds, snapshots and sources** become part of the graph. **Tests, analyses, operations, macros and metrics**
-do not — they produce no persistent dataset, so a model depending on a test says nothing about where its data came
+do not: they produce no persistent dataset, so a model depending on a test says nothing about where its data came
 from. Disabled resources are skipped.
 
 ### Sources outside DuckHaven
@@ -113,19 +111,19 @@ A dbt `source` whose `database` is not one of the workspace's catalogs is kept a
 that database name. This is the usual case for a source that lands in your warehouse from somewhere else: the graph
 keeps its roots instead of starting halfway through the pipeline.
 
-A *model* targeting an unknown catalog is treated differently — it is skipped and reported in `skipped`, because
-DuckHaven cannot be building a table in a catalog it does not attach. Usually this means the workspace is missing a
+A *model* targeting an unknown catalog is skipped instead, and reported in `skipped`, because DuckHaven cannot be
+building a table in a catalog it does not attach. Usually this means the workspace is missing a
 catalog attachment, or the project's `database` does not match the catalog's slug.
 
 ## Re-publishing
 
 Publishing is idempotent: posting the same manifest twice changes nothing except when each relationship was last
 seen. Posting a *changed* manifest removes the **dbt** edges missing from it, scoped to the models the payload actually
-mentions — so a manifest covering part of a project will not delete lineage for the rest of it.
+mentions, so a manifest covering part of a project does not delete lineage for the rest of it.
 
-Reconciliation never touches edges from another producer. Lineage DuckHaven derived itself always survives an import,
-which is what makes the two comparable: if dbt stops declaring a dependency that execution-derived lineage still shows,
-the graph keeps both and labels them, and that disagreement is usually worth a look.
+Reconciliation never touches edges from another producer, so lineage DuckHaven derived itself always survives an
+import. If dbt stops declaring a dependency that execution-derived lineage still shows, the graph keeps the
+execution-derived edge, labelled, so you can see where the two disagree.
 
 ## Retiring the integration
 
@@ -135,7 +133,7 @@ If you stop running dbt, remove its edges so the graph stops claiming relationsh
 dh lineage purge --provider dbt
 ```
 
-This requires workspace **owner**.
+This requires the workspace `owner` role.
 
 ## Column-level lineage
 
@@ -163,14 +161,11 @@ jq -n --slurpfile m target/manifest.json --slurpfile c target/catalog.json \
 
 The response has the same counts as for the manifest alone.
 
-Publishing the manifest on its own still works and still gives you table-level lineage; nothing about the existing
-request shape changed.
-
-**Why two artifacts.** dbt does not publish column-to-column derivation — `manifest.json` records column *definitions*,
-and column-level lineage is a hosted-platform feature rather than something in the artifacts. What dbt *does* publish is
-each model's `compiled_code`: the exact SQL it ran, with every `ref()` and `source()` already resolved. DuckHaven reads
-the columns out of that with the same analysis it applies to SQL it runs itself, which needs each upstream relation's
-column list — and that is what `catalog.json` carries.
+Column detail needs both files because dbt does not publish column-to-column derivation: `manifest.json` records column
+*definitions*, and dbt's own column-level lineage is a feature of its hosted platform, not of the artifacts. The
+manifest does carry each model's `compiled_code`, the exact SQL it ran with every `ref()` and `source()` resolved.
+DuckHaven reads the columns out of that SQL with the same analysis it applies to SQL it runs itself, which needs each
+upstream relation's column list, and `catalog.json` carries those.
 
 Two things follow from that:
 
@@ -179,9 +174,8 @@ Two things follow from that:
 - **Only compiled models get column detail.** A model dbt parsed but never compiled has no SQL to read. Its table-level
   edges are unaffected.
 
-Sources outside DuckHaven are a known gap: a model reading a database DuckHaven does not manage keeps its table-level
-edge, but the columns coming from it cannot be tied to an asset, so that edge reports column detail as unavailable
-rather than claiming nothing flows.
+For a model reading a database DuckHaven does not manage, the table-level edge stays, but the columns coming from that
+database cannot be tied to an asset, so the edge reports column detail as unavailable (not as "no columns flow").
 
 ## Check that it worked
 
@@ -232,10 +226,10 @@ The token's account is not a `writer` in the workspace, or lacks `writer` on a s
 
 - Very large projects: a single import is capped at 5,000 edges. Beyond that, use the generic
   `POST /api/workspaces/{workspace}/lineage/imports` endpoint and send edges in batches.
-- If your dbt project runs *against* DuckHaven through a [SQL session](../querying/sql-sessions.md), you will also get
-  execution-derived lineage for free — no import needed for the models that actually ran. Publishing the manifest is
-  still worth it: it covers models a given run did not build, and it is what makes "declared" and "observed"
-  comparable. The two agree most of the time; where they do not, both are shown.
+- If your dbt project runs *against* DuckHaven through a [SQL session](../querying/sql-sessions.md), you also get
+  execution-derived lineage for the models that ran, with no import. Publishing the manifest still adds the models a
+  given run did not build, and puts declared and observed lineage side by side. They usually agree; where they do not,
+  both are shown.
 
 ## Related
 

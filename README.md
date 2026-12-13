@@ -317,9 +317,9 @@ In progress:
   reverse waits on an upstream fix
   ([duckdb/ducklake#1278](https://github.com/duckdb/ducklake/issues/1278)).
 
-Also in progress: finishing the Polaris `storageConfigInfo` credential wiring
-(role ARN, tenant) so that external S3 and ADLS Gen 2 backends are ready for
-production outside the opt-in integration tests.
+Also in progress: broader testing of external S3 and ADLS Gen 2 backends. They
+pass their role ARN or tenant to Polaris, but their credential vending is tested
+only by opt-in integration tests against a real cloud account.
 
 See [docs/getting-started/how-duckhaven-works.md](docs/getting-started/how-duckhaven-works.md) for the
 architectural decisions.

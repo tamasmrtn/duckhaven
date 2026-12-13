@@ -2,14 +2,14 @@
 site_name = "DuckHaven"
 site_description = """\
   A self-hosted data lakehouse built on DuckDB, Apache Iceberg and Apache \
-  Polaris — collaborative worksheets, a governed catalog, elastic compute, \
+  Polaris: collaborative worksheets, a governed catalog, elastic compute, \
   column-level lineage, a semantic layer, scoped access grants, single sign-on, \
   and governed AI access, on your own infrastructure."""
 site_url = "https://tamasmrtn.github.io/duckhaven/"
 repo_url = "https://github.com/tamasmrtn/duckhaven"
 repo_name = "tamasmrtn/duckhaven"
 edit_uri = "edit/main/docs/"
-copyright = "Copyright &copy; DuckHaven Contributors — AGPLv3 License"
+copyright = "Copyright &copy; DuckHaven Contributors · AGPLv3 License"
 
 extra_css = ["stylesheets/extra.css"]
 

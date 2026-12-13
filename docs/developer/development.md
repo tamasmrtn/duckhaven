@@ -120,14 +120,14 @@ Chainguard's distroless Python, pinned by digest, in two stages: a builder
 `/app/.venv`, and a runtime stage (`latest`) that copies only that virtualenv.
 The API image adds a third stage that builds the SPA with `node:26-alpine`.
 
-The runtime image has **no shell, no package manager, and no apt/dpkg**, and
-runs as UID/GID `65532`. That is the whole hardening story now — as the
+The runtime image has no shell, no package manager, and no apt/dpkg, and
+runs as UID/GID `65532`. That is all the OS-level hardening it needs; as the
 Dockerfile puts it, "the unfixable OS-package CVEs the old purge-and-upgrade
-step chased don't exist here." An earlier iteration of these images was built
-on `python:3.14-slim` and spent a `RUN` layer dropping `pip` and purging
-`perl-base` to get the CVE count down; distroless removed the need for it.
+step chased don't exist here." Images built on `python:3.14-slim` needed a `RUN`
+layer that dropped `pip` and purged `perl-base` to get the CVE count down;
+distroless images do not.
 
-One consequence worth knowing before you try: you cannot `docker exec` a shell into a running container. See
+Because of this, you cannot `docker exec` a shell into a running container. See
 [Troubleshoot the deployment](../operations/troubleshooting.md#you-need-a-shell-inside-the-api-or-agent-container) for
 the `docker debug` route and the `-dev` tag.
 
@@ -151,7 +151,7 @@ Both builds must run from the repository root, because the Dockerfiles copy the
 shared workspace manifests. Note that `.dockerignore` is a separate list from
 `.gitignore`: a directory being gitignored does not keep it out of the build
 context. Large local-only directories such as `benchmarks/` and
-`deploy/terraform/` are excluded there explicitly — without those entries
+`deploy/terraform/` are excluded there explicitly. Without those entries
 BuildKit walks the whole tree and the build stalls before it runs a single step.
 If you add a large generated directory to the repository, add it to
 `.dockerignore` too.
@@ -160,7 +160,7 @@ If you add a large generated directory to the repository, add it to
 
 Distroless takes care of the operating-system layer, but every image still ships a full Python virtualenv,
 and most of what is in it are packages DuckHaven never names itself: they come in as dependencies of
-dependencies and appear only in `uv.lock`. Keeping those current is the part that needs machinery:
+dependencies and appear only in `uv.lock`. These keep them current:
 
 - **Dependabot security updates.** The repository's dependency graph reads `uv.lock`, so GitHub raises a
   Dependabot alert for any locked package with a published advisory, transitive ones included, and

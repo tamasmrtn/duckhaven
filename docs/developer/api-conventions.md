@@ -15,11 +15,11 @@ the API raises is missing from it.
 
 The API is mounted at `/api`. Every path below is relative to that mount.
 
-A collection is a **plural noun**; a member is that collection plus one identifier segment.
+A collection is a plural noun; a member is that collection plus one identifier segment.
 
 ### Scope-nesting and global addressing coexist
 
-This is deliberate, not drift. A resource with a server-generated globally unique id is
+Both forms are intended. A resource with a server-generated globally unique id is
 *created and listed* under its owning scope, and *read and mutated* at its global address:
 
 ```
@@ -28,7 +28,7 @@ GET  /queries/{query_id}                  # read by global id
 ```
 
 The scoped form is where authorization naturally lives and where a listing is meaningful.
-The global form avoids re-validating the scope on every read and keeps ids portable — an id
+The global form avoids re-validating the scope on every read and keeps ids portable: an id
 you were handed is enough to address the resource. This applies to queries, SQL sessions,
 catalogs, and catalog migrations.
 
@@ -41,20 +41,20 @@ transition that is neither a field write nor naturally idempotent:
 `/validate` · `/dismiss` · `/revoke-sessions` · `/refresh-stats` · `/recount` · `/scan` ·
 `/compile` · `/describe` · `/run` · `/accept` · `/login` · `/logout` · `/bootstrap`
 
-It is **not** permitted when a method or a field write already expresses the operation.
+It is not permitted when a method or a field write already expresses the operation.
 Attaching a catalog to a workspace is a membership write, so it is
-`PUT /workspaces/{workspace}/catalogs/{catalog}` — not `POST .../catalogs/attach`.
+`PUT /workspaces/{workspace}/catalogs/{catalog}`, not `POST .../catalogs/attach`.
 
 ### Single-field PATCH sub-resources
 
-A sub-resource that exists only to write one field (`/access-mode`) is permitted **only
-while the parent resource has no `PATCH` representation**. If the parent later gains one,
+A sub-resource that exists only to write one field (`/access-mode`) is permitted only
+while the parent resource has no `PATCH` representation. If the parent later gains one,
 the field moves into it and the sub-resource is deprecated.
 
 ### Literal segments beside id segments
 
-A literal path segment may sit beside a sibling id segment — `/admin/agents/metrics` next to
-`/admin/agents/{agent_id}` — **only when that id is a UUID**, so no literal value can ever
+A literal path segment may sit beside a sibling id segment (`/admin/agents/metrics` next to
+`/admin/agents/{agent_id}`) only when that id is a UUID, so no literal value can ever
 collide with a real identifier. With a slug or a name in that position, the literal is a
 routing hazard and is not allowed.
 
@@ -69,7 +69,7 @@ A resource people keep as a file in git has that file as the sub-resource `/sour
 reads it, `PUT` applies a file from git, and `DELETE` detaches the resource from git.
 Dashboards are the one such resource: `/workspaces/{workspace}/dashboards/{dashboard}/source`.
 
-Two things differ from the rest of the API, on purpose:
+Two things differ from the rest of the API:
 
 - **`PUT` takes the file itself as the body**, whatever its content type, and keeps its
   bytes. A JSON wrapper would re-encode it, losing its comments and the lines a diagnostic
@@ -81,8 +81,8 @@ Two things differ from the rest of the API, on purpose:
 
 ## Identifiers
 
-**The rule:** a path parameter is named for the **singular of the collection segment
-immediately preceding it**, and carries the `_id` suffix **if and only if** its value is a
+A path parameter is named for the singular of the collection segment
+immediately preceding it, and carries the `_id` suffix if and only if its value is a
 UUID.
 
 | Kind | Used for | Naming | Examples |
@@ -99,9 +99,9 @@ Two documented exceptions:
 - **`{provider}`** follows `/imports`, not `/providers`. The producer name *is* the
   identifier of the import set it asserted.
 - **`{catalog}` (slug, workspace-scoped) and `{catalog_id}` (UUID, global)** address the same
-  resource. That is scope-nesting and global addressing working as intended, above.
+  resource, through the scope-nesting and global addressing described above.
 
-`{workspace}` accepts a **slug or a UUID**. This is supported behaviour: a slug is what a
+`{workspace}` accepts a slug or a UUID: a slug is what a
 person types, a UUID is what a stored reference holds, and both resolve to the same
 workspace.
 
@@ -115,10 +115,10 @@ workspace.
 | `PATCH` | Partial update; absent fields are untouched |
 | `DELETE` | Remove |
 
-`PATCH` handlers must distinguish *absent* from *null* — use `model_fields_set` or
+`PATCH` handlers must distinguish *absent* from *null*: use `model_fields_set` or
 `model_dump(exclude_unset=True)`, never a bare `is None` check on a nullable field.
 
-`DELETE` returns `204` with no body, unless the operation is a **batch** whose result is a
+`DELETE` returns `204` with no body, unless the operation is a batch whose result is a
 count, in which case it returns `200` with a report.
 
 **Documented exceptions:**
@@ -138,13 +138,13 @@ count, in which case it returns `200` with a report.
 - `204` for empty success
 - `200` for everything else
 
-A `201` must leave the caller able to reach what was made: **return the created resource, or
-send a `Location` header.** Returning the resource is preferred and is what every creating
-endpoint here does — it saves the follow-up request a bare `Location` would cost. `Location`
+A `201` must leave the caller able to reach what was made: return the created resource, or
+send a `Location` header. Every creating endpoint here returns the resource, which is
+preferred because it saves the follow-up request a bare `Location` would cost. `Location`
 is added on top only where the resource's address cannot be derived from the request path:
 `POST /workspaces/{workspace}/sql/sessions` creates a session that is then operated at
-`/sql/sessions/{session_id}`, so it says so. RFC 9110 makes `Location` a SHOULD, and a
-header naming the wrong URL is worse than no header.
+`/sql/sessions/{session_id}`, so it says so. RFC 9110 makes `Location` a SHOULD, so it is
+left off wherever it could name the wrong URL.
 
 Three cases that look like creation but are not:
 
@@ -153,13 +153,13 @@ Three cases that look like creation but are not:
 - A **pure function** (`compile`, `validate`) is `200`.
 - A **stream** is `200`, with its media type declared.
 
-**Every status a handler can actually return must be declared in the schema**, including
+Every status a handler can actually return must be declared in the schema, including
 conditional ones. A handler that sets `response.status_code` at runtime must list that code
 alongside the decorator's.
 
 ## Pagination
 
-**Unbounded collections** — those that grow with usage — return:
+Unbounded collections, those that grow with usage, return:
 
 ```json
 { "items": [], "cursor": null, "has_more": false }
@@ -169,10 +169,10 @@ and accept `cursor` and `limit`. Cursors are opaque and keyset-based, not offset
 collections are written to continuously, and an offset page would duplicate and skip rows
 under load.
 
-A cursor names the **last row of the page**, and the predicate reads that row's sort values
-back from the database. It deliberately does not carry the values themselves: doing so means
+A cursor names the last row of the page, and the predicate reads that row's sort values
+back from the database. It does not carry the values themselves: doing so means
 comparing a value bound from the client against one stored in the table, and the two can
-disagree on precision — which shows up as a page that silently returns nothing.
+disagree on precision, which shows up as a page that silently returns nothing.
 
 If the row a cursor names has since been deleted the cursor cannot be resolved, and the
 endpoint answers `422 stale_cursor` rather than an empty page: a page that silently drops the
@@ -180,10 +180,10 @@ rest of a collection is indistinguishable from reaching the end of it.
 
 The sort must end in the row id, or the order is not total and a row can be served twice or
 not at all. Each term carries its own direction (`column.asc()` / `column.desc()`), because an
-ordering like "most severe first, then newest" mixes them — collapsing that to one direction
+ordering like "most severe first, then newest" mixes them. Collapsing that to one direction
 for the whole sort silently reverses a key.
 
-**Bounded collections** — bounded by deployment topology or by an already-bounded parent —
+Bounded collections, bounded by deployment topology or by an already-bounded parent,
 return a bare array and are exempt. The exemption list is exhaustive:
 
 `/workspaces` · `/workspaces/{workspace}/members` · `/catalogs` ·
@@ -203,20 +203,20 @@ Two endpoints are exempt for a different reason, and both say so at the route:
   `after`, the last sequence number the client saw, and is polled forward. The collection
   envelope's cursor goes null on the last page, which would lose exactly the position the
   client polls from.
-- **A list the server already holds entire is not worth paging.**
+- **A list the server receives whole is not paged.**
   `/workspaces/{workspace}/catalogs/{catalog}/schemas/{schema}/tables` and
   `/workspaces/{workspace}/catalogs/{catalog}/schemas/{schema}/tables/{table}/snapshots` are
   proxied from Iceberg REST, which the Polaris client calls without a page token, so the whole
-  identifier list arrives in one response regardless. Paging them would be a fiction until that
+  identifier list arrives in one response regardless. Paging them would save nothing until that
   client supports page tokens.
 
-**`RowsPageOut` is not a collection envelope.** It describes tabular query output — `rows`,
-`columns`, `column_schema`, `cursor`, `total` — and is deliberately a different type from a
+**`RowsPageOut` is not a collection envelope.** It describes tabular query output (`rows`,
+`columns`, `column_schema`, `cursor`, `total`) and is a different type from a
 resource collection. Do not reshape it to match.
 
 **Search returns a report, not a page**: `{"items": [...], "has_more": …}` plus any
-diagnostics, with no cursor. Search is truncated by `limit`, not walked — a cursor that never
-advances would be a lie, and `has_more` is what tells a caller to narrow the query instead.
+diagnostics, with no cursor. Search is truncated by `limit`, not walked: a cursor that never
+advances would mislead the caller, and `has_more` tells a caller to narrow the query instead.
 
 **The workspace metadata report is a tree, not a page**: `GET /workspaces/{workspace}/metadata` returns one
 `{"catalogs": [...]}` object with schemas and tables nested inside. It is bounded by what the workspace attaches and
@@ -240,11 +240,11 @@ offering these concepts uses these names and types:
 | Sort | `sort`, `dir` | enum; `dir` is `asc` or `desc` |
 | Page | `cursor`, `limit` | opaque string, int |
 
-`status` is **always** a repeated string with **no default**. A default filter belongs in
-the client, not the contract — a caller who omits the parameter should get everything, not a
+`status` is always a repeated string with no default. A default filter belongs in
+the client, not the contract: a caller who omits the parameter should get everything, not a
 subset they did not ask for.
 
-`q` is **required** where the endpoint is a search.
+`q` is required where the endpoint is a search.
 
 Filtering and sorting happen server-side over the whole result set, before the page is cut.
 A client that sorted the page it was handed would be sorting a hundred rows out of
@@ -287,23 +287,21 @@ a plain string detail becomes a `message` with an `error` code derived from the 
 
 Prefer raising a specific code over relying on the derived one.
 
-The envelope covers **every** error, including ones no route declares: a 405 from
+The envelope covers every error, including ones no route declares: a 405 from
 a wrong method, and an uncaught exception, both come back in it. An unhandled
 exception is logged with its traceback and reported as `internal_error` with a
-fixed message — a crash is exactly when a caller most needs a parseable body, and
-exactly when it must not be handed a stack trace.
+fixed message, so a caller gets a parseable body and never a stack trace.
 
 !!! info "Why not RFC 9457?"
     [Problem Details](https://www.rfc-editor.org/rfc/rfc9457) was evaluated and not adopted.
     Its `application/problem+json` media type trips content-type sniffing in several client
     generators, none of its field names match what consumers already read, and it earns its
     keep mainly through a maintained type-URI registry that DuckHaven has no consumer for.
-    The deciding factor is what clients can consume without special-casing.
 
 ## OpenAPI metadata
 
 1. Every operation sets an explicit `operation_id`: `snake_case`, `verb_subject`, globally
-   unique, and **stable across releases** — it becomes a method name in generated clients.
+   unique, and stable across releases, because it becomes a method name in generated clients.
 2. Every operation has a `summary` (imperative fragment, 60 characters or fewer) and a
    `description` (the handler docstring).
 3. Every operation declares the errors it can return. By construction, the minimum is:
@@ -316,7 +314,7 @@ exactly when it must not be handed a stack trace.
    class names, so a tag covering five unrelated resources produces an unusable class.
 5. A deprecated operation carries `deprecated: true` and names its replacement in the
    description.
-6. **Authentication is described once, as a security scheme — never as per-call
+6. **Authentication is described once, as a security scheme, never as per-call
    parameters.** The schema declares `cookieAuth` and `bearerAuth` under
    `components.securitySchemes`, and every authenticated operation references one. The
    `session` cookie and `Authorization` header are `include_in_schema=False`, so a generated
@@ -326,7 +324,7 @@ exactly when it must not be handed a stack trace.
 ## Versioning
 
 `api_version`, returned by `GET /api/version` and set as `API_VERSION` in `api/src/api/routers/health.py`, is a single
-integer. Bump it **only** when a change breaks the contract on the wire: a changed URL, request body, response body, or
+integer. Bump it only when a change breaks the contract on the wire: a changed URL, request body, response body, or
 status code. Schema-level changes do not bump it: renaming a path *template* parameter, adding a declared response,
 splitting a tag, or setting an `operation_id` leaves every request byte-identical. Bumping for those would make the
 integer meaningless.

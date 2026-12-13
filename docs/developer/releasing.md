@@ -1,7 +1,7 @@
 # Releasing DuckHaven
 
-A release is cut by pushing a `vX.Y.Z` git tag. There is no version file to bump
-— the tag is the source of truth. Pushing the tag triggers two workflows that
+A release is cut by pushing a `vX.Y.Z` git tag. There is no version file to bump:
+the tag is the source of truth. Pushing the tag triggers two workflows that
 publish the artifacts:
 
 - [`.github/workflows/release.yml`](https://github.com/tamasmrtn/duckhaven/blob/main/.github/workflows/release.yml)
@@ -24,7 +24,7 @@ mark breaking changes, so when `api_version` changes, add a section to the top o
 Release by hand that names the new version and links
 [API versions](../reference/api-versions.md).
 
-A tag containing a `-` (e.g. `v1.3.0-rc.1`) is published as a **prerelease**.
+A tag containing a `-` (for example, `v1.3.0-rc.1`) is published as a prerelease.
 
 ## Before you tag
 

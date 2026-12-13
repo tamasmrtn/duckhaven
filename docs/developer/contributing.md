@@ -80,7 +80,7 @@ however the change was produced:
 
 ## Tests are required
 
-Every feature or fix ships with tests — frontend (Vitest + React Testing Library + MSW), API (pytest), or agent
+Every feature or fix ships with tests: frontend (Vitest + React Testing Library + MSW), API (pytest), or agent
 (pytest). See [Testing](testing.md). Before opening a PR, make sure the suite and hooks pass:
 
 ```bash
@@ -108,7 +108,7 @@ Markdown:
 - `overrides/main.html` injects Schema.org JSON-LD (a site-wide `WebSite` entity and a
   `SoftwareApplication` entity on the homepage).
 - `docs/robots.txt` allows AI answer/search bots, disallows AI training crawlers, and points
-  to the sitemap. The directives are advisory — only well-behaved crawlers honor them.
+  to the sitemap. The directives are advisory: only well-behaved crawlers honor them.
 - `docs/llms.txt` is the index of pages for LLM crawlers. It is generated, together with the assistant's page index,
   by `make docs-index`; pre-commit and CI fail when it is stale. It links each page's Markdown copy.
 - The built-in `llmstxt` plugin writes that Markdown copy at `<page>/index.md`, links it from the page with
@@ -119,4 +119,4 @@ Markdown:
 
 ## Releases
 
-Maintainers cut releases by pushing a Git tag — see [Releasing](releasing.md).
+Maintainers cut releases by pushing a Git tag; see [Releasing](releasing.md).

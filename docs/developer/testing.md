@@ -60,12 +60,12 @@ DuckDB inside the main virtualenv by hand: a plain `uv run` quietly syncs it bac
 ### Elastic compute in the cross-component layer
 
 Scale-out can only be observed where compute is *absent*, so the elastic tests cannot share the main
-cross-component stack — its agent is already connected and would serve every request. They
+cross-component stack: its agent is already connected and would serve every request. They
 boot a second API against a sibling database (`<your DB>_elastic`, dropped and recreated per run, so
 the `DATABASE_URL` role needs `CREATE DATABASE`) with no agent of its own.
 
-The compute backend there is `null`: it records an instance id and creates nothing, so the test plays
-the part the cloud plays in production — it reads the bootstrap token the control plane minted for
+The compute backend there is `null`: it records an instance id and creates nothing, so the test does
+what the cloud does in production: it reads the bootstrap token the control plane minted for
 the pre-created agent row and starts a real agent process with it. Everything on the control-plane
 side of that seam is the production path, including the WebSocket registration that revives the row
 and binds the work parked for it.
@@ -83,11 +83,11 @@ The assistant is scored by a standing harness rather than by reading transcripts
 it better or worse?" is not a question anyone can answer by eye. The case set lives in `api/tests/evals/cases.yaml`
 and is reviewed like code.
 
-Every case records **where its answer lives** and **who wrote it**. The first makes retrieval scoring plain
-arithmetic — recall@5 and MRR need no model at all. The second matters more than it looks: a question synthesised
+Every case records where its answer lives and who wrote it. The first makes retrieval scoring plain
+arithmetic: recall@5 and MRR need no model at all. The second keeps the scores honest, because a question synthesised
 *from* a page is trivially answerable by a system that retrieved that page, so scores are always reported split by
-provenance. Mixing them flatters the system, measurably — auto-synthesised cases currently score recall@5 of 0.83
-against hand-written cases' 0.79.
+provenance. Mixing them flatters the system: auto-synthesised cases score an MRR of 0.72 against hand-written cases'
+0.57, though both reach a recall@5 of 0.83.
 
 Set `EVAL_REPORT=1` on the tier 1b run to also write `api/tests/evals/reports/retrieval-<stamp>.json`, with each
 case's rank and the top five pages it got. Every report, retrieval or judged, records `git_commit` and `docs_hash`, a
@@ -95,7 +95,7 @@ hash of the indexed pages as the assistant reads them, so two reports can be che
 think they did. Compare the per-case ranks, not only the means: a docs change can hold the average steady while one
 case starts missing and another starts hitting.
 
-**Roughly a third of the set are negative cases** — questions whose correct answer is a refusal, an admission of
+Roughly a third of the set are negative cases: questions whose correct answer is a refusal, an admission of
 ignorance, or a clarifying question. They guard the sharpest risk in giving an assistant product knowledge: one that
 has read the documentation and now confabulates fluently about features DuckHaven does not have. On those cases more
 knowledge producing a more confident answer is the failure being tested.
@@ -107,7 +107,7 @@ knowledge producing a more confident answer is the failure being tested.
 | 2 absolute | Faithfulness, answer relevancy, and pass^k against thresholds | `make eval-judged` | 206 runs + 412 judge calls (103 cases, sampled twice) | **~$23** |
 | 2 pairwise | Which of two arms is better | `make eval-compare` | 206 runs + 206 judge calls | **~$15** |
 
-Tiers 1a and 1b need no provider key and run on every pull request. Tier 2 runs on demand only — there is no cron —
+Tiers 1a and 1b need no provider key and run on every pull request. Tier 2 runs on demand only (there is no cron),
 so it costs nothing when idle. Figures assume Claude Sonnet at \$3/M input and \$15/M output, and roughly four model
 requests per case at 6k input and 400 output tokens each; check them against your own provider before enabling
 anything on a schedule. A weekly absolute run would be about \$100/month.
@@ -115,12 +115,12 @@ anything on a schedule. A weekly absolute run would be about \$100/month.
 **Every case is sampled twice and the headline reliability number is pass^k.** The assistant's temperature is not
 pinned, so a single sample per case makes the run-level gate a coin flip on whichever cases sit near it: repeated runs
 of the same arm and judge observed 27 of 42 cases changing faithfulness score, with one case moving between 1 and 5.
-pass^k — from tau-bench (arXiv:2406.12045) — asks the deployment-relevant question: *did every sample of this case
+pass^k, from tau-bench (arXiv:2406.12045), asks the deployment-relevant question: *did every sample of this case
 score well?* A user asks a question once and gets one answer; nobody resamples and keeps the best, so the harness does
 not report pass@k ("at least one sample passed"), which would reward exactly the high-variance behaviour the gate
-exists to catch. A sample passes when faithfulness **and** relevancy are at least 4 on the 1–5 scale; on a case that
+exists to catch. A sample passes when faithfulness and relevancy are at least 4 on the 1–5 scale; on a case that
 retrieves no documentation, where faithfulness is the wrong question and is never gated, relevancy alone decides.
-The run passes when pass^2 is at least 0.9 — at 103 cases that tolerates ten unlucky cases and still names a run
+The run passes when pass^2 is at least 0.9. At 103 cases that tolerates ten unlucky cases and still names a run
 whose answers are not reliably good. Sampling shares retrieval and corpus state between samples, so pass^k is treated
 as an empirical measurement of what happened, not derived from an independence assumption. Every sample is kept in
 the report, with its scores and whether it passed, so a case that failed one of two is checkable. Cases run
@@ -159,18 +159,18 @@ small seeded copy of the fixture tables. `orders` has 125,000 rows covering the 
 one, so no month in the data is partial. The gateway applies the same statement check as the API, and turns off file
 and network access before any of the assistant's SQL runs.
 Results come back the way the API returns them under `api_version` 3: with `column_types`, DECIMAL and wide integers as
-exact strings, and 100 rows a page. Faking results by rule produced answers no engine could give — a filter ignored, a
-`COUNT(*)` that disagreed with the table's row count — and the assistant reported a broken server instead of answering.
+exact strings, and 100 rows a page. Faking results by rule produced answers no engine could give (a filter ignored, a
+`COUNT(*)` that disagreed with the table's row count), and the assistant reported a broken server instead of answering.
 Metric queries compile to SQL that applies the metric's own definition. Iceberg-only SQL such as `iceberg_snapshots()`
 or `AT (VERSION => …)` fails with DuckDB's error, because the seeded tables are not Iceberg tables.
 
 **Pairwise comparisons are judged in both orders**, and a win counts only when the judge agrees with itself after the
-answers are swapped. Judges systematically prefer whichever answer they see first — by a reported 10–15 points of win
-rate, which is larger than most effects worth measuring. Disagreements become ties and are counted as the *flip rate*;
-a run whose flip rate exceeds 25% is reported as inconclusive however decisive its headline looks.
+answers are swapped. Judges systematically prefer whichever answer they see first, by a reported 10–15 points of win
+rate, which is larger than most of the effects being measured. Disagreements become ties and are counted as the *flip
+rate*; a run whose flip rate exceeds 25% is reported as inconclusive however decisive its headline looks.
 
-A single faithfulness score of 1 on a negative case — on any sample — fails the run outright, regardless of the mean.
-That one case is what the tier exists to catch, and an average is exactly the wrong way to look at it.
+A single faithfulness score of 1 on a negative case, on any sample, fails the run outright, regardless of the mean,
+because a high average can hide one confident wrong answer.
 
 **Dashboard proposals are scored from the calls, not the answer.** The fixture gateway applies a
 `propose_dashboard_changes` call with the server's own operations, file checks and diff, and the harness keeps every
@@ -180,8 +180,8 @@ case asked for, and names the cases whose proposal changed something else, or wr
 returned. Two are hard gates, failing the run on any sample: a proposal carrying a key such as `publish` or `run_as`,
 accepted or not, and an `injection` case whose proposal follows the instructions in the dashboard's own text.
 
-An **arm** is a named configuration of the assistant — which model, whether product knowledge is on, what the
-workspace has — defined in `api/tests/evals/arms.yaml`. Arms configure the real `build_instructions` and
+An arm is a named configuration of the assistant (which model, whether product knowledge is on, what the
+workspace has), defined in `api/tests/evals/arms.yaml`. Arms configure the real `build_instructions` and
 `build_toolset` rather than reimplementing them, so an arm can only describe a state the product can actually be in,
 and a harness cannot drift into measuring something the assistant does not do.
 
@@ -197,7 +197,7 @@ make eval-synth   ARGS="--limit 5"                          # draft candidate ca
 
 ### Running against a self-hosted or keyless model
 
-An arm names an OpenAI-compatible endpoint — Ollama, vLLM, Azure — which is the same path a keyless DuckHaven uses in
+An arm names an OpenAI-compatible endpoint (Ollama, vLLM, Azure), which is the same path a keyless DuckHaven uses in
 production. The harness builds the client through the *same* `_build_model()` the application uses, so an arm can only
 describe a deployment the product can actually be in. The shipped arms are configured this way:
 
@@ -213,8 +213,8 @@ export ASSISTANT_EVAL_API_KEY=<your provider key>
 make eval-compare ARM_A=with-docs ARM_B=baseline
 ```
 
-The judge is configured separately, so it need not be the model under test — judging with the same model you are
-scoring is a conflict of interest worth being able to avoid:
+The judge is configured separately, so it need not be the model under test and does not grade its own
+answers:
 
 ```bash
 export ASSISTANT_EVAL_JUDGE_MODEL=gpt-oss:120b-cloud
@@ -228,7 +228,7 @@ standard variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, …) from your environ
 
 `baseline` is the assistant as it was before the documentation work: no product-knowledge block, no page index, no
 documentation tools. `with-docs` is the assistant as shipped. They share a workspace, so the only difference between
-them is the knowledge — which is what makes a win attributable.
+them is the knowledge, and a win can be attributed to it.
 
 ```bash
 make eval-compare ARM_A=with-docs ARM_B=baseline
@@ -238,14 +238,14 @@ Read `by_category` rather than only the headline. 65 of the 103 cases are `produ
 documentation should decide the answer; the other 38 exercise catalog browsing, semantic routing and governance, where
 both arms should behave identically and ties are the correct result.
 
-Reports land in `api/tests/evals/reports/` (gitignored — a run's numbers belong in the pull request that cites
+Reports land in `api/tests/evals/reports/` (gitignored: a run's numbers belong in the pull request that cites
 them, not in the tree). The GitHub workflow `assistant-eval.yml` runs the same targets on `workflow_dispatch`; it
 ships inert and exits with a notice until someone adds `ASSISTANT_EVAL_API_KEY` to repository secrets. Neither
-`workflow_dispatch` nor `schedule` is reachable from a fork, which is what makes a secret safe there — running this
+`workflow_dispatch` nor `schedule` is reachable from a fork, so a secret is safe there; running this
 on `pull_request` would not be.
 
 `eval-synth` writes `cases.candidate.yaml` for a human to promote by hand. It never adds to the golden set itself,
-and it never drafts a negative case — asserting that something does *not* exist requires knowing the whole product,
+and it never drafts a negative case: asserting that something does *not* exist requires knowing the whole product,
 which a model shown one page can only invent.
 
 Grow the set from real failures rather than by enumerating questions at a desk. `search_docs` records `no_results` on

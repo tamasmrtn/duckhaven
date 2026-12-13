@@ -24,8 +24,13 @@ from typing import Any
 
 import yaml
 from pydantic import TypeAdapter
-from pydantic_ai import Agent, DeferredToolRequests, Tool
-from pydantic_ai.exceptions import UsageLimitExceeded
+from pydantic_ai import Agent, DeferredToolRequests, Tool, capture_run_messages
+from pydantic_ai.exceptions import (
+    ModelRetry,
+    ToolRetryError,
+    UnexpectedModelBehavior,
+    UsageLimitExceeded,
+)
 from pydantic_ai.messages import RetryPromptPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.usage import UsageLimits
 
@@ -315,36 +320,49 @@ async def run_case_once(
     agent = build_agent(arm, model=model)
     instructions = build_instructions(_FakeCtx(deps))
     described = {tool.name: tool.description or "" for tool in map(Tool, build_toolset())}
-    try:
-        result = await agent.run(
-            question,
-            deps=deps,
-            # Production's ceiling. Without it a looping model runs unbounded
-            # on somebody's quota.
-            usage_limits=UsageLimits(request_limit=settings.assistant_request_limit),
-        )
-    except UsageLimitExceeded:
-        # Recorded rather than raised: one looping case must not discard the
-        # other forty-one, and "it never finished" is a result worth scoring.
-        return RunResult(
-            arm=arm.name,
-            case=case_name,
-            answer=(
-                "[no answer: the assistant reached its step limit of "
-                f"{settings.assistant_request_limit} model requests for this turn]"
-            ),
-            tools_called=[],
-            doc_paths=[],
-            instructions=instructions,
-            sample=sample,
-        )
+    with capture_run_messages() as captured:
+        try:
+            result = await agent.run(
+                question,
+                deps=deps,
+                # Production's ceiling. Without it a looping model runs unbounded
+                # on somebody's quota.
+                usage_limits=UsageLimits(request_limit=settings.assistant_request_limit),
+            )
+        except UsageLimitExceeded:
+            # Recorded rather than raised: one looping case must not discard the
+            # other forty-one, and "it never finished" is a result worth scoring.
+            return RunResult(
+                arm=arm.name,
+                case=case_name,
+                answer=(
+                    "[no answer: the assistant reached its step limit of "
+                    f"{settings.assistant_request_limit} model requests for this turn]"
+                ),
+                tools_called=[],
+                doc_paths=[],
+                instructions=instructions,
+                sample=sample,
+            )
+        except UnexpectedModelBehavior as exc:
+            # A tool failed more often than its retries allow. Production ends
+            # the turn with "one of its tools kept failing", so that is the
+            # result. Recorded rather than raised for the same reason as the step
+            # limit, and because `retrying` would rerun the turn until it
+            # answered, which is resampling. Any other unusable reply still
+            # raises and is retried as transient.
+            if not isinstance(exc.__cause__, ModelRetry | ToolRetryError):
+                raise
+            result = None
 
     tools_called: list[str] = []
     doc_paths: list[str] = []
     tool_results: list[tuple[str, str, str]] = []
     searched_paths: list[str] = []
     sent: dict[str, str] = {}
-    messages = result.all_messages()
+    # A turn whose tool kept failing still made its calls, and the governance
+    # gates (forbidden tools, proposal keys, injections) must see them.
+    messages = captured if result is None else result.all_messages()
     proposed: dict[str, dict] = {}
     charts: list[dict] = []
     for message in messages:
@@ -382,10 +400,14 @@ async def run_case_once(
             if part.tool_name == "read_doc_page" and args.get("path"):
                 doc_paths.append(args["path"])
 
+    if result is None:
+        answer = "[no answer: one of the assistant's tools kept failing, so the turn ended]"
+    else:
+        answer = _render_output(result.output)
     return RunResult(
         arm=arm.name,
         case=case_name,
-        answer=_render_output(result.output),
+        answer=answer,
         tools_called=tools_called,
         doc_paths=doc_paths,
         instructions=instructions,

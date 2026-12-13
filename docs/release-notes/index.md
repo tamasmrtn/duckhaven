@@ -1,6 +1,6 @@
 # Release notes
 
-DuckHaven releases are cut by pushing a `vX.Y.Z` Git tag — the tag is the source of truth (there is no version file).
+DuckHaven releases are cut by pushing a `vX.Y.Z` Git tag; the tag is the source of truth (there is no version file).
 
 ## Where to find them
 
@@ -18,5 +18,5 @@ API's contract are listed in [API versions](../reference/api-versions.md).
 
 ## Consuming a release
 
-Pin a release with `DUCKHAVEN_IMAGE_TAG` in your `.env` — see [Updating](../deployment/updating.md). For the full
+Pin a release with `DUCKHAVEN_IMAGE_TAG` in your `.env`; see [Updating](../deployment/updating.md). For the full
 release process, see [Releasing](../developer/releasing.md).

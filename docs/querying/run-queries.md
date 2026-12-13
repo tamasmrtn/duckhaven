@@ -23,7 +23,7 @@ its own agent, catalog and last result.
    closed, last edited first, and the workspace's [saved queries](saved-queries.md).
 3. Double-click a tab to rename it.
 
-The status beside **Run** reads *Saving…*, *Saved*, or *Offline — retrying*; an edit made offline is sent when the
+The status beside **Run** reads "Saving…", "Saved", or "Offline — retrying"; an edit made offline is sent when the
 connection returns. Closing a tab keeps the worksheet, except a blank, unnamed one, which is discarded. Worksheets are
 private; to share SQL, [save it as a saved query](saved-queries.md).
 

@@ -1,17 +1,15 @@
 # Codebase map
 
 Where everything lives and where to make a change. Written to be read in one
-sitting by a new contributor — or a coding agent — before touching the code.
+sitting by a new contributor, or a coding agent, before touching the code.
 
 It describes *stable structure*, not progress: for what the system is and why,
-see [Architecture](../getting-started/how-duckhaven-works.md); for roadmap and milestone
+see [How DuckHaven works](../getting-started/how-duckhaven-works.md); for roadmap and milestone
 status see the [README](https://github.com/tamasmrtn/duckhaven#roadmap) and the
 issue tracker. Invariant references below (I1, I2, …) are numbered as in
 [Architectural invariants](architecture.md#architectural-invariants).
 
----
-
-## 1. Repository Structure
+## 1. Repository structure
 
 DuckHaven is a polyglot monorepo: a `uv` Python workspace (`api`, `agent`,
 `shared`) plus an npm React app (`web`).
@@ -34,40 +32,37 @@ declare `duckhaven-shared = { workspace = true }`. The dependency direction
 is strict: **`api` and `agent` depend on `shared`; nothing depends on `api`
 or `agent`** (Invariant I6).
 
----
+## 2. Code map
 
-## 2. Code Map
+For each package: what it is for, how its internals are organized, and the
+files to open first.
 
-This is the navigation core. For each package: what it is for, how its
-internals are organized, and the files to open first.
-
-### 2.1 `shared/` — `duckhaven_shared` (the contract)
+### 2.1 `shared/`: `duckhaven_shared` (the contract)
 
 **Purpose.** The single source of truth for the control-plane ↔ agent wire
-format. Tiny by design (only depends on `pydantic`).
+format. It depends only on `pydantic`.
 
 | Module | Defines |
 |---|---|
-| `protocol.py` | `FrameType` (string enum) and `Frame` (`{type, payload}`) — every message on the control WebSocket |
-| `schemas.py` | `AgentCapabilities` — the document an agent advertises (DuckDB version, loaded extensions, memory ceiling, cores, host) |
+| `protocol.py` | `FrameType` (string enum) and `Frame` (`{type, payload}`), every message on the control WebSocket |
+| `schemas.py` | `AgentCapabilities`: the document an agent advertises (DuckDB version, loaded extensions, memory ceiling, cores, host) |
 
 `FrameType` values: `auth`, `auth_ok`, `dispatch_query`, `query_progress`,
 `query_done`, `cancel_query`, `heartbeat`, `agent_status`, `metrics_sample`,
 `set_concurrency`, and the SQL-session frames `open_session`, `session_opened`,
-`exec_statement`, `close_session`, `session_closed`. **Adding or changing a
-frame means editing this package** — both sides pick it up by import, which is
-how the contract stays in sync (Invariant I5).
+`exec_statement`, `close_session`, `session_closed`. Adding or changing a
+frame means editing this package; both sides pick it up by import, which keeps
+the contract in sync (Invariant I5).
 
-### 2.2 `api/` — `duckhaven-api` (control plane)
+### 2.2 `api/`: `duckhaven-api` (control plane)
 
 **Purpose.** Everything the browser talks to, plus the agent-facing
 WebSocket. A FastAPI app backed by async SQLAlchemy + Postgres.
 
-**App composition** (`src/api/main.py`) — important to understand the URL
-surface:
+**App composition** (`src/api/main.py`) defines the URL surface:
 
 - An **outer** ASGI app mounts three things:
-   - the **agent WebSocket** at `/agents/connect` (root level — agents dial here),
+   - the **agent WebSocket** at `/agents/connect` (root level, where agents dial),
    - the **REST API** sub-app under **`/api`** (shares an origin with the SPA),
    - the **built SPA** as static files at `/` (only present in the image; a
      catch-all serves `index.html` so client-side routes deep-link).
@@ -105,11 +100,11 @@ surface:
 | `services/auth.py` | bcrypt password hashing/verification and session-cookie handling. | `routers/auth.py`, `routers/setup.py` |
 | `services/grants.py` | Scoped-access grant resolution: walks the `table → schema → catalog` hierarchy (inherits downward, including future tables), additive/no-deny, effective tier capped at the workspace role. Extracts referenced objects from SQL via `sqlglot`. | `routers/schemas.py` (browsing filter/404), `services/query.py::dispatch_query` (per-table enforcement), `routers/grants.py` (admin API) |
 | `services/assistant/` | The governed AI data assistant (package, not a single module). Thin tools that are authenticated loopback calls to DuckHaven's own REST API (`httpx` + `ASGITransport`) so authorization never leaves the normal API boundary; wraps them in a governance/audit capability; mints an ephemeral per-turn PAT as the assistant's identity; persists conversation state to Postgres; runs turns via Pydantic AI with human-in-the-loop write approval. `charts.py` draws a chat chart from a query's stored rows with the dashboard drawing code, and `grounding.py` lists an answer's numbers that no tool returned. | `routers/assistant.py`, the loopback REST API, Pydantic AI, `services/grants.py`/`sql_guard.py` (via the loopback), `services/dashboards/spec.py`/`run.py` (pure: validating and drawing a widget) |
-| `services/mcp/` | The Model Context Protocol server mounted at `/mcp` (package). Reuses the assistant's loopback `Gateway`, but authenticated as the *caller*: an ASGI middleware validates the presented access token by asking the REST API `GET /me` over the loopback, then hands the authenticated client to the tools on the ASGI scope (not a `ContextVar` — the SDK dispatches handlers into a task group started at boot). Read-only unless `MCP_ALLOW_WRITES`. Also re-exposes the assistant's `knowledge/` documentation tools, gated on the same `ASSISTANT_DOCS_ENABLED` switch. Dashboard tools, resources and prompts read, check and preview files, and save drafts unless `MCP_ALLOW_DASHBOARD_DRAFTS` is off (the dashboards router limits drafts saved over MCP, recognised by the loopback's `User-Agent`); the authoring guide and the cut to fit an agent's context are in `dashboards.py`. | `main.py` (the `/mcp` route), `services/assistant/gateway.py`, `services/assistant/charts.py`, `services/assistant/knowledge/`, `services/dashboards/loader.py`, `services/sql_guard.py`, the `mcp` SDK |
+| `services/mcp/` | The Model Context Protocol server mounted at `/mcp` (package). Reuses the assistant's loopback `Gateway`, but authenticated as the *caller*: an ASGI middleware validates the presented access token by asking the REST API `GET /me` over the loopback, then hands the authenticated client to the tools on the ASGI scope (not a `ContextVar`, because the SDK dispatches handlers into a task group started at boot). Read-only unless `MCP_ALLOW_WRITES`. Also re-exposes the assistant's `knowledge/` documentation tools, gated on the same `ASSISTANT_DOCS_ENABLED` switch. Dashboard tools, resources and prompts read, check and preview files, and save drafts unless `MCP_ALLOW_DASHBOARD_DRAFTS` is off (the dashboards router limits drafts saved over MCP, recognised by the loopback's `User-Agent`); the authoring guide and the cut to fit an agent's context are in `dashboards.py`. | `main.py` (the `/mcp` route), `services/assistant/gateway.py`, `services/assistant/charts.py`, `services/assistant/knowledge/`, `services/dashboards/loader.py`, `services/sql_guard.py`, the `mcp` SDK |
 | `services/dashboards/` | Dashboards as code (package): `spec.py` (the file format as strict Pydantic models), `loader.py` (strict YAML with line-mapped diagnostics), `resolve.py` (parameters into widget queries, pure), `chart_spec.py` (a library-neutral chart description), `store.py` (canonical form, hashes, refs, names, what an apply from git changes, and `assert_writable`, the guard every write path calls), `validate.py` (the publish-time check against the semantic layer), `impact.py` (the published dashboards a semantic change would break, from `dashboard_refs`; the semantic routes' `breaking_dashboards` gate), `run.py` (a view: plan, shared queries, submit as the viewer, batches per agent, the event stream), `proposals.py` (the operations an assistant proposal applies to a file, pure). | `routers/dashboards.py`, `routers/semantic.py` (the impact gate), `services/semantic/`, `services/grants.py`, `services/query_submit.py` |
 | `services/migration/` | The catalog storage-backend migration engine (package): a `pending → copying → verifying → cutover → completed` state machine run by a leader-elected background loop (Postgres advisory lock). Provisions a shadow Polaris catalog at the target backend, copies/rewrites Iceberg files, verifies snapshot counts, then atomically re-points the catalog row at cutover; all progress is checkpointed so a crash resumes from the last completed table. | `routers/catalogs.py`, Polaris, the storage backends |
 
-### 2.3 `agent/` — `duckhaven-agent` (compute)
+### 2.3 `agent/`: `duckhaven-agent` (compute)
 
 **Purpose.** Embed a DuckDB engine, execute dispatched queries, and serve
 result files. An agent is a single Python process running three concurrent
@@ -141,18 +136,18 @@ tasks (`src/agent/main.py` gathers them):
 |---|---|
 | `executor/admission.py` | `Admission`: memory-budget admission control with a FIFO queue. The cgroup-aware budget (`effective_memory_bytes() × (1 − headroom)`) is split into a weighted slot ladder (profiles in `duckhaven_shared.concurrency`); a new query takes the largest free slot, the rest queue. In the default `auto` profile it instead admits a per-query *requested* reservation (sized from the estimate) clamped to `[floor, ceiling×budget]`. Enforces the invariant `Σ running memory_limit ≤ budget` so the agent never OOM-kills. Exposes live running/queued counts and the active profile, switchable at runtime via the `set_concurrency` frame. |
 | `executor/plan.py` | Shared DuckDB plan/profile tree-walker: one recursive walker, two extractors. `parse_explain` reads estimated cardinality from `EXPLAIN (FORMAT json)` (pre-execution); `parse_profile` reads actual per-operator metrics + a query-level summary from the JSON profile (post-execution). Consumed by both the estimator and the profiler. |
-| `executor/estimator.py` | `estimate_memory_bytes`: runs `EXPLAIN` on the attached connection and approximates peak memory as `Σ` over blocking operators (joins, group-bys, sorts) of `estimated_cardinality × row_width × safety`; `bucket_for` snaps it to a T-shirt bucket of the budget. Best-effort — returns `None` (caller uses the fallback bucket) on any failure. |
+| `executor/estimator.py` | `estimate_memory_bytes`: runs `EXPLAIN` on the attached connection and approximates peak memory as `Σ` over blocking operators (joins, group-bys, sorts) of `estimated_cardinality × row_width × safety`; `bucket_for` snaps it to a T-shirt bucket of the budget. Best-effort: returns `None` (caller uses the fallback bucket) on any failure. |
 | `executor/runner.py` | `run_query_sync`: the synchronous DuckDB path. Sets `memory_limit`/`threads` to the slice the admission manager granted, loads `iceberg` (+ `httpfs`/`azure` for cloud), creates a connection-scoped `iceberg` OAuth2 `SECRET` from agent config and `ATTACH`es the workspace's Polaris catalog (warehouse = workspace slug; `vended_credentials` for every backend, since all are object storage), then `COPY (sql) TO '<uuid>.parquet'`. Around execution it enables DuckDB JSON profiling and normalizes the result into `stats["profile"]` (best-effort; the `auto` path reuses the connection it ran `EXPLAIN` on). When the dispatch carries `stats_for`, it also returns the target table's `COUNT(*)` for the catalog sidecar. |
 | `executor/supervisor.py` | `run_query`: runs `run_query_sync` on a thread executor with a wall-clock timeout. Uses DuckDB's thread-safe `conn.interrupt()` (via `loop.call_later` and on cancel) to actually stop a running query. |
 
 `config.py` holds the operator timeout ceiling (`max_timeout_s`, per-query
-requests clamp to it), the admission knobs (`max_concurrency_profile` — default
-`auto` — `memory_headroom_fraction`, `max_queue_depth`, `queued_timeout_s`), the
+requests clamp to it), the admission knobs (`max_concurrency_profile`, default
+`auto`; `memory_headroom_fraction`, `max_queue_depth`, `queued_timeout_s`), the
 estimator knobs (`estimate_safety_multiplier`, `estimate_floor_bytes`,
 `estimate_ceiling_fraction`, `explain_timeout_s`, `estimate_fallback_bucket`),
 and the profiling kill-switch (`profiling_enabled`, default on).
 
-### 2.4 `web/` — the React SPA
+### 2.4 `web/`: the React SPA
 
 **Purpose.** The worksheet UI and admin console. React 19 + Vite, TanStack
 Router/Query/Table, Monaco editor, Radix + shadcn/ui + Tailwind.
@@ -180,14 +175,14 @@ The worksheet (`src/features/worksheet/`) is split by concern:
 |---|---|
 | `WorksheetPage.tsx` | Layout and wiring only. |
 | `state/useWorksheets.ts` | The open tabs: bootstrap from the API (uploading legacy browser-only tabs once), active tab, open/close/rename, autosave wiring, conflicts. |
-| `state/worksheetSync.ts` | The autosave engine — a plain class, no React: debounce, one save in flight per worksheet, conflict pause, backoff. |
+| `state/worksheetSync.ts` | The autosave engine, a plain class with no React: debounce, one save in flight per worksheet, conflict pause, backoff. |
 | `state/resolveAgent.ts` | Pure agent choice for a worksheet; never an agent a run cannot reach. |
 | `state/useWorksheetRuntime.ts` | Per-tab results, progress and dispatch errors. |
 | `useRunWorksheet.ts` | Statement splitting and sequential dispatch, writing only to the worksheet that ran. |
 | `openInWorksheet.ts` | Opens SQL from elsewhere (catalog actions, saved queries, ⌘K) as a worksheet, focusing a linked one. |
 | `sidebar/` | The Worksheets \| Catalog rail and the worksheet browser. |
 
-### 2.5 `deploy/` & `scripts/`
+### 2.5 `deploy/` and `scripts/`
 
 `deploy/docker-compose.yml` defines the all-in-one stack:
 `postgres` → `polaris-bootstrap` (one-shot schema + root principal) →
@@ -200,9 +195,7 @@ one-shot creates the warehouse bucket. Remote agents can still be deployed
 per host against the same control plane. `scripts/` holds operator helpers
 (`pg-backup.sh`, `assistant-mine-feedback.py`, `wait-for-stack.sh`).
 
----
-
-## 3. Data Model
+## 3. Data model
 
 DuckHaven splits its state across two stores, and the split is itself an
 invariant (I3): **DuckHaven's own entities live in Postgres; catalog
@@ -389,7 +382,7 @@ Notes that matter for changes:
   (a bearer-token Personal Access Token, hashed with SHA-256 for O(1)
   lookup-by-hash, operator-chosen expiry), agent `agent_bootstrap`
   (single-use), and agent `agent_session` (long-lived).
-- **`workspace_catalogs.access_mode`** is `open` (today's default — the
+- **`workspace_catalogs.access_mode`** is `open` (the default: the
   workspace role applies uniformly) or `scoped` (per-principal
   `catalog_grants` narrow access below the workspace role; see
   [Permissions](../access/how-access-works.md)).
@@ -439,7 +432,7 @@ Notes that matter for changes:
   commits, and the grants view is replaced whole. Cursors live in `_state.cursors`,
   written in the same transaction as the rows they cover.
 - **`sql_sessions` is the state-of-record for the [SQL session layer](../querying/sql-sessions.md)**
-  (I9) — the agent's held connection is ephemeral socket state. A row pins one
+  (I9); the agent's held connection is ephemeral socket state. A row pins one
   `agent_id` (every statement routes there), records the requesting `user_id` for
   per-statement authorization, the scoped `staging_uri`, and the timestamps the
   idle-reaper uses. Session statements are ordinary `queries` rows tagged with
@@ -447,7 +440,7 @@ Notes that matter for changes:
 - **Catalogs are decoupled (M:N).** `catalogs` is a first-class entity (own
   Polaris catalog + storage backend); `workspace_catalogs` binds catalogs to
   workspaces many-to-many, with exactly one `is_default` per workspace. Storage
-  is catalog-scoped — a backend cannot be deleted while any catalog references it.
+  is catalog-scoped: a backend cannot be deleted while any catalog references it.
 - **`table_metadata` is the catalog sidecar**: keyed by `catalog_id` (the table's
   true home; a shared catalog has one ownership/stats row). It holds what Polaris
   does not track: `owner_id`, `last_write_*`, and agent-computed
@@ -472,11 +465,11 @@ are created **fully DuckHaven-owned**:
 `ensure_catalog_access` grants the service principal the full catalog-management
 set (`CATALOG_MANAGE_CONTENT` + `CATALOG_MANAGE_METADATA` + `CATALOG_MANAGE_ACCESS`),
 and `create_catalog` enables `polaris.config.drop-with-purge.enabled` so `DROP`
-reclaims data files — without the content grant Polaris returns 403 on table data
+reclaims data files. Without the content grant Polaris returns 403 on table data
 access. REST-created tables record a `table_metadata` owner sidecar at create time;
 tables created via SQL DDL get one lazily (stats on sample). A table's **Iceberg
 snapshot history** (the catalog History tab) is read **live** off the
-`loadTable` metadata via `list_snapshots` — never persisted to Postgres — and a
+`loadTable` metadata via `list_snapshots`, never persisted to Postgres, and a
 "query at this snapshot" worksheet pins the read with DuckDB's `AT (VERSION => …)`
 / `AT (TIMESTAMP => …)` time-travel clause (there is no `BEFORE`; the UI says
 "as of"). The agent's DuckDB
@@ -485,15 +478,15 @@ sets the working catalog with `USE <catalog>.<schema>`
 vends short-lived, scoped storage credentials to DuckDB on attach via access
 delegation (`ACCESS_DELEGATION_MODE 'vended_credentials'`).
 
-**Storage policy — object storage only (one bundled).** Every workspace
-catalog is backed by **S3-compatible object storage**; there is no Polaris FILE
+**Storage policy: object storage only (one bundled).** Every workspace
+catalog is backed by S3-compatible object storage; there is no Polaris FILE
 storage. This is forced by DuckHaven's control-plane/compute-split topology:
-DuckDB can only read **and write** Iceberg tables through the REST catalog when
+DuckDB can only read and write Iceberg tables through the REST catalog when
 storage is S3-compatible, because Polaris must vend scoped credentials the
 remote agent uses. FILE storage cannot support writes across the
 Polaris-container / remote-agent boundary (Polaris creates table directories as
 its container user; the agent gets permission denied), so it was removed. The
-compose stack therefore **bundles an S3-compatible store** (RustFS), and the
+compose stack therefore bundles an S3-compatible store (RustFS), and the
 `object_store` backend kind is physically backed by a bucket in it: its catalogs
 use `storageType = S3` pointed at that store (with the catalog's vended `endpoint` set to
 an externally-reachable URL the agent can reach, and an internal endpoint for
@@ -501,9 +494,7 @@ Polaris itself). Per-catalog isolation comes from a `/{polaris_name}` prefix und
 the shared bucket, so catalogs sharing a backend never collide. The
 `s3`/`adls_gen2` kinds remain operator-owned external object stores.
 
----
-
-## 4. Common Change Scenarios
+## 4. Common change scenarios
 
 A quick "if you want to do X, start here" index for contributors and agents.
 
@@ -522,25 +513,23 @@ A quick "if you want to do X, start here" index for contributors and agents.
 | Change scoped-access grant resolution or enforcement | `api/.../services/grants.py` | `routers/schemas.py` (browsing), `services/query.py::dispatch_query` (SQL), `routers/grants.py` (admin API), tests under `api/tests/unit/` |
 | Change the agent handshake/auth | `api/.../routers/agents_ws.py` + `api/.../routers/admin/agents.py` | `agent/.../control/channel.py`, `agent/.../auth.py` |
 
-Per project convention, **every change ships with tests** (pytest for
+Per project convention, every change ships with tests (pytest for
 `api`/`agent`, Vitest + RTL + MSW for `web`) and passes
 `make test && pre-commit run --all-files`.
 
----
+## 5. Known technical debt
 
-## 5. Known Technical Debt
-
-Honest, stable-enough caveats. The live, itemized list lives in the issue
+Caveats stable enough to list here. The live, itemized list lives in the issue
 tracker and the [README roadmap](https://github.com/tamasmrtn/duckhaven#roadmap); this section names
 the *categories* a contributor should be aware of.
 
-- **External cloud-backend storage config.** The `s3`/`adls_gen2` kinds
-  (operator-owned external object stores) still need their Polaris
-  `storageConfigInfo` credential wiring (role ARN / tenant) completed in
-  `services/workspace.polaris_storage`. Their write paths are validated behind
-  opt-in/env-gated integration tests. The bundled `object_store` path
-  is fully wired (see §7).
-- **`duckdb-iceberg` DDL coverage.** `DROP` now purges (catalogs enable
+- **External cloud-backend storage is tested only on demand.** The `s3`/`adls_gen2` kinds
+  (operator-owned external object stores) pass their role ARN or tenant to Polaris
+  through `services/workspace.polaris_storage`, but MinIO has no STS and Azurite
+  no Entra, so their credential vending and write paths are validated only by
+  opt-in, env-gated integration tests. The bundled `object_store` path is covered
+  by the regular integration tests.
+- **`duckdb-iceberg` DDL coverage.** `DROP` purges (catalogs enable
   drop-with-purge and grant full ownership), but the breadth of `CREATE`/`ALTER`
   support against the Polaris REST catalog is bounded by the DuckDB `iceberg`
   extension version on the agent. The UI Alter flow generates SQL run through the
@@ -548,8 +537,8 @@ the *categories* a contributor should be aware of.
   no-op.
 - **Control-plane HA is opt-in.** The default deploy is single-node (Postgres +
   Polaris + API on one host) for simplicity, and that is what most installs run.
-  A highly-available topology — HA Postgres plus multiple API replicas behind a
-  load balancer — is now supported via a separate compose file; see
+  A highly-available topology (HA Postgres plus multiple API replicas behind a
+  load balancer) is supported through a separate compose file; see
   [High availability](../deployment/high-availability.md). It is not the default,
   so a single-node install carries the usual single-box failure domain until you
   opt in.
@@ -559,5 +548,3 @@ the *categories* a contributor should be aware of.
 - **Progress reporting is coarse.** `query_progress` frames are persisted to
   `queries.progress`, but the UI surfaces a binary running/done rather than
   streaming progress.
-
----

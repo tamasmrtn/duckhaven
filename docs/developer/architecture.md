@@ -1,11 +1,11 @@
 # Architecture for contributors
 
 How DuckHaven's pieces fit together in the code, and the invariants a change must respect. The user-facing version of
-the same system — what runs where and what it means for you — is
+the same system (what runs where and what it means for you) is
 [How DuckHaven works](../getting-started/how-duckhaven-works.md); the repository layout and where to make a change are
 in the [Codebase map](codebase-map.md).
 
-## Data Flow & Runtime Behavior
+## Data flow and runtime behavior
 
 ### Query lifecycle (the primary flow)
 
@@ -47,7 +47,7 @@ Key properties:
   not connected, the request fails fast (`503`).
 - **The reservation is sized before execution** (default `auto` profile). The
   agent runs `EXPLAIN` on the attached connection, estimates peak memory, and
-  acquires a proportional reservation (queueing if the budget is full) — then
+  acquires a proportional reservation (queueing if the budget is full), then
   reuses that same connection to execute and read the profile.
 - **The execution profile is captured after the run.** The agent normalizes
   DuckDB's JSON profile (query summary + operator tree) and returns it on the
@@ -69,11 +69,11 @@ Key properties:
 [Query execution](../querying/query-execution.md#admission-control-and-concurrency) describes what admission does.
 These are the reasons behind it:
 
-- **The plan estimate is pessimistic on purpose, and measurement corrects it.** It assumes every blocking operator holds
-  its full estimated row count at once. On TPC-H at scale factor 10 that was five to eleven times what queries used:
-  one reserved 9.8 GB to peak at 875 MB. The estimate picks the bucket and the bucket decides how many queries fit, so
-  the overshoot costs everyone else concurrency. Sizing the next run of a shape from its observed peak is what SQL
-  Server calls *memory grant feedback*.
+- **The plan estimate is pessimistic, and measurement corrects it.** It assumes every blocking operator holds its full
+  estimated row count at once. On TPC-H at scale factor 10 that was five to eleven times what queries used: one reserved
+  9.8 GB to peak at 875 MB. The estimate picks the bucket and the bucket decides how many queries fit, so the overshoot
+  costs everyone else concurrency. The next run of a shape is sized from its observed peak, a technique SQL Server
+  calls *memory grant feedback*.
 - **A spilled query remembers its grant, not its peak.** Its peak only shows the grant was too small. Remembering the
   grant, plus the margin, is the only way a remembered size grows.
 - **Only the first statement on a connection is measured.** DuckDB reports peak memory as a high-water mark for the
@@ -129,18 +129,18 @@ The bootstrap token is exchanged exactly once for a long-lived
 `agent_session` token. That session token is what the control plane later
 presents as a Bearer credential when reading result rows.
 
-## External Integrations
+## External integrations
 
 | Integration | Role | Boundary in code |
 |---|---|---|
-| **DuckDB** | The query engine — present *only* on agents. Also used by the control plane as a pure SQL parser. | `agent/.../executor/`, `api/.../services/sql_guard.py` |
+| **DuckDB** | The query engine, present only on agents. Also used by the control plane as a pure SQL parser. | `agent/.../executor/`, `api/.../services/sql_guard.py` |
 | **Apache Polaris** | Iceberg REST catalog: metadata authority + vendor of short-lived storage credentials (via access delegation). | `api/.../services/polaris.py` |
 | **Storage backends** | Where Iceberg tables physically live (all object storage): `object_store` (the bundled store, `httpfs`), S3 (`httpfs`), ADLS Gen 2 (`azure`). One per catalog. | `agent/.../executor/runner.py` (Iceberg attach), `StorageBackend` model |
 | **Postgres** | State-of-record for DuckHaven entities + the Polaris metastore. | `api/.../db/`, `models/` |
 | **AI model providers (opt-in)** | Backs the AI data assistant: OpenAI, Anthropic, or Mistral SDKs via Pydantic AI, plus any OpenAI-compatible `base_url` (Ollama, vLLM, Azure OpenAI). Config-driven, disabled by default. | `api/.../services/assistant/agent.py` |
 | **Tailscale (operational)** | Recommended private network providing the transport-layer security perimeter. Not a code dependency. | deployment only |
 
-## Deployment Architecture
+## Deployment architecture
 
 **All-in-one Docker Compose stack** (`deploy/docker-compose.yml`). The seven
 services that make up the core stack:
@@ -155,14 +155,14 @@ api                    duckhaven-api    (publishes :8000, serves SPA + REST + ag
 agent                  duckhaven-agent  (bundled compute; dials the API WS)
 ```
 
-The same file also ships an observability trio — `otel-collector`, `tempo` and
-`grafana` — covered in [Distributed tracing](../operations/tracing.md).
+The same file also ships `otel-collector`, `tempo` and `grafana` for
+observability, covered in [Distributed tracing](../operations/tracing.md).
 
 Two one-shots run before the services that need them. `polaris-bootstrap`
 provisions the Polaris schema, realm and principal; the admin tool ships as its
 own image. Polaris 1.8.0+ expects `polaris_schema` to exist, so the service
 creates it through `QUARKUS_DATASOURCE_JDBC_NEW_CONNECTION_SQL`.
-`objectstore-bootstrap` creates the warehouse bucket — the store writes
+`objectstore-bootstrap` creates the warehouse bucket. The store writes
 through an erasure backend, so a bucket has to be created over the S3 API rather
 than by making a directory. Both must exit 0 before `polaris` starts; the admin
 tool's exit code reaches Compose unchanged, and a re-run against an existing
@@ -174,11 +174,11 @@ API seeds the agent bootstrap token on startup; Postgres creates the dedicated
 by remote agents (the URL Polaris vends to DuckDB), so it is published and
 configured via `S3_ENDPOINT` (default `http://objectstore:9000` for the bundled
 agent). `api` is published directly on `:8000` over the private
-network — there is no edge TLS terminator by default; transport security comes
+network. There is no edge TLS terminator by default; transport security comes
 from the tunnel. Images are built for `linux/amd64,linux/arm64` and published to
 `ghcr.io/tamasmrtn/duckhaven-{api,agent}`.
 
-**Additional agents — one process per host**, deployed separately against the
+Additional agents run as one process per host, deployed separately against the
 same control plane. An agent needs only the control-plane WebSocket URL and a
 bootstrap token. It writes results and mounts under `/var/duckhaven-agent/`.
 
@@ -189,27 +189,26 @@ bootstrap token. It writes results and mounts under `/var/duckhaven-agent/`.
   mounts/                        # operator-configured NAS/FS mounts
 ```
 
-## Architectural Invariants
+## Architectural invariants
 
-Most of the design comes down to a handful of ideas. The control plane
-orchestrates and agents execute. Apache Polaris owns catalog structure,
+The control plane orchestrates and agents execute. Apache Polaris owns catalog structure,
 while DuckHaven's own entities live in Postgres. Storage credentials are
 short-lived, the wire contract lives in one package, and authorization
 happens before a query ever leaves the API.
 
-These are the rules that keep the design coherent. **A change that violates
-one of these is almost certainly wrong** — if you believe you need to, raise
-it explicitly rather than working around it.
+A change that breaks one of these invariants is very likely wrong. If you
+think you need to break one, raise it in the issue or pull request instead of
+working around it.
 
-- **I1 — The control plane never executes user SQL.** `api/` may construct a
+- **I1: The control plane never executes user SQL.** `api/` may construct a
   DuckDB object only to parse (`sql_guard`) and to decode a result Parquet
   file into JSON rows (`services/query.py`, a fixed `read_parquet` over bytes
   fetched from the agent). It must never `ATTACH` storage, load extensions, or
   `.execute()` user SQL. All user-query execution happens on agents. The
   scoped-grant object check (`services/grants.py`) statically extracts the
-  table names a query references with `sqlglot`, a pure-Python parser — it
+  table names a query references with `sqlglot`, a pure-Python parser; it
   opens no DuckDB connection and executes nothing.
-- **I2 — Agents initiate the control connection; the control plane does
+- **I2: Agents initiate the control connection; the control plane does
   not.** The control plane holds no static agent inventory and never dials an
   agent's control channel. Its only outbound reach to an agent is the HTTP
   result read (the API fetches the result Parquet and decodes it to JSON).
@@ -217,35 +216,35 @@ it explicitly rather than working around it.
   dependency (creating/terminating the *container* that runs an agent), which is
   not an I2 violation: the provisioned agent still dials home, and the control
   plane never opens the agent's control channel.
-- **I3 — The catalog's metastore owns catalog metadata; DuckHaven's own schema
+- **I3: The catalog's metastore owns catalog metadata; DuckHaven's own schema
   owns DuckHaven entities.** Never persist catalog *structure* (schemas, tables,
   columns) into DuckHaven's schema or treat it as a catalog cache. The metastore
   is Polaris for an `iceberg_polaris` catalog and the `ducklake` database for a
-  [`ducklake`](../data/ducklake.md) one — still not a cache: those tables belong to the
+  [`ducklake`](../data/ducklake.md) one. That is not a cache either: those tables belong to the
   DuckLake spec, in a database Alembic never touches. Postgres may hold
-  a supplementary `table_metadata` sidecar — ownership, last-write provenance,
-  and row/size stats that Polaris does not track — keyed by `catalog_id` + the
+  a supplementary `table_metadata` sidecar (ownership, last-write provenance,
+  and row/size stats that Polaris does not track), keyed by `catalog_id` + the
   Polaris schema/table name. The `catalog_grants` ACL is the same shape: rows
-  keyed by `catalog_id` + schema/table *name*, an access-control list — not a
+  keyed by `catalog_id` + schema/table *name*. It is an access-control list, not a
   cache of catalog structure.
-- **I4 — One catalog, one storage backend at a time.** Storage is catalog-scoped:
+- **I4: One catalog, one storage backend at a time.** Storage is catalog-scoped:
   each catalog binds to a single backend, chosen at creation and changed only
   through a managed [storage migration](../data/catalogs.md#storage-migration) (copy +
   path-rewrite + atomic cutover). Every table's `storage_location` derives from
   its catalog backend's `root_uri`. A workspace reaches storage through the
   catalogs it attaches (M:N).
-- **I5 — The control↔agent wire format lives only in `shared/`.** Both
+- **I5: The control↔agent wire format lives only in `shared/`.** Both
   `api/` and `agent/` import `duckhaven_shared`. Never define a frame type or
   payload shape independently on one side.
-- **I6 — Dependency direction is one-way:** `api → shared` and
+- **I6: Dependency direction is one-way:** `api → shared` and
   `agent → shared`. `shared` depends on neither; `api` and `agent` never
   import each other.
-- **I7 — Storage credentials are connection-scoped and never written to agent
-  disk.** Vended per catalog on `ATTACH` as a DuckDB `SECRET` — by Polaris for an
+- **I7: Storage credentials are connection-scoped and never written to agent
+  disk.** Vended per catalog on `ATTACH` as a DuckDB `SECRET`: by Polaris for an
   Iceberg catalog, by the control plane for a [DuckLake](../data/ducklake.md) one, which
-  has no vendor. *Short-lived* is **deliberately relaxed** for DuckLake:
-  see [why](../deployment/ducklake.md#why-the-isolation-matters).
-- **I8 — Data + catalog DDL reach an agent; sandbox escapes do not.**
+  has no vendor. A DuckLake credential is a per-catalog login, not a
+  short-lived one; see [why](../deployment/ducklake.md#why-the-isolation-matters).
+- **I8: Data + catalog DDL reach an agent; sandbox escapes do not.**
   `sql_guard` allows, by DuckDB statement type, `SELECT` (so `DESCRIBE`/`SHOW`),
   `INSERT`/`UPDATE`/`DELETE` (so `TRUNCATE`)/`MERGE` and `CREATE`/`ALTER`/`DROP`,
   run on the agent, and rejects anything that could break out of the
@@ -255,20 +254,20 @@ it explicitly rather than working around it.
   touching DuckLake's `__ducklake_metadata_*` catalog. Only a single `SELECT` is
   materialized
   to Parquet; other statements run directly and return no result grid. Structured
-  catalog DDL (create/drop schema, create/drop table) is **also** exposed as REST
+  catalog DDL (create/drop schema, create/drop table) is also exposed as REST
   endpoints driving the catalog UI; ALTER from the UI is generated as SQL and run
   through the query path. The opt-in [SQL session layer](../querying/sql-sessions.md) relaxes
-  this allowlist to a **capability-scoped per-statement policy** (admitting a safe
+  this allowlist to a capability-scoped per-statement policy (admitting a safe
   `SET` subset, `COPY` to the session's staging prefix, and `ATTACH` of the managed
-  catalog) — still enforced at the API, per statement, never on the agent.
-- **I9 — Postgres is the only state-of-record.** No second source of truth
+  catalog), still enforced at the API, per statement, never on the agent.
+- **I9: Postgres is the only state-of-record.** No second source of truth
   (no Redis, no in-memory queue surviving a restart). The in-memory agent
   registry is an ephemeral index of live sockets, not state.
-- **I10 — Authorization happens at the API boundary** via
+- **I10: Authorization happens at the API boundary** via
   `assert_workspace_member` before any dispatch. Polaris grants are
   defense-in-depth, not the primary gate. When a catalog attachment is in
   `access_mode="scoped"`, `services/grants.py` extends this same boundary with
-  catalog/schema/table grants — enforced DuckHaven-side, still never delegated
+  catalog/schema/table grants, enforced DuckHaven-side and never delegated
   to Polaris.
 
 ## Related

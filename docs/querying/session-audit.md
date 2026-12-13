@@ -59,11 +59,11 @@ statement to open its [profile](query-profiles.md).
 
 | Shown as | What happened |
 |---|---|
-| closed by client | The client closed it. A healthy `dbt run` ends this way |
-| reaped — idle | No statement for the idle timeout: the client crashed, was killed or forgot to close. Look into it if it is routine |
-| reaped — max lifetime | The session outlived the maximum lifetime. Expected for long jobs; if a normal build hits it, raise `SQL_SESSION_MAX_LIFETIME_S` |
-| agent disconnected | The agent dropped; everything in flight failed. Look at the agent, not the client |
-| open timed out, failed to open | The session never became usable. The session's **Error** has the detail |
+| **closed by client** | The client closed it. A healthy `dbt run` ends this way |
+| **reaped — idle** | No statement for the idle timeout: the client crashed, was killed or forgot to close. Look into it if it is routine |
+| **reaped — max lifetime** | The session outlived the maximum lifetime. Expected for long jobs; if a normal build hits it, raise `SQL_SESSION_MAX_LIFETIME_S` |
+| **agent disconnected** | The agent dropped; everything in flight failed. Look at the agent, not the client |
+| **open timed out**, **failed to open** | The session never became usable. The session's **Error** has the detail |
 | compute did not start in time, no compute became available | [Elastic compute](../compute/elastic-compute.md) did not start an agent in time, or at all |
 | reaped by agent | The agent expired a session the API had lost track of |
 

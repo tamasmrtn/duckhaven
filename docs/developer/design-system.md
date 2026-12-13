@@ -1,19 +1,11 @@
-# DuckHaven — UI Design
+# UI design
 
 The visual language, information architecture and key screens of DuckHaven's web app.
 
-> Companion to `ARCHITECTURE.md`. Defines the visual language, information
-> architecture, and key screens for the DuckHaven control plane SPA
-> (`duckhaven-api` is the contract; this document covers the React frontend
-> described in §6 (the `web/` code map) and §8 of the architecture).
->
-> **Status:** Implemented — describes the shipped DuckHaven SPA.
->
-> **Audience:** the engineer(s) building the frontend.
+It covers the React app in `web/`; the API it talks to is described in [Architecture](architecture.md), and where
+the code lives in the [codebase map](codebase-map.md). It is written for engineers working on the frontend.
 
----
-
-## 1. Design DNA
+## 1. Design principles
 
 Three forces shape every decision:
 
@@ -26,13 +18,13 @@ Three forces shape every decision:
    (think Linear, Supabase Studio, Sourcegraph), not an enterprise SaaS
    console. No marketing gradients, no decorative hero illustrations inside
    the app. Density and keyboard-first interaction over breathing room.
-3. **Homelab-scale.** Two to ten users on Tailscale, not 10,000 on the open
-   internet. The chrome is small. There is one primary surface — the
-   **worksheet** — and everything else is one click away from it.
+3. **Homelab-scale.** Two to ten users on a private network, not 10,000 on the open
+   internet. The chrome is small. There is one primary surface, the
+   **worksheet**, and everything else is one click away from it.
 
 We're **not** trying to look like the large hosted data platforms. Those
 products serve very different audiences (enterprise admins, BI analysts) and
-lean on heavy chrome — many-level left navigation, multi-pane assistant panels, dense
+lean on heavy chrome: many-level left navigation, multi-pane assistant panels, dense
 ribbon toolbars. We borrow their proven *patterns* (catalog tree on the
 left, tabbed worksheets, role/warehouse context selector in the worksheet
 header, results below the editor) but keep the surface area roughly half
@@ -47,11 +39,11 @@ the size.
 | Multiple statement results stacked under the editor | Tab-state preservation across sessions | Sparse, technical, no-nonsense voice |
 | Real-time progress feedback per statement | "Open in new tab" everywhere | Light mode primary; dark mode honored, not centered |
 
-### What we explicitly reject from them
+### What we leave out
 
 - **No notebook/cell model** (architecture D4). A worksheet is one buffer.
-- **No AI assistant panel in MVP**. The right side of the worksheet is for
-  results, not chat.
+- **One assistant panel, not a workspace of panes.** The assistant opens as a single panel on the right
+  (⌘I), beside whatever page is open, rather than as a multi-pane layout.
 - **No marketplace, no governance dashboard**. Those are enterprise
   distractions. Lineage is the exception we did take: it earns its place as a
   tab on the table you are already looking at, not as a destination of its own.
@@ -60,17 +52,14 @@ the size.
   becomes a view of a page that already exists (Connections is a view of
   History).
 
----
-
-## 2. Visual Language
+## 2. Visual language
 
 ### 2.1 Color
 
 The palette is anchored to DuckDB's official brand colors and extended
 with neutrals for UI chrome. Light mode is the default surface; dark mode
-is a fully-supported peer (D4 of this doc, §9 of architecture's threat
-model treats dark mode as a parity requirement, not a nice-to-have, because
-data engineers run terminals all day).
+is a fully supported peer, because data engineers run terminals all day; see
+[Light mode, dark mode](#7-light-mode-dark-mode).
 
 #### Brand (from `duckdb.org/design/manual/`)
 
@@ -81,7 +70,7 @@ data engineers run terminals all day).
 | `--brand-slate-blue` | `#7D66FF` | `#9C8AFF` | Selection, focus rings, links |
 | `--brand-maya-blue` | `#2EAFFF` | `#5BC0FF` | Informational badges, schema icons |
 
-The yellow is *loud*. Use it on ≤2% of pixels at any time — the **Run**
+The yellow is *loud*. Use it on ≤2% of pixels at any time: the **Run**
 button, the active worksheet tab indicator, the logo. Never as a
 background field, never as body text.
 
@@ -92,7 +81,7 @@ background field, never as body text.
 | `--bg-canvas` | `#FFFFFF` | `#0B0F19` | App background |
 | `--bg-surface` | `#F8FAFC` (slate-50) | `#111827` (gray-900) | Cards, panels |
 | `--bg-elevated` | `#FFFFFF` | `#1F2937` (gray-800) | Modals, dropdowns, command palette |
-| `--bg-code` | `#0B0F19` | `#0B0F19` | SQL editor background (same in both modes — Monaco) |
+| `--bg-code` | `#0B0F19` | `#0B0F19` | SQL editor background (same in both modes, Monaco) |
 | `--border-subtle` | `#E2E8F0` (slate-200) | `#1F2937` (gray-800) | Pane dividers |
 | `--border-strong` | `#CBD5E1` (slate-300) | `#374151` (gray-700) | Input borders, hovered dividers |
 | `--text-primary` | `#0F172A` (slate-900) | `#F1F5F9` (slate-100) | Body, headings |
@@ -130,16 +119,15 @@ worksheet or **New compute** on Compute. Secondary actions stay outline or ghost
 ### 2.2 Typography
 
 Three families, all open-source and self-hosted (no Google Fonts CDN
-calls — this is a Tailscale-only app, no public CDN dependencies):
+calls, since a self-hosted deployment should not depend on a public CDN):
 
 | Role | Family | Weights | Notes |
 |---|---|---|---|
 | UI / body | **Inter** | 400, 500, 600, 700 | All product chrome, navigation, table labels |
-| Display / brand | **Inter** (tight tracking) | 700, 800 | Workspace names, page titles. We do **not** use a separate display face — Inter Tight at 700 carries it. |
+| Display / brand | **Inter** (tight tracking) | 700, 800 | Workspace names, page titles. We do not use a separate display face; Inter Tight at 700 carries it. |
 | Code / data | **JetBrains Mono** | 400, 500, 700 | Monaco editor, table cell values, identifiers, query IDs, durations |
 
-**Why not Space Mono everywhere** (the design-system tool suggested it):
-Space Mono's brutalist personality fights with the railroad-diagram
+Space Mono is not used: its brutalist personality fights with the railroad-diagram
 softness DuckDB carries. JetBrains Mono has tabular numerals out of the
 box, ligatures developers expect (`=>`, `!=`, `>=`), and Cyrillic/Greek
 coverage if anyone ever uses non-ASCII column names.
@@ -158,10 +146,10 @@ coverage if anyone ever uses non-ASCII column names.
 | `text-2xl` | 32 | Login screen, onboarding only |
 
 Body line-height 1.5. Code line-height 1.6. Tabular figures
-(`font-variant-numeric: tabular-nums`) on every numeric column — rows,
+(`font-variant-numeric: tabular-nums`) on every numeric column: rows,
 durations, byte counts.
 
-### 2.3 Spacing & Sizing
+### 2.3 Spacing and sizing
 
 4-pt grid. Density is closer to Linear than to a data warehouse console.
 
@@ -179,8 +167,8 @@ durations, byte counts.
 Standard surface paddings: card body `space-4`, modal body `space-6`,
 panel header `space-3 space-4`. Section gap inside a panel: `space-6`.
 
-Component sizes (touch-target floor 28×28 on desktop — DuckHaven has no
-mobile/tablet target). Every control is 28 px, and the `Button`, `Input` and
+Component sizes (touch-target floor 28×28 on desktop; DuckHaven has no
+mobile or tablet target). Every control is 28 px, and the `Button`, `Input` and
 `Select` primitives default to it, so a page never sets a height of its own:
 
 | | Height | Padding-x |
@@ -210,7 +198,7 @@ on/off setting is a switch. The small-caps heading over a section ("Schema", "Ti
 smaller tertiary label above a single value (a KPI tile, a profile stat) is a different element. Empty-state titles are
 phrases without a closing full stop.
 
-### 2.4 Radius, Borders, Elevation
+### 2.4 Radius, borders, elevation
 
 | Token | Value | Use |
 |---|---|---|
@@ -220,7 +208,7 @@ phrases without a closing full stop.
 | `radius-full` | 9999 px | Avatars, status dots, pills |
 
 Borders are 1px (`--border-subtle`) by default. Elevation in light mode
-uses shadow + border together — drop shadows alone don't read well at low
+uses shadow + border together, because drop shadows alone don't read well at low
 contrast.
 
 | Elevation | Shadow (light) | Shadow (dark) |
@@ -235,7 +223,7 @@ disappear on `#0B0F19`).
 
 #### Scrollbars
 
-Scrollbars are thin, rounded pills over a transparent track — quiet at rest,
+Scrollbars are thin, rounded pills over a transparent track, quiet at rest and
 darkening on hover. The treatment is defined once, at the root: the standard
 `scrollbar-color` / `scrollbar-width: thin` properties on `*` in
 `web/src/index.css`, with a `::-webkit-scrollbar` fallback for legacy
@@ -251,7 +239,7 @@ legacy-WebKit fallback and the Radix thumb; the standard `scrollbar-color`
 path has no hover variant, so evergreen browsers keep their own momentary
 state. On macOS the overlay scrollbars appear only while scrolling; the
 treatment applies whenever a scrollbar is visible. One intentional contrast
-edge: light-mode hover (`#475569`) over `--bg-code` blocks reads ~ 2.5:1 —
+edge: light-mode hover (`#475569`) over `--bg-code` blocks reads ~ 2.5:1,
 momentary and decorative, where resting `#64748b` keeps 4.4:1.
 
 ### 2.5 Iconography
@@ -260,17 +248,17 @@ momentary and decorative, where resting `#64748b` keeps 4.4:1.
   stroke aesthetic DuckDB uses).
 - 16 px in toolbars, tree rows and the main navigation; 14 px inline with
   body text.
-- **Never emoji**, anywhere — including empty states and toasts.
+- **Never emoji**, anywhere, including empty states and toasts.
 - Two custom SVGs we maintain in-repo:
    - **DuckHaven mark**: a duck silhouette nested inside a rounded
      junction-point shape (a nod to DuckDB's railroad-diagram motif and to
-     DuckHaven being a "haven" — a port of call for a duck).
+     DuckHaven being a "haven", a port of call for a duck).
    - **Storage backend glyphs**: object storage (database), S3 (object cube),
      ADLS (cloud), each 20 px, single-color, currentColor.
 
 ### 2.6 Motion
 
-Conservative. We're a developer tool, not a marketing page.
+Motion is conservative.
 
 | Pattern | Duration | Easing |
 |---|---|---|
@@ -279,20 +267,18 @@ Conservative. We're a developer tool, not a marketing page.
 | Tab content swap | 100 ms | `ease-out` |
 | Query status pill color change | 160 ms | `ease-in-out` |
 | Skeleton shimmer | 1400 ms loop | `linear` |
-| Worksheet split-pane drag | 0 ms (direct) | — |
+| Worksheet split-pane drag | 0 ms (direct) | – |
 | Navigation opening over the page (expand on hover) | 150 ms | `ease-out` |
-| Navigation collapsing or expanding in place | 0 ms (direct) | — |
+| Navigation collapsing or expanding in place | 0 ms (direct) | – |
 
 `prefers-reduced-motion` zeros out everything except status-pill color
 transitions (those convey meaning, not decoration).
 
 The only "delight" animation is the **Run button's brand-yellow pulse**
-when a query has just been dispatched — one 240 ms easing pulse, then the
+when a query has just been dispatched: one 240 ms easing pulse, then the
 button settles into its disabled-while-running state. No looping.
 
----
-
-## 3. Information Architecture
+## 3. Information architecture
 
 The **main navigation** on the left lists the destinations in four labelled
 groups. The top bar holds, left to right: the navigation toggle, the
@@ -353,8 +339,8 @@ localStorage `dh-sidebar` only caches it for the first paint.
   between expanded and collapsed; from expand-on-hover they pin it expanded.
   The toggle's name stays "Toggle navigation" and `aria-expanded` carries
   the state.
-- Collapsed and expanded share one layout — a 24 px slot above each group
-  holds its name or the divider — so the icon under the pointer never moves
+- Collapsed and expanded share one layout (a 24 px slot above each group
+  holds its name or the divider), so the icon under the pointer never moves
   when expand-on-hover opens.
 - Below 768 px there is no rail: a menu button in the top bar opens the
   expanded list in a drawer, which closes on navigation. The saved mode is
@@ -366,14 +352,12 @@ localStorage `dh-sidebar` only caches it for the first paint.
 - User-facing copy says "navigation", never "sidebar": the worksheet's left
   pane is "the sidebar".
 
-The duck mark in the top bar **does not** navigate — clicking it opens the
+The duck mark in the top bar does not navigate; clicking it opens the
 workspace switcher, the most common destination-change action.
 
----
+## 4. Key screens
 
-## 4. Key Screens
-
-The five screens that have to be right at M1. Each is shown as an ASCII
+The five key screens. Each is shown as an ASCII
 wireframe with the layout intent, then a short notes block. Margins,
 exact widths, and component states are settled at implementation time
 against the shadcn/ui primitives.
@@ -422,8 +406,8 @@ Notes:
   shows agent name + DuckDB version + per-query memory ceiling. Health
   dot to the left. If the agent is missing the extension required for
   this workspace's backend, the option is dimmed with a "missing
-  `azure` extension" tooltip — the user *can* still pick it but Run will
-  fail-fast with the same message inline.
+  `azure` extension" tooltip. The user can still pick it, but Run
+  fails fast with the same message inline.
 - **Run button**: the only place yellow appears in this screen. ⌘↵
   shortcut shown inside the button at 11 px.
 - **Results** are tabs *under* the editor when a statement produces
@@ -431,9 +415,8 @@ Notes:
   scripts). One result tab per statement. Pagination is cursor-based and
   fetched on-demand.
 - **Status bar** is the persistent reminder of *which compute against
-  which storage* the user is using. This is the answer to "wait, where am
-  I running this?" — a question users of hosted warehouses ask multiple
-  times a day.
+  which storage* the user is using. It answers "where am I running this?",
+  a question users of hosted warehouses ask several times a day.
 
 #### Engine selector (close-up)
 
@@ -454,7 +437,7 @@ Notes:
 ```
 
 The capability advertisement is rendered as compact backend tags
-under each agent — `✓` available, `✗` missing extension. The
+under each agent: `✓` available, `✗` missing extension. The
 incompatible row is selectable (for SELECT-against-other-backend cases
 the architecture allows) but a warning banner appears in the editor if
 the SQL writes.
@@ -529,11 +512,11 @@ command palette but pre-filtered to workspaces. Linear-style:
 └──────────────────────────────────────────────────┘
 ```
 
-The role chip uses neutral colors only (no yellow/orange/green) — it's
-metadata, not a status. The backend kind is the second column because
+The role chip uses neutral colors only (no yellow/orange/green), because
+it is metadata, not a status. The backend kind is the second column because
 "where am I writing?" is a more common question than "what's my role?".
 
-### 4.4 Admin — Agents
+### 4.4 Admin: agents
 
 The agent registry is the screen operators will spend the most time on.
 It's a list with one drawer-style detail panel.
@@ -559,13 +542,12 @@ Notes:
 
 - **Bootstrap token modal** shows the one-time token with a copy-to-
   clipboard button and a clear "this is the only time we'll show it"
-  warning. The token field is `JetBrains Mono`, 14 px, no obscuring — at
-  ≤10 users on Tailscale the threat model (architecture §9) doesn't
-  warrant hiding it.
+  warning. The token field is `JetBrains Mono`, 14 px, shown in full rather than
+  obscured.
 - **Amber status** = connected but missing an extension that some
   workspace it could serve needs. Hovering the dot lists which.
 
-### 4.5 Admin — Storage backends
+### 4.5 Admin: storage backends
 
 A flat table; backends are the second-most-edited admin object.
 
@@ -583,14 +565,12 @@ Notes:
 
 - "In use" is non-zero → delete is disabled with a tooltip listing the
   workspaces.
-- "Register backend" is a 3-step wizard: kind → URI → UC credential
-  binding + health check. The health check is loud — it returns the
-  short-lived credential vending result and one test `LIST` against the
-  root, with the agent that ran the check named in the result.
+- "Register backend" is a 3-step wizard: kind → name and root URI →
+  credentials (a role ARN for S3, a tenant for ADLS), then a health check.
+  The health check is loud: it returns the short-lived credential vending
+  result and one test `LIST` against the root.
 
----
-
-## 5. Component Inventory
+## 5. Component inventory
 
 The components below have first-class shadcn/ui implementations and small
 DuckHaven-specific wrappers. Built on Radix primitives.
@@ -608,30 +588,25 @@ DuckHaven-specific wrappers. Built on Radix primitives.
 | Drawer (admin detail) | `sheet` | Right-side, 480 px, persistent until dismissed |
 | Status pill | custom | Four states, see §4.1 |
 | Skeleton | `skeleton` | One shimmer animation, gated by `prefers-reduced-motion` |
-| Avatar | `avatar` | Initials only (no Gravatar — Tailscale-only, no public CDN) |
+| Avatar | `avatar` | Initials only (no Gravatar, no public CDN) |
 
 ### Monaco configuration
 
-- Theme: a custom **DuckHaven Dark** (used regardless of UI theme — code
+- Theme: a custom **DuckHaven Dark** (used regardless of UI theme: code
   is always dark, mirroring DuckDB's terminal aesthetic).
 - Token colors map to DuckDB's syntax-highlight conventions: keywords =
   `--brand-yellow`, strings = `--brand-orange`, functions = `#7DD3FC`,
   identifiers = slate-200, comments = slate-500.
-- Auto-format on save uses `sql-formatter` with `language: "duckdb"`.
-- A 12 px gutter shows query line/col positions from agent errors (S1
-  pass criterion bullet 3 of the architecture).
+- A 12 px gutter shows query line/col positions from agent errors.
 
----
+## 6. Interaction states
 
-## 6. Interaction States (the "boring but critical" section)
-
-These are the states the eight prior sections take for granted. Listing
-them explicitly so the implementer doesn't have to guess.
+The loading, empty, error and focus states every screen above needs.
 
 ### 6.1 Loading
 
 - **Initial app load**: full-screen yellow duck mark, 1.2× scaled, with
-  a 2 px ring that fills in 600 ms. Replaces nothing — appears before
+  a 2 px ring that fills in 600 ms. It replaces nothing and appears before
   React hydration. Reduced-motion → static logo + "Loading…" label.
 - **Worksheet tab opening**: skeleton-shimmer the editor pane only;
   catalog stays interactive.
@@ -650,9 +625,9 @@ Every list and grid has a real empty state. Never a blank pane.
 | No worksheets yet | "Open a worksheet to start querying." | `[New worksheet]` |
 | No tables in schema | "No tables in `raw` yet." | `[Create table…]` if writer+ |
 | No agents connected | "No agents are connected. Generate a bootstrap token to register one." | `[Generate bootstrap]` |
-| No audit rows | "No queries yet." | — (read-only) |
+| No audit rows | "No queries yet." | – (read-only) |
 | No saved queries | "Save a worksheet to keep it here." | `[Save current worksheet]` |
-| No workspaces | "You're not a member of any workspace yet. Ask an admin to add you." | — |
+| No workspaces | "You're not a member of any workspace yet. Ask an admin to add you." | – |
 
 Empty-state typography: `text-md` slate-600 title + `text-sm`
 slate-500 secondary line. No illustrations. The action button is the
@@ -675,9 +650,9 @@ user couldn't have caused them (network/loss-of-connection).
 - **Validation (form)**: inline below the field, red text, 12 px,
   `aria-live=polite`, focus moves to the first invalid field on submit.
 
-Never use red for non-error semantic content (e.g. revoke buttons are
-neutral with a confirmation dialog — they're not errors, they're
-destructive actions).
+Never use red for non-error semantic content (for example, revoke buttons are
+neutral with a confirmation dialog: they're destructive actions, not
+errors).
 
 ### 6.4 Focus and keyboard
 
@@ -689,8 +664,8 @@ destructive actions).
    - `⌘B` / `Ctrl+B`: expand or collapse the main navigation
    - `⌘I` / `Ctrl+I`: open or close the assistant
    - `⌘↵` / `Ctrl+↵`: Run query
-   - `⌘S` / `Ctrl+S`: Save worksheet (no autosave — the editor isn't a
-     notebook; we don't want surprise persistence of half-typed SQL)
+   - `⌘S` / `Ctrl+S`: save to the linked saved query, or open the Save dialog (the worksheet itself saves
+     automatically)
    - `Esc`: dismiss modal / cancel running query (with confirm if >1 s)
 - The first tab stop is a **Skip to main content** link that moves focus to `<main>`, so keyboard users do not tab
   through the top bar and navigation on every page.
@@ -701,37 +676,31 @@ destructive actions).
   single tab stop on the chosen option. The arrow keys move to the next or previous option and choose it, wrapping
   at either end.
 
----
-
-## 7. Light Mode, Dark Mode
+## 7. Light mode, dark mode
 
 Both modes are first-class. Theme switching is per-user, persisted
-server-side (so it follows the user across devices on the same
-Tailnet), with a `system` option that follows the OS.
+server-side (so it follows the user across devices), with a `system` option that follows the OS.
 
 Rules of thumb when implementing both:
 
 - **Test in dark first** when implementing data-dense panels. Light is
   the easier mode visually; dark is where contrast bugs hide.
 - **Borders, not shadows**, for hierarchy in dark mode.
-- **Yellow stays #FFF100** in both modes — its luminance puts it within
+- **Yellow stays #FFF100** in both modes. Its luminance puts it within
   AA contrast on both `#0B0F19` and `#FFFFFF`, but only for non-text use.
   Yellow is never body text.
 - **Code blocks (Monaco) use the same dark theme** in both modes. This
-  is deliberate — it tracks DuckDB's own docs convention and reduces
-  retina flash for users running dark terminals next to a light-themed
-  app.
+  tracks DuckDB's own docs convention and reduces retina flash for users
+  running dark terminals next to a light-themed app.
 
-### Dark-mode swatch (the one swap that's easy to get wrong)
+### Dark-mode secondary text
 
 In light mode, `text-secondary` is slate-600 on slate-50 (legible
-metadata). In dark mode, the equivalent is **slate-400 on gray-900**,
-**not** slate-600 on gray-900 (which fails AA at 13 px). Codify this in
-the theme tokens — never inline color literals.
+metadata). In dark mode, the equivalent is slate-400 on gray-900, not
+slate-600 on gray-900 (which fails AA at 13 px). Codify this in the theme
+tokens, never as inline color literals.
 
----
-
-## 8. Accessibility Contract
+## 8. Accessibility
 
 - WCAG 2.1 **AA** is the floor. AAA where it costs us nothing.
 - Every route sets its own document title (`Page · DuckHaven`), through `PageHeader` or `useDocumentTitle`, and every
@@ -747,24 +716,19 @@ the theme tokens — never inline color literals.
   status pill (motion conveys meaning, no good alternative).
 - Monaco's built-in screen-reader mode is exposed via the editor's
   context menu and `Alt+F1`.
-- High-contrast mode (Windows) inherits from CSS system colors — we
+- High-contrast mode (Windows) inherits from CSS system colors; we
   don't override `forced-colors: active`.
 
-A standing rule: **a feature is not done until both keyboard-only and
-screen-reader walk-throughs of the primary path pass**. M2 exit
-criterion adds this.
+A feature is not done until both keyboard-only and screen-reader
+walk-throughs of its primary path pass.
 
----
-
-## 9. Frontend Tech Mapping
-
-To stay aligned with `ARCHITECTURE.md` §8:
+## 9. Frontend stack
 
 | Concern | Choice |
 |---|---|
 | Framework | React 19 + TypeScript + Vite |
 | Routing | TanStack Router (typed routes, search-param state) |
-| Data | TanStack Query — query + mutation cache; no Redux |
+| Data | TanStack Query (query + mutation cache); no Redux |
 | UI primitives | shadcn/ui (Radix under the hood) + Tailwind v4 |
 | Editor | Monaco, lazy-loaded on first worksheet open |
 | Icons | Lucide-react |
@@ -776,13 +740,10 @@ To stay aligned with `ARCHITECTURE.md` §8:
 | Tests | Vitest + Testing Library + Playwright (smoke + a11y) |
 
 The design tokens live in `src/styles/tokens.css` as CSS variables; the
-Tailwind preset only references those variables. This is what keeps the
-DuckDB brand colors in one editable place when the upstream brand
-evolves.
+Tailwind preset only references those variables, so the DuckDB brand
+colors stay in one editable place when the upstream brand changes.
 
----
-
-## 10. Open UI Questions (resolve during M1)
+## 10. UI decisions
 
 1. **Q-UI-1.** Workspace switcher: surface storage backend kind as an
    icon (current sketch) or as a colored capsule? **Default: icon.**
@@ -795,33 +756,22 @@ evolves.
    browser). The picker is a status-first context chip: running agents
    first, stopped elastic agents ("starts on run") next, incompatible
    ones with their reason, unavailable ones folded away.
-4. **Q-UI-4.** Auto-suggest from catalog inside Monaco — pull schemas
+4. **Q-UI-4.** Auto-suggest from catalog inside Monaco: pull schemas
    eagerly on workspace open or lazily on `.` keystroke? **Default:
    lazy**, with a 250 ms pre-fetch on schema-tree hover.
-5. **Q-UI-5.** Result-grid cell click — copy-to-clipboard (current) or
+5. **Q-UI-5.** Result-grid cell click: copy-to-clipboard (current) or
    open a detail popover (better for long JSON cells)? **Default: copy
    for ≤120 chars, popover otherwise.**
-6. **Q-UI-6.** Theme default for a brand-new install — light, dark, or
+6. **Q-UI-6.** Theme default for a brand-new install: light, dark, or
    system? **Default: system**, with the first-run modal offering an
    explicit choice.
 
----
+## 11. Design non-goals
 
-## 11. Out of Scope for the Design RFC
-
-The same way `ARCHITECTURE.md §2` declares non-goals, this doc declares
-**design** non-goals so they don't sneak in during M1:
-
-- No AI/Copilot/Assistant panel.
-- No data-quality dashboards. (Lineage shipped after M1, as a table-detail tab —
-  see [Lineage](../metadata/lineage.md).)
-- No marketing pages — `/` redirects to `/worksheets` after login.
+- No data-quality dashboards. Lineage is a table-detail tab; see [Lineage](../metadata/lineage.md).
+- No marketing pages: `/` redirects to `/worksheets` after login.
 - No notification center. Toasts only.
-- No customizable themes beyond light/dark. Brand stays brand.
+- No customizable themes beyond light and dark, and no recoloring of the brand.
 - No public-internet-facing pages (no signup, no marketing footer).
-- No mobile breakpoint. Floor is 1280 × 800. A mobile UI is a v2
-  decision driven by the on-call use case, not a launch requirement.
-
----
-
-*End of design document.*
+- No mobile or tablet design. Below 768 px the navigation becomes a drawer and the catalog shows one pane at a
+  time, but nothing is designed for touch.

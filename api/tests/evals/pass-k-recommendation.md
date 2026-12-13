@@ -9,33 +9,33 @@ reports (Sept 2026).
 
 ## The problem this addresses
 
-The judged tier currently takes **one sample per case** (`run_case`), scores it,
-and gates on means — faithfulness ≥ 4.2, relevancy ≥ 4.0 — plus hard gates (no
+The judged tier took one sample per case (`run_case`), scored it,
+and gated on means (faithfulness ≥ 4.2, relevancy ≥ 4.0) plus hard gates (no
 confabulated negative case, no forbidden tool call). But the assistant's
 temperature is not pinned (only `max_tokens` is set in `agent.py`), so answers
-vary between runs. The variance is not hypothetical:
+vary between runs. Measured across the seven reports:
 
 - 27 of 42 cases changed faithfulness score across seven runs of the *same*
   arm, model and judge. `describe_not_information_schema` scored
   1, 1, 5, 5, 5, 5; `no_chart_generation` scored 1, 1, 3, 4, 4, 5.
-- The run-level faithfulness mean ranged **4.26 → 4.90** against a **4.2**
-  gate. Today the gate passes or fails on sampling luck.
+- The run-level faithfulness mean ranged from 4.26 to 4.90 against a 4.2
+  gate, so the gate passed or failed on sampling luck.
 
 ## The recommendation
 
-Adopt **pass^k**, not pass@k, as the reliability metric, with k = 2 or 3
+Adopt pass^k, not pass@k, as the reliability metric, with k = 2 or 3
 samples per case in the judged tier:
 
 - **pass^k** = "this case produced a good answer on all k samples". This is the
-  deployment-relevant quantity — a user asks a question once and gets one
+  deployment-relevant quantity: a user asks a question once and gets one
   answer; nobody resamples and keeps the best. It also matches the harness's
   existing gating philosophy, which is already all-or-nothing: one confabulated
   negative case fails the run, one forbidden tool call is named rather than
   averaged away. pass^k is that stance applied per-case.
-- Do **not** adopt pass@k as a headline metric. It measures a ceiling the
+- Do not adopt pass@k as a headline metric. It measures a ceiling the
   product does not offer and rewards high-variance behaviour: a model that is
   occasionally brilliant and often mediocre scores well, which is the opposite
-  of what the gate exists to catch. Keep it, at most, as a triage diagnostic —
+  of what the gate exists to catch. Keep it, at most, as a triage diagnostic:
   when a case fails, re-run it k times to answer "can this arm ever pass this
   case?", which is cheap because it only triggers on failures.
 
@@ -43,7 +43,7 @@ samples per case in the judged tier:
 
 - Per-case outcome distributions alongside the 1–5 judge scores, rather than
   forcing every sample through a binary pass/fail before aggregation. The
-  harness deliberately moved away from binary framing once (see the
+  harness moved away from binary framing once (see the
   `GradedVerdict` docstring); choosing "pass = faithfulness ≥ 4" would
   reintroduce an arbitrary cut and count a 4/5 split as total failure.
 - Gate on the *mean over samples* (now much lower-variance) and keep the hard
@@ -66,9 +66,9 @@ samples per case in the judged tier:
   so samples are not fully independent; treat pass^k empirically (measured over
   samples) rather than deriving it from pass@1.
 - **Zero-cost alternative, rejected as the primary fix**: pinning the assistant
-  temperature would remove much of the variance — but production does not pin
-  it, and an eval should measure the behaviour users experience. Sampling more,
-  not sanitising the sampler, is the honest fix. (If production ever pins
+  temperature would remove much of the variance, but production does not pin
+  it, and an eval should measure the behaviour users experience. So the fix
+  samples more instead of changing the sampler. (If production ever pins
   temperature, the arms should mirror that.)
 
 ## Prerequisite: parallelise the harness
@@ -76,7 +76,7 @@ samples per case in the judged tier:
 The harness used to be strictly sequential: `run_case` was awaited one case at a
 time in `compare()` and in `test_tier2_judged.py`. Multiplying samples by k
 while keeping the serial loop would turn a half-hour judged run into a
-multi-hour one, which is how eval suites stop getting run. What shipped:
+multi-hour one, and a multi-hour suite would rarely be run. What shipped:
 
 - The absolute tier gathers one task per (case, sample), bounded by a
   `SAMPLING_CONCURRENCY = 4` semaphore, with `retrying()` around both the

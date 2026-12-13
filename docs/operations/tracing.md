@@ -37,7 +37,8 @@ execution.
   retention (`deploy/tempo/tempo.yaml`). It runs as a single instance in both stacks; the observability plane is
   not HA.
 - **`grafana`** is bundled only in the single-node stack (`deploy/docker-compose.yml`) as a dev convenience:
-  anonymous admin on `http://localhost:3000` with the Tempo datasource pre-provisioned. The compose file publishes
+  anonymous admin on `http://localhost:3000` with the Tempo datasource pre-provisioned, and with usage reporting and
+  update checks to grafana.com turned off. The compose file publishes
   port 3000 on every interface, so anyone who can reach the host on that port is a Grafana admin: block the port in
   the host's firewall, or remove the `grafana` service on a host others can reach. The HA stack ships no Grafana;
   add a Tempo datasource pointing at `http://tempo:3200` to your own Grafana, next to the Prometheus datasource you

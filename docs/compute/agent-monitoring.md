@@ -23,15 +23,15 @@ A row of tiles shows the present moment, from the agent's own 2-second samples:
 - **Queued**: work waiting for an admission slot, plus any statement waiting for memory to grow into.
 - **CPU** and **Memory**, as a share of the agent's size ("of 4 vCPU", "of 16 GB").
 
-A value an older agent cannot measure reads **—**, never 0. The **Compute** list shows the same live figures for every
+A value an older agent cannot measure reads `—`, never 0. The **Compute** list shows the same live figures for every
 connected agent, with a sparkline of the last few minutes of CPU, so a busy agent stands out without opening each one.
 
 ## The range
 
 The range control offers 1, 3, 8, 12 and 24 hours and 3 and 7 days (the week that is retained). **Drag across any
 chart** to zoom to that stretch; **Reset zoom** returns to the preset. The range lives in the page's URL, so a zoomed
-view of an incident can be bookmarked and shared. The bucket size adapts to the range — one minute for an hour, up to
-two hours for a week — and is shown beside the control, together with how fresh the resource data is.
+view of an incident can be bookmarked and shared. The bucket size adapts to the range (one minute for an hour, up to
+two hours for a week) and is shown beside the control, together with how fresh the resource data is.
 
 Beneath it, one line sums up the range: **Up**, **Busy** (share and duration), **Idle**, **Queries** finished (and how
 many failed), the **p95 wait** before a query started running, and **Peak memory**.
@@ -42,11 +42,11 @@ Every chart shares one time axis. Stretches when the agent was not running are s
 bucket still in progress at the right-hand edge is outlined, because its numbers are still moving.
 
 **Timeline** shows where the agent's time went in each bucket: **busy** (at least one query running), **idle** (up,
-nothing running — including time held open by an idle SQL session), **starting**, **not running**, or **no record**
-(before the agent had a lifecycle trail, which is deliberately not drawn as downtime).
+nothing running, including time held open by an idle SQL session), **starting**, **not running**, or **no record**
+(before the agent had a lifecycle trail, which is not drawn as downtime).
 
 **Queries** counts the queries that finished in each bucket, stacked by outcome. **SQL error** is a mistake in the query
-itself — a typo, a missing table, a bad cast — which is the author's to fix. **Failed** is the platform's: a full queue,
+itself (a typo, a missing table, a bad cast), which is the author's to fix. **Failed** is the platform's: a full queue,
 an out-of-memory failure, no compute becoming available, a timeout. The causes behind *Failed* are listed above the
 chart and in each bar's tooltip, because each points at a different fix.
 
@@ -66,7 +66,7 @@ measured, never a measured zero.
 
 ## The queries
 
-The table under the charts lists every query that was running or waiting during the range — or the clicked bucket —
+The table under the charts lists every query that was running or waiting during the range, or the clicked bucket,
 with how long it waited, how long it ran, and what it cost as DuckDB reported it: **peak memory**, **CPU time**,
 **spill** to disk, and data read. Sort it by any of these to find the query behind a spike. Hover a duration to split it
 into wait and run time. Listing spans workspaces, so it needs the same `queries:admin` permission as the global
@@ -102,8 +102,8 @@ still in progress, and are rolled up to **one row per agent per minute** in Post
 query records themselves, and exclude the same internal queries the History page does. Agent lifecycle transitions are
 kept as an append-only trail.
 
-If an agent goes away without a clean disconnect — the API replica holding its connection crashed, or it lost its
-network — a presence sweeper notices its lapsed heartbeat and closes its trail at the last moment it was seen, so the
+If an agent goes away without a clean disconnect (the API replica holding its connection crashed, or it lost its
+network), a presence sweeper notices its lapsed heartbeat and closes its trail at the last moment it was seen, so the
 timeline shows it as not running rather than up. The same sweep fails each query that its agent cannot answer: one sent
 before the agent's connection closed, or one still running without a result past its timeout and a minute's grace. A
 query waiting in a connected agent's queue is left to wait. The minute rollup and the lifecycle trail are retained for
@@ -112,13 +112,12 @@ agent that has been connected for longer than that still has a timeline. Holders
 longer, a year by default, as `duckhaven.compute.agent_utilization` and `duckhaven.compute.agent_events` in the
 [system catalog](../querying/system-catalog.md).
 
-This is deliberately DuckHaven's own storage rather than the
+The page reads DuckHaven's own storage rather than the
 [Prometheus](../operations/monitoring.md#prometheus-metrics) or [tracing](../operations/tracing.md) pipelines below.
-Both of those only export: they need a Prometheus or a trace backend to read them, and a built-in product page that
-renders blank unless you deployed one would be the wrong default.
+Both of those only export and need a Prometheus or a trace backend to read them, so the page works without either.
 
 !!! note "Growth"
-    The `queries` table that backs the query figures and query history is **not** pruned — it grows for the life of
+    The `queries` table that backs the query figures and query history is not pruned: it grows for the life of
     the deployment.
 
 ## Related

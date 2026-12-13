@@ -37,7 +37,8 @@ execution.
   retention (`deploy/tempo/tempo.yaml`). It runs as a single instance in both stacks; the observability plane is
   not HA.
 - **`grafana`** is bundled only in the single-node stack (`deploy/docker-compose.yml`) as a dev convenience:
-  anonymous admin on `http://localhost:3000` with the Tempo datasource pre-provisioned. The compose file publishes
+  anonymous admin on `http://localhost:3000` with the Tempo datasource pre-provisioned, and with usage reporting and
+  update checks to grafana.com turned off. The compose file publishes
   port 3000 on every interface, so anyone who can reach the host on that port is a Grafana admin: block the port in
   the host's firewall, or remove the `grafana` service on a host others can reach. The HA stack ships no Grafana;
   add a Tempo datasource pointing at `http://tempo:3200` to your own Grafana, next to the Prometheus datasource you
@@ -91,14 +92,11 @@ instead of appearing as one opaque HTTP call. Two call paths reach Polaris, join
   already adds a `traceparent` header to every request the api sends, and Quarkus's server-side instrumentation extracts
   it and continues the same trace, nested under the api's httpx client span.
 - **agent → Polaris**: DuckDB's own Iceberg REST catalog client makes these calls (OAuth token exchange,
-  namespace/table lookups, credential vending) directly from within the `iceberg`/`httpfs` extensions. That HTTP client
-  has no OpenTelemetry instrumentation of its own, so it would otherwise start a disconnected trace per call. Before
-  attaching a catalog, the agent captures the active span's W3C carrier (from `handle_dispatch`, or `duckdb.execute` on
-  a reused connection) and registers a DuckDB `HTTP`-type secret carrying it as an `EXTRA_HTTP_HEADERS` `traceparent`,
-  scoped to the Polaris endpoint. DuckDB attaches that header to every matching request for the life of the
-  connection, so Polaris's spans nest under the agent's span instead of starting their own trace. This context must be
-  captured on the event-loop thread, before handing the ATTACH work to `run_in_executor`, because `contextvars` (and so
-  OpenTelemetry's current span) do not propagate to worker threads.
+  namespace/table lookups, credential vending) directly from within the `iceberg`/`httpfs` extensions. That client
+  has no OpenTelemetry instrumentation, so the agent hands it the trace context as a `traceparent` header scoped to the
+  Polaris endpoint. Polaris's spans nest under the agent's span (`handle_dispatch`, or `duckdb.execute` on a reused
+  connection) for the life of the connection. How the header is attached is in
+  [Architecture for contributors](../developer/architecture.md#trace-propagation-into-polaris).
 
 To turn tracing off for Polaris specifically (leaving the api/agent traced), set `QUARKUS_OTEL_SDK_DISABLED: "true"`
 on the `polaris` service in the compose file.

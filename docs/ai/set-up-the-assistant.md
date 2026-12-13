@@ -134,4 +134,4 @@ image.
 
 - [AI data assistant](assistant.md): what it can do, and how it is governed.
 - [Use the AI assistant](use-the-assistant.md): for the people who chat with it.
-- [Service accounts & tokens](../access/service-accounts.md)
+- [Service accounts & tokens](../access/service-accounts.md): the kind of account the assistant acts as.

@@ -6,8 +6,8 @@ type: how-to
 
 Connect Claude Code, Claude Desktop, Cursor or another MCP client to DuckHaven's `/mcp` endpoint with a token.
 
-DuckHaven exposes a [Model Context Protocol server](mcp-server.md) at `/mcp`, so an AI agent — Claude Code,
-Claude Desktop, Cursor, or anything else that speaks MCP — can browse your catalogs and run governed SQL on your
+DuckHaven exposes a [Model Context Protocol server](mcp-server.md) at `/mcp`, so an AI agent (Claude Code,
+Claude Desktop, Cursor, or anything else that speaks MCP) can browse your catalogs and run governed SQL on your
 behalf. This page connects one.
 
 ## Before you begin
@@ -39,7 +39,7 @@ personally. Either way you get a `dh_pat_…` string, shown exactly once.
 
 ## 2. Find the endpoint
 
-It is your DuckHaven host with `/mcp` on the end — the same host and port as the web app, with no trailing slash:
+It is your DuckHaven host with `/mcp` on the end: the same host and port as the web app, with no trailing slash:
 
 ```text
 https://duckhaven.example.com/mcp
@@ -100,7 +100,7 @@ In `~/.cursor/mcp.json` (or a project's `.cursor/mcp.json`):
 
 Any client supporting MCP's Streamable HTTP transport works. Point it at the URL and have it send
 `Authorization: Bearer dh_pat_xxxxxxxx` on every request. DuckHaven has no OAuth authorization server, so a client's
-"sign in to this server" flow does not apply — configure the token directly.
+"sign in to this server" flow does not apply; configure the token directly.
 
 ## 4. Check it works
 
@@ -138,13 +138,13 @@ lists 19.
 ## Getting more out of it
 
 - **Publish [semantic models](../metadata/semantic-layer.md).** Without them the agent works a metric out from column
-  names and may quietly disagree with the number your team uses. With them it calls `query_metric`, and the filters,
+  names and may disagree with the number your team uses. With them it calls `query_metric`, and the filters,
   join path and date column come from the definition you agreed.
 - **Name the workspace.** The agent has no ambient workspace the way a worksheet does. "In the `sales` workspace, …"
   saves it a discovery round-trip.
 - **Scope the token.** For an unattended agent, prefer a service account with membership only in the workspaces it
   needs, rather than your own account's full reach.
-- **Ask it about DuckHaven, not just about your data.** `search_docs` and `read_doc_page` give the agent the
+- **Ask it about DuckHaven itself.** `search_docs` and `read_doc_page` give the agent the
   documentation for the version you are running, so "how do I read this table as it was last Tuesday?" is answered
   from DuckHaven's own time-travel syntax rather than from what the model remembers about other warehouses.
 

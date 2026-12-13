@@ -211,8 +211,8 @@ pages:
 - path: ai/mcp-server.md
   title: MCP server
   section: AI assistant & MCP
-  summary: DuckHaven speaks the Model Context Protocol, so an AI agent running somewhere else — Claude
-    Code in your terminal, Claude Desktop, Cursor — can work with your data directly.
+  summary: DuckHaven speaks the Model Context Protocol, so an AI agent running somewhere else (Claude
+    Code in your terminal, Claude Desktop, Cursor) can work with your data directly.
 - path: ai/connect-mcp-client.md
   title: Connect an MCP client
   section: AI assistant & MCP

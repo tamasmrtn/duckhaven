@@ -162,7 +162,7 @@ The bundled agent is not running. Check it with `docker compose ps agent` and `d
 
 ## Start over
 
-To remove the stack and everything in it — Postgres, the object store, the secret key and the setup token — run:
+To remove the stack and everything in it (Postgres, the object store, the secret key and the setup token), run:
 
 ```bash
 docker compose down -v
@@ -180,5 +180,5 @@ the bundled object store, and an `orders` table you queried through the bundled 
 - [Run queries](../querying/run-queries.md): everything a worksheet does.
 - [Manage users & access](../access/manage-users.md): invite your team and give them roles.
 - [Command line (dh)](cli-quickstart.md): the same work from a terminal or a CI job.
-- [Install DuckHaven](../deployment/install.md): before production: TLS, external storage, backups.
+- [Install DuckHaven](../deployment/install.md): TLS, external storage and backups before production.
 - [Add an agent](../compute/add-agent.md): more compute, on another host.

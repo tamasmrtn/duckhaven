@@ -40,7 +40,7 @@ dh --version
 dh auth login --host https://duckhaven.example.com --workspace analytics
 ```
 
-`dh` asks for your email and password, issues a personal access token, and stores the token — never your password —
+`dh` asks for your email and password, issues a personal access token, and stores the token (never your password)
 in `~/.config/duckhaven/config.toml`, readable only by you. The token is valid for 90 days; `--expires-in-days` changes
 that. `--workspace` makes `analytics` the default, so later commands need no `--workspace` flag.
 
@@ -136,8 +136,8 @@ The exit code says what went wrong, so a pipeline can tell bad SQL from an unrea
 | 8 | Server unavailable |
 | 9 | A destructive command was not confirmed, so nothing was sent |
 
-Commands that destroy data — `workspace delete`, `catalog drop`, `catalog detach`, `schema drop`, `table drop`,
-`lineage purge` and `semantic purge` — ask before acting at a terminal, and the default answer is no. Without a
+Commands that destroy data ask before acting at a terminal, and the default answer is no. They are `workspace delete`,
+`catalog drop`, `catalog detach`, `schema drop`, `table drop`, `lineage purge` and `semantic purge`. Without a
 terminal, in a pipeline or a cron job, there is nobody to ask: they exit `9` without sending anything, with a
 `confirmation_required` error: "Drop table sales.analytics.nope: refusing to act without confirmation. Pass --yes to
 confirm, or run this from a terminal." Pass `--yes` when you mean it.

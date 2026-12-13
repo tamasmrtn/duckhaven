@@ -105,7 +105,7 @@ scoped to that catalog: from Polaris for an Iceberg catalog, from the API for a 
 
 ## Boundaries
 
-DuckHaven deliberately is **not**:
+DuckHaven is not:
 
 - **A distributed warehouse.** Agents are independent DuckDB processes; a query never spans two of them, and there is
   no cross-agent transaction.
@@ -127,9 +127,9 @@ DuckHaven deliberately is **not**:
 | **Workspace** | Where a team works: its members, roles, history, and the catalogs it attaches. |
 | **Catalog** | A data domain with one catalog kind and one storage backend, attachable to many workspaces. |
 | **Catalog kind** | Where a catalog's metadata lives and what format its tables use: Iceberg in Polaris, or DuckLake in Postgres. |
-| **Storage backend** | A registered storage location — the bundled object store, an S3 bucket, or ADLS Gen 2 — that catalogs use. |
+| **Storage backend** | A registered storage location that catalogs use: the bundled object store, an S3 bucket, or ADLS Gen 2. |
 | **Bootstrap token** | A single-use token that lets a new agent register. |
-| **Capabilities** | What an agent reports about itself — DuckDB version, extensions, memory — which DuckHaven checks to decide which catalogs it can serve. |
+| **Capabilities** | What an agent reports about itself (DuckDB version, extensions, memory), which DuckHaven checks to decide which catalogs it can serve. |
 | **SQL session** | A persistent connection on one agent, brokered by the API, so tools such as dbt and dlt can run many statements with shared state. |
 | **Vended credentials** | Short-lived storage credentials for one catalog, given to an agent for one connection. |
 

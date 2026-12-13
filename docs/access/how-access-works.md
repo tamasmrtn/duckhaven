@@ -16,7 +16,7 @@ that applies to it.
 |---|---|---|---|
 | **1 · Global role** | What can you *administer*? | `admin`, `user` | The whole deployment |
 | **2 · Workspace role** | Which workspaces can you enter, and what can you do inside them? | `reader`, `writer`, `owner` | One workspace |
-| **3 · Data grants** *(opt-in)* | Inside a *scoped* catalog, which exact objects can you see and read? | `metadata`, `reader`, `writer` — on a catalog, schema or table | One principal × one object |
+| **3 · Data grants** *(opt-in)* | Inside a *scoped* catalog, which exact objects can you see and read? | `metadata`, `reader`, `writer`, on a catalog, schema or table | One principal × one object |
 | **4 · Agent access** *(opt-in)* | Which compute may you run on, and what may you do to it? | `use`, `operate`, `admin` | One principal × one agent |
 
 The exact permissions behind each value are in the [permissions reference](../reference/permissions.md). The same four
@@ -29,7 +29,7 @@ pass these layers for both of them; see [Whose access applies](../ai/assistant.m
     Touching data always needs workspace membership (layer 2); administering the platform always needs a global role
     (layer 1).
 
-Layers 1–3 govern **data**: which objects a request may touch. Layer 4 governs **compute**: which agent may run it.
+Layers 1–3 govern data: which objects a request may touch. Layer 4 governs compute: which agent may run it.
 Being allowed to read a table says nothing about which agent you may run the query on, and the reverse.
 
 ## Signing in
@@ -52,39 +52,39 @@ local admin. An LDAP entry that moves keeps its account.
 Every sign-in produces the same kind of session: an opaque token stored on the server, so signing out, expiry and
 [revoking sessions](offboarding.md) behave the same whichever way you signed in.
 
-## Layer 1 — Global role: what you can administer
+## Layer 1: global role
 
-Every account has one global role, `admin` or `user`. It is about operating DuckHaven — agents, storage backends,
-users, maintenance — not about reading data: a new admin sees no tables until they join a workspace. `admin` holds every
+Every account has one global role, `admin` or `user`. It is about operating DuckHaven (agents, storage backends,
+users, maintenance), not about reading data: a new admin sees no tables until they join a workspace. `admin` holds every
 [global permission](../reference/permissions.md#global-permissions); `user` holds none. For people who sign in through
 an identity provider, the role follows their group membership, for example `dh-admins → admin`, so promoting or
 demoting someone is a change in the directory. The one exception is the last active admin, whom nothing demotes.
 
-## Layer 2 — Workspace role: your access to a workspace's data
+## Layer 2: workspace role
 
 A [workspace](workspaces.md) groups the catalogs a team works with. To touch any data you must be a member, with one
 role: `reader` browses and queries, `writer` also saves and schedules queries and authors semantic models, and `owner`
 also manages members, catalogs and grants. The [permissions reference](../reference/permissions.md#workspace-roles)
 lists exactly what each role allows.
 
-Membership is what opens a workspace's catalogs. In an **open** catalog, the default, every member can read **and
-write** every schema and table: DuckHaven does not check the role on SQL there, so a `reader` can run `INSERT` or
+Membership is what opens a workspace's catalogs. In an `open` catalog, the default, every member can read and
+write every schema and table: DuckHaven does not check the role on SQL there, so a `reader` can run `INSERT` or
 `CREATE TABLE` too. To control who may change data, scope the catalog (layer 3); there the role caps every grant.
 Most teams configure nothing beyond layers 1 and 2: add people to a workspace, pick a role. See
 [Manage users & access](manage-users.md).
 
-## Layer 3 — Data grants: narrower access to a catalog
+## Layer 3: data grants
 
-When a workspace role is too coarse — "this analyst should see `marketing` but not `finance`", or "this coding agent
-may discover a table but never read its rows" — make the catalog's attachment **`scoped`** instead of `open`. In a
+When a workspace role is too coarse, for example "this analyst should see `marketing` but not `finance`" or "this coding
+agent may discover a table but never read its rows", make the catalog's attachment `scoped` instead of `open`. In a
 scoped catalog a member sees only what a grant gives them, at the lower of the grant's tier and their workspace role.
 
 Scoping changes more than who sees which tables: it also turns off engine-side listing such as `information_schema` for
 the whole workspace. Read [Scoped access](scoped-access.md) before switching a catalog.
 
-## Layer 4 — Agent access: which compute you may run on
+## Layer 4: agent access
 
-By default every [agent](../compute/agents.md) is `open`: anyone signed in can run work on it. A **`restricted`** agent
+By default every [agent](../compute/agents.md) is `open`: anyone signed in can run work on it. A `restricted` agent
 needs a grant, given to a person or to a whole workspace, and is invisible to everyone without one. Tiers above `use`
 let someone restart or administer an agent. See [Agent access](agent-access.md).
 
@@ -92,7 +92,7 @@ let someone restart or administer an agent. See [Agent access](agent-access.md).
 
 To decide whether someone may read a table, DuckHaven walks layers 1–3 in order:
 
-1. **Not a member of the workspace?** Denied — a global admin is no exception.
+1. **Not a member of the workspace?** Denied, even for a global admin.
 2. **Member, and the catalog is `open`?** Allowed at your workspace role.
 3. **Member, and the catalog is `scoped`?** Allowed at the lower of your workspace role and the best grant covering that
    object. With no covering grant, denied.
@@ -108,7 +108,7 @@ flowchart TD
     F -- yes --> G[Allowed at the lower of workspace role and grant tier]
 ```
 
-The same walk runs for **every** object a request touches: a query that joins two tables must clear it for both, and
+The same walk runs for every object a request touches: a query that joins two tables must clear it for both, and
 the catalog tree shows only what you can at least discover.
 
 Layer 4 is checked alongside: a query names an agent as well as tables, and must clear both. Holding `use` on an agent
@@ -125,11 +125,11 @@ Dana is a data analyst:
 
 | Action | Allowed? | Which layer decided it |
 |---|---|---|
-| Open **Admin → Users** | No | Layer 1 — she is a `user`, not an `admin` |
-| Query or change any table in `marketing` | Yes | Layer 2 — `marketing` is open, so membership is enough |
-| Query `sales.analytics.orders` | Yes, read-only | Layer 3 — her `reader` grant |
-| `INSERT` into `sales.analytics.orders` | No | Layer 3 — the `reader` grant caps her below her `writer` role |
-| See `sales.finance.*` at all | No — it is not listed | Layer 3 — no grant, so the tree hides it |
+| Open **Admin → Users** | No | Layer 1: she is a `user`, not an `admin` |
+| Query or change any table in `marketing` | Yes | Layer 2: `marketing` is open, so membership is enough |
+| Query `sales.analytics.orders` | Yes, read-only | Layer 3: her `reader` grant |
+| `INSERT` into `sales.analytics.orders` | No | Layer 3: the `reader` grant caps her below her `writer` role |
+| See `sales.finance.*` at all | No, it is not listed | Layer 3: no grant, so the tree hides it |
 
 ## Which layer do I change?
 

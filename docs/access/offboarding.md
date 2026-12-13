@@ -29,7 +29,7 @@ access](review-access-changes.md#find-what-changed-one-persons-access) in the au
 
 !!! warning "`Revoke sessions` does not revoke access tokens"
     It deletes browser sessions only. A user who has issued themselves a
-    [personal access token](../reference/rest-api.md#managing-your-own-tokens) — with `dh auth login`, for instance —
+    [personal access token](../reference/rest-api.md#managing-your-own-tokens), with `dh auth login` for instance,
     keeps a working credential for as long as that token lives, which is up to a year.
 
 **For a lost or stolen device, deactivate the account.** Deactivation is the only action that stops a user's tokens, and
@@ -48,7 +48,7 @@ administration.
     account's next request rather than whenever a signed token would have expired. Session lifetime is bounded by
     `SESSION_MAX_AGE_SECONDS` (see the
     [configuration reference](../reference/configuration/core.md#control-plane-compose-env)).
-    Personal access tokens are opaque and server-stored too, but `Revoke sessions` does not touch them — see above.
+    Personal access tokens are opaque and server-stored too, but `Revoke sessions` does not touch them; see above.
 
 ## Break-glass: signing in when the IdP is down
 
@@ -57,7 +57,7 @@ locks you out:
 
 - Keep at least one **local admin** account (the first admin created at install is local). Store its password in your
   team's secret manager.
-- A submitted password is verified against a local account **first**, before any LDAP bind — so the local admin signs
+- A submitted password is verified against a local account first, before any LDAP bind, so the local admin signs
   in even when the directory is unreachable.
 - If SSO is misbehaving, sign in with the local admin using the email/password form (skip the "Sign in with SSO"
   button), then investigate from **Admin**.

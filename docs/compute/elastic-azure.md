@@ -16,31 +16,31 @@ provision into another tenant's resource group.
 - An Azure subscription and a resource group dedicated to elastic agents.
 - The control plane running with an Azure identity available to
   [`DefaultAzureCredential`](https://learn.microsoft.com/azure/developer/python/sdk/authentication/credential-chains)
-  — a managed identity when the control plane runs in Azure, or `AZURE_*` environment variables
-  otherwise.
-- A **virtual network subnet delegated to `Microsoft.ContainerInstance/containerGroups`**, with an
-  outbound route (a NAT gateway). Agents are placed in this subnet — see
+  (a managed identity when the control plane runs in Azure, or `AZURE_*` environment variables
+  otherwise).
+- A virtual network subnet delegated to `Microsoft.ContainerInstance/containerGroups`, with an
+  outbound route (a NAT gateway). Agents are placed in this subnet; see
   [Agent networking](#agent-networking) below.
 - The agent image reachable from ACI (the default public image works out of the box).
 
 ## Agent networking
 
-Each agent is created as a **subnet-injected container group with a private address and no public
-DNS name**. Nothing about an agent is reachable from the internet; the control plane reaches its
+Each agent is created as a subnet-injected container group with a private address and no public
+DNS name. Nothing about an agent is reachable from the internet; the control plane reaches its
 result server over the virtual network.
 
-Three consequences are worth understanding before you configure this:
+This has three consequences for how you set it up:
 
 - **The subnet needs its own outbound route.** An agent dials the control plane at whatever
   `ELASTIC_CONTROL_PLANE_URL` points at, and Azure has retired default outbound access for new
   deployments. Without a NAT gateway (or equivalent) on the subnet, an agent provisions, never
   registers, and is failed at `ELASTIC_PROVISIONING_DEADLINE_S`.
 - **The control plane must share the network.** It fetches result data directly from each agent, so
-  it has to be able to route to the subnet — running in the same virtual network, a peered one, or
+  it has to be able to route to the subnet, by running in the same virtual network, a peered one, or
   otherwise connected.
 - **The catalog must be reachable from the subnet.** An agent attaches catalogs against Polaris
   itself, at `ELASTIC_AGENT_POLARIS_BASE_URL`, so whatever that points at has to resolve and answer
-  from inside the agent subnet. On Container Apps that is a real constraint, not a formality: only
+  from inside the agent subnet. On Container Apps this bites: only
   replicas *inside* an environment can resolve an app with internal-only ingress, so an agent
   resolves such a hostname to the environment's public address and gets a 404. See
   [Azure with Terraform](../deployment/azure-terraform.md) for how that deployment handles it.
@@ -49,9 +49,9 @@ Container Instances offers *either* a public address with a DNS label *or* subne
 private address, never both, so this is not configurable: agents are always private.
 
 !!! note "Restrict inbound to the control plane"
-    An agent's result server listens on port 8001 and is protected by a bearer token, but it has no
-    other reason to accept connections. A network security group on the agent subnet that allows
-    inbound 8001 only from the control plane's subnet is worth adding.
+    An agent's result server listens on port 8001 and is protected by a bearer token, and only the control plane
+    needs to reach it. Add a network security group on the agent subnet that allows inbound 8001 only from the
+    control plane's subnet.
 
 ## 1. Create the resource group and grant access
 
@@ -121,7 +121,7 @@ defaults to the control plane's own version.
 
 If the agent image lives in a private registry, point DuckHaven at a user-assigned managed identity
 that holds `AcrPull` on it. Each container group is created carrying that identity and pulls its
-image as itself, so there is no registry password to store or rotate — and none appears in the
+image as itself, so there is no registry password to store or rotate, and none appears in the
 container group's specification, which anyone with reader access to the resource group can read.
 
 ```bash
@@ -163,7 +163,7 @@ them for your region or negotiated pricing:
 
 ## 3. Check that it worked
 
-1. Open **Compute → New compute**, pick a size (its hourly cost is shown), and create it — a
+1. Open **Compute → New compute**, pick a size (its hourly cost is shown), and create it. A
    container group should appear in the resource group and register within ~tens of seconds. Or, run
    a query against the **elastic pool** (target the pool rather than a specific agent). With no
    agent connected, the run is accepted as `queued`.

@@ -61,7 +61,7 @@ it as their default. Make an agent a default only if you would let every member 
 
 ## Granting to a person or a workspace
 
-A grant names either a **user** — a person or a service account — or a **workspace**. A workspace grant reaches every
+A grant names either a **user** (a person or a service account) or a **workspace**. A workspace grant reaches every
 member and follows membership: add someone to the workspace and they gain the agent; remove them and they lose it. A
 user's effective tier is the highest of their own grant and the grants on every workspace they belong to.
 

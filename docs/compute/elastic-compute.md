@@ -19,31 +19,30 @@ auto-terminating cluster. Static and elastic agents work side by side.
 
 ## How it works
 
-An elastic agent is the *same agent container* as a static one — it just gets started for you. The
-control plane already knows how to enroll an agent (mint a one-time bootstrap token; the agent dials
-home and registers). Elastic compute adds the missing step: **creating the container that runs the
-agent**, and **tearing it down** when it goes idle. The agent is still outbound-only — the control
-plane creates a *container*, it never dials the agent's control channel.
+An elastic agent is the same agent container as a static one, started for you. It enrolls the same way: the control
+plane mints a one-time bootstrap token, and the agent dials home and registers. Elastic compute adds creating the
+container that runs the agent, and tearing it down when it goes idle. The control plane creates the container but never
+dials the agent's control channel.
 
 ### Scaling out
 
-Run a query against the **elastic pool** (the worksheet targets the pool instead of picking a
-specific agent — over the API, omit `agent_id`):
+Run a query against the **elastic pool** (in the worksheet, target the pool instead of picking a
+specific agent; over the API, omit `agent_id`):
 
-1. If a compatible agent is already connected, the query dispatches to it, exactly as today.
-2. Otherwise the run is parked **`queued`** and the control plane provisions one agent for the
-   workspace's storage shape. Concurrent requests **coalesce** (a Postgres advisory lock) so a burst
+1. If a compatible agent is already connected, the query dispatches to it, as it would without elastic compute.
+2. Otherwise the run is parked `queued` and the control plane provisions one agent for the
+   workspace's storage shape. Concurrent requests coalesce (a Postgres advisory lock) so a burst
    of queries provisions *one* agent, not one each.
 3. When the provisioned agent dials home (~tens of seconds later), it picks up the parked queries and
-   runs them. The client just polls the run as usual — no request is held open for the cold start.
+   runs them. The client polls the run as usual; no request is held open for the cold start.
 
 A workspace that has a [default compute](#a-workspaces-default-compute) skips the pool: its work runs on that agent,
 and DuckHaven never adds a pool agent for it.
 
-An agent is matched to demand by its **pool key** — the set of storage-backend kinds it supports — so
+An agent is matched to demand by its **pool key**, the set of storage-backend kinds it supports, so
 one provisioned agent serves every workspace with the same storage shape.
 
-Pool agents run the deployment's **default [runtime](runtimes.md)** (`DEFAULT_RUNTIME`): nobody named an agent, so
+Pool agents run the deployment's default [runtime](runtimes.md) (`DEFAULT_RUNTIME`): nobody named an agent, so
 nobody chose a DuckDB version. The pool's cap is counted per runtime. After you change the default, new supply is
 provisioned on the new runtime straight away, while agents on the old one keep serving until the idle reaper takes
 them down.
@@ -52,51 +51,45 @@ An agent registers before it reports what it is, so the parked work waits until 
 dispatched with the same checks as any other: the agent must have the catalogs' extensions and a runtime that is
 trusted with work. A pool agent that reports the wrong runtime is terminated rather than left holding the pool's slot.
 
-Note that the pool key describes *capability*, not tenancy: it is what an agent can attach, not who
-may use it. Access is the separate, explicit mechanism described in
-[Per-agent access](../access/agent-access.md). Auto-provisioned pool agents start **open**, so
+The pool key describes what an agent can attach, not who may use it. Access is the separate mechanism described in
+[Per-agent access](../access/agent-access.md). Auto-provisioned pool agents start `open`, so
 scale-out serves whoever triggered it; restrict an agent only when you want it reserved.
 
 ### Creating compute manually
 
-Compute can also be started deliberately from the **Compute** section of the nav, via **New compute**.
+Compute can also be started by hand from the **Compute** section of the nav, via **New compute**.
 You pick a **named size** (vCPU + memory) and see its **hourly cost** before
 creating it; the agent is provisioned at that size, appears in the list with its cost, and the same
 idle reaper auto-terminates it when it goes quiet. The available sizes and their prices come from the
-control plane (`GET /api/admin/agents/compute-options`), so cost is shown from one source of truth.
+control plane (`GET /api/admin/agents/compute-options`), so the dialog and the list show the same cost.
 
-The same dialog chooses **who can use it** — anyone signed in, or only the people you grant access
-to. Deciding that at creation rather than on the Access tab afterwards matters; see
+The same dialog chooses who can use it: anyone signed in, or only the people you grant access
+to. Choose at creation rather than on the Access tab afterwards, so a reserved agent never takes work while open; see
 [Per-agent access](../access/agent-access.md).
 
-It also chooses the **[runtime](runtimes.md)**, meaning the DuckDB version and extensions the agent runs. The default
+It also chooses the [runtime](runtimes.md), meaning the DuckDB version and extensions the agent runs. The default
 runtime is preselected. A beta runtime needs an explicit opt-in, and deprecated or retired runtimes aren't offered.
 The runtime stays with the agent: every restart brings it back on the same runtime.
 
 ### Starting a terminated agent by naming it
 
-Naming a specific elastic agent the reaper has torn down **starts it** rather than
-failing. The work is parked `queued` with no agent — exactly what the worksheet already
-shows for a pool run during a cold start — and dispatches to that agent when it dials
-home.
-
-It has to work this way. The reaper terminated the agent *because* nothing was using it,
-so refusing the next run would make an idle-terminated agent permanently unusable — and
-for a [schedule](../querying/schedule-queries.md) bound to one, every run would fail on the
-consequence of the previous one succeeding.
+Naming a specific elastic agent the reaper has torn down starts it rather than failing. The work is parked `queued`
+with no agent, as the worksheet shows for a pool run during a cold start, and dispatches to that agent when it dials
+home. Otherwise an agent the reaper stopped for being idle could never be used again, and a
+[schedule](../querying/schedule-queries.md) bound to one would fail every run after the first.
 
 It comes back on the runtime it was created with, running the newest build of that runtime the control plane ships.
 If that runtime has since been retired, the run is refused (`runtime_retired`) instead of parked, since the agent
 can never start again.
 
-This needs only the `use` tier: sending work is dispatch, not a lifecycle operation.
+This needs only the `use` tier, because sending work is not a lifecycle operation.
 Restarting an agent deliberately, with no work to justify it, still needs `operate`; see
 [Per-agent access](../access/agent-access.md).
 
-**A [SQL session](../querying/sql-sessions.md)** — how dbt, dlt and other Python DB-API clients connect — is the one
-case that cannot park and answer, because a session open is *synchronous*: it has to hand back something the
-caller can immediately run statements on. It therefore blocks while compute starts, and the caller chooses how that wait
-ends — see [Cold start](../querying/sql-sessions.md#cold-start).
+A [SQL session](../querying/sql-sessions.md), which is how dbt, dlt and other Python DB-API clients connect, cannot be
+parked, because opening one is synchronous: it has to hand back something the caller can immediately run statements on.
+It therefore blocks while compute starts, and the caller chooses how that wait ends; see [Cold
+start](../querying/sql-sessions.md#cold-start).
 
 ### Work waiting for compute
 
@@ -159,9 +152,9 @@ A cold start is time work spends waiting for an agent, and these [metrics](../op
 ### Scaling in
 
 A background reaper (leader-elected, like the scheduler and session reapers) terminates an elastic
-agent when it has had **no work for the idle timeout** *and* has **no in-flight queries and no open
-[SQL sessions](../querying/sql-sessions.md)** — an idle clock alone never tears down an agent that is mid-work. A
-**max-lifetime** backstop bounds long-lived agents once their work drains.
+agent when it has had no work for the idle timeout *and* has no in-flight queries and no open
+[SQL sessions](../querying/sql-sessions.md). An idle clock alone never tears down an agent that is mid-work. A
+max-lifetime backstop bounds long-lived agents once their work drains.
 
 ## Lifecycle
 
@@ -175,30 +168,27 @@ disconnect without being torn down):
 | `terminating` → `terminated` | The reaper is tearing the agent down (idle or max-lifetime). |
 | `failed` | Provisioning never completed within the deadline, or the instance vanished or stopped for good. |
 
-Because that column is mutated in place — a restart reuses the same agent row — it only ever
-describes the agent as it is. Every transition is therefore also appended to a separate lifecycle
-trail, together with the reason it happened (`idle`, `max_lifetime`, `provisioning_timeout`,
-`restart`, `orphan`, `dead_row`). That trail is what the **Timeline** on the agent's
-[monitoring page](agent-monitoring.md#the-charts) is drawn from, and it is the
-only record that survives a restart — without it, an agent that has been torn down and brought
-back has no history at all.
+That column is updated in place (a restart reuses the same agent row), so it describes only the agent's current state.
+Every transition is also appended to a separate lifecycle trail, with the reason it happened (`idle`, `max_lifetime`,
+`provisioning_timeout`, `restart`, `orphan`, `dead_row`). The **Timeline** on the agent's
+[monitoring page](agent-monitoring.md#the-charts) is drawn from that trail, and it is the only record that survives a
+restart.
 
-The same trail is what lets the timeline distinguish *not running* from *no record*: an agent
-older than the trail has no recorded history, which is a weaker claim than knowing it was off.
+The trail also lets the timeline tell *not running* from *no record*: for an agent older than the trail, the time before
+it shows as no record, not as off.
 An agent that vanished without a clean disconnect is closed out at its last heartbeat
 (`presence_lost`), and one whose replica shut down is recorded as `replica_shutdown`.
 
-The reasons the reaper itself tears an agent down for — `idle`, `max_lifetime`,
-`provisioning_timeout`, `orphan`, `dead_row` — are the same strings it counts by in
-`duckhaven_agents_reaped_total`, so a Prometheus alert and the UI cannot tell different stories
-about why the reaper removed an agent. The trail's other reasons record events it did not cause.
+The reasons the reaper itself tears an agent down for (`idle`, `max_lifetime`, `provisioning_timeout`, `orphan`,
+`dead_row`) are the same strings it counts by in `duckhaven_agents_reaped_total`, so a Prometheus alert and the UI give
+the same reason for a removal. The trail's other reasons record events it did not cause.
 
 ## Reliability
 
-Postgres is the single state-of-record: the agent row is written **before** the cloud instance is
+Postgres is the single state-of-record: the agent row is written before the cloud instance is
 created, so a crash mid-provision always leaves a reconcilable record. The reaper reconciles the
-cloud against Postgres each cycle — a cloud instance with no live row is terminated (leak cleanup),
-and a row whose instance has vanished is failed. The cloud is never a second source of truth.
+cloud against Postgres each cycle: a cloud instance with no live row is terminated (leak cleanup),
+and a row whose instance has vanished is failed.
 
 On Docker, a row whose container has stopped for good is failed too, and the container is removed on the next cycle.
 That is an `exited` container, such as one killed by hand or by the host: under the `on-failure` restart policy a

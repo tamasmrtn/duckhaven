@@ -27,7 +27,7 @@ Note each IdP's discovery document URL, which ends in `/.well-known/openid-confi
 
 ## Configure DuckHaven
 
-Set one `OIDC_PROVIDERS` entry per IdP — a JSON list — in the Compose `.env` (full list in the
+Set one `OIDC_PROVIDERS` entry per IdP, as a JSON list, in the Compose `.env` (full list in the
 [configuration reference](../reference/configuration/core.md#identity-sso)):
 
 ```bash
@@ -53,7 +53,7 @@ OIDC_REDIRECT_BASE_URL=https://duckhaven.example.com   # required behind a TLS p
 ```
 
 Each provider's `id` is the slug used in its callback path (`/api/auth/oidc/<id>/callback`); `label` is the button
-text. `OIDC_REDIRECT_BASE_URL` must match the host in your registered redirect URIs — it is required behind a reverse
+text. `OIDC_REDIRECT_BASE_URL` must match the host in your registered redirect URIs; it is required behind a reverse
 proxy (the in-container request can't see the public scheme/host); see
 [Reverse proxy & TLS](../deployment/reverse-proxy-tls.md). Apply the change with `docker compose up -d`, which recreates
 the API container with the new settings.
@@ -70,9 +70,9 @@ All speak standard OIDC, so only the discovery URL and the app-registration knob
 
 - **Microsoft Entra ID**: discovery is tenant-scoped:
   `https://login.microsoftonline.com/<tenant-id>/v2.0/.well-known/openid-configuration`. **Do not** add `groups` to
-  `scopes` (not a valid Entra scope — sign-in fails with `invalid_scope`); Entra emits group claims from the app
+  `scopes` (not a valid Entra scope: sign-in fails with `invalid_scope`); Entra emits group claims from the app
   registration's **groupMembershipClaims** (for example *SecurityGroup*) and puts group **object IDs** (GUIDs) in the
-  `groups` claim, so `group_role_map` keys are those GUIDs. Entra omits the `email` claim for some accounts — DuckHaven
+  `groups` claim, so `group_role_map` keys are those GUIDs. Entra omits the `email` claim for some accounts; DuckHaven
   falls back to `preferred_username`.
 - **Authentik / Keycloak**: self-hosted; discovery is
   `https://<host>/application/o/<app>/.well-known/openid-configuration` (Authentik) or
@@ -81,7 +81,7 @@ All speak standard OIDC, so only the discovery URL and the app-registration knob
 - **Okta**: discovery `https://<org>.okta.com/.well-known/openid-configuration` (or an auth-server-scoped variant).
 - **AWS Cognito**: discovery
   `https://cognito-idp.<region>.amazonaws.com/<user-pool-id>/.well-known/openid-configuration`. Cognito groups arrive
-  in the `cognito:groups` claim — set that provider's `groups_claim` accordingly.
+  in the `cognito:groups` claim, so set that provider's `groups_claim` accordingly.
 
 ## Map groups to roles
 
@@ -114,7 +114,7 @@ An account belongs to the provider it was created through, bound to that provide
 are bound to it, so a renamed `id` refuses their sign-ins. The same email arriving from a second provider is refused,
 not merged, and DuckHaven has no way to move an account to another provider.
 
-If anything fails — a bad state, an expired code, missing identity claims, or an unreachable IdP — the user is sent
+If anything fails (a bad state, an expired code, missing identity claims, or an unreachable IdP), the user is sent
 back to the login page with a generic error and can sign in locally instead. Token contents are never logged.
 
 ## Check that it worked
@@ -143,7 +143,7 @@ app registration instead.
 
 ### Everyone signs in as a plain `user`
 
-The ID token has no groups claim, or `group_role_map` does not match the values your provider sends — Entra sends
+The ID token has no groups claim, or `group_role_map` does not match the values your provider sends. Entra sends
 group object IDs, and Cognito uses `cognito:groups`. Decode a test user's ID token and align the two.
 
 ### The **Sign in with …** button does not appear

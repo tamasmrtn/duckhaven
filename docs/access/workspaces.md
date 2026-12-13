@@ -12,7 +12,7 @@ queries and history of everything run in it.
     its `owner`.
 
 A workspace does not own data. It **attaches** [catalogs](../data/catalogs.md), and the same catalog can be attached to
-several workspaces — a shared `raw` catalog visible from both `dev` and `prod`, for example. Storage belongs to the
+several workspaces, such as a shared `raw` catalog visible from both `dev` and `prod`. Storage belongs to the
 catalog, not the workspace. A common pattern is one workspace per environment or per team, each attaching the catalogs
 relevant to it.
 
@@ -28,8 +28,8 @@ Creating a workspace takes the `workspaces:create` permission, which the `admin`
 first `owner`. Everyone else works in the workspaces they are added to; see
 [Manage users & access](manage-users.md#give-someone-access-to-a-workspace).
 
-A new workspace starts empty, with no catalogs. An owner then creates a catalog — on the bundled object store by
-default, or with `storage:manage` on an S3 or ADLS backend — or attaches an existing one they created. Attaching a
+A new workspace starts empty, with no catalogs. An owner then creates a catalog (on the bundled object store by
+default, or with `storage:manage` on an S3 or ADLS backend) or attaches an existing one they created. Attaching a
 catalog someone else created takes `catalogs:admin`; see [Manage catalogs](../data/manage-catalogs.md).
 
 !!! note "Shared catalogs"
@@ -40,7 +40,7 @@ catalog someone else created takes `catalogs:admin`; see [Manage catalogs](../da
 
 An owner changes a workspace from **Settings** → **Workspace**, in the user menu at the top right.
 
-- **Renaming** it, or changing its description, keeps its slug — the `/⟨slug⟩/…` part of every URL — so links and
+- **Renaming** it, or changing its description, keeps its slug (the `/⟨slug⟩/…` part of every URL), so links and
   bookmarks keep working.
 - **Deleting** it is permanent and asks you to type its name. Its queries, saved queries, schedules and assistant
   conversations are deleted. Its catalogs are **not**: the workspace is detached from them, and their data stays

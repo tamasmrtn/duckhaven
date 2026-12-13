@@ -7,7 +7,7 @@ type: how-to
 [DuckLake](../data/ducklake.md) is a second [catalog](../data/catalogs.md) kind, available by default. It adds
 nothing to the stack: it uses the PostgreSQL and object storage DuckHaven already runs.
 
-Read [the trade-off](../data/ducklake.md#the-trade-off-stated-plainly) before choosing it. A DuckLake table is read
+Read [the trade-off](../data/ducklake.md#the-trade-off) before choosing it. A DuckLake table is read
 by DuckDB and nothing else, though the catalog can be
 [exported to Iceberg](../data/ducklake.md#exporting-to-iceberg) later.
 

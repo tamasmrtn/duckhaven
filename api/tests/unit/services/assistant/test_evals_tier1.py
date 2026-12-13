@@ -478,6 +478,16 @@ def test_citation_presence_rewards_a_real_path():
     assert metrics.citation_presence("See reference/sql-support.md.", indexed) == 1.0
 
 
+def test_a_page_in_a_nested_folder_is_cited_whole():
+    """reference/rest-api/queries.md is one real page, not rest-api/queries.md."""
+    indexed = set(load_index().paths)
+
+    assert metrics.cited_paths("See reference/rest-api/queries.md.") == {
+        "reference/rest-api/queries.md"
+    }
+    assert metrics.citation_presence("See reference/rest-api/queries.md.", indexed) == 1.0
+
+
 def test_an_invented_path_scores_zero_rather_than_being_ignored():
     """The user sees citations as links, so a path that does not exist is a
     broken link and a small confabulation of its own."""

@@ -37,7 +37,7 @@ A run is served from the cache when all of these hold:
 - **The caller may read those tables.** The cache is shared by everyone in the workspace, but the right to read a table
   is not: the caller's [grants](../access/how-access-works.md) are checked on every hit exactly as they would be for a
   run.
-- **The kept result is still there** (see [Where results are kept](#where-results-are-kept-and-for-how-long)).
+- **The kept result is still there** (see [Where cached results are kept](#where-results-are-kept-and-for-how-long)).
 
 Otherwise the query runs, as it would without a cache. When a run that could be cached finishes, its result is
 kept for the next time.
@@ -114,7 +114,7 @@ session and the worksheet share entries for the same query. If a statement that 
 without that report, the context counts as unknown: the session's statements run without the cache (`unknown_context`)
 until a later statement reports it again, rather than being looked up in the context the session has left.
 
-## Where results are kept, and for how long
+## Where cached results are kept, and for how long {#where-results-are-kept-and-for-how-long}
 
 - **Small results** — up to `RESULT_CACHE_INLINE_MAX_BYTES`, 1 MiB by default — are copied into the control plane's
   database. Serving one needs no agent at all: it works while the agent that ran it is down, and an

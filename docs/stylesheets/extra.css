@@ -290,3 +290,17 @@ body[data-md-color-primary] .md-tabs {
 .dh-home > .md-content__button {
   display: none;
 }
+
+/* On a screen too narrow for the sidebars, tables of five or more columns scroll
+ * sideways at a readable width rather than squeeze each column to a word. */
+@media screen and (max-width: 76.234375em) {
+  .md-typeset table:not([class]):has(th:nth-child(5)) {
+    min-width: 48rem;
+  }
+}
+
+/* Keyed by a bare code, such as the error codes: keep each code on one line rather
+ * than breaking it mid-word in a narrow first column. */
+.md-typeset table:not([class]):has(th:nth-child(5)) td:first-child > code {
+  white-space: nowrap;
+}

@@ -369,8 +369,10 @@ write:
 > A table you cannot read still appears, as a restricted node, so a path through it keeps its length and you can tell
 > a partial graph from a complete one.
 
-Vale flags dashes, staging phrases and maxims as warnings (`DuckHaven.Dashes`, `DuckHaven.Staging`,
-`DuckHaven.Maxims`), and suggests plainer words for vocabulary that reads as generated (`DuckHaven.AIWords`).
+Vale fails a page on an em dash (`DuckHaven.Dashes`), flags staging phrases and maxims as warnings
+(`DuckHaven.Staging`, `DuckHaven.Maxims`), and suggests plainer words for vocabulary that reads as generated
+(`DuckHaven.AIWords`). A dash inside double quotes or inside a bold label that fills a table cell is a UI string or
+message quoted exactly, and is not flagged.
 
 ### Conventions
 

@@ -129,6 +129,17 @@ The bootstrap token is exchanged exactly once for a long-lived
 `agent_session` token. That session token is what the control plane later
 presents as a Bearer credential when reading result rows.
 
+### Trace propagation into Polaris
+
+The agent's calls to Polaris come from DuckDB's Iceberg REST client inside the `iceberg`/`httpfs` extensions, which
+has no OpenTelemetry instrumentation and would start a disconnected trace per call. Before attaching a catalog, the
+agent captures the active span's W3C carrier and registers a DuckDB `HTTP`-type secret carrying it as an
+`EXTRA_HTTP_HEADERS` `traceparent`, scoped to the Polaris endpoint (`agent/.../executor/runner.py`). DuckDB sends that
+header on every matching request for the life of the connection. The carrier must be captured on the event-loop
+thread, before the ATTACH work goes to `run_in_executor`, because `contextvars` (and so OpenTelemetry's current span)
+do not propagate to worker threads. The user-facing view is in
+[Distributed tracing](../operations/tracing.md#apache-polaris).
+
 ## External integrations
 
 | Integration | Role | Boundary in code |

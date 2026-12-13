@@ -92,14 +92,11 @@ instead of appearing as one opaque HTTP call. Two call paths reach Polaris, join
   already adds a `traceparent` header to every request the api sends, and Quarkus's server-side instrumentation extracts
   it and continues the same trace, nested under the api's httpx client span.
 - **agent → Polaris**: DuckDB's own Iceberg REST catalog client makes these calls (OAuth token exchange,
-  namespace/table lookups, credential vending) directly from within the `iceberg`/`httpfs` extensions. That HTTP client
-  has no OpenTelemetry instrumentation of its own, so it would otherwise start a disconnected trace per call. Before
-  attaching a catalog, the agent captures the active span's W3C carrier (from `handle_dispatch`, or `duckdb.execute` on
-  a reused connection) and registers a DuckDB `HTTP`-type secret carrying it as an `EXTRA_HTTP_HEADERS` `traceparent`,
-  scoped to the Polaris endpoint. DuckDB attaches that header to every matching request for the life of the
-  connection, so Polaris's spans nest under the agent's span instead of starting their own trace. This context must be
-  captured on the event-loop thread, before handing the ATTACH work to `run_in_executor`, because `contextvars` (and so
-  OpenTelemetry's current span) do not propagate to worker threads.
+  namespace/table lookups, credential vending) directly from within the `iceberg`/`httpfs` extensions. That client
+  has no OpenTelemetry instrumentation, so the agent hands it the trace context as a `traceparent` header scoped to the
+  Polaris endpoint. Polaris's spans nest under the agent's span (`handle_dispatch`, or `duckdb.execute` on a reused
+  connection) for the life of the connection. How the header is attached is in
+  [Architecture for contributors](../developer/architecture.md#trace-propagation-into-polaris).
 
 To turn tracing off for Polaris specifically (leaving the api/agent traced), set `QUARKUS_OTEL_SDK_DISABLED: "true"`
 on the `polaris` service in the compose file.

@@ -28,7 +28,7 @@ and sends it to the control plane.
 
 ## What it shows
 
-- A **summary strip** — latency, CPU time, rows returned, result size, peak memory, the reserved memory and CPU the
+- A **summary strip**: latency, CPU time, rows returned, result size, peak memory, the reserved memory and CPU the
   query ran under, spill-to-disk, bytes read/written, and the two waiting measures below.
 - **Per-operator metrics**: rows read to rows produced (rows produced alone for a scan of files on DuckDB 2.0),
   bytes, a time-share bar, and the operator's join conditions, filters, and group keys.
@@ -36,14 +36,14 @@ and sends it to the control plane.
   *Inner join on o_custkey = c_custkey*, *Group by c_name*. You can see which table is slow without opening it.
 - **Share of operator time**: a rollup by kind of operator (scans, joins, aggregates, sorts) answering "where did the
   time go" in one line.
-- **Inefficiency highlights** computed from the profile — spills (worth a larger reservation), scan blow-ups (a scan
-  reading far more rows than **it** emitted, the mark of a filter that never reached the reader; not detected for a
+- **Inefficiency highlights** computed from the profile: spills (worth a larger reservation), scan blow-ups (a scan
+  reading far more rows than it emitted, the mark of a filter that never reached the reader; not detected for a
   scan of files on DuckDB 2.0, which does not report the rows it read), bad cardinality estimates (actual far from the
   optimizer's estimate), and time hotspots. The dedicated page also ranks the most expensive operators.
 
 ## Waiting versus working
 
-Three separate measurements, deliberately not stacked into a single bar:
+The profile shows three separate measurements, side by side rather than stacked into one bar:
 
 - **Admission wait**: how long the statement queued for its memory and thread reservation before it could start.
   DuckHaven's own measurement. A large value means the query was slow because the agent was busy, not because the
@@ -68,12 +68,12 @@ For a selected scan the profile reports what DuckDB actually measured:
 !!! note "Why a scan blow-up is judged against the scan, not the query"
     An aggregate is *supposed* to reduce a lot of rows to a few, so comparing a scan's input against the query's final
     row count marks every `GROUP BY` as a defect. The badge compares a scan's input to its own output instead, and
-    divides out the per-thread double count described below, so it fires on scans that genuinely read more than they
+    divides out the per-thread double count described below, so it fires on scans that read more than they
     needed rather than on ordinary aggregation.
 
 !!! note "Rows read is corrected before it is shown"
     DuckDB 1.5 reports the row count of a scan that reads files *per thread*, counting the whole relation once for
-    every thread that took part, so the raw figure grows with the size of the agent the query happened to run on — the
+    every thread that took part, so the raw figure grows with the size of the agent the query happened to run on: the
     same scan of a 200,000-row file reports 200,000 on one thread and 1,600,000 on eight. DuckHaven divides by the
     reservation's thread count before showing it, and the result still includes rows the filter let the scan skip
     inside a file. Profiles captured before that thread count was recorded are shown uncorrected. For such a scan
@@ -81,8 +81,8 @@ For a selected scan the profile reports what DuckDB actually measured:
     DuckHaven shows rows produced only and cannot tell a scan blow-up.
 
 !!! warning "What these do not tell you"
-    DuckDB reports **no byte-pruning figure**, and DuckHaven does not show the row-group counters that 2.0 adds, so
-    nothing is labelled "bytes pruned". For Iceberg tables it reports only files read — not how many were skipped — so a
+    DuckDB reports no byte-pruning figure, and DuckHaven does not show the row-group counters that 2.0 adds, so
+    nothing is labelled "bytes pruned". For Iceberg tables it reports only files read, not how many were skipped, so a
     low count is not by itself evidence that pruning worked. DuckHaven also does not show DuckDB's *rows scanned* for
     file-based scans as a "rows read versus rows returned" ratio: on DuckDB 1.5 the figure stays the same for Parquet
     and Iceberg however few columns were projected and however selective the filter was.

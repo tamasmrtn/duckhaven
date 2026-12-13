@@ -6,7 +6,7 @@ type: how-to
 
 Install DuckHaven on one Linux host with Docker Compose, create the first admin, and keep the install private.
 
-DuckHaven runs as one `docker compose` stack — Postgres, Apache Polaris, the bundled
+DuckHaven runs as one `docker compose` stack: Postgres, Apache Polaris, the bundled
 object store, the DuckHaven API (which serves both the REST API and the web UI on
 port 8000), a bundled DuckDB agent, and the tracing services. No `git clone` is
 required.
@@ -30,7 +30,7 @@ required.
 
 !!! warning "Set `POSTGRES_PASSWORD` before exposing anything"
     Postgres falls back to the default password `duckhaven` when
-    `POSTGRES_PASSWORD` is unset — a published default, not a generated one.
+    `POSTGRES_PASSWORD` is unset: a published default, not a generated one.
     Set it in the environment before the first boot on any deployment that is
     not a private box you trust.
 
@@ -41,7 +41,7 @@ Read the setup token on the host:
 --8<-- "setup-token.md"
 
 Open `http://<host>:8000` in a browser. The SPA detects an empty database and
-routes you to the setup screen — paste the token, pick admin credentials,
+routes you to the setup screen. Paste the token, pick admin credentials, and
 submit. The token is consumed (deleted) after the admin is created and is not
 regenerated on subsequent boots.
 
@@ -63,7 +63,7 @@ Agents are deployed to separate hosts. See [Add an agent](../compute/add-agent.m
 ## Agent network egress
 
 The bundled agent is attached to an **isolated Docker network with no route off the host**. It can reach the API,
-Polaris, the object store, and the trace collector — and nothing else. Because agents run a broad SQL surface governed
+Polaris, the object store, and the trace collector, and nothing else. Because agents run a broad SQL surface governed
 by a statement policy rather than a hard allowlist, this is the layer that contains a statement trying to read from or
 write to an arbitrary address. See [Sandboxing](../querying/sql-sessions.md#sandboxing).
 
@@ -86,8 +86,8 @@ It adds the stack's default network to the agent, beside the isolated one. Pass 
 
 !!! warning "Opting out removes a security layer"
     With the agent back on the default network, the API statement policy is the only thing left between a session
-    statement and arbitrary egress. Prefer restricting egress to the hosts you actually need — with a host firewall, or
-    the `NetworkPolicy` below — over removing the restriction entirely.
+    statement and arbitrary egress. Prefer restricting egress to the hosts you need (with a host firewall, or
+    the `NetworkPolicy` below) over removing the restriction entirely.
 
 ### On Kubernetes
 

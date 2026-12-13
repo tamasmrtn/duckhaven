@@ -142,7 +142,7 @@ to every later `docker compose` command.
 ### Create the proxy host in the NPM UI
 
 1. Open NPM's admin UI on port 81 and sign in (default `admin@example.com`
-   / `changeme` — change on first login).
+   / `changeme`; change it on first login).
 2. **Hosts → Proxy Hosts → Add Proxy Host**.
    - **Domain Names:** `duckhaven.example.com`
    - **Scheme:** `http`
@@ -150,7 +150,7 @@ to every later `docker compose` command.
    - **Forward Port:** `8000`
    - **Cache Assets:** off
    - **Block Common Exploits:** on
-   - **Websockets Support:** **on** *(required — the agent
+   - **Websockets Support:** **on** *(required: the agent
      `/agents/connect` endpoint is a WebSocket)*
 3. **SSL** tab:
    - **SSL Certificate:** *Request a new SSL Certificate*
@@ -163,7 +163,7 @@ to every later `docker compose` command.
 ### Bump the WebSocket timeout
 
 NPM inherits nginx's 60-second `proxy_read_timeout`, which closes idle
-WebSocket connections — agents will reconnect every minute, spamming the
+WebSocket connections, so agents reconnect every minute and fill the
 audit log. Open the proxy host's **Advanced** tab and paste:
 
 ```nginx
@@ -184,7 +184,7 @@ COOKIE_SECURE=true
 ```
 
 NPM forwards `X-Forwarded-Proto: https` and `X-Forwarded-Host: <your
-hostname>` by default — both are what DuckHaven reads to derive the agent
+hostname>` by default; both are what DuckHaven reads to derive the agent
 `control_plane_url`, so the add-agent dialog will render `wss://...`
 snippets correctly with no extra config.
 
@@ -249,7 +249,7 @@ the snippet's `CONTROL_PLANE_URL` starts with `wss://`.
 ## Private-network deploys
 
 For Tailscale / WireGuard / VPN-only deploys, you can skip TLS termination
-entirely — the tunnel encrypts the wire. Leave `COOKIE_SECURE=false` (the
+entirely, since the tunnel encrypts the wire. Leave `COOKIE_SECURE=false` (the
 default) and address the api by its private hostname.
 
 ## Related

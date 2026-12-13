@@ -38,7 +38,7 @@ made it, because the workspace role only caps a grant and never supplies one.
 
 ## Grants and tiers
 
-A grant names one principal — a person or a [service account](service-accounts.md) — and one object, and covers
+A grant names one principal (a person or a [service account](service-accounts.md)) and one object, and covers
 everything beneath that object, including tables created after the grant:
 
 - **catalog**: every schema and table in the catalog
@@ -159,7 +159,7 @@ Querying rows, `DESCRIBE` and the catalog tree keep working in the open catalogs
 
 ## Files are read through tables
 
-DuckDB can read files directly — `read_parquet('s3://…')`, `read_csv(…)`, or a quoted path in `FROM`. Such a read names
+DuckDB can read files directly: `read_parquet('s3://…')`, `read_csv(…)`, or a quoted path in `FROM`. Such a read names
 no table, so there is no grant to check, yet the files under a scoped catalog are its tables' data. So in a workspace
 with a scoped catalog, queries read data only through tables. A [SQL session](../querying/sql-sessions.md) can still
 read files under its own staging prefix, which is how dbt and dlt load data; the prefix is private to the session.

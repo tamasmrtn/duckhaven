@@ -87,8 +87,8 @@ one the query needed: `reader` to read, `writer` to change.
 
 ## "Enumerating metadata is not available in a scoped catalog…" {#enumerating-metadata-not-available}
 
-**What it means.** The query asks the engine to list objects — `information_schema`, `SHOW TABLES`, `duckdb_tables()`,
-`pg_catalog` views such as `pg_tables`, and similar — in a workspace where at least one catalog is scoped. The message
+**What it means.** The query asks the engine to list objects (`information_schema`, `SHOW TABLES`, `duckdb_tables()`,
+`pg_catalog` views such as `pg_tables`, and similar) in a workspace where at least one catalog is scoped. The message
 names the scoped catalog, even when you were working in an open one.
 
 **What to do.** Query [`duckhaven.info_schema`](../querying/system-catalog.md#what-info_schema-shows) instead, which
@@ -97,7 +97,7 @@ tools that need `information_schema`, see [Scoped access](scoped-access.md#the-r
 
 ## "Reading files directly is not available in a workspace with a scoped catalog…" {#reading-files-not-available}
 
-**What it means.** The query reads files by path — `read_parquet(…)`, `read_csv(…)` or a quoted path — which bypasses
+**What it means.** The query reads files by path (`read_parquet(…)`, `read_csv(…)` or a quoted path), which bypasses
 table grants.
 
 **What to do.** Query the tables instead. See [Scoped access](scoped-access.md#files-are-read-through-tables).

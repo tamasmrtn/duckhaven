@@ -17,8 +17,8 @@ to several workspaces. Each catalog has a kind, which decides its table format, 
 
 ## Catalog kinds
 
-Every catalog has a **kind**, which says where its metadata lives and what format its tables are in. The two are one
-choice, not two, because they are not independently selectable.
+Every catalog has a **kind**, which says where its metadata lives and what format its tables are in. You choose
+both at once: each kind comes with its own metadata store and table format.
 
 | Kind | Metadata store | Table format | Readable by |
 |---|---|---|---|
@@ -28,7 +28,7 @@ choice, not two, because they are not independently selectable.
 Iceberg + Polaris is the default kind. DuckLake is available out of the box too; an operator can
 [turn it off](../deployment/ducklake.md).
 
-**Kind and storage backend are independent axes.** A catalog of either kind binds to any storage backend, one workspace
+Kind and storage backend are independent. A catalog of either kind binds to any storage backend, one workspace
 can attach catalogs of both kinds, and a single query can join across them.
 
 For Iceberg catalogs, Polaris is the authority for catalog structure and the vendor of short-lived storage
@@ -36,16 +36,16 @@ credentials.
 
 ## Catalogs are decoupled and shareable
 
-- A catalog has a globally-unique, identifier-safe **slug** (used in `catalog.schema.table` SQL and as the DuckDB
+- A catalog has a globally unique, identifier-safe **slug** (used in `catalog.schema.table` SQL and as the DuckDB
   attach alias) and a **Polaris name** (the warehouse). It owns its storage backend.
-- A workspace attaches any number of catalogs; one is the **default** (used for unqualified names). The **same catalog
-  can be attached to multiple workspaces**, so a shared `raw` catalog can appear in both `dev` and `prod`.
-- The default namespace is **`analytics`**, not `main` — `main` is DuckDB's built-in default schema and would shadow the
-  Iceberg namespace.
+- A workspace attaches any number of catalogs; one is the **default** (used for unqualified names). The same catalog
+  can be attached to multiple workspaces, so a shared `raw` catalog can appear in both `dev` and `prod`.
+- The default namespace is `analytics`, not `main`, because `main` is DuckDB's built-in default schema and would shadow
+  the Iceberg namespace.
 - Tables are [Apache Iceberg](tables.md) and catalog-managed (Polaris arbitrates every commit), or
   [DuckLake](ducklake.md), depending on the catalog's kind.
 - Each attachment has an **access mode**. By default (`open`) every workspace member can read and write the whole
-  catalog; switching an attachment to `scoped` narrows access down to the catalog, schema, or table per principal — see
+  catalog; switching an attachment to `scoped` narrows access down to the catalog, schema, or table per principal; see
   [scoped access](../access/scoped-access.md).
 
 ## Querying across catalogs
@@ -54,7 +54,7 @@ When a query runs, the agent attaches the catalogs it uses, each under its slug 
 Every catalog bound to the workspace is reachable, but only the ones a query names are attached, so a workspace with
 many catalogs does not slow down a query that reads one of them (see [which catalogs a query
 attaches](../querying/query-execution.md#which-catalogs-a-query-attaches)). Unqualified names resolve against the active
-catalog, and a query can join across catalogs with fully-qualified `catalog.schema.table` references:
+catalog, and a query can join across catalogs with fully qualified `catalog.schema.table` references:
 
 ```sql
 SELECT e.id, o.customer
@@ -75,7 +75,7 @@ The active catalog is chosen per worksheet.
 ## The metastore owns structure; DuckHaven does not
 
 DuckHaven never shadows catalog *structure* (schemas, tables, columns) in its own schema. The catalog's metastore is the
-source of truth — Polaris for an Iceberg catalog, the `ducklake` database for a DuckLake one — and DuckHaven's own
+source of truth (Polaris for an Iceberg catalog, the `ducklake` database for a DuckLake one), and DuckHaven's own
 database holds only a supplementary [metadata](../metadata/table-metadata.md) sidecar for facts the metastore does not
 track, such as ownership and last-write provenance. This split is an [architectural
 invariant](../developer/architecture.md#architectural-invariants).

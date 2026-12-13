@@ -16,53 +16,45 @@ control plane that scans every table in every catalog of both [kinds](catalogs.m
     `maintenance:manage`, and applying a recommendation also needs workspace `writer`.
 
 !!! note "What it can run depends on the catalog kind"
-    The advisor detects, scores, and recommends for both kinds. Whether it can also *act* is the extension's answer,
-    not a policy: DuckDB's `ducklake` extension performs compaction, snapshot expiry and cleanup, so those
-    recommendations carry an [Apply](#applying-maintenance) button. Its `iceberg` extension is read-only for
-    maintenance — it cannot expire snapshots, rewrite data files or remove orphans — so an Iceberg recommendation
-    carries the equivalent command for an external engine instead.
+    The advisor detects, scores, and recommends for both kinds. DuckDB's `ducklake` extension performs compaction,
+    snapshot expiry and cleanup, so those recommendations carry an [Apply](#applying-maintenance) button. Its
+    `iceberg` extension cannot expire snapshots, rewrite data files or remove orphans, so an Iceberg recommendation
+    has no Apply button, says so, and carries the equivalent command for an external engine instead.
 
 ## What it can recommend, per catalog kind
 
-The findings are the same for both [catalog kinds](catalogs.md#catalog-kinds) — too many small files is too many small
-files — but the fix is not. DuckDB's `ducklake` extension can run compaction, snapshot expiry and orphan cleanup; its
-`iceberg` extension cannot run Iceberg's equivalents, which is why every recommendation for an Iceberg table names an
-external engine.
+The findings are the same for both [catalog kinds](catalogs.md#catalog-kinds); the fix differs. Every recommendation
+for an Iceberg table names an external engine, because DuckDB cannot run Iceberg's maintenance.
 
-A [DuckLake](ducklake.md) catalog's recommendations therefore name `ducklake_*` commands DuckDB can run, with two
-differences worth knowing: snapshot expiry is catalog-level only (DuckLake's `expire_older_than` has global scope), and
-manifest rewrites do not apply at all, because manifests are an Iceberg structure with no DuckLake counterpart.
+A [DuckLake](ducklake.md) catalog's recommendations name `ducklake_*` commands DuckDB can run, with two differences:
+snapshot expiry is catalog-level only (DuckLake's `expire_older_than` has global scope), and manifest rewrites do not
+apply at all, because manifests are an Iceberg structure with no DuckLake counterpart.
 
-Snapshot metrics for a DuckLake table are **catalog-scoped**, because a DuckLake snapshot is a commit against the
+Snapshot metrics for a DuckLake table are catalog-scoped, because a DuckLake snapshot is a commit against the
 whole catalog rather than one table. Every table in a DuckLake catalog therefore reports the same snapshot count and
-age. That is the honest number and the right one here: the expiry rule scores on the oldest snapshot's age, and
-`ducklake_expire_snapshots` is catalog-level anyway, so the metric and the fix are at the same grain.
-
-!!! note "DuckHaven can run DuckLake's, and only DuckLake's"
-    A DuckLake recommendation carries an **Apply** button; an Iceberg one does not, and says so. That asymmetry is
-    the extension's, not a policy choice — see [Applying maintenance](#applying-maintenance) below.
+age. The expiry rule scores on the oldest snapshot's age, and `ducklake_expire_snapshots` is catalog-level anyway, so
+the metric and the fix are at the same grain.
 
 ## Applying maintenance
 
 Where the catalog kind allows it, a recommendation has an **Apply** button beside **Copy**. Pressing it dispatches the
-same command the card displays — rendered once, in one place, so what you read and what runs cannot drift.
+command the card displays, so what runs is exactly what you read.
 
 It requires the `maintenance:manage` permission as well as `writer` on the workspace. The button sits on a page any
-member can open, but the action rewrites or deletes data files, which is operator-grade whoever is looking at it.
+member can open, but the action rewrites or deletes data files, so it needs both.
 
-Two of the five verbs act on the **whole catalog** rather than one table: expiring snapshots and cleaning up old files
+Two of the five verbs act on the whole catalog rather than one table: expiring snapshots and cleaning up old files
 have catalog-wide scope in DuckLake. Applying either from one table's page affects every table in that catalog, and
 the confirmation says so before you continue.
 
 DuckHaven refuses to start an apply when the recommendation has been dismissed, when the catalog is mid
 [storage migration](catalogs.md#storage-migration), or when another apply is already running on the same catalog.
-Cleanup is always bounded by the policy's snapshot retention — never `cleanup_all`, which would delete files that
-older snapshots still reference and that [time travel](tables.md) is still entitled to read.
+Cleanup is always bounded by the policy's snapshot retention. It never runs `cleanup_all`, which would delete files
+that older snapshots still reference and that [time travel](tables.md) is still entitled to read.
 
-A successful apply does **not** mark the recommendation resolved. The table is re-probed, and the next scan resolves
-it only if the condition actually cleared: a verb that ran is not the same as a problem that went away. The
-recommendation carries the outcome in the meantime, and the query that ran it appears in
-[History](../querying/run-queries.md#find-an-earlier-run) under your name.
+A successful apply does not mark the recommendation resolved. The table is re-probed, and the next scan resolves it
+only if the condition cleared. The recommendation carries the outcome in the meantime, and the query that ran it
+appears in [History](../querying/run-queries.md#find-an-earlier-run) under your name.
 
 !!! note "Applying is manual"
     Nothing applies maintenance on a schedule. Unattended file deletion would need a maintenance window, deciding when
@@ -89,10 +81,10 @@ partial scan still scores over what it measured.
 | Metadata health | 20% | Manifest count relative to data files. |
 | Storage efficiency | 20% | Estimated orphaned bytes relative to total data bytes. |
 
-Every score is returned with its per-dimension breakdown — raw value, sub-score, and a one-line explanation — so the UI
+Every score is returned with its per-dimension breakdown (raw value, sub-score, and a one-line explanation), so the UI
 never shows a bare number.
 
-Namespace, workspace, and deployment scores are **data-byte-weighted** averages of their table scores (a 1 TB table
+Namespace, workspace, and deployment scores are data-byte-weighted averages of their table scores (a 1 TB table
 outweighs a 1 MB one). Each rollup also reports the table count and the number of tables needing attention, so a few
 small unhealthy tables are not hidden behind one healthy large one. The **Lakehouse health** page states this beside
 the headline score, so a high score next to several tables to fix is not read as a contradiction.
@@ -114,8 +106,8 @@ command the **Apply** button runs.
 
 Confidence is data-driven: recommendations computed from complete metadata are `high`; the orphan estimate is `low`.
 
-Recommendations are a living feed. When a later scan shows the condition has cleared, the recommendation
-auto-**resolves**. A user can **dismiss** one; it stays suppressed until the metric worsens again.
+When a later scan shows the condition has cleared, the recommendation resolves on its own. A user can **dismiss**
+one; it stays suppressed until the metric worsens again.
 
 ## Scanning
 
@@ -155,19 +147,19 @@ variables.
   neither kind applies on a schedule. See [Applying maintenance](#applying-maintenance).
 - **Orphan detection is an estimate.** It compares files listed under a table's data and metadata directories against
   files referenced by the *current* snapshot's metadata. Files referenced only by older snapshots (still valid for
-  time travel) can appear orphaned, and there is no age window — DuckDB exposes no file modification time — so these
-  recommendations are flagged low confidence and are an estimate to investigate, never an instruction to delete.
+  time travel) can appear orphaned, and there is no age window, because DuckDB exposes no file modification time. These
+  recommendations are therefore flagged low confidence: an estimate to investigate, never an instruction to delete.
 - **File sizes come from Parquet footers on the deep tier, for Iceberg.** DuckDB's `iceberg` extension does not expose a
   data-file size column, so the deep scan reads each data file's Parquet footer, which records its exact size. On very
   wide tables it samples a bounded subset and scales the total, so the small-file ratio and average are then
   estimates. The catalog browser sizes Iceberg tables with the same footer reads, on a smaller sample, so a table's size
   there matches its data bytes here. A [DuckLake](ducklake.md) catalog has no such
-  limit — file sizes are columns in its catalog database, so its sizes and small-file ratio are exact and available on
+  limit: file sizes are columns in its catalog database, so its sizes and small-file ratio are exact and available on
   the cheap tier, and its orphan count is the exact list of files DuckLake has scheduled for deletion rather than a
   `glob` comparison.
 - **Single scanner per cluster.** Only one scan cycle runs at a time across the whole deployment. With multiple API
   replicas the loop coordinates through a Postgres advisory lock (leader election), so it is safe to leave
-  `MAINTENANCE_SCANNER_ENABLED` on every replica — exactly one wins each tick. See
+  `MAINTENANCE_SCANNER_ENABLED` on every replica; exactly one wins each tick. See
   [High availability](../deployment/high-availability.md).
 - **No per-table policies.** Thresholds are deployment-wide; there are no per-table or per-namespace overrides.
 

@@ -357,7 +357,7 @@ duckhaven_concurrency;` puts it back to `auto`.
 
 ## Related
 
-- [Run queries](../querying/run-queries.md) — the worksheet.
-- [SQL sessions](../querying/sql-sessions.md) — the session path and its staging prefix.
-- [Errors](errors.md) — `sql_not_allowed`, `statement_not_allowed` and `invalid_parameters`.
-- [Troubleshoot queries](../querying/troubleshooting.md) — what a rejected statement looks like.
+- [Run queries](../querying/run-queries.md): the worksheet.
+- [SQL sessions](../querying/sql-sessions.md): the session path and its staging prefix.
+- [Errors](errors.md): `sql_not_allowed`, `statement_not_allowed` and `invalid_parameters`.
+- [Troubleshoot queries](../querying/troubleshooting.md): what a rejected statement looks like.

@@ -166,5 +166,5 @@ a running standby, and `/api/readyz` should return `200`.
 
 ## Related
 
-- [High availability](../deployment/high-availability.md) — the topology.
-- [Backup and restore](../deployment/backup-restore.md#ha-stack) — dumps through `pg-haproxy`.
+- [High availability](../deployment/high-availability.md): the topology.
+- [Backup and restore](../deployment/backup-restore.md#ha-stack): dumps through `pg-haproxy`.

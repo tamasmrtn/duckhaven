@@ -171,6 +171,6 @@ first if you want the data gone — dropping a catalog purges its object-storage
 
 ## Related
 
-- [DuckLake](../data/ducklake.md) — what it is and what it trades away.
-- [Create a DuckLake catalog](../data/create-a-ducklake-catalog.md) — the walkthrough.
-- [Configure storage](../data/configure-storage.md) — the orthogonal axis.
+- [DuckLake](../data/ducklake.md): what it is and what it trades away.
+- [Create a DuckLake catalog](../data/create-a-ducklake-catalog.md): the walkthrough.
+- [Configure storage](../data/configure-storage.md): the orthogonal axis.

@@ -146,5 +146,5 @@ from Tempo and search the agent's logs for it, such as `docker compose logs agen
 
 ## Related
 
-- [Monitoring](monitoring.md) — Prometheus metrics, the other half of observability.
-- [Configuration reference](../reference/configuration/core.md#observability) — the `OTEL_*` knobs.
+- [Monitoring](monitoring.md): Prometheus metrics, the other half of observability.
+- [Configuration reference](../reference/configuration/core.md#observability): the `OTEL_*` knobs.

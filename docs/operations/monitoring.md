@@ -67,12 +67,12 @@ Every metric and its labels are listed in the [metric reference](../reference/me
 A [SQL session](../querying/sql-sessions.md) statement that tries to leave its sandbox is
 rejected at one of two layers, and each is observable:
 
-- **At the API** — `duckhaven_statement_policy_rejections_total{rule}` counts statements the
+- **At the API**: `duckhaven_statement_policy_rejections_total{rule}` counts statements the
   capability-scoped policy refused, broken down by rule (`read_path`, `copy_path`,
   `attach_target`, `attach_alias`, `set_name`, `install`, `command`, `unparseable`, …). A steady trickle is
   normal for an exploratory user; a sustained rate on `read_path`/`copy_path` from one
   principal is worth looking at.
-- **At the agent** — a statement blocked by DuckDB's own guards (a disabled filesystem, or a
+- **At the agent**: a statement blocked by DuckDB's own guards (a disabled filesystem, or a
   `SET` refused because the configuration is locked) is logged at `WARNING` as
   `Statement blocked by the DuckDB sandbox: …` and also lands in
   `duckhaven_sql_statements_total{status="failed"}`. Reaching this layer means the statement
@@ -236,7 +236,7 @@ out-of-memory kills, and open maintenance recommendations — extend it from the
 
 ## Related
 
-- [Distributed tracing](tracing.md) — per-request OpenTelemetry traces, the other half of observability.
-- [Query execution](../querying/query-execution.md) — what the counters reflect.
-- [Troubleshoot the deployment](troubleshooting.md) — problems on the host and network.
-- [Configuration reference](../reference/configuration/core.md#observability) — the `METRICS_ENABLED` knob.
+- [Distributed tracing](tracing.md): per-request OpenTelemetry traces, the other half of observability.
+- [Query execution](../querying/query-execution.md): what the counters reflect.
+- [Troubleshoot the deployment](troubleshooting.md): problems on the host and network.
+- [Configuration reference](../reference/configuration/core.md#observability): the `METRICS_ENABLED` knob.

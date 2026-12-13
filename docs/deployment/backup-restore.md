@@ -230,6 +230,6 @@ snapshot; see [Restoring DuckLake catalogs](#restoring-ducklake-catalogs).
 
 ## Related
 
-- [Operator scripts](../reference/operator-scripts.md) — `pg-backup.sh` and `ducklake-check.py`.
-- [Enable DuckLake](ducklake.md) — the `ducklake` database and its roles.
-- [High availability](high-availability.md) — the Patroni cluster.
+- [Operator scripts](../reference/operator-scripts.md): `pg-backup.sh` and `ducklake-check.py`.
+- [Enable DuckLake](ducklake.md): the `ducklake` database and its roles.
+- [High availability](high-availability.md): the Patroni cluster.

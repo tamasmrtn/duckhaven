@@ -211,9 +211,9 @@ only a new submit would start compute, and the parked work would wait until `COM
 
 ## Related
 
-- [Agents](agents.md) — the unit of compute elastic provisioning starts.
-- [Elastic compute on a single Docker host](elastic-docker.md) — enabling it on
+- [Agents](agents.md): the unit of compute elastic provisioning starts.
+- [Elastic compute on a single Docker host](elastic-docker.md): enabling it on
   the box already running your stack.
-- [Elastic compute on Azure](elastic-azure.md) — enabling it against Container
+- [Elastic compute on Azure](elastic-azure.md): enabling it against Container
   Instances.
-- [Query execution](../querying/query-execution.md) — how an agent admits and runs a query.
+- [Query execution](../querying/query-execution.md): how an agent admits and runs a query.

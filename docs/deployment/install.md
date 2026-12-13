@@ -155,6 +155,6 @@ spec:
 
 ## Related
 
-- [Update](updating.md) — pull a new release.
-- [Reverse proxy + TLS](reverse-proxy-tls.md) — front the stack with Caddy.
-- [Backup and restore](backup-restore.md) — protecting Postgres.
+- [Update](updating.md): pull a new release.
+- [Reverse proxy + TLS](reverse-proxy-tls.md): front the stack with Caddy.
+- [Backup and restore](backup-restore.md): protecting Postgres.

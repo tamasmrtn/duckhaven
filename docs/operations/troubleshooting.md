@@ -104,6 +104,6 @@ keeps the old environment. To see what the container received, run
 
 ## Related
 
-- [Monitoring](monitoring.md) — metrics and alerts.
+- [Monitoring](monitoring.md): metrics and alerts.
 - [Backup and restore](../deployment/backup-restore.md)
 - [Update DuckHaven](../deployment/updating.md)

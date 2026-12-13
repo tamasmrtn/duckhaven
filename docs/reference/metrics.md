@@ -75,17 +75,17 @@ instantaneous state.
 Two signals deserve a callout because they catch failure modes a generic query-failure count
 would hide:
 
-- **Queue admission** — `duckhaven_query_queue_wait_seconds` is the time queries spend waiting
+- **Queue admission**: `duckhaven_query_queue_wait_seconds` is the time queries spend waiting
   for an agent slot, and `duckhaven_query_queue_rejected_total` counts queries the agent turned
   away once `MAX_QUEUE_DEPTH` / `QUEUED_TIMEOUT_S` were hit. A rising wait time or any
   rejections mean the fleet is saturated — add an agent or raise its slot count. (Rejections
   also show up under `duckhaven_queries_total{status="failed"}`; this counter is the specific
   breakdown.)
-- **Catalog dependency health** — `duckhaven_polaris_requests_total` and `duckhaven_ducklake_queries_total`,
+- **Catalog dependency health**: `duckhaven_polaris_requests_total` and `duckhaven_ducklake_queries_total`,
   each with its `_duration_seconds` companion, surface each catalog kind's error rate and latency; watch whichever
   kinds are deployed. Alert on a non-zero rate of `status="error"` (or 5xx) here to catch catalog-layer degradation
   before it manifests as mysterious query failures.
-- **Elastic supply** — `duckhaven_agent_provisions_total{outcome="failure"}` and
+- **Elastic supply**: `duckhaven_agent_provisions_total{outcome="failure"}` and
   `duckhaven_agents_reaped_total{reason="provisioning_timeout"}` both mean users are waiting for
   compute that never arrives, which surfaces to them as a query that never starts.
   `duckhaven_agents_reaped_total{reason="orphan"}` or `{reason="dead_row"}` means the cloud and

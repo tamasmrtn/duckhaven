@@ -216,6 +216,6 @@ at `/agents/connect`. Other cases are in [Troubleshoot compute](troubleshooting.
 
 ## Related
 
-- [Agents](agents.md) — what an agent reports and who may use it.
-- [Scaling compute](scaling.md) — when to add agents.
-- [Agent configuration](../reference/agent-configuration.md) — every setting.
+- [Agents](agents.md): what an agent reports and who may use it.
+- [Scaling compute](scaling.md): when to add agents.
+- [Agent configuration](../reference/agent-configuration.md): every setting.

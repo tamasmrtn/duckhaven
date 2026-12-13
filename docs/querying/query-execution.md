@@ -59,11 +59,11 @@ advertise support for attaching on demand gets every catalog of the workspace at
 Each agent runs queries under admission control so it never oversubscribes memory and gets OOM-killed. The agent's
 memory budget is cgroup-aware (it respects a container/pod limit). Capacity is sized one of two ways:
 
-- **`auto` (default)** — the agent runs `EXPLAIN` and estimates a query's peak memory from the optimizer's plan, then
+- **`auto` (default)**: the agent runs `EXPLAIN` and estimates a query's peak memory from the optimizer's plan, then
   reserves a proportional "T-shirt" slice; cheap queries pack in, heavy ones queue. This applies to one-shot queries
   **and** to statements run inside a [SQL session](sql-sessions.md#pinning-lifetime-and-failure) — a session grows to
   fit each statement and shrinks back between them, rather than holding one size for its whole life.
-- **Static slot ladders** — a fixed weighted split (`single`, `equal_2`, `decaying_2`, `decaying_3`). Slots are fixed,
+- **Static slot ladders**: a fixed weighted split (`single`, `equal_2`, `decaying_2`, `decaying_3`). Slots are fixed,
   so a session under a static profile holds its whole slot for its lifetime.
 
 The profile applies per agent and can be changed while it runs, with a
@@ -228,8 +228,8 @@ Values of `DECIMAL` and 64-bit or wider integer types arrive in JSON as strings;
 
 ## Related
 
-- [Agents](../compute/agents.md) — the compute a query is dispatched to.
-- [SQL sessions](sql-sessions.md) — the persistent-connection path for external tools.
-- [Result cache](result-cache.md) — when a repeated query is answered without running.
-- [Read query profiles](query-profiles.md) — reading what a run actually did.
-- [Scaling compute](../compute/scaling.md) — sizing and concurrency profiles.
+- [Agents](../compute/agents.md): the compute a query is dispatched to.
+- [SQL sessions](sql-sessions.md): the persistent-connection path for external tools.
+- [Result cache](result-cache.md): when a repeated query is answered without running.
+- [Read query profiles](query-profiles.md): reading what a run actually did.
+- [Scaling compute](../compute/scaling.md): sizing and concurrency profiles.

@@ -36,10 +36,10 @@ Being allowed to read a table says nothing about which agent you may run the que
 
 An account signs in one of three ways:
 
-- **Local** — email and password. Always available, so an admin can sign in even when the identity provider is down.
-- **Single sign-on** — your organization's OpenID Connect provider, such as Microsoft Entra ID, Okta or Keycloak. See
+- **Local**: email and password. Always available, so an admin can sign in even when the identity provider is down.
+- **Single sign-on**: your organization's OpenID Connect provider, such as Microsoft Entra ID, Okta or Keycloak. See
   [Connect an IdP](connect-idp.md).
-- **LDAP or Active Directory** — a directory bind. See [Connect LDAP / AD](connect-ldap.md).
+- **LDAP or Active Directory**: a directory bind. See [Connect LDAP / AD](connect-ldap.md).
 
 When you submit a password, DuckHaven checks it against a local account first and tries LDAP only if there is no local
 password for that email. The first time someone signs in through single sign-on or LDAP, DuckHaven creates their
@@ -118,9 +118,9 @@ does not let you read anything you could not read anyway.
 
 Dana is a data analyst:
 
-- **Layer 1** — global role `user`.
-- **Layer 2** — in workspace `dev` she is a `writer`.
-- **Layer 3** — `dev` attaches two catalogs. `marketing` is **open**; `sales` is **scoped**, and Dana has a `reader`
+- **Layer 1**: global role `user`.
+- **Layer 2**: in workspace `dev` she is a `writer`.
+- **Layer 3**: `dev` attaches two catalogs. `marketing` is **open**; `sales` is **scoped**, and Dana has a `reader`
   grant on `sales.analytics.orders`.
 
 | Action | Allowed? | Which layer decided it |
@@ -152,8 +152,8 @@ DuckHaven is the only place permissions are enforced. Polaris sees a single serv
 
 ## Related
 
-- [Permissions reference](../reference/permissions.md) — every permission, role and tier.
-- [Scoped access](scoped-access.md) — data grants in depth.
-- [Agent access](agent-access.md) — reserving compute.
-- [Manage users & access](manage-users.md) — the how-to for layers 1 and 2.
-- [Access audit log](audit-log.md) — the record of every change to these layers.
+- [Permissions reference](../reference/permissions.md): every permission, role and tier.
+- [Scoped access](scoped-access.md): data grants in depth.
+- [Agent access](agent-access.md): reserving compute.
+- [Manage users & access](manage-users.md): the how-to for layers 1 and 2.
+- [Access audit log](audit-log.md): the record of every change to these layers.

@@ -147,6 +147,6 @@ The token is wrong, expired or revoked. Check `.dlt/secrets.toml`; see
 
 ## Related
 
-- [SQL sessions](sql-sessions.md#staging-files) — how files are staged.
-- [Connect dbt](connect-dbt.md) — transform what you loaded.
-- [Session audit trail](session-audit.md) — the load's statements, as one session.
+- [SQL sessions](sql-sessions.md#staging-files): how files are staged.
+- [Connect dbt](connect-dbt.md): transform what you loaded.
+- [Session audit trail](session-audit.md): the load's statements, as one session.

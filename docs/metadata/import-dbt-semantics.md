@@ -218,7 +218,7 @@ Dashboards read published models only, and an import arrives as a draft. Publish
 
 ## Related
 
-- [Command-line quickstart](../getting-started/cli-quickstart.md) — installing and signing in `dh`
+- [Command-line quickstart](../getting-started/cli-quickstart.md): installing and signing in `dh`
 - [Semantic layer](semantic-layer.md)
-- [Define metrics](define-metrics.md) — authoring in DuckHaven instead
+- [Define metrics](define-metrics.md): authoring in DuckHaven instead
 - [Import lineage from dbt](import-dbt-lineage.md)

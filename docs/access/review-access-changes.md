@@ -278,6 +278,6 @@ The same refusal by the same caller with the same details is recorded once a min
 
 ## Related
 
-- [Access audit log](audit-log.md) — what is recorded, when, and for how long, and how an event reads.
-- [Audit events](../reference/audit-events.md) — every action and field.
-- [Manage users & access](manage-users.md) — making the changes the log records.
+- [Access audit log](audit-log.md): what is recorded, when, and for how long, and how an event reads.
+- [Audit events](../reference/audit-events.md): every action and field.
+- [Manage users & access](manage-users.md): making the changes the log records.

@@ -122,12 +122,12 @@ auto-**resolves**. A user can **dismiss** one; it stays suppressed until the met
 The scanner walks the catalog each cycle and probes tables through the same agent dispatch path as user queries, using
 DuckDB's `iceberg` or `ducklake` extension, whichever matches the catalog's kind. To bound cost on large deployments:
 
-- **Cadence** — `off`, `hourly`, or `daily`, set by policy.
-- **Incremental** — tables whose current snapshot is unchanged since the last sample are skipped.
-- **Two-tier** — the cheap metadata probe runs every due cycle; the expensive orphan/`glob` scan runs on a slower
+- **Cadence**: `off`, `hourly`, or `daily`, set by policy.
+- **Incremental**: tables whose current snapshot is unchanged since the last sample are skipped.
+- **Two-tier**: the cheap metadata probe runs every due cycle; the expensive orphan/`glob` scan runs on a slower
   cadence (weekly by default). For a DuckLake catalog the cheap tier already carries exact sizes, so only its orphan
   count waits for the slow tier.
-- **Budget** — at most `max_tables_per_cycle` tables per cycle, covered round-robin so no single cycle scans everything.
+- **Budget**: at most `max_tables_per_cycle` tables per cycle, covered round-robin so no single cycle scans everything.
 
 A cycle with no connected agent is skipped, not failed. Per-table probe failures degrade that table's affected metrics
 to null rather than failing the cycle.
@@ -136,8 +136,8 @@ to null rather than failing the cycle.
 
 Maintenance exposes two controls in **Admin → Maintenance**:
 
-1. **Autonomous scanning** — on/off and frequency (`Off` / `Hourly` / `Daily`).
-2. **Maintenance profile** — `Conservative`, `Balanced` (default), or `Aggressive`. The profile resolves the full
+1. **Autonomous scanning**: on/off and frequency (`Off` / `Hourly` / `Daily`).
+2. **Maintenance profile**: `Conservative`, `Balanced` (default), or `Aggressive`. The profile resolves the full
    threshold bundle that defines both the score and recommendation sensitivity; a more aggressive profile flags
    problems sooner.
 
@@ -185,18 +185,18 @@ A workable cadence for a mid-sized deployment:
 
 ## Where to find it
 
-- **Lakehouse Health** (per workspace) — overall score, dimension breakdown, tables needing attention, and the
+- **Lakehouse Health** (per workspace): overall score, dimension breakdown, tables needing attention, and the
   recommendation feed.
-- **Catalog table detail** — a Health panel beside the snapshot history: the table's score, factor breakdown,
+- **Catalog table detail**: a Health panel beside the snapshot history: the table's score, factor breakdown,
   storage-growth trend, and recommendations.
-- **Admin → Maintenance** — the policy form, last-scan status, and a manual **Scan now** trigger.
-- **SQL** — holders of `maintenance:manage` can query every table's health at every scan, and every apply with its
+- **Admin → Maintenance**: the policy form, last-scan status, and a manual **Scan now** trigger.
+- **SQL**: holders of `maintenance:manage` can query every table's health at every scan, and every apply with its
   outcome, as `duckhaven.storage.table_health` and `duckhaven.storage.maintenance_operations` in the
   [system catalog](../querying/system-catalog.md). Its health history is kept a year by default; the trend here reads 30
   days.
 
 ## Related
 
-- [Tables & Iceberg](tables.md) — snapshots, data files, and metadata.
-- [Metadata](../metadata/table-metadata.md) — the per-table facts the advisor builds on.
-- [Configuration](../reference/configuration/data.md#maintenance-advisor) — scanner environment variables.
+- [Tables & Iceberg](tables.md): snapshots, data files, and metadata.
+- [Metadata](../metadata/table-metadata.md): the per-table facts the advisor builds on.
+- [Configuration](../reference/configuration/data.md#maintenance-advisor): scanner environment variables.

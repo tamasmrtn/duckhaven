@@ -101,8 +101,8 @@ see them. The list shows only the agents you can see, and the fleet-level action
 
 ## Related
 
-- [Add an agent](add-agent.md) — register a new agent.
-- [Runtimes](runtimes.md) — which DuckDB and extensions an agent runs.
-- [Agent configuration](../reference/agent-configuration.md) — every agent setting.
-- [Troubleshoot compute](troubleshooting.md) — agents that will not connect or run work.
-- [Query execution](../querying/query-execution.md) — how an agent admits and runs a query.
+- [Add an agent](add-agent.md): register a new agent.
+- [Runtimes](runtimes.md): which DuckDB and extensions an agent runs.
+- [Agent configuration](../reference/agent-configuration.md): every agent setting.
+- [Troubleshoot compute](troubleshooting.md): agents that will not connect or run work.
+- [Query execution](../querying/query-execution.md): how an agent admits and runs a query.

@@ -232,8 +232,8 @@ Messages are listed in [Troubleshoot queries](troubleshooting.md). The common on
 
 ## Related
 
-- [Saved queries](saved-queries.md) — share SQL with the workspace.
-- [Use Python data tools](use-python-data-tools.md) — the same queries from pandas, Polars and marimo.
-- [Query execution](query-execution.md) — what happens after **Run**.
-- [Read query profiles](query-profiles.md) — why a query was slow.
-- [Troubleshoot queries](troubleshooting.md) — every message, and what to do.
+- [Saved queries](saved-queries.md): share SQL with the workspace.
+- [Use Python data tools](use-python-data-tools.md): the same queries from pandas, Polars and marimo.
+- [Query execution](query-execution.md): what happens after **Run**.
+- [Read query profiles](query-profiles.md): why a query was slow.
+- [Troubleshoot queries](troubleshooting.md): every message, and what to do.

@@ -95,7 +95,7 @@ working, check this setting before you check your storage.
 
 ## Related
 
-- [Configure storage](configure-storage.md) — register a backend and test it.
-- [Catalogs](catalogs.md) — how a catalog uses a backend.
-- [Migrate a catalog's storage](migrate-catalog-storage.md) — move a catalog to another backend.
-- [Lakehouse maintenance](maintenance.md) — keeping tables healthy on any backend.
+- [Configure storage](configure-storage.md): register a backend and test it.
+- [Catalogs](catalogs.md): how a catalog uses a backend.
+- [Migrate a catalog's storage](migrate-catalog-storage.md): move a catalog to another backend.
+- [Lakehouse maintenance](maintenance.md): keeping tables healthy on any backend.

@@ -162,6 +162,6 @@ the matching field.
 
 ## Related
 
-- [REST API](rest-api.md) — the conventions and endpoints.
-- [Errors](errors.md) — every error code.
-- [Update DuckHaven](../deployment/updating.md) — upgrading the server.
+- [REST API](rest-api.md): the conventions and endpoints.
+- [Errors](errors.md): every error code.
+- [Update DuckHaven](../deployment/updating.md): upgrading the server.

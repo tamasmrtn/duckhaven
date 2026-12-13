@@ -145,6 +145,6 @@ In a scoped catalog the account needs a grant on every table the query reads. Se
 
 ## Related
 
-- [How access works](how-access-works.md) — the layers a service account passes through.
-- [Command-line quickstart](../getting-started/cli-quickstart.md) — using a token from `dh` in CI.
-- [REST API](../reference/rest-api.md) — every endpoint.
+- [How access works](how-access-works.md): the layers a service account passes through.
+- [Command-line quickstart](../getting-started/cli-quickstart.md): using a token from `dh` in CI.
+- [REST API](../reference/rest-api.md): every endpoint.

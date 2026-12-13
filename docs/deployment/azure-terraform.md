@@ -315,8 +315,8 @@ the data needs keeping.
 
 ## Related
 
-- [Elastic compute on Azure](../compute/elastic-azure.md) — the agent-provisioning
+- [Elastic compute on Azure](../compute/elastic-azure.md): the agent-provisioning
   configuration in detail.
-- [Configuration reference](../reference/configuration.md) — every environment variable.
-- [High availability](high-availability.md) — the multi-replica control plane.
-- [Docker Compose install](install.md) — the single-host alternative.
+- [Configuration reference](../reference/configuration.md): every environment variable.
+- [High availability](high-availability.md): the multi-replica control plane.
+- [Docker Compose install](install.md): the single-host alternative.

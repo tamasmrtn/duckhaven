@@ -110,6 +110,6 @@ precedence while it exists, because it is scoped to the one table.
 
 ## Related
 
-- [Tables & Iceberg](tables.md) — what lives inside an Iceberg catalog.
-- [DuckLake](ducklake.md) — the other kind, and what it trades away.
-- [Manage catalogs](manage-catalogs.md) — create, attach, detach, and drop catalogs and their schemas/tables.
+- [Tables & Iceberg](tables.md): what lives inside an Iceberg catalog.
+- [DuckLake](ducklake.md): the other kind, and what it trades away.
+- [Manage catalogs](manage-catalogs.md): create, attach, detach, and drop catalogs and their schemas/tables.

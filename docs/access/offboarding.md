@@ -15,11 +15,11 @@ Remove someone's access cleanly when they leave, and keep a way in when your ide
 
 When someone leaves, what you do depends on how they signed in:
 
-- **SSO / LDAP user** — disable or remove them in your **identity provider** (or remove them from the mapped admin
+- **SSO / LDAP user**: disable or remove them in your **identity provider** (or remove them from the mapped admin
   group). DuckHaven re-checks the directory on every sign-in, so they cannot sign in and an admin group
   removal demotes them, unless they are the last active admin. To cut off any *currently live* DuckHaven session
   immediately rather than waiting for it to expire, also **Deactivate** them in **Admin → Users**.
-- **Local user** — **Deactivate** them in **Admin → Users**. This blocks new sign-ins and rejects their existing
+- **Local user**: **Deactivate** them in **Admin → Users**. This blocks new sign-ins and rejects their existing
   session on its next request.
 
 `Revoke sessions` (in the same **⋯** menu) force-logs-out a user without disabling the account.
@@ -80,7 +80,7 @@ has two.
 
 ## Related
 
-- [Manage users & access](manage-users.md) — roles and memberships.
-- [How access works](how-access-works.md#signing-in) — how sign-in methods combine.
-- [Review access changes](review-access-changes.md) — who changed someone's access, and when.
+- [Manage users & access](manage-users.md): roles and memberships.
+- [How access works](how-access-works.md#signing-in): how sign-in methods combine.
+- [Review access changes](review-access-changes.md): who changed someone's access, and when.
 - [Connect an IdP (SSO)](connect-idp.md) and [Connect LDAP / AD](connect-ldap.md).

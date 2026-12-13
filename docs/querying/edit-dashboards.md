@@ -137,7 +137,7 @@ see [Remove a dashboard](manage-dashboards-in-git.md#remove-a-dashboard).
 
 ## Related
 
-- [Dashboards](dashboards.md) — how a dashboard runs, and whose data each widget shows.
-- [Dashboard file](../reference/dashboard-spec.md) — every key of the file.
-- [Manage dashboards in git](manage-dashboards-in-git.md) — keep the file in a repository and apply it from CI.
-- [Dashboard endpoints](../reference/rest-api/dashboards.md) — the same steps from a script.
+- [Dashboards](dashboards.md): how a dashboard runs, and whose data each widget shows.
+- [Dashboard file](../reference/dashboard-spec.md): every key of the file.
+- [Manage dashboards in git](manage-dashboards-in-git.md): keep the file in a repository and apply it from CI.
+- [Dashboard endpoints](../reference/rest-api/dashboards.md): the same steps from a script.

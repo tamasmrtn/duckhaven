@@ -306,7 +306,7 @@ it exists.
 
 ## Related
 
-- [Errors](errors.md) — every error code.
-- [API versions](api-versions.md) — what each `api_version` changed.
-- [Service accounts & tokens](../access/service-accounts.md) — getting a token.
-- [SQL support](sql-support.md) — what SQL the API accepts.
+- [Errors](errors.md): every error code.
+- [API versions](api-versions.md): what each `api_version` changed.
+- [Service accounts & tokens](../access/service-accounts.md): getting a token.
+- [SQL support](sql-support.md): what SQL the API accepts.

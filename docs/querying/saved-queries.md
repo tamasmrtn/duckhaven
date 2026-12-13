@@ -116,6 +116,6 @@ SQL. If that person has narrower grants, have someone with the right grants save
 
 ## Related
 
-- [Run queries](run-queries.md) — worksheets.
-- [Schedule queries](schedule-queries.md) — run a saved query on a cadence.
-- [REST API → Saved queries](../reference/rest-api/queries.md#saved-queries) — saving from a script.
+- [Run queries](run-queries.md): worksheets.
+- [Schedule queries](schedule-queries.md): run a saved query on a cadence.
+- [REST API → Saved queries](../reference/rest-api/queries.md#saved-queries): saving from a script.

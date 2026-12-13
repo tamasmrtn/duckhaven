@@ -101,6 +101,6 @@ Under `auto`, the agent runs `EXPLAIN` before each query and reserves memory fro
 
 ## Related
 
-- [Add an agent](../compute/add-agent.md) — the compose snippet these go into.
-- [Agents](../compute/agents.md) — extensions and runtimes.
-- [Configuration](configuration.md) — the control plane's settings.
+- [Add an agent](../compute/add-agent.md): the compose snippet these go into.
+- [Agents](../compute/agents.md): extensions and runtimes.
+- [Configuration](configuration.md): the control plane's settings.

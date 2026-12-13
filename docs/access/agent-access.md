@@ -37,8 +37,8 @@ but never takes it away from someone who has it. Creating compute and minting bo
 
 Each agent has an **access mode**:
 
-- **`open`** (the default) — anyone signed in may use the agent.
-- **`restricted`** — using it needs an explicit grant. To anyone without one the agent is invisible: it is missing from
+- **`open`** (the default): anyone signed in may use the agent.
+- **`restricted`**: using it needs an explicit grant. To anyone without one the agent is invisible: it is missing from
   the engine picker and the agent list, and its pages report "not found" rather than "forbidden".
 
 The mode affects only `use`. `operate` and `admin` always need a grant or `agents:manage`, on an open agent as much as
@@ -75,6 +75,6 @@ Manage grants from **Compute** → the agent → **Access**.
 
 ## Related
 
-- [How access works](how-access-works.md) — how agent access fits with the other layers.
-- [Agents](../compute/agents.md) — what an agent is and how work is routed to it.
-- [Permissions reference](../reference/permissions.md#agent-tiers) — the agent tiers.
+- [How access works](how-access-works.md): how agent access fits with the other layers.
+- [Agents](../compute/agents.md): what an agent is and how work is routed to it.
+- [Permissions reference](../reference/permissions.md#agent-tiers): the agent tiers.

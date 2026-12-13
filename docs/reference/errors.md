@@ -167,7 +167,7 @@ Each message has an entry in [Troubleshoot sign-in and access](../access/trouble
 
 ## Related
 
-- [REST API](rest-api.md) — the conventions every endpoint follows.
-- [API versions](api-versions.md) — how the error body changed in `api_version` 2.
+- [REST API](rest-api.md): the conventions every endpoint follows.
+- [API versions](api-versions.md): how the error body changed in `api_version` 2.
 - [Troubleshoot sign-in and access](../access/troubleshooting.md)
 - [Troubleshooting the deployment](../operations/troubleshooting.md)

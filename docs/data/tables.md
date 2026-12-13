@@ -21,8 +21,8 @@ instead — same Parquet underneath, different metadata and a few different limi
 
 Tables can be created two ways, whichever kind the catalog is:
 
-- **From the catalog UI** — a dialog where you specify columns and types.
-- **From SQL** — a `CREATE TABLE` statement run through a worksheet against the attached catalog.
+- **From the catalog UI**: a dialog where you specify columns and types.
+- **From SQL**: a `CREATE TABLE` statement run through a worksheet against the attached catalog.
 
 The breadth of `CREATE` / `ALTER` support is bounded by the DuckDB `iceberg` extension version on the executing
 [agent](../compute/agents.md); unsupported operations surface as query errors rather than silent no-ops.
@@ -64,7 +64,7 @@ and a **Manage compute** link, instead of an empty grid.
 
 ## Related
 
-- [Catalogs & Polaris](catalogs.md) — the catalog a table lives in.
-- [Metadata](../metadata/table-metadata.md) — the per-table facts DuckHaven records alongside Polaris.
-- [Snapshots & time travel](snapshots-time-travel.md) — querying a past snapshot.
-- [SQL support](../reference/sql-support.md) — what `CREATE`/`ALTER` and `DESCRIBE` do here.
+- [Catalogs & Polaris](catalogs.md): the catalog a table lives in.
+- [Metadata](../metadata/table-metadata.md): the per-table facts DuckHaven records alongside Polaris.
+- [Snapshots & time travel](snapshots-time-travel.md): querying a past snapshot.
+- [SQL support](../reference/sql-support.md): what `CREATE`/`ALTER` and `DESCRIBE` do here.

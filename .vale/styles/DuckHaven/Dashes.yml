@@ -1,0 +1,11 @@
+# A dash lets a sentence skip deciding how two clauses relate. Use a period,
+# comma, colon or parentheses instead, and a colon between a link and its
+# description in a list. En dashes in number ranges ("2–5") are typography,
+# not connectors, and are not flagged.
+extends: existence
+message: "Replace the dash with a period, comma, colon or parentheses."
+level: warning
+nonword: true
+tokens:
+  - '—'
+  - '\s--\s'

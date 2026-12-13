@@ -1,0 +1,16 @@
+# Phrases that announce a point, or defend a choice nobody questioned, instead
+# of stating it. Say what the reader observes and let the behavior stand.
+extends: existence
+message: "'%s' stages the point instead of making it. State the fact directly."
+level: warning
+ignorecase: true
+tokens:
+  - worth knowing
+  - worth understanding
+  - the part worth
+  - (?:that|this) is deliberate
+  - the whole point
+  - is the point
+  - is what makes
+  - stated plainly
+  - here's what

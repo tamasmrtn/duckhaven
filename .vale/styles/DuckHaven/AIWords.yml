@@ -1,0 +1,26 @@
+# Words language models use far more often than people do. Most have a plain
+# replacement: "also" for "additionally", "important" or nothing for
+# "crucial", "show" for "showcase".
+extends: existence
+message: "'%s' reads as generated text. Use a plainer word, or cut it."
+level: suggestion
+ignorecase: true
+tokens:
+  - additionally
+  - bolster(?:s|ed|ing)?
+  - crucial(?:ly)?
+  - delve(?:s|d)?
+  - enhance(?:s|d|ment|ments)?
+  - garner(?:s|ed)?
+  - interplay
+  - intricat(?:e|ely|acies)
+  - meticulous(?:ly)?
+  - pivotal
+  - seamless(?:ly)?
+  - showcas(?:e|es|ed|ing)
+  - streamlin(?:e|es|ed|ing)
+  - tapestry
+  - testament
+  - vibrant
+  - leverag(?:e|es|ed|ing)
+  - empower(?:s|ed|ing)?

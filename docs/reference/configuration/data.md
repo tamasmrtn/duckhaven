@@ -12,7 +12,7 @@ with `docker compose up -d`. Agents read their own settings, in [Agent configura
 
 ## DuckLake
 
-Available by default; see [Enable DuckLake](../../deployment/ducklake.md). An operator normally sets none of these —
+Available by default; see [Enable DuckLake](../../deployment/ducklake.md). An operator normally sets none of these:
 they have working defaults for the bundled Compose stack. There is no agent password here: each catalog gets its own
 PostgreSQL login, created by the API and stored with the catalog.
 
@@ -47,9 +47,9 @@ these set, and [Azure with Terraform](../../deployment/azure-terraform.md#system
 ## Maintenance advisor
 
 Gates and tunes the background [maintenance advisor](../../data/maintenance.md) scanner that runs inside the API
-process. The runtime cadence (off/hourly/daily) and profile are set at runtime in **Admin → Maintenance**, not here —
+process. The runtime cadence (off/hourly/daily) and profile are set at runtime in **Admin → Maintenance**, not here;
 these variables only control the loop itself. Across multiple API replicas the scanner is leader-elected via a Postgres
-advisory lock, so only one cycle runs at a time — leave it enabled everywhere (see
+advisory lock, so only one cycle runs at a time; leave it enabled everywhere (see
 [High availability](../../deployment/high-availability.md)).
 
 | Variable | Default | Allowed values | Description |
@@ -70,7 +70,7 @@ Tunes how [lineage](../../metadata/lineage.md) ages.
 
 Gates and tunes the background runner that performs
 [catalog storage migrations](../../data/migrate-catalog-storage.md). Like the scheduler it is leader-elected via a
-Postgres advisory lock, so only one replica advances a given migration — leave it enabled everywhere.
+Postgres advisory lock, so only one replica advances a given migration; leave it enabled everywhere.
 
 | Variable | Default | Allowed values | Description |
 |---|---|---|---|

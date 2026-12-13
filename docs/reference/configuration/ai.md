@@ -23,8 +23,8 @@ supplied here or via the provider's own standard environment variable (`ANTHROPI
 |---|---|---|---|
 | `ASSISTANT_ENABLED` | `false` | `true`, `false` | Master switch. When `false`, the assistant API returns 503 and no model or provider dependency is exercised. When `true`, the `Assistant` service account is created on startup if it does not exist, with no workspace access, which you grant yourself. |
 | `ASSISTANT_MODEL` | `anthropic:claude-sonnet-5` | A Pydantic AI model string, `⟨provider⟩:⟨model⟩` | Pydantic AI model string, such as `openai:gpt-4o` or `mistral:mistral-large-latest`. For an OpenAI-compatible endpoint, use `openai:<model>` with the base URL below. |
-| `ASSISTANT_OPENAI_BASE_URL` | — | A URL | Base URL of an OpenAI-compatible endpoint (Ollama, vLLM, Azure). When set, the model routes through the OpenAI protocol against this endpoint. |
-| `ASSISTANT_API_KEY` | — | Any string | Explicit API key for the model. Optional: hosted providers fall back to their standard env var; keyless endpoints need nothing. Rotate it like any secret. |
+| `ASSISTANT_OPENAI_BASE_URL` | – | A URL | Base URL of an OpenAI-compatible endpoint (Ollama, vLLM, Azure). When set, the model routes through the OpenAI protocol against this endpoint. |
+| `ASSISTANT_API_KEY` | – | Any string | Explicit API key for the model. Optional: hosted providers fall back to their standard env var; keyless endpoints need nothing. Rotate it like any secret. |
 | `ASSISTANT_PAT_TTL_S` | `3600` | Whole seconds | Lifetime (seconds) of the short-lived PAT minted for each turn's loopback calls. Must exceed the longest plausible turn (bounded by `ASSISTANT_REQUEST_LIMIT` × per-query timeout), since one token is reused for the whole turn. |
 | `ASSISTANT_MAX_CONCURRENCY` | `4` | An integer | Max concurrent assistant runs per API process, bounding how much the shared event loop can be occupied by model turns. |
 | `ASSISTANT_MAX_CONCURRENCY_PER_USER` | `2` | An integer | Max assistant turns one person can have running at once, per API process. A further turn is refused with a message to wait, so one person's open tabs cannot take every run `ASSISTANT_MAX_CONCURRENCY` allows. |

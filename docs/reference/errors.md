@@ -1,5 +1,7 @@
 ---
 type: reference
+hide:
+  - navigation
 ---
 
 # Errors

@@ -12,7 +12,7 @@ by DuckDB and nothing else, though the catalog can be
 [exported to Iceberg](../data/ducklake.md#exporting-to-iceberg) later.
 
 Everything on this page is about the PostgreSQL side, which a new install sets up for itself. An install that predates
-DuckLake needs one command — see [On an existing install](#on-an-existing-install).
+DuckLake needs one command; see [On an existing install](#on-an-existing-install).
 
 ## Before you begin
 
@@ -28,7 +28,7 @@ DuckLake has these requirements:
 |---|---|
 | A `ducklake` database | Holds one schema per catalog, containing that catalog's `ducklake_*` tables |
 | A login role per catalog | Created by the API as `dl_<catalog>`, granted only on that catalog's own schema |
-| `postgres` on the agent network | Agents connect to the catalog database directly — there is no vendor in front of it |
+| `postgres` on the agent network | Agents connect to the catalog database directly; there is no vendor in front of it |
 | An agent image with `ducklake` + `postgres` | Baked in; an agent on an isolated network cannot download them at runtime |
 
 ## On a new install
@@ -54,7 +54,7 @@ It is idempotent. Then restart the API and Postgres so the new network membershi
 docker compose up -d postgres api
 ```
 
-If the deployment already has DuckLake catalogs — from a version before per-catalog roles — create their logins in one
+If the deployment already has DuckLake catalogs from a version before per-catalog roles, create their logins in one
 step rather than waiting for each to be browsed:
 
 ```bash
@@ -73,30 +73,28 @@ catalogs; it is not offered for a DuckLake catalog, and the error says which ext
 
 ## Why the isolation matters
 
-This is the part worth understanding rather than copying.
-
 An Iceberg catalog's agent never holds a credential: Polaris vends short-lived storage credentials when the agent
-attaches. DuckLake has no such vendor — the agent *is* the catalog client, so it needs a PostgreSQL login, and
+attaches. DuckLake has no such vendor: the agent is the catalog client, so it needs a PostgreSQL login, and
 `postgres` has to join the otherwise-isolated `duckhaven_internal` network for it to connect.
 
-Two things keep that acceptable.
+Two things limit what that login can reach.
 
 **Each catalog has its own login.** A catalog `raw` gets a role `dl_raw`, granted `USAGE` and DML on `cat_raw` and
 nothing else. An agent serving `raw` therefore holds no credential that reaches `curated`'s metadata. That isolation is
-enforced by PostgreSQL rather than by DuckHaven's SQL parser — which matters, because the alternative is trusting a
-denylist to catch every way a statement might name another catalog's schema.
+enforced by PostgreSQL rather than by DuckHaven's SQL parser, so it does not depend on a denylist catching every way a
+statement might name another catalog's schema.
 
 **The default grants are revoked.** PostgreSQL grants `CONNECT` on every database to `PUBLIC`, and `CREATE` on the
 `public` schema too before version 15. Without the revokes in the setup script, every per-catalog role would inherit the
-right to open `duckhaven` — the database holding users, password hashes and session tokens — and the scheme above would
-be decorative.
+right to open `duckhaven`, the database holding users, password hashes and session tokens, and the per-catalog logins
+above would isolate nothing.
 
 !!! warning "Do not widen a catalog role"
     Granting a `dl_*` role access to the `duckhaven` database, to another catalog's schema, or configuring agents with
     the owner credential, undoes all of this. The API connects as the owner; agents must not.
 
-The passwords are stored in DuckHaven's `credentials` table, unencrypted — the same as session tokens and the Polaris
-client secret. What makes that acceptable is precisely the revoke above: a DuckLake role cannot open the `duckhaven`
+The passwords are stored in DuckHaven's `credentials` table, unencrypted, like session tokens and the Polaris client
+secret. The revoke above protects them: a DuckLake role cannot open the `duckhaven`
 database at all, so a compromised agent cannot read the table its own password lives in.
 
 ### Rotating a catalog's login
@@ -106,26 +104,25 @@ curl -X POST -H "Authorization: Bearer $PAT" \
     http://localhost:8000/api/catalogs/<catalog-id>/ducklake/rotate-role
 ```
 
-New dispatches use the new password immediately. An open SQL session keeps working — PostgreSQL does not
-re-authenticate an established connection — so the response reports how many sessions are still holding the old one.
+New dispatches use the new password immediately. An open SQL session keeps working, since PostgreSQL does not
+re-authenticate an established connection, and the response reports how many sessions are still holding the old one.
 They pick it up when they close.
 
 Storage credentials are minted by the API per query and never written to agent disk. For external S3 they are STS
 credentials expiring within the hour; for ADLS Gen 2, a user-delegation SAS that grants the catalog's whole container.
-For the bundled object store they are the store's static key — weaker than what Polaris vends, and worth knowing if
-that matters to you. Whatever the backend, the agent scopes each credential to its catalog's own prefix, so a query
+For the bundled object store they are the store's static key, which is weaker than what Polaris
+vends. Whatever the backend, the agent scopes each credential to its catalog's own prefix, so a query
 that attaches several catalogs reads each catalog's data only with that catalog's credential.
 
 !!! warning "ADLS Gen 2 is implemented but unexercised"
-    The bundled object store and external S3 are verified end to end — external S3 against a real STS `AssumeRole`,
-    including writing Parquet and purging it on drop. **ADLS Gen 2 has never been run against a real storage
-    account**, because there is no local substitute: Azurite has no Entra, so no user-delegation SAS.
-    This did not change when DuckLake became available by default — treat a DuckLake catalog on ADLS as untested until
-    you have tried it on a non-production account of your own.
+    The bundled object store and external S3 are verified end to end, external S3 against a real STS `AssumeRole`,
+    including writing Parquet and purging it on drop. ADLS Gen 2 has never been run against a real storage
+    account, because there is no local substitute: Azurite has no Entra, so no user-delegation SAS. Treat a DuckLake
+    catalog on ADLS as untested until you have tried it on a non-production account of your own.
 
 ## Back up the catalog database
 
-A DuckLake table's schema, snapshots and file list live **only** in the `ducklake` database. A backup without it leaves
+A DuckLake table's schema, snapshots and file list live only in the `ducklake` database. A backup without it leaves
 Parquet in object storage that nothing can read.
 
 `scripts/pg-backup.sh` picks the database up automatically once it exists. If you back up by other means, add it.
@@ -143,7 +140,7 @@ That drops `polaris` and `polaris-bootstrap`, leaving eight services instead of 
 Registering an external S3 or ADLS Gen 2 backend still works there. The health check that runs when you save one
 normally proves reachability by provisioning a throwaway Polaris catalog; with no Polaris to ask, it mints the same
 short-lived credentials a DuckLake attach uses and lists the storage directly. That exercises the `AssumeRole` or
-user-delegation-SAS path you actually care about.
+user-delegation-SAS path.
 
 !!! warning "One-way for existing catalogs"
     Do this only on a deployment with no Iceberg catalogs. Removing Polaris makes any existing Iceberg catalog
@@ -153,7 +150,7 @@ user-delegation-SAS path you actually care about.
 
 Set `DUCKLAKE_ENABLED=false` and restart the API. Existing DuckLake catalogs stop being reachable but are not deleted;
 their metadata schemas and Parquet stay where they are, and re-enabling the flag restores access. Drop the catalogs
-first if you want the data gone — dropping a catalog purges its object-storage prefix.
+first if you want the data gone; dropping a catalog purges its object-storage prefix.
 
 ## If it goes wrong
 
@@ -173,4 +170,4 @@ first if you want the data gone — dropping a catalog purges its object-storage
 
 - [DuckLake](../data/ducklake.md): what it is and what it trades away.
 - [Create a DuckLake catalog](../data/create-a-ducklake-catalog.md): the walkthrough.
-- [Configure storage](../data/configure-storage.md): the orthogonal axis.
+- [Configure storage](../data/configure-storage.md): the storage backends a catalog of either kind can use.

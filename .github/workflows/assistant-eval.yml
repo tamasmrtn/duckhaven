@@ -27,7 +27,7 @@ on:
       # from the local default, or CI numbers cannot be compared with local ones.
       judge_model:
         description: 'Judge model'
-        default: deepseek-v4-flash:cloud
+        default: deepseek-v4.1-flash:cloud
       judge_base_url:
         description: 'Judge endpoint (blank for a hosted provider)'
         default: https://ollama.com/v1
@@ -76,7 +76,7 @@ jobs:
       # inputs, and an env var set to "" is not the same as unset — os.getenv
       # returns the empty string rather than its default, which would hand the
       # judge an empty model name.
-      ASSISTANT_EVAL_JUDGE_MODEL: ${{ inputs.judge_model || 'deepseek-v4-flash:cloud' }}
+      ASSISTANT_EVAL_JUDGE_MODEL: ${{ inputs.judge_model || 'deepseek-v4.1-flash:cloud' }}
       ASSISTANT_EVAL_JUDGE_BASE_URL: ${{ inputs.judge_base_url || 'https://ollama.com/v1' }}
 
     steps:

@@ -250,8 +250,8 @@ grant before you can read it.
 
 ## Related
 
-- [`duckhaven-sql-connector`](https://github.com/tamasmrtn/duckhaven-clients/tree/main/packages/duckhaven-sql-connector)
-  — every connection option, error and type mapping.
+- [`duckhaven-sql-connector`](https://github.com/tamasmrtn/duckhaven-clients/tree/main/packages/duckhaven-sql-connector):
+  every connection option, error and type mapping.
 - [Run queries](run-queries.md): the same queries in a worksheet.
 - [SQL sessions](sql-sessions.md): what a session keeps between statements.
 - [Connect dbt](connect-dbt.md) and [Load data with dlt](load-data-with-dlt.md): the other DuckHaven Python tools.

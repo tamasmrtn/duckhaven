@@ -19,7 +19,7 @@ tables.
     hit is checked against the caller's own access.
 
 It can be turned off for the whole deployment, per workspace, per SQL session, or for a
-single run — see [Turning it off](#turning-it-off).
+single run; see [Turning it off](#turning-it-off).
 
 ## When a query is answered from the cache
 
@@ -44,20 +44,19 @@ kept for the next time.
 
 ## Why a cached answer is never stale
 
-The cache does not try to notice writes as they happen — an external engine's commit would never be noticed. Instead
-it records the **version of every table** a result was computed from and asks each catalog for the current version
-before every hit:
+Watching for writes as they happen would miss an external engine's commits. Instead, the cache records the version of
+every table a result was computed from and asks each catalog for the current version before every hit:
 
 | Catalog kind | What identifies a table's version |
 |---|---|
-| Iceberg (Polaris) | The table's current snapshot and **schema**. An `ALTER TABLE` commits a new schema without a new snapshot, so the snapshot alone would miss it. Asked with a conditional request, so an unchanged table costs Polaris a `304 Not Modified`. |
-| DuckLake | The newest catalog snapshot in which the table changed — rows inserted or deleted, inlined rows flushed, files merged, a column added or renamed. |
+| Iceberg (Polaris) | The table's current snapshot and schema. An `ALTER TABLE` commits a new schema without a new snapshot, so the snapshot alone would miss it. Asked with a conditional request, so an unchanged table costs Polaris a `304 Not Modified`. |
+| DuckLake | The newest catalog snapshot in which the table changed: rows inserted or deleted, inlined rows flushed, files merged, a column added or renamed. |
 
 A DuckLake catalog can also store macros, and a macro named like a built-in function (a macro called `upper`) replaces
 it for every query that runs with that catalog current. Creating, replacing or dropping a macro therefore counts as a
 change for every query run with the catalog current.
 
-A result is only kept if **nothing committed to any of its tables while the query was running**. The versions are
+A result is only kept if nothing committed to any of its tables while the query was running. The versions are
 read before the run is dispatched and again when it finishes; if they differ, the rows might mix two versions of a
 table, so they are not kept and the run is marked `changed_during_run`.
 
@@ -66,7 +65,7 @@ table, so they are not kept and the run is marked `changed_during_run`.
 Table maintenance rewrites files without changing what a reader sees. Treating that as a change would empty the cache
 every time maintenance runs, so a version change made only of such commits keeps the entry and moves it forward:
 
-- **Iceberg**: snapshots whose operation is `replace` — compaction, rewriting data files, relocating them.
+- **Iceberg**: snapshots whose operation is `replace`: compaction, rewriting data files, relocating them.
 - **DuckLake**: flushing inlined rows to Parquet, merging adjacent files, and rewriting files to drop deleted rows.
 
 !!! note "Flushing inlined deletions counts as a change"
@@ -90,9 +89,9 @@ The run records why in `cache_detail`:
 | `sample`, `time_travel`, `parameter` | `USING SAMPLE` / `TABLESAMPLE`, `AT (VERSION => …)`, and a placeholder sent without a value. [Query parameters](../reference/sql-support.md#query-parameters) are written into the SQL first, so a parameterized query is cached like any other. |
 | `ambiguous_name` | A two-part name `a.b` where `a` is both a catalog and a schema name. |
 
-`LIMIT` without `ORDER BY` **is** cached: any rows it returns are a correct answer, and so are the kept ones.
+`LIMIT` without `ORDER BY` is cached: any rows it returns are a correct answer, and so are the kept ones.
 
-Internal runs — table previews, maintenance, metadata reads — always run.
+Internal runs (table previews, maintenance, metadata reads) always run.
 
 ## In SQL sessions
 
@@ -100,7 +99,7 @@ A [SQL session](sql-sessions.md) keeps one connection for many statements, and t
 change what a statement means. A session statement is served from the cache only when:
 
 - **No transaction is open.** Inside `BEGIN … COMMIT`, DuckDB keeps reading the table version it saw first, and the
-  transaction sees its own uncommitted writes — neither is what the catalog reports. Statements in a transaction are
+  transaction sees its own uncommitted writes; neither is what the catalog reports. Statements in a transaction are
   marked `in_transaction` and always run.
 - **The session has created nothing session-local.** A temporary table, view or macro can hide a catalog table of the
   same name, a `search_path` widens where names are found, and an `ATTACH` adds a catalog. After any of these the
@@ -109,7 +108,7 @@ change what a statement means. A session statement is served from the cache only
   unknown until it finishes.
 
 `USE` and `SET TimeZone` do *not* stop caching. After every statement the agent reports the catalog, schema and time
-zone the connection is in, and the next statement is keyed in that context — exactly like a one-shot query, so a
+zone the connection is in, and the next statement is keyed in that context, as for a one-shot query, so a
 session and the worksheet share entries for the same query. If a statement that can move the context ever comes back
 without that report, the context counts as unknown: the session's statements run without the cache (`unknown_context`)
 until a later statement reports it again, rather than being looked up in the context the session has left.
@@ -126,23 +125,24 @@ until a later statement reports it again, rather than being looked up in the con
 
 An entry expires after `RESULT_CACHE_TTL_HOURS` (24 by default) without a hit, each hit restarting the clock, and never
 lives longer than `RESULT_CACHE_MAX_AGE_HOURS` (7 days). Space for small results is bounded per workspace and in total;
-when it runs out, the entries least worth keeping go first — those that took little time to compute, are rarely hit,
-and are large — and an entry younger than `RESULT_CACHE_MIN_LEASE_S` is never evicted before it has had the chance to
+when it runs out, the entries least worth keeping go first (those that took little time to compute, are rarely hit,
+and are large), and an entry younger than `RESULT_CACHE_MIN_LEASE_S` is never evicted before it has had the chance to
 be hit. On the agent, retained files are bounded by `RESULT_CACHE_MAX_BYTES`. See
 [Configuration](../reference/configuration/queries.md#result-cache).
 
 ## Seeing what the cache did
 
-Every run says what the cache did with it in `cache_status` — `hit`, `miss`, `bypass` (the cache was turned off, or
-could not decide within `RESULT_CACHE_LOOKUP_TIMEOUT_S`) or `ineligible` — with the reason in `cache_detail`. A hit
+Every run says what the cache did with it in `cache_status`: `hit`, `miss`, `bypass` (the cache was turned off, or
+could not decide within `RESULT_CACHE_LOOKUP_TIMEOUT_S`) or `ineligible`, with the reason in `cache_detail`. A hit
 names the run whose result it served in `result_source_query_id`.
 
 In the worksheet a hit carries a **Cached** badge linking to that run, and a **Re-run without cache** action. Its
-profile is the source run's, marked as such — nothing ran for the hit itself. History shows the result cache in place
-of an agent. A hit is still recorded in [lineage](../metadata/lineage.md) and History, so who read what stays auditable.
+profile is the source run's, marked as such, since nothing ran for the hit itself. History shows the result cache in
+place of an agent. A hit is still recorded in [lineage](../metadata/lineage.md) and History, so who read what stays
+auditable.
 
 The cache's own [metrics](../reference/metrics.md) count lookups, admissions and evictions. Hits
-are deliberately left out of `duckhaven_queries_total` and the query duration histogram, which describe work agents
+are left out of `duckhaven_queries_total` and the query duration histogram, which describe work agents
 did.
 
 ## Turning it off
@@ -152,11 +152,11 @@ did.
 | Deployment | `RESULT_CACHE_ENABLED=false`. Overrides every workspace. |
 | Workspace | An owner unticks **Answer repeated queries from the result cache** in workspace settings, or sends `PATCH /api/workspaces/{workspace}` with `result_cache_enabled: false`. |
 | Session | `use_cache: false` when opening it. |
-| One run | `use_cache: false` on `POST /api/workspaces/{workspace}/queries` or on a session statement — the worksheet's **Re-run without cache**. The result still refreshes the cache. |
+| One run | `use_cache: false` on `POST /api/workspaces/{workspace}/queries` or on a session statement, which is what the worksheet's **Re-run without cache** sends. The result still refreshes the cache. |
 
 Turn it off when measuring query performance: a benchmark that repeats its queries would otherwise time the cache.
 
-!!! note "Not this"
+!!! note "What the cache does not do"
     The cache reuses a result only for the *same* query. It does not answer one query from another's result (a
     narrower filter, a coarser grouping), reuse intermediate results, or wait for an identical query that is already
     running. `AT (VERSION => …)` time travel and views are not cached.
@@ -165,5 +165,5 @@ Turn it off when measuring query performance: a benchmark that repeats its queri
 
 - [Query execution](query-execution.md): what happens when a query is not answered from the cache.
 - [SQL sessions](sql-sessions.md): the persistent-connection path.
-- [Permissions](../access/how-access-works.md): the grants every hit is checked against.
+- [How access works](../access/how-access-works.md): the grants every hit is checked against.
 - [Configuration](../reference/configuration/queries.md#result-cache): every setting named here.

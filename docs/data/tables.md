@@ -15,7 +15,7 @@ Every table in an Iceberg [catalog](catalogs.md) is an [Apache Iceberg](https://
 arbitrates every commit to it, and any engine that reads Iceberg can open it.
 
 This page describes the default catalog kind. A table in a [DuckLake](ducklake.md) catalog is a DuckLake table
-instead — same Parquet underneath, different metadata and a few different limits.
+instead, with the same Parquet underneath but different metadata and a few different limits.
 
 ## Creating tables
 
@@ -30,7 +30,7 @@ The breadth of `CREATE` / `ALTER` support is bounded by the DuckDB `iceberg` ext
 ## Inspecting a table's columns
 
 Clicking a table in the catalog browser shows its columns as Polaris holds them. From SQL, use
-`DESCRIBE <catalog>.<schema>.<table>` — the supported path, and the one every DuckHaven client uses.
+`DESCRIBE <catalog>.<schema>.<table>`, the supported path and the one every DuckHaven client uses.
 `information_schema.columns` cannot introspect an Iceberg table; see
 [SQL support](../reference/sql-support.md#columns-and-types-use-describe) for why and what it returns instead. To read
 many tables' columns in one query, use
@@ -44,7 +44,7 @@ you open a worksheet pinned to a past snapshot using DuckDB's time-travel syntax
 
 !!! note "Snapshot expiration is recommended, not applied"
     The [maintenance advisor](maintenance.md) detects snapshot bloat, fragmentation, and orphaned files and recommends
-    expiring or compacting, with a remediation command for an external engine. It does **not** perform these
+    expiring or compacting, with a remediation command for an external engine. It does not perform these
     operations on an Iceberg table itself, because DuckDB's `iceberg` extension cannot run them.
 
 ## Dropping tables

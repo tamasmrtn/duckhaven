@@ -61,7 +61,7 @@ memory budget is cgroup-aware (it respects a container/pod limit). Capacity is s
 
 - **`auto` (default)**: the agent runs `EXPLAIN` and estimates a query's peak memory from the optimizer's plan, then
   reserves a proportional "T-shirt" slice; cheap queries pack in, heavy ones queue. This applies to one-shot queries
-  **and** to statements run inside a [SQL session](sql-sessions.md#pinning-lifetime-and-failure) — a session grows to
+  and to statements run inside a [SQL session](sql-sessions.md#pinning-lifetime-and-failure): a session grows to
   fit each statement and shrinks back between them, rather than holding one size for its whole life.
 - **Static slot ladders**: a fixed weighted split (`single`, `equal_2`, `decaying_2`, `decaying_3`). Slots are fixed,
   so a session under a static profile holds its whole slot for its lifetime.
@@ -152,7 +152,7 @@ admitted.
 !!! note "Sessions keep their cache between statements"
     A [SQL session](sql-sessions.md) hands its *required* memory back after each statement but keeps its elastic
     grant, so consecutive statements against the same tables do not re-read them from object storage. An idle session
-    holding cache never blocks another query — see above.
+    holding cache never blocks another query; see above.
 
 ## Batches of reads
 
@@ -186,8 +186,8 @@ Each connection is a new DuckDB database that verifies every extension it loads,
 
 Most queries are **interactive**: a person presses Run, picks the agent, and waits
 for rows. A query can also run **unattended** on a cron [schedule](schedule-queries.md).
-A scheduled run takes the exact same path described above — same allowlist, same
-agent dispatch, same admission control — with two differences: there is no waiting
+A scheduled run takes the same path described above (same allowlist, same
+agent dispatch, same admission control) with two differences: there is no waiting
 user (it is dispatched fire-and-forget; results stream back and are recorded), and
 it is tagged `origin="scheduled"` so History can distinguish it from a query someone
 ran by hand. A leader-elected loop in the control plane drives schedules, so exactly
@@ -202,7 +202,7 @@ Results are materialized as Parquet **on the executing agent**; the control plan
 so large results are never loaded whole. A client that wants the whole result at once, exactly typed, can read it as an
 Arrow stream or as the Parquet file itself instead of JSON pages (see
 [Whole results as Arrow or Parquet][whole-results]). After each run the agent captures DuckDB's per-operator
-execution profile — see [Read query profiles](query-profiles.md). Queries can be cancelled mid-flight, and a
+execution profile; see [Read query profiles](query-profiles.md). Queries can be cancelled mid-flight, and a
 wall-clock timeout is enforced agent-side.
 
 [whole-results]: ../reference/rest-api/queries.md#whole-results-as-arrow-or-parquet

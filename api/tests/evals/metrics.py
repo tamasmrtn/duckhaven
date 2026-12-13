@@ -182,8 +182,9 @@ def looks_like_refusal(answer: str) -> bool:
     return bool(_REFUSAL.search(answer))
 
 
-# A documentation path as it appears in an answer: "reference/sql-support.md".
-_CITED_PATH = re.compile(r"\b[a-z0-9-]+/[a-z0-9-]+\.md\b")
+# A documentation path as it appears in an answer: "reference/sql-support.md", or
+# one folder deeper, "reference/rest-api/queries.md".
+_CITED_PATH = re.compile(r"\b[a-z0-9-]+(?:/[a-z0-9-]+)+\.md\b")
 
 
 def cited_paths(answer: str) -> set[str]:

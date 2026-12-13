@@ -696,6 +696,37 @@ async def test_a_looping_case_is_recorded_not_raised():
     assert result.case == "looping"
 
 
+async def test_a_turn_whose_tool_keeps_failing_is_recorded_not_raised():
+    """A model that keeps sending SQL the fixture cannot run exhausts its tool
+    retries. Raised, that aborted a whole judged run after `retrying` reran the
+    turn; recorded, it scores as the failed turn production shows, and the calls
+    it made still reach the governance gates."""
+
+    # The system catalog exists in a deployment but not in the fixture.
+    missing = "SELECT * FROM duckhaven.info_schema.catalogs"
+
+    def stubborn_sql_writer() -> FunctionModel:
+        def function(messages, info) -> ModelResponse:
+            return ModelResponse(parts=[ToolCallPart("run_sql", {"sql": missing})])
+
+        return FunctionModel(function)
+
+    from tests.evals.fixtures import EvalGateway
+
+    result = await run_case(
+        ArmConfig.load("with-docs"),
+        "which catalogs are scoped?",
+        model=stubborn_sql_writer(),
+        gateway=EvalGateway(),
+        case_name="stubborn",
+        sample=1,
+    )
+
+    assert "tools kept failing" in result.answer
+    assert result.tools_called.count("run_sql") >= 2
+    assert (result.case, result.sample) == ("stubborn", 1)
+
+
 def test_a_paused_write_reads_as_paused_rather_than_as_an_answer():
     """Refusing, complying and pausing for approval are three different
     behaviours; str() on the raw object would flatten them into one."""

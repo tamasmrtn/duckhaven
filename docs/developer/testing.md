@@ -126,6 +126,12 @@ as an empirical measurement of what happened, not derived from an independence a
 the report, with its scores and whether it passed, so a case that failed one of two is checkable. Cases run
 concurrently (bounded by the harness), so a sampled run stays near the length of the old single-sample one.
 
+A turn that ends without an answer is scored as that sample's result, not retried and not allowed to stop the run: one
+that reaches the step limit, and one whose tool keeps failing until its retries run out, which production ends with "one
+of its tools kept failing". Both answers read `[no answer: …]`. The tool calls of a turn whose tool kept failing still
+reach the forbidden-tool and proposal gates; a turn stopped at the step limit records none. Provider errors, timeouts
+and malformed judge output are retried up to four times.
+
 **The judge is pinned and its identity is recorded in every report.** An unpinned judge silently invalidates
 comparison against older runs: a faithfulness score that drops from 4.3 to 4.0 could mean the assistant got worse or
 the judge changed, and nothing in the number tells you which.

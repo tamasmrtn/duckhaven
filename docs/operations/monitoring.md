@@ -29,8 +29,8 @@ log](../access/audit-log.md) instead, which `audit:read` reads and which can be 
 ## Prometheus metrics
 
 Each API replica exposes a Prometheus text-exposition endpoint at **`GET /api/metrics`**. It
-re-exports the same data the admin console shows — live agent utilization, query
-history, and the maintenance scanner — plus standard HTTP, database-pool, and process telemetry,
+re-exports the same data the admin console shows (live agent utilization, query
+history, and the maintenance scanner), plus standard HTTP, database-pool, and process telemetry,
 so you can alert on saturation and failure rates instead of polling the REST API.
 
 The endpoint is **unauthenticated**, exactly like `/api/healthz` and `/api/readyz`: Prometheus
@@ -71,12 +71,12 @@ rejected at one of two layers, and each is observable:
   capability-scoped policy refused, broken down by rule (`read_path`, `copy_path`,
   `attach_target`, `attach_alias`, `set_name`, `install`, `command`, `unparseable`, …). A steady trickle is
   normal for an exploratory user; a sustained rate on `read_path`/`copy_path` from one
-  principal is worth looking at.
+  principal is not, so look into it.
 - **At the agent**: a statement blocked by DuckDB's own guards (a disabled filesystem, or a
   `SET` refused because the configuration is locked) is logged at `WARNING` as
   `Statement blocked by the DuckDB sandbox: …` and also lands in
   `duckhaven_sql_statements_total{status="failed"}`. Reaching this layer means the statement
-  got past the API policy, so a recurring one is worth investigating rather than tuning away.
+  got past the API policy, so investigate a recurring one rather than tuning it away.
 
 Note that the **network egress** restriction has no metric of its own: a blocked connection
 surfaces as an ordinary statement failure with a connection error. It is verified by the
@@ -90,7 +90,7 @@ once. The metrics are designed so a `sum` across replicas is always correct:
 - **Query and HTTP counters/histograms** are per-replica; each event is handled by one replica.
 - **Agent gauges** come only from the sockets a replica currently owns (its in-memory ring
   buffer), so a connected agent appears under exactly one replica's scrape. `agent_id` is the
-  dedup key. The control plane never dials an agent to gather these — it reads samples the
+  dedup key. The control plane never dials an agent to gather these; it reads samples the
   agent already pushed over its control connection.
 - **Maintenance-scanner gauges** are emitted only by the replica that currently holds the
   scanner's Postgres advisory lock (the same leader election that runs the scan), so they form
@@ -101,19 +101,19 @@ once. The metrics are designed so a `sum` across replicas is always correct:
 
 ### Cardinality policy
 
-Cardinality is the main operational risk, so labels are deliberately bounded:
+Cardinality is the main operational risk, so labels are bounded:
 
 - **Permitted:** `replica_id`, `agent_id` + `agent_name`, `status`, `method`, `route`
   (the matched route *template*, never the raw URL), `severity`, `profile`, and `table` on
   the system catalog lag, which takes one of three fixed values.
 - **Never used as labels:** workspace id, user id, catalog/schema/table names, raw URL paths,
-  SQL text, query id, agent host/IP — any of these would grow unbounded on a long-lived
+  SQL text, query id, agent host/IP. Any of these would grow unbounded on a long-lived
   deployment.
 
 ### Starter alert rules
 
-DuckHaven has no alert engine of its own; alert on these from Prometheus. They alert on **symptoms** — users
-waiting, queries failing, agents running out of memory — rather than on causes such as high CPU, which the
+DuckHaven has no alert engine of its own; alert on these from Prometheus. They alert on symptoms (users
+waiting, queries failing, agents running out of memory) rather than on causes such as high CPU, which the
 monitoring page is for. Tune the thresholds to your workload.
 
 ```yaml
@@ -153,7 +153,7 @@ groups:
 
 Import this minimal dashboard (Grafana → Dashboards → New → Import) and point it at your
 Prometheus data source. It covers query throughput, failure rate, latency, agent saturation,
-out-of-memory kills, and open maintenance recommendations — extend it from there.
+out-of-memory kills, and open maintenance recommendations; extend it from there.
 
 ```json
 {

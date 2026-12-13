@@ -15,7 +15,7 @@ Pull new images and restart the stack; database migrations run on their own when
 - **Allow time for migrations:** a migration that builds an index on History's `queries` table holds up the API's
   start until the index is built, about 10 seconds per 500,000 queries on 4 CPUs.
 
-## Default — track `:latest`
+## Default: track `:latest`
 
 ```bash
 docker compose pull
@@ -122,8 +122,8 @@ docker compose pull
 docker compose up -d
 ```
 
-(Any image still holding a shell works for the `chown` step — the old `api` image is the simplest choice since it's
-already pulled.) Fresh installs are unaffected — the new images pre-create these directories owned by `65532` already.
+(Any image still holding a shell works for the `chown` step; the old `api` image is the simplest choice since it's
+already pulled.) Fresh installs are unaffected: the new images pre-create these directories owned by `65532` already.
 
 ## Roll back
 

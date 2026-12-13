@@ -7,10 +7,8 @@ type: concept
 The Terraform in `deploy/terraform/` deploys DuckHaven to Azure as managed services, with elastic agents on
 Container Instances.
 
-It deploys DuckHaven to Azure as managed infrastructure: the control plane on Container
-Apps, a managed PostgreSQL server, ADLS Gen2 for Iceberg data, and the plumbing that
-lets the control plane create [elastic agents](../compute/elastic-compute.md) on
-demand. The Terraform lives in `deploy/terraform/`.
+It runs the control plane on Container Apps, with a managed PostgreSQL server, ADLS Gen2 for Iceberg data, and the
+plumbing that lets the control plane create [elastic agents](../compute/elastic-compute.md) on demand.
 
 This is the cloud counterpart to the [Docker Compose install](install.md). Compose is
 still the right choice for a single host; this is for a deployment that has to survive
@@ -22,7 +20,7 @@ a node failure and be reproducible from source.
     reaches ADLS over its private endpoint, and an elastic agent has been created,
     queried, terminated and restarted. The passwordless database and registry paths, and
     the system catalog's database, have not been through a full apply. The first apply
-    for any environment is staged — read [Before the first apply](#before-the-first-apply).
+    for any environment is staged; read [Before the first apply](#before-the-first-apply).
 
 ## What the network looks like
 
@@ -49,21 +47,20 @@ internet; everything else is private or internal.
 
 | Endpoint | Public | Reachable from |
 |---|---|---|
-| DuckHaven API and UI | **yes** | the internet |
-| Agent dial-home (WSS) | **yes** | agents, through the NAT gateway |
-| Container registry | **yes**, credential-gated | Container Apps, container instances, CI |
+| DuckHaven API and UI | yes | the internet |
+| Agent dial-home (WSS) | yes | agents, through the NAT gateway |
+| Container registry | yes, credential-gated | Container Apps, container instances, CI |
 | Polaris | only with elastic compute, restricted to one address | the Container Apps and agent subnets |
 | PostgreSQL, storage, Key Vault | no | private endpoints |
 | Agent result servers | no | the Container Apps subnet only |
 
-Three of those deserve explanation, because each is forced by the platform rather than
-chosen.
+Three of those are forced by the platform:
 
 **Agents have no public address.** Each is a container group injected into a delegated
 subnet. Azure Container Instances offers either a public address with a DNS label *or*
-subnet injection with a private address — never both — so this also means the control
-plane fetches result data over the virtual network rather than the internet. It is why
-the subnet needs a NAT gateway: an agent still has to reach the API's public ingress to
+subnet injection with a private address, not both, so the control plane also fetches
+result data over the virtual network rather than the internet. The subnet therefore
+needs a NAT gateway: an agent still has to reach the API's public ingress to
 register, and Azure has retired default outbound access.
 
 **Polaris is exposed once elastic compute is enabled.** Only replicas inside a Container
@@ -72,27 +69,27 @@ outside the environment, so it resolves Polaris' internal hostname to the enviro
 public address and receives a 404. A private endpoint cannot bridge the gap either:
 Azure refuses one unless the environment's public network access is disabled, which
 would take the API down with it. Polaris therefore switches to external ingress with a
-single allow rule — the deployment's NAT gateway, which is the egress address of both
-the control plane and its agents — and a Container Apps ingress with any allow rule
+single allow rule for the deployment's NAT gateway, which is the egress address of both
+the control plane and its agents, and a Container Apps ingress with any allow rule
 denies everything else. Turning elastic compute off removes the listener entirely. The
-fully-private alternative is a second, internal-only environment for Polaris, which this
+fully private alternative is a second, internal-only environment for Polaris, which this
 deployment does not implement.
 
 **The container registry stays public.** Container Instances pulls images from its own
 control plane, outside the virtual network, so a registry restricted to a private
 endpoint is rejected before a container is ever scheduled. The registry therefore keeps
-its public endpoint — but issues no credentials. The admin user is disabled and every
+its public endpoint, but issues no credentials. The admin user is disabled and every
 pull is authenticated by a managed identity holding `AcrPull`, including the container
 groups, which each carry an identity and pull as themselves.
 
 ## Naming
 
-Every resource is named `<abbr>-<env>-<workload>-<region>-<suffix>` —
-`kv-prd-duckhaven-frc-wej` — following the Cloud Adoption Framework, with the
+Every resource is named `<abbr>-<env>-<workload>-<region>-<suffix>`, such as
+`kv-prd-duckhaven-frc-wej`, following the Cloud Adoption Framework, with the
 resource-type abbreviation leading so a resource group listing sorts by type. Storage
 accounts and container registries concatenate the same components, because their names
-admit no hyphens. Resources scoped inside a parent that already names the workload —
-subnets, container apps and jobs — drop that segment, which is also what keeps a
+admit no hyphens. Resources scoped inside a parent that already names the workload
+(subnets, container apps and jobs) drop that segment, which is also what keeps a
 container app inside its 32-character limit.
 
 `environment`, the region code and `name_suffix` are each exactly three characters,
@@ -107,8 +104,8 @@ identities do the work:
 
 - **The API** pulls its image, reads its secrets, connects to PostgreSQL, signs storage
   URLs for SQL-session staging, and creates and deletes agent container groups. Its
-  rights over agents come from a custom role — container group read/write/delete, subnet
-  join, and permission to attach the agent identity — granted at the agent resource
+  rights over agents come from a custom role (container group read/write/delete, subnet
+  join, and permission to attach the agent identity) granted at the agent resource
   group, the agent subnet and that identity, not at the subscription.
 - **Polaris** pulls its image, reads its secrets, and mints the storage credentials it
   vends to agents.
@@ -121,14 +118,14 @@ identities do the work:
 Three secrets have to exist and live in Key Vault, referenced by the apps rather than
 copied into their configuration: the app `SECRET_KEY`, the inter-replica shared secret,
 and the Polaris root credential. Polaris' database password is a fourth. The system
-catalog's reader login has a password too, which the API keeps itself — see
+catalog's reader login has a password too, which the API keeps itself; see
 [Database access](#database-access).
 
 ## Database access
 
 The API holds no database password. Azure Database for PostgreSQL accepts a Microsoft
 Entra access token in the password field, so the API connects as its own managed
-identity and the driver mints a token for each new connection — there is nothing to
+identity and the driver mints a token for each new connection, so there is nothing to
 generate, store in a vault, keep in Terraform state, or rotate. The same applies to the
 Alembic migrations the API runs on start.
 
@@ -139,7 +136,7 @@ step entirely, at the cost of giving the internet-facing application `azure_pg_a
 over every database on the server. Instead a separate bootstrap identity holds that
 role, and a manual-trigger Container Apps job uses it once to create an ordinary login
 role for the API. The job runs inside the environment because the server has no public
-endpoint — a Terraform runner outside the virtual network cannot reach it.
+endpoint, so a Terraform runner outside the virtual network cannot reach it.
 
 Polaris is the exception, and password authentication stays enabled for it. Its Quarkus
 datasource would need `azure-identity-extensions` on the pgjdbc classpath to present an
@@ -196,7 +193,7 @@ be used by hand against your server if it has an Entra administrator you can act
 
 ## Bringing your own catalog
 
-Polaris is deployed by default, but DuckHaven only needs *a* catalog — not this one.
+Polaris is deployed by default, but DuckHaven can use a Polaris you already run instead.
 Set `polaris_enabled = false` and `polaris_external_base_url` to point at a Polaris you
 already run. The app, its bootstrap job, its identity, its four role assignments and its
 database all disappear; the credential DuckHaven authenticates with is still generated
@@ -214,9 +211,9 @@ authentication alone.
 
 ## Region
 
-Pick the region deliberately: PostgreSQL Flexible Server is offer-restricted in some
-regions on some subscriptions — the capability API reports no available server editions,
-and the apply fails several minutes in. Check before choosing:
+PostgreSQL Flexible Server is offer-restricted in some regions on some subscriptions:
+the capability API reports no available server editions, and the apply fails several
+minutes in. Check before choosing:
 
 ```sh
 az postgres flexible-server list-skus -l <region> -o json \
@@ -264,7 +261,7 @@ az containerapp job start -n "$(terraform output -raw polaris_bootstrap_job_name
 ```
 
 The database job creates the API's Entra login role, and grants it the system catalog's
-database — **the API cannot start until it has run**, since an identity that can
+database. The API cannot start until it has run, since an identity that can
 authenticate still cannot log in without a database role. The Polaris job creates the
 realm and root principal. Job names carry the environment, region and suffix, which is
 why they come from outputs.
@@ -279,25 +276,22 @@ sequence.
 
 The deployment is a callable module, `deploy/terraform/modules/duckhaven-azure/`, with
 two runnable roots beside it. `examples/production/` is the zone-redundant posture and
-serves several environments from one root — selected by a `.tfvars` file and a state key,
+serves several environments from one root, selected by a `.tfvars` file and a state key
 rather than a directory each, so a fix applied to one environment cannot miss another.
 `examples/quickstart/` is the cheapest configuration that works.
 
 Quickstart drops SKUs and replica counts: burstable PostgreSQL at the storage floor with
 no standby, LRS storage, a Basic registry, single small replicas, and a cap on log
-ingestion. It does **not** drop the network — private endpoints, VNet injection and the
+ingestion. It does not drop the network: private endpoints, VNet injection and the
 agent subnet are identical, because agents move real data over them.
 
-Two things about it are worth stating plainly. The registry SKU costs nothing in
-security: access is managed-identity authenticated on every SKU. And the NAT gateway is
-a real functional limit rather than a saving — without it elastic compute cannot work at
-all, so both stay off together, and the module rejects that combination rather than
-letting agents fail to register.
+The Basic registry costs nothing in security: access is managed-identity authenticated
+on every SKU. Quickstart also turns off the NAT gateway, and elastic compute with it,
+because agents cannot register without an outbound route. The module rejects elastic
+compute without a NAT gateway rather than letting agents fail to register.
 
-The largest saving is not a SKU choice. Everything bills for existing rather than for
-being used, so destroying an environment between test sessions saves more than any
-sizing decision. `az postgres flexible-server stop` pauses compute for up to 7 days if
-the data needs keeping.
+Everything bills while it exists, whether used or not, so destroying an environment between test sessions saves more
+than any sizing decision. `az postgres flexible-server stop` pauses compute for up to 7 days if the data needs keeping.
 
 ## Operating it
 
@@ -305,8 +299,7 @@ the data needs keeping.
   Container Apps environment at creation.
 - Alerts cover the failures that are otherwise invisible: PostgreSQL storage and CPU,
   elastic provisioning failures, and agents outliving their maximum lifetime. They are
-  created only when `alert_email_addresses` is set — an alert nobody reads trains people
-  to ignore the channel.
+  created only when `alert_email_addresses` is set.
 - `terraform destroy` does not remove leaked `dh-agent-*` container groups, because they
   are created at runtime and are not in state. Delete the agent resource group if any
   remain.

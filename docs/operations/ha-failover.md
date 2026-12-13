@@ -23,7 +23,7 @@ All `docker compose` commands below assume that file. Give the stack a minute to
 settle (`docker compose -f deploy/docker-compose.ha.yml ps` should show
 `api-1`/`api-2` healthy and Patroni leader elected) before starting.
 
-## Drill 1 — lose the Postgres primary
+## Drill 1: lose the Postgres primary
 
 **Goal:** killing the current Postgres primary fails over to a standby and the API
 recovers without a restart.
@@ -45,13 +45,13 @@ recovers without a restart.
 4. Within a few seconds Patroni promotes the standby; `patronictl list` (from the
    surviving node) shows a new `Leader`, and HAProxy repoints `:5432` to it.
 5. **Expected:** `/api/readyz` returns `200` again without restarting any API
-   container — the connection pool's `pool_pre_ping` discards connections to the
+   container: the connection pool's `pool_pre_ping` discards connections to the
    dead primary and re-opens against the new one. Run a query from the UI to
    confirm writes succeed.
-6. Recover: `docker compose -f deploy/docker-compose.ha.yml start patroni-1` — it
+6. Recover: `docker compose -f deploy/docker-compose.ha.yml start patroni-1`. It
    rejoins as a standby.
 
-## Drill 2 — lose an API replica mid-query
+## Drill 2: lose an API replica mid-query
 
 **Goal:** killing the API replica that holds an agent's socket lets the agent
 reconnect to another replica, and queries keep working.
@@ -78,7 +78,7 @@ reconnect to another replica, and queries keep working.
 4. **Expected:** the agent's WebSocket drops and it reconnects through Caddy,
    landing on `api-2`, which becomes the new owner (`owner_url` updates). Caddy
    stops routing browser traffic to `api-1` because `/api/readyz` does not
-   answer. Submit a new query — it dispatches via `api-2` and completes.
+   answer. Submit a new query; it dispatches via `api-2` and completes.
 5. A query that was *running* on the agent at the instant of the kill may lose its
    final status frame (it is reaped by its timeout); its result Parquet still
    exists on the agent. New work is unaffected.
@@ -88,7 +88,7 @@ For a **graceful** drain instead of a kill, use `stop` (sends SIGTERM): the
 replica marks itself not-ready, hands its agents to the peer, and lets in-flight
 requests finish before exiting.
 
-## Drill 3 — two replicas don't double-run background work
+## Drill 3: two replicas don't double-run background work
 
 **Goal:** with both replicas up, the maintenance scanner runs once per tick and
 migrations don't race.
@@ -118,7 +118,7 @@ migrations don't race.
    If you'd rather not wait the default tick, lower it via
    `MAINTENANCE_SCAN_TICK_S` (the HA compose passes it through). Independent of
    logs, you can confirm the loop is advancing by watching `maintenance_policy`
-   in Postgres — `last_scan_at` moves forward on its own once a cycle is due, and
+   in Postgres: `last_scan_at` moves forward on its own once a cycle is due, and
    never jumps twice for the same tick:
 
    ```sql

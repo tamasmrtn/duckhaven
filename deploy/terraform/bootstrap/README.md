@@ -4,8 +4,8 @@ Creates the resource group, storage account and blob container that hold the mai
 stack's remote state. Run once per subscription.
 
 This stack keeps **local state**, because it is what creates the remote backend
-everything else uses. That state file is disposable — every resource here is trivially
-recreatable, and `terraform import` recovers the stack if the file is lost. It is
+everything else uses. That state file is disposable: every resource here is easily
+recreated, and `terraform import` recovers the stack if the file is lost. It is
 gitignored.
 
 ```sh

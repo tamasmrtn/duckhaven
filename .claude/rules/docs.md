@@ -27,7 +27,7 @@ first sentence, then reads whole pages, cut off at 20,000 characters.
 | Overview | "Where do I start in this section?" | A section's `index.md`: lead, **Start here:** links, `## In this section` with the table `make docs-index` writes |
 
 Declare it in front matter (`type: how-to`); `make docs-check` holds typed pages to their template. When a change needs
-two types — a new feature usually needs a concept section and a how-to — write both and link them rather than blending
+two types (a new feature usually needs a concept section and a how-to), write both and link them rather than blending
 them on one page.
 
 Place the page by subject (`querying/`, `data/`, `metadata/`, `ai/`, `access/`, `compute/`, `deployment/`,
@@ -56,7 +56,7 @@ Words like "now", "no longer", "previously" and "yet" are the tell; Vale flags t
 ## Keep what predicts behavior, move what does not
 
 Keep internals that let a reader predict what they will observe: performance, memory, errors, side effects. Move
-mechanism a reader cannot act on — races, retries, why a fix was needed, code paths — to `docs/developer/`. Give a
+mechanism a reader cannot act on (races, retries, why a fix was needed, code paths) to `docs/developer/`. Give a
 reason only where it changes a decision the reader makes.
 
 Instead of:
@@ -75,8 +75,8 @@ write:
 - Examples are copy-paste ready: no placeholder that points at another example. Use `⟨angle brackets⟩` only for
   values the reader must supply.
 - Show a short multi-step pattern rather than a single call.
-- SQL: uppercase keywords, a `;` at the end, and the canonical dataset — catalog `sales`, schema `analytics`, tables
-  `orders` and `customers` — created by the example when it reads them.
+- SQL: uppercase keywords, a `;` at the end, and the canonical dataset (catalog `sales`, schema `analytics`, tables
+  `orders` and `customers`), created by the example when it reads them.
 - REST: the full `curl` with method, headers and body, the prerequisite that produces the token or id it uses, and the
   response.
 - Every example shows its output: SQL its result table, `curl` its JSON, `dh` what it prints.
@@ -105,7 +105,7 @@ Defaults, limits, environment variables, permissions and allowed statements live
 them. When a fact must appear on several pages, put it in `docs/_snippets/` and include it with `--8<-- "name.md"`.
 Before finishing, search `docs/` for every fact your change touched.
 
-Split a page only when it answers two different questions — never because it is long. A continuous page is easier to
+Split a page only when it answers two different questions, never because it is long. A continuous page is easier to
 follow than a chain of fragments. A single-question page that passes 20,000 characters goes into `TRUNCATES` in
 `api/tests/unit/services/assistant/test_knowledge.py`, with a reason.
 
@@ -120,8 +120,18 @@ follow than a chain of fragments. A single-question page that passes 20,000 char
 
 ## Close with Related
 
-Concept, how-to, troubleshooting and reference pages end with `## Related`: 2–5 links, each with a few words on what
-is there. Tutorials end with `## Next steps`.
+Concept, how-to, troubleshooting and reference pages end with `## Related`: 2–5 links, each followed by a colon and a
+few words on what is there: `- [Query execution](query-execution.md): how a query is sized and queued.` Tutorials end
+with `## Next steps`.
+
+## Plain prose
+
+- No em dashes. Use a period, comma, colon or parentheses. En dashes in number ranges and `→` in click paths stay.
+- State the behavior, not the design's merits: no "That is deliberate", "the whole point", "worth knowing", "this is
+  what makes".
+- No maxims ("a wrong answer is worse than none"). Say what happens instead.
+- "Not X but Y" only when readers actually believe X.
+- Bold only for UI labels and the template's fixed labels, never for emphasis.
 
 ## Conventions
 

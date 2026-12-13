@@ -22,7 +22,7 @@ The rules come from studies of how developers use documentation and what makes i
 | Rule | Evidence |
 |---|---|
 | One page type per page, grouped by subject | Developers know the subject of their problem but cannot predict whether the answer is in a concept, a sample or the reference, so documentation should be organized by functionality (Meng, Steinhardt & Schubert, 2019). |
-| Split only when a page answers two questions | Fragmentation — one topic scattered over many pages — is as harmful as bloat (Uddin & Robillard, 2015); developers prefer a continuous narrative to a web of small pages (Robillard & DeLine, 2011). |
+| Split only when a page answers two questions | Fragmentation (one topic scattered over many pages) is as harmful as bloat (Uddin & Robillard, 2015); developers prefer a continuous narrative to a web of small pages (Robillard & DeLine, 2011). |
 | Keep internals that predict behavior | Developers need to understand performance, resource use, errors and side effects to use a system well; mechanism beyond that is noise (Robillard & DeLine, 2011). |
 | Complete examples with expected output | Examples are the most-used part of documentation; without them developers make more errors and succeed less often (Sohan et al., 2017; Meng et al., 2019). |
 | "If it goes wrong" on every how-to | Supporting error recognition and recovery is one of the four principles of minimalist instruction, which teaches faster than conventional manuals (van der Meij & Carroll, 1995; Lazonder & van der Meij, 1993). |
@@ -44,7 +44,7 @@ The rules come from studies of how developers use documentation and what makes i
 Declare the type in front matter. `make docs-check` holds typed pages to their template; untyped pages are checked once
 their folder has been rewritten.
 
-When a feature needs two types — usually a concept section and a how-to — write both and link them. A page that mixes a
+When a feature needs two types, usually a concept section and a how-to, write both and link them. A page that mixes a
 concept, a procedure and a reference table serves none of its readers well.
 
 ## Put the page in its subject
@@ -101,7 +101,7 @@ You should see every service reported as `Started`.
 
 ## Next steps
 
-- [Run queries](../querying/run-queries.md) — the full worksheet guide.
+- [Run queries](../querying/run-queries.md): the full worksheet guide.
 ~~~
 
 ### How-to
@@ -261,9 +261,9 @@ GitHub release notes.
 
 ### Internals
 
-Keep the mechanism that lets a reader predict what they will see — how much memory a query reserves, why a statement
-waits, what an error means. Move the mechanism they cannot act on — races, retry loops, why a fix was needed, code
-paths — to `developer/`. Explain *why* a design is the way it is only where the reason changes a decision the reader
+Keep the mechanism that lets a reader predict what they will see: how much memory a query reserves, why a statement
+waits, what an error means. Move the mechanism they cannot act on (races, retry loops, why a fix was needed, code
+paths) to `developer/`. Explain *why* a design is the way it is only where the reason changes a decision the reader
 makes.
 
 ### Examples
@@ -273,7 +273,7 @@ makes.
 - A short multi-step pattern beats a single call.
 - SQL uses uppercase keywords, ends with `;`, and uses the canonical dataset: catalog `sales`, schema `analytics`,
   tables `orders` and `customers`. An example creates the tables it reads.
-- REST examples show the full `curl` — method, `Authorization` and `Content-Type` headers, body — how to get the token
+- REST examples show the full `curl` (method, `Authorization` and `Content-Type` headers, body), how to get the token
   or id it uses, and the response.
 - Every example shows its output: SQL is followed by the result table, a `curl` by the JSON it returns, a `dh` command
   by what it prints. Trim long output with `…`, never invent it.
@@ -325,10 +325,11 @@ product have none. A reference entry gives the same in its **Requires** field.
 
 ### Related
 
-Every concept, how-to, troubleshooting and reference page ends with `## Related`: two to five links, each with a few
-words on what the reader finds there. Pick the pages a reader of this one most likely needs next — the how-to for a
-concept, the concept behind a how-to, the reference that holds the exact values. A tutorial ends with
-`## Next steps` instead. `make docs-check` enforces the section and its length.
+Every concept, how-to, troubleshooting and reference page ends with `## Related`: two to five links. Each is followed
+by a colon and a few words on what the reader finds there:
+`- [Query execution](query-execution.md): how a query is sized and queued.` Pick the pages a reader of this one most
+likely needs next: the how-to for a concept, the concept behind a how-to, the reference that holds the exact values. A
+tutorial ends with `## Next steps` instead. `make docs-check` enforces the section and its length.
 
 ### One home per fact
 
@@ -342,6 +343,34 @@ elsewhere. A fact that must appear on several pages goes in `docs/_snippets/⟨n
 (In this page's source the example starts with `;`, which stops Zensical expanding it here. A real include has no `;`.)
 
 Zensical expands the include when it builds the site, and the assistant expands it when it reads the page.
+
+### Plain prose
+
+State what DuckHaven does and let the behavior speak for itself. A sentence that only tells the reader a point matters,
+or defends a choice nobody questioned, adds nothing they can act on.
+
+- **No em dashes.** Join clauses with a period, comma, colon or parentheses, and put a colon between a link and its
+  description in a list. En dashes in number ranges ("2–5", "90–100") and the `→` in click paths stay.
+- **State the behavior, not the design's merits.** Cut "That is deliberate", "the whole point", "worth knowing" and
+  "this is what makes". If the choice affects the reader, say what they observe.
+- **No maxims.** "A wrong answer is worse than none" says how to feel. Say what happens instead: the assistant says it
+  does not know.
+- **No contrast for weight.** Write "not X but Y" only when readers actually believe X. Otherwise state Y.
+- **Bold is for UI labels and the template's fixed labels** (**You need:**, **What it means.**, **Requires**), not
+  for emphasis. A warning goes in an admonition.
+
+Instead of:
+
+> Restricted nodes are shown rather than removed on purpose. Dropping them would silently shorten paths, making a
+> partial graph indistinguishable from a complete one.
+
+write:
+
+> A table you cannot read still appears, as a restricted node, so a path through it keeps its length and you can tell
+> a partial graph from a complete one.
+
+Vale flags dashes, staging phrases and maxims as warnings (`DuckHaven.Dashes`, `DuckHaven.Staging`,
+`DuckHaven.Maxims`), and suggests plainer words for vocabulary that reads as generated (`DuckHaven.AIWords`).
 
 ### Conventions
 

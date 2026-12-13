@@ -14,16 +14,13 @@ A **semantic model** records what your business terms mean and how they are
 calculated: that revenue is the sum of `amount` over purchase events, excluding
 test accounts, measured on `event_time` and not on `created_at`.
 
-Its purpose is narrow. DuckHaven's catalog already knows a column is called
-`total_amount` and holds a decimal. It does not know that summing it is what
-your organization calls revenue. Without somewhere to record that, the AI
-assistant has to work it out from column names — and a guess that lands on a
-plausible-looking wrong column returns a number with no error attached.
+DuckHaven's catalog already knows a column is called `total_amount` and holds a decimal. It does not know that
+summing it is what your organization calls revenue. Without somewhere to record that, the AI assistant has to guess from
+column names, and a guess that lands on a plausible-looking wrong column returns a number with no error.
 
 ## What a semantic model contains
 
-A model is one **subject area** — sales, marketing, support — holding four kinds
-of definition.
+A model is one **subject area** (sales, marketing, support) holding four kinds of definition.
 
 **Datasets** are logical tables bound to physical ones. A dataset named `orders`
 points at `warehouse.analytics.orders` and declares its primary key.
@@ -32,17 +29,16 @@ points at `warehouse.analytics.orders` and declares its primary key.
 *categorical* (country, plan, segment) or a *time* axis, and a time dimension
 declares which grains it supports.
 
-**Metrics** are the authoritative answers. A metric names an aggregation, an
-expression to aggregate, an optional filter that always applies, and — most
-importantly — the time dimension it is measured on.
+**Metrics** are the authoritative answers. A metric names an aggregation, an expression to aggregate, an optional
+filter that always applies, and the time dimension it is measured on.
 
 **Relationships** are declared joins. They always point from a fact table toward
 something unique.
 
 ## Why a metric is more than a description
 
-A description like "revenue is the money we make from sales" is useful
-documentation and useless for computing anything. A metric is *machine-actionable*:
+A description such as "revenue is the money we make from sales" documents a term but cannot compute it. A metric holds
+everything needed to compute it:
 
 ```text
 revenue
@@ -55,21 +51,18 @@ revenue
   shown as:     currency, USD; up is good
 ```
 
-From that, DuckHaven generates the SQL itself. The assistant chooses *which*
-metric to use; it never writes the aggregation. So the failure where one report
-says revenue is £2.1M and another says £2.4M because somebody forgot the filter
-cannot happen through this path — there is one definition, and it is applied
-every time.
+From that, DuckHaven generates the SQL itself. The assistant chooses *which* metric to use; it never writes the
+aggregation. Every query through this path applies the same definition, so one report cannot say revenue is £2.1M
+while another says £2.4M because somebody forgot the filter.
 
 ## Why joins are declared, and only in one direction
 
 A relationship declares a cardinality, and only two are available:
-`many_to_one` and `one_to_one`. There is deliberately no `one_to_many`.
+`many_to_one` and `one_to_one`. There is no `one_to_many`.
 
-Joining from a fact table toward a table that is *not* unique on the join key
-multiplies fact rows. Every `SUM` that crosses that join comes back inflated,
-and nothing errors — the query succeeds and the number is too big. By
-having no vocabulary for that direction, DuckHaven cannot generate such a join.
+Joining from a fact table toward a table that is *not* unique on the join key multiplies fact rows. Every `SUM` that
+crosses that join comes back inflated, and the query still succeeds. With no way to declare that direction, DuckHaven
+never generates such a join.
 
 Validation goes further: a `many_to_one` whose right-hand columns are not that
 dataset's declared primary key is rejected, because the claim of uniqueness has
@@ -78,16 +71,14 @@ nothing backing it.
 Two further rules keep generated SQL checkable by a person:
 
 - Join paths are at most **two hops** from the metric's own dataset.
-- If two different paths reach the same dataset, that is an **error**, not a
-  choice. An order's country could be the customer's or the shipping address's;
-  those are different numbers and only a person knows which was meant.
+- If two different paths reach the same dataset, compiling fails with an **error**. An order's country could be the
+  customer's or the shipping address's; those are different numbers and only a person knows which was meant.
 
 ## Why every metric names a time column
 
 Fact tables routinely carry several dates: when the order was placed, when the
-row was written, when it shipped. "Revenue last month" measured on the wrong one
-returns a different number and no error, which makes it the most expensive kind
-of mistake — the kind nobody notices.
+row was written, when it shipped. "Revenue last month" measured on the wrong one returns a different number and no
+error.
 
 Binding each metric to its measurement axis removes the choice. If a metric has
 no time dimension and its dataset has more than one candidate, DuckHaven refuses
@@ -120,13 +111,13 @@ both sides of a change. A window longer than a year has no `previous_year`.
 
 ## Business vocabulary
 
-Definitions carry **synonyms** — the words people actually use. "Turnover",
+Definitions carry **synonyms**, the words people actually use. "Turnover",
 "GMV" and "top line" all resolve to `revenue` without anybody having to know the
 column name.
 
-Dimensions can also carry a few **sample values**. This solves a specific silent
-failure: a user asks for customers "in the US", the stored value is
-`United States`, and the query returns zero rows with nothing to indicate why.
+Dimensions can also carry a few **sample values**. When a user asks for customers "in the US" and the stored value is
+`United States`, the sample values let the question match it, where filtering on `US` would return zero rows with
+nothing to say why.
 
 ## Publishing, and what the assistant sees
 
@@ -136,25 +127,22 @@ A model moves through three states:
 draft ──(an owner publishes)──> published ──> deprecated
 ```
 
-**Only published metrics in published models reach the AI assistant.** That is the whole governance model, and it is
-deliberately a status rather than an approval workflow: the minimum useful control is the ability to stop somebody's
-experiment being quoted back as what the company means.
+Only published metrics in published models reach the AI assistant, so a draft experiment is never quoted back as what
+the company means. Publishing is a status change; there is no approval workflow.
 
 A metric written here has a status of its own, and starts as a draft. Publishing the model leaves its metrics as they
 are, so an owner publishes each metric the assistant should use as well; see
 [Define metrics](define-metrics.md#8-publish).
 
-Publishing validates first and is refused if anything is broken. Deprecated
-models stay readable — old links keep working — but are excluded from new
-answers.
+Publishing validates first and is refused if anything is broken. Deprecated models stay readable, so old links keep
+working, but are excluded from new answers.
 
-A `writer` authors drafts. Once a model is published or deprecated, changing it — renaming it, or adding, changing or
-removing a definition, a metric's status included — needs `owner`, like publishing does, because it changes what the
+A `writer` authors drafts. Once a model is published or deprecated, changing it (renaming it, or adding, changing or
+removing a definition, a metric's status included) needs `owner`, like publishing does, because it changes what the
 assistant quotes. Anyone else gets `published_model`, and the web app shows the model without its edit controls.
 
-Imported models arrive as drafts. An import is a pipeline publishing, not a
-person deciding — so the model is the gate, and the definitions inside it become
-usable on that one decision rather than needing promoting one by one.
+Imported models arrive as drafts. Publishing an imported model makes every definition in it usable at once; its
+metrics do not need publishing one by one.
 
 Definitions can be written here or imported from
 [dbt's semantic layer](import-dbt-semantics.md). A model belongs to
@@ -186,24 +174,16 @@ definition carries one of three states:
 | `broken` | Checked, and a binding does not resolve |
 | `unchecked` | Nothing has looked since something changed |
 
-`unchecked` is not a softer `ok`. It is what a definition becomes when its table
-was dropped and recreated, and it means the next read should revalidate rather
-than trust the old verdict.
+`unchecked` does not mean probably fine. A definition becomes `unchecked` when its table was dropped and recreated, and
+the state tells the next read to revalidate it instead of trusting the old verdict.
 
-A **broken** definition is withheld from the compiler, which refuses to build
-SQL from it. But it is *not* hidden: `search_semantic` reports it separately from
-the usable results, with the reason. That distinction matters more than it
-looks. Filtering it out silently would have the assistant answer "there is no
-revenue metric", which is not merely unhelpful — it sends somebody off to build a
-definition the organization already has. Instead the assistant says revenue is
-defined but currently broken and why, and does not substitute its own
-calculation. A wrong number presented confidently is worse than a refusal, and a
-misleading refusal is worse than an accurate one.
+A **broken** definition is withheld from the compiler, which refuses to build SQL from it, but it stays visible:
+`search_semantic` reports it separately from the usable results, with the reason. The assistant then says revenue is
+defined but currently broken, and why, and does not substitute its own calculation. It never answers "there is no
+revenue metric", which would send somebody off to build a definition the organization already has.
 
-Dropping a table marks the definitions bound to it broken rather than deleting
-them. Grants and lineage describe the table and stop meaning anything once it is
-gone; a metric describes the business and outlives the table it happened to be
-bound to.
+Dropping a table marks the definitions bound to it broken rather than deleting them. Grants and lineage go with the
+table, but a metric describes the business, so it outlives the table it was bound to.
 
 ## How the assistant uses it
 
@@ -216,15 +196,13 @@ Four tools, in the order they are normally called:
 
 The assistant can still write its own SQL with `run_sql`, and should for
 anything the semantic models do not cover. When it aggregates a column that a
-published metric already defines, the result comes back with a warning naming
-that metric — the query still runs, but both the assistant and the audit trail
-record that an agreed definition was bypassed.
+published metric already defines, the result comes back with a warning naming that metric. The query still runs, and
+both the assistant and the audit trail record that an agreed definition was bypassed.
 
-!!! note "What this deliberately does not do"
-    V1 has no ratio, derived, cumulative or conversion metric types; a metric is
-    one aggregation over one dataset. There is no version history — changing a
-    definition changes it, though queries that already ran keep their SQL in query
-    history. There are no fiscal calendars or custom time spines, and no
+!!! note "What semantic models do not support"
+    There are no ratio, derived, cumulative or conversion metric types; a metric is one aggregation over one dataset.
+    There is no version history: changing a definition changes it, though queries that already ran keep their SQL in
+    query history. There are no fiscal calendars or custom time spines, and no
     approval workflow beyond publish. Metrics from two different datasets cannot
     be combined in one query.
 

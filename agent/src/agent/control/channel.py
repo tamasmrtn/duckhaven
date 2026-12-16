@@ -641,6 +641,20 @@ async def _send_session_opened(ws, session_id: str, status: str, error: str | No
     await ws.send(Frame(type=FrameType.SESSION_OPENED, payload=payload).model_dump_json())
 
 
+def _polaris_for(payload: dict) -> dict:
+    """The Polaris connection a frame's connection attaches Iceberg catalogs with.
+
+    The control plane vends it in the frame (the session credential seam), so a
+    static agent needs no Polaris settings of its own. An older control plane sends
+    none, and the agent's own config is the fallback. DuckDB does the OAuth2
+    exchange itself, and Polaris vends storage credentials on attach."""
+    return payload.get("polaris") or {
+        "endpoint": settings.polaris_base_url,
+        "client_id": settings.polaris_client_id,
+        "client_secret": settings.polaris_client_secret,
+    }
+
+
 async def _handle_open_session(ws, payload: dict, admission: Admission) -> None:
     """Open a held DuckDB connection for a session and hold an admission slot.
 
@@ -653,13 +667,7 @@ async def _handle_open_session(ws, payload: dict, admission: Admission) -> None:
     catalogs = payload.get("catalogs") or []
     active_catalog = payload.get("active_catalog")
     workspace_catalogs = _workspace_catalogs(payload)
-    # Polaris connection info is vended by the API in the frame (the session
-    # credential seam); fall back to agent config for older control planes.
-    polaris = payload.get("polaris") or {
-        "endpoint": settings.polaris_base_url,
-        "client_id": settings.polaris_client_id,
-        "client_secret": settings.polaris_client_secret,
-    }
+    polaris = _polaris_for(payload)
 
     request = _session_reservation_request(admission)
     inflight = _opening.get(session_id)
@@ -1298,12 +1306,7 @@ async def _handle_dispatch_batch(
     session_id = f"batch:{payload['batch_id']}"
     catalogs = payload.get("catalogs") or []
     active_catalog = payload.get("active_catalog")
-    # From agent config, as for a one-shot query.
-    polaris = {
-        "endpoint": settings.polaris_base_url,
-        "client_id": settings.polaris_client_id,
-        "client_secret": settings.polaris_client_secret,
-    }
+    polaris = _polaris_for(payload)
     try:
         try:
             reservation = await admission.acquire(
@@ -1419,13 +1422,7 @@ async def _handle_dispatch(ws, payload: dict, results_dir: Path, admission: Admi
             }
         ]
         active_catalog = slug
-    # Polaris connection info comes from agent config, not the wire; DuckDB
-    # does the OAuth2 exchange itself and Polaris vends storage creds on attach.
-    polaris = {
-        "endpoint": settings.polaris_base_url,
-        "client_id": settings.polaris_client_id,
-        "client_secret": settings.polaris_client_secret,
-    }
+    polaris = _polaris_for(payload)
     stats_for = payload.get("stats_for")
     health_for = payload.get("health_for")
     maintain_for = payload.get("maintain_for")

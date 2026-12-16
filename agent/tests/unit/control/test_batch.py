@@ -96,6 +96,31 @@ async def test_queries_run_in_order_on_one_connection(tmp_path, monkeypatch, pro
     assert not ch._batch_pending and not ch._in_flight
 
 
+@pytest.mark.parametrize("vended", [True, False])
+async def test_a_batch_attaches_with_the_vended_polaris_block(tmp_path, monkeypatch, vended):
+    """The block in the frame wins over the agent's config, which is only the
+    fallback for a control plane that sends none."""
+    monkeypatch.setattr(ch.settings, "polaris_base_url", "http://agent-config:8181")
+    seen: list[dict] = []
+
+    async def capturing_open(*args, **kwargs):
+        seen.append(kwargs["polaris"])
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(ch, "_open_connection", capturing_open)
+    payload = _payload(("q1", "SELECT 1"))
+    block = {"endpoint": "https://polaris.example.com", "client_id": "cp", "client_secret": "s"}
+    if vended:
+        payload["polaris"] = block
+
+    await _run(_FakeWS(), payload, tmp_path, _admission())
+
+    [polaris] = seen
+    assert polaris["endpoint"] == (block["endpoint"] if vended else "http://agent-config:8181")
+    if vended:
+        assert polaris == block
+
+
 async def test_a_failing_query_fails_alone(tmp_path):
     ws = _FakeWS()
     payload = _payload(("q1", "SELECT 1"), ("q2", "SELECT * FROM missing"), ("q3", "SELECT 3"))

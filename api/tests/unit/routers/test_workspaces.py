@@ -1,3 +1,5 @@
+import uuid
+
 import pytest
 from conftest import seed_owned_workspace
 from httpx import AsyncClient
@@ -199,6 +201,139 @@ async def test_add_member_succeeds(
     )
     assert resp.status_code == 201
     assert resp.json()["role"] == "writer"
+
+
+# --- add member: refusals (#617) ---
+#
+# Each of these used to be a 500: the insert hit the primary key or the foreign
+# key. The unit database is SQLite without foreign keys, so the unknown-user case
+# here proves the lookup happens first; the real constraint is exercised in
+# tests/integration/test_workspace_members_pg.py.
+
+
+async def _member_ws(auth_client: AsyncClient, backend: StorageBackend, db_session, slug: str):
+    """A workspace the owner created, and a user who is not yet in it."""
+    target = User(
+        email=f"{slug}@test.local", password_hash=hash_password("pw"), name="Target", role="user"
+    )
+    db_session.add(target)
+    await db_session.commit()
+    await db_session.refresh(target)
+    create = await auth_client.post(
+        "/workspaces",
+        json={"slug": slug, "name": slug, "storage_backend_id": str(backend.id)},
+    )
+    assert create.status_code == 201
+    return target
+
+
+async def _member_rows(auth_client: AsyncClient, slug: str) -> dict[str, str]:
+    resp = await auth_client.get(f"/workspaces/{slug}/members")
+    assert resp.status_code == 200
+    return {m["user_id"]: m["role"] for m in resp.json()}
+
+
+async def test_add_member_already_a_member_is_409(
+    auth_client: AsyncClient, backend: StorageBackend, db_session, fake_polaris
+):
+    target = await _member_ws(auth_client, backend, db_session, "dup-ws")
+    path = "/workspaces/dup-ws/members"
+    first = await auth_client.post(path, json={"user_id": str(target.id), "role": "reader"})
+    assert first.status_code == 201
+
+    again = await auth_client.post(path, json={"user_id": str(target.id), "role": "writer"})
+
+    assert again.status_code == 409
+    assert again.json()["error"] == "conflict"
+    assert target.email in again.json()["message"]
+    # Refused, not upserted: the role they held stays.
+    assert (await _member_rows(auth_client, "dup-ws"))[str(target.id)] == "reader"
+
+
+async def test_add_member_owner_readding_themselves_is_409(
+    auth_client: AsyncClient, backend: StorageBackend, user: User, db_session, fake_polaris
+):
+    await _member_ws(auth_client, backend, db_session, "self-ws")
+
+    resp = await auth_client.post(
+        "/workspaces/self-ws/members", json={"user_id": str(user.id), "role": "reader"}
+    )
+
+    assert resp.status_code == 409
+    assert (await _member_rows(auth_client, "self-ws"))[str(user.id)] == "owner"
+
+
+async def test_add_member_unknown_user_is_404(
+    auth_client: AsyncClient, backend: StorageBackend, db_session, fake_polaris
+):
+    await _member_ws(auth_client, backend, db_session, "ghost-ws")
+    ghost = uuid.uuid4()
+
+    resp = await auth_client.post(
+        "/workspaces/ghost-ws/members", json={"user_id": str(ghost), "role": "reader"}
+    )
+
+    assert resp.status_code == 404
+    assert resp.json()["message"] == "User not found"
+    assert str(ghost) not in await _member_rows(auth_client, "ghost-ws")
+
+
+async def test_add_member_unknown_role_is_422(
+    auth_client: AsyncClient, backend: StorageBackend, db_session, fake_polaris
+):
+    target = await _member_ws(auth_client, backend, db_session, "role-ws")
+
+    resp = await auth_client.post(
+        "/workspaces/role-ws/members", json={"user_id": str(target.id), "role": "superuser"}
+    )
+
+    assert resp.status_code == 422
+    assert "role must be one of" in resp.json()["message"]
+    assert str(target.id) not in await _member_rows(auth_client, "role-ws")
+
+
+async def test_add_member_non_owner_gets_403_not_a_user_probe(
+    auth_client: AsyncClient, backend: StorageBackend, db_session, fake_polaris
+):
+    writer = await _member_ws(auth_client, backend, db_session, "probe-ws")
+    await auth_client.post(
+        "/workspaces/probe-ws/members", json={"user_id": str(writer.id), "role": "writer"}
+    )
+    await _login(auth_client, writer.email)
+
+    resp = await auth_client.post(
+        "/workspaces/probe-ws/members", json={"user_id": str(uuid.uuid4()), "role": "reader"}
+    )
+
+    assert resp.status_code == 403
+
+
+async def test_add_member_lost_race_is_409_and_session_recovers(
+    auth_client: AsyncClient, backend: StorageBackend, db_session, fake_polaris, monkeypatch
+):
+    """A concurrent add passes the check, then loses at commit: still a 409."""
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    target = await _member_ws(auth_client, backend, db_session, "race-ws")
+    real_commit = AsyncSession.commit
+    calls = {"n": 0}
+
+    async def commit_once_failing(self):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise IntegrityError("INSERT", {}, Exception("workspace_members_pkey"))
+        await real_commit(self)
+
+    monkeypatch.setattr(AsyncSession, "commit", commit_once_failing)
+
+    resp = await auth_client.post(
+        "/workspaces/race-ws/members", json={"user_id": str(target.id), "role": "reader"}
+    )
+
+    assert resp.status_code == 409
+    monkeypatch.undo()
+    assert str(target.id) not in await _member_rows(auth_client, "race-ws")
 
 
 # --- update/delete (Settings > Workspace) ---

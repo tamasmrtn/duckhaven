@@ -116,6 +116,19 @@ async def test_choosing_a_default_compute_is_recorded(client, db_session, owner)
     assert cleared.after == {"default_agent_id": None}
 
 
+async def test_a_refused_member_add_records_nothing(client, db_session, owner):
+    analyst = await _user(db_session, "analyst@audit.local")
+    await _login(client, owner.email)
+    await client.post("/workspaces", json={"slug": "ops", "name": "Ops"})
+    body = {"user_id": str(analyst.id), "role": "reader"}
+    assert (await client.post("/workspaces/ops/members", json=body)).status_code == 201
+
+    assert (await client.post("/workspaces/ops/members", json=body)).status_code == 409
+
+    # The workspace's own owner row, then the one add.
+    assert len(await audit_events(db_session, "workspace_member.add")) == 2
+
+
 async def test_deleting_a_workspace_records_what_went_with_it(client, db_session, owner):
     analyst = await _user(db_session, "analyst@audit.local")
     await _login(client, owner.email)

@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import get_current_user, get_db, get_polaris_client, require_permission
@@ -32,6 +33,7 @@ from api.services.runtimes import (
     check_dispatchable,
 )
 from api.services.workspace import (
+    ROLE_ORDER,
     UNSET,
     assert_workspace_member,
     get_default_catalog,
@@ -279,19 +281,47 @@ async def add_member(
     if workspace is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     await assert_workspace_member(db, workspace.id, user.id, min_role="owner")
-    member = WorkspaceMember(workspace_id=workspace.id, user_id=body.user_id, role=body.role)
-    db.add(member)
-    target = await db.get(User, body.user_id)
-    if target is not None:
-        record_membership(
-            db, "workspace_member.add", workspace=workspace, member=target, after=body.role
+    if body.role not in ROLE_ORDER:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"role must be one of {sorted(ROLE_ORDER)}",
         )
-    await db.commit()
+    # Both lookups come before the insert: a pending row would be autoflushed by
+    # the second `get`, turning a refusal the caller can fix into a 500.
+    target = await db.get(User, body.user_id)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    # Read now: a rollback expires `target`, and an expired attribute cannot be
+    # loaded again from async code.
+    email = target.email
+    if await db.get(WorkspaceMember, (workspace.id, target.id)) is not None:
+        raise _already_a_member(email)
+    member = WorkspaceMember(workspace_id=workspace.id, user_id=target.id, role=body.role)
+    db.add(member)
+    record_membership(
+        db, "workspace_member.add", workspace=workspace, member=target, after=body.role
+    )
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        # Two owners adding the same person at once both pass the check above.
+        # Rolling back also drops the audit row staged in this transaction.
+        await db.rollback()
+        raise _already_a_member(email) from exc
     await db.refresh(member)
 
     # Permission authority is the API boundary (D10); the catalog grant mirror
     # is a no-op (see services/workspace.mirror_member_grant).
-    if target is not None:
-        await mirror_member_grant(polaris, workspace.slug, target.email, body.role)
+    await mirror_member_grant(polaris, workspace.slug, email, body.role)
 
     return member
+
+
+def _already_a_member(email: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=(
+            f"{email} is already a member of this workspace. "
+            "Changing a role takes the users:manage permission."
+        ),
+    )

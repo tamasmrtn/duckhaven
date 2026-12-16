@@ -74,7 +74,7 @@ class AzureAciBackend:
             raise RuntimeError("azure_aci backend requires elastic_azure_subnet_id")
 
         result_port = self._result_port()
-        polaris_url = settings.elastic_agent_polaris_base_url or settings.polaris_base_url
+        polaris_url = settings.agent_polaris_base_url
         env = [
             EnvironmentVariable(name="CONTROL_PLANE_URL", value=req.control_plane_url),
             # Secrets go in secure_value so they are never returned by a GET.

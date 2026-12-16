@@ -55,6 +55,7 @@ from api.services.agent_dispatch import (
 from api.services.catalog_refs import dispatch_catalogs, statement_catalogs
 from api.services.duckdb_parser import connect
 from api.services.migration.service import workspace_has_active_migration
+from api.services.session_credentials import build_polaris_block
 from api.services.sql_guard import assert_allowed, is_read_only
 from api.services.system_catalog import attach as system_attach
 from api.services.system_catalog.authorize import reads_system_catalog
@@ -189,6 +190,8 @@ async def dispatch_query(
         payload["health_for"] = health_for
     if maintain_for is not None:
         payload["maintain_for"] = maintain_for
+    # Last, so a truncated debug log of the frame stops short of the secret.
+    payload["polaris"] = build_polaris_block()
 
     _mark_sent([query], timeout_s)
     # Committed before the frame goes: an agent can answer before the send
@@ -492,6 +495,7 @@ async def _send_batch(
     }
     system = next((p.system for _, p in part if p.system is not None), None)
     payload.update(await _catalog_fields(first, attach, active_schema, system))
+    payload["polaris"] = build_polaris_block()
     _mark_sent([q for q, _ in part], timeout_s)
     # Committed before the frame goes, as dispatch_query commits.
     await db.commit()

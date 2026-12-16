@@ -72,7 +72,7 @@ class DockerEngineBackend:
         Split out so the spec can be asserted in tests without a daemon: a wrong
         payload here is the failure mode a fake client cannot otherwise catch.
         """
-        polaris_url = settings.elastic_agent_polaris_base_url or settings.polaris_base_url
+        polaris_url = settings.agent_polaris_base_url
         memory_gb = req.memory_gb or settings.elastic_default_memory_gb
         cpu = req.cpu or settings.elastic_default_cpu
 

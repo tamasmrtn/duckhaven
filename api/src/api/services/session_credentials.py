@@ -39,12 +39,13 @@ DUCKLAKE_CREDENTIAL_TTL = timedelta(hours=1)
 
 
 def build_polaris_block() -> dict[str, str]:
-    """The Polaris connection block put in the OPEN_SESSION frame so the agent's
-    session connection builds its iceberg SECRET from API-vended credentials rather
-    than its own static config. (Same identity today — the future per-principal
-    hook replaces this body.)"""
+    """The Polaris connection block put in every frame that opens a connection
+    (OPEN_SESSION, DISPATCH_QUERY, DISPATCH_BATCH) so the agent builds its iceberg
+    SECRET from API-vended credentials rather than its own static config. The
+    address is the one agents reach, not the control plane's own. (Same identity
+    today — the future per-principal hook replaces this body.)"""
     return {
-        "endpoint": settings.polaris_base_url,
+        "endpoint": settings.agent_polaris_base_url,
         "client_id": settings.polaris_client_id,
         "client_secret": settings.polaris_client_secret,
     }

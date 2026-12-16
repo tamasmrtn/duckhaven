@@ -404,6 +404,15 @@ class Settings(BaseSettings):
     compute_bind_batch_size: int = Field(default=50, ge=1)
 
     @property
+    def agent_polaris_base_url(self) -> str:
+        """The Polaris address an agent attaches against, which a remote agent
+        cannot take from the control plane's own in-cluster ``polaris_base_url``.
+
+        The one definition for every agent: the control plane vends it in each
+        dispatch frame, and the elastic backends put it in the agent's env."""
+        return self.elastic_agent_polaris_base_url or self.polaris_base_url
+
+    @property
     def compute_queue_wait_s(self) -> float:
         """The wait a parked run gets before it is failed, whichever way it is set."""
         if self.compute_queue_wait_timeout_s is not None:

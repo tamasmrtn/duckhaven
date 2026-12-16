@@ -124,8 +124,8 @@ DESCRIBE raw.staging.events;
 | body | VARCHAR | YES |
 | source | VARCHAR | YES |
 
-Snapshots are catalog-wide: each statement above committed one, numbered 1 to 6. A table's **History** tab lists those
-that added it or changed its rows, but not schema changes; see
+Snapshots are catalog-wide: each statement above committed one, numbered 1 to 6. A table's **History** tab lists the
+ones that created it, changed its rows or changed its columns, here 3 to 6, and marks 6 as current; see
 [Snapshots & time travel](snapshots-time-travel.md).
 
 ## Check that it worked

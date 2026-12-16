@@ -99,9 +99,10 @@ An Iceberg snapshot belongs to one table. A DuckLake snapshot is a commit agains
 schema, inserting into a table and dropping another are each one snapshot of the catalog, numbered in a single
 sequence.
 
-A table's **History** tab therefore shows the catalog snapshots that created *that table* or changed its rows. A
-schema change such as `ALTER TABLE` commits a snapshot that the tab leaves out. Time travel works as for Iceberg, with
-the catalog's snapshot number as the `VERSION`. In the catalog the
+A table's **History** tab therefore shows the catalog snapshots that created *that table*, changed its rows or changed
+its schema, such as with `ALTER TABLE`. The **current** mark sits on the catalog's latest snapshot, and only when it
+changed that table. Time travel works as for Iceberg, with the catalog's snapshot number as the `VERSION`. In the
+catalog the
 [DuckLake how-to](create-a-ducklake-catalog.md) builds, snapshot 3 created `raw.staging.events` and snapshot 4 loaded
 100,000 rows:
 

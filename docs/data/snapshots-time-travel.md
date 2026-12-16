@@ -66,10 +66,10 @@ The examples below use the quickstart's `sales.analytics.orders`, after order 5 
     ]
     ```
 
-A DuckLake table's history lists the catalog snapshots that created it or changed its rows, with no operation or
-record counts. A schema change, such as `ALTER TABLE … ADD COLUMN`, commits a snapshot that the history leaves out,
-and the newest snapshot listed is marked current even when later ones exist. `AT (VERSION => …)` reaches every
-snapshot either way.
+A DuckLake table's history lists the catalog snapshots that created it, changed its rows or changed its schema, such
+as `ALTER TABLE … ADD COLUMN` or `COMMENT ON TABLE`, with no operation or record counts. The catalog's latest snapshot
+is marked current, and only when it changed this table: after a write to another table, none of this table's
+snapshots is current. `AT (VERSION => …)` also reaches the catalog snapshots that did not change the table.
 
 An Iceberg `total_records` counts the rows in the table's data files. A delete that writes a delete file leaves them
 counted, so the table above holds 4 rows while its history says 6.

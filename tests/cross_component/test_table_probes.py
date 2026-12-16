@@ -137,6 +137,45 @@ async def test_a_ducklake_table_named_with_a_quote_is_previewed_and_recounted(
     )
 
 
+async def test_a_ducklake_health_sample_agrees_with_the_history_after_an_alter(
+    api_client, workspace, ducklake_catalog, healthy_agent
+) -> None:
+    """The scanner skips a table when the history's newest snapshot equals the
+    sample's. An `ALTER` after the last write must move both, or the table is
+    probed on every cycle."""
+    import asyncpg
+
+    catalog, agent_id = ducklake_catalog, healthy_agent["id"]
+    await _create(api_client, workspace, agent_id, catalog, "altered", rows=10)
+    for sql in (
+        f"ALTER TABLE {catalog}.analytics.altered ADD COLUMN extra VARCHAR",
+        f"COMMENT ON TABLE {catalog}.analytics.altered IS 'altered last'",
+    ):
+        ran = await _run(api_client, workspace, agent_id, sql)
+        assert ran["status"] == "done", ran
+
+    history = await api_client.get(_table_url(workspace, catalog, "altered") + "/snapshots")
+    assert history.status_code == 200, history.text
+    newest = int(history.json()[0]["snapshot_id"])
+
+    async def _sampled() -> int | None:
+        scan = await api_client.post("/api/admin/maintenance/scan")
+        assert scan.status_code == 200, scan.text
+        conn = await asyncpg.connect(os.environ["DATABASE_URL"].replace("+asyncpg", ""))
+        try:
+            return await conn.fetchval(
+                "SELECT snapshot_id FROM table_health_sample "
+                "WHERE schema_name = 'analytics' AND table_name = 'altered' "
+                "ORDER BY scanned_at DESC LIMIT 1"
+            )
+        finally:
+            await conn.close()
+
+    sampled = await _poll(_sampled, timeout=90.0, interval=0.5)
+    assert sampled is not None, "the health scan recorded no sample for the table"
+    assert sampled == newest
+
+
 async def test_a_health_scan_records_a_sample_for_the_table(
     api_client, workspace, catalog, healthy_agent
 ) -> None:

@@ -148,6 +148,58 @@ async def test_time_travel(api_client, workspace, healthy_agent, slug) -> None:
     assert rows["rows"] == [{"c": "1000"}]
 
 
+async def test_history_lists_schema_changes_and_marks_the_catalogs_current_snapshot(
+    api_client, workspace, healthy_agent, slug
+) -> None:
+    """An `ALTER` after the last write is in the history, and `current` follows the catalog.
+
+    A schema change or a comment touches no data file and no table row; DuckLake
+    records it only as an `altered_table` change and, for columns, in
+    `ducklake_column`. Another table's commit then moves the catalog on.
+    """
+    await _make_ducklake(api_client, workspace, slug)
+    agent_id = healthy_agent["id"]
+    table = f"/api/workspaces/{workspace}/catalogs/{slug}/schemas/analytics/tables/t"
+    for sql in (
+        f"CREATE TABLE {slug}.analytics.t AS SELECT i AS id, 'p' AS payload FROM range(1000) r(i)",
+        f"ALTER TABLE {slug}.analytics.t ADD COLUMN source VARCHAR",
+        f"ALTER TABLE {slug}.analytics.t RENAME payload TO body",
+        f"COMMENT ON TABLE {slug}.analytics.t IS 'events'",
+    ):
+        ran = await _run(api_client, workspace, agent_id, sql)
+        assert ran["status"] == "done", ran
+
+    listed = (await api_client.get(table + "/snapshots")).json()
+    ids = [int(s["snapshot_id"]) for s in listed]
+    # The three schema changes are the newest, one commit each, and the data load
+    # sits below them.
+    assert len(ids) >= 4, ids
+    assert ids[0] - 1 == ids[1] and ids[1] - 1 == ids[2], ids
+    assert [s["is_current"] for s in listed] == [True] + [False] * (len(ids) - 1)
+
+    # Each listed snapshot is readable, and the two column changes differ.
+    describe = (
+        "SELECT string_agg(column_name, ',') AS c FROM "
+        f"(DESCRIBE SELECT * FROM {slug}.analytics.t AT (VERSION => {{v}}))"
+    )
+    seen = []
+    for version in (ids[2], ids[1]):
+        got = await _run(api_client, workspace, agent_id, describe.format(v=version))
+        assert got["status"] == "done", got
+        seen.append((await api_client.get(f"/api/queries/{got['id']}/rows")).json()["rows"][0]["c"])
+    assert seen == ["id,payload,source", "id,body,source"]
+
+    # A commit to another table moves the catalog on: this table's newest
+    # snapshot is no longer the current one, so none is.
+    other = await _run(
+        api_client, workspace, agent_id, f"CREATE TABLE {slug}.analytics.other (a INT)"
+    )
+    assert other["status"] == "done", other
+    after = (await api_client.get(table + "/snapshots")).json()
+    assert [s["snapshot_id"] for s in after] == [s["snapshot_id"] for s in listed]
+    assert not any(s["is_current"] for s in after)
+
+
 async def test_schema_evolution(api_client, workspace, healthy_agent, slug) -> None:
     await _make_ducklake(api_client, workspace, slug)
     agent_id = healthy_agent["id"]

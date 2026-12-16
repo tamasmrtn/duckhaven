@@ -705,8 +705,10 @@ def _ducklake_table_snapshot(
 ) -> int | None:
     """The newest catalog snapshot in which this table changed.
 
-    Mirrors the control plane's `list_snapshots`; the cross-component suite
-    keeps them in agreement.
+    Mirrors the control plane's `list_snapshots`, so the scanner can compare the
+    two; `test_ducklake.py` in the cross-component suite keeps them in agreement.
+    Besides the table, data-file and delete-file rows it reads the snapshot
+    changes: a schema change and an inlined write leave no row in those.
     """
     meta = f'"__ducklake_metadata_{catalog}"."{metadata_schema}"'
     joins = (
@@ -726,10 +728,15 @@ def _ducklake_table_snapshot(
         f"  UNION ALL SELECT d.end_snapshot FROM {meta}.ducklake_data_file d {joins}"
         f"  UNION ALL SELECT d.begin_snapshot FROM {meta}.ducklake_delete_file d {joins}"
         f"  UNION ALL SELECT d.end_snapshot FROM {meta}.ducklake_delete_file d {joins}"
+        f"  UNION ALL SELECT c.snapshot_id FROM {meta}.ducklake_snapshot_changes c, "
+        f"    (SELECT t.table_id FROM {meta}.ducklake_table t {table_join}) tbl, "
+        "    unnest(string_split(c.changes_made, ',')) AS u(tok) "
+        "    WHERE (starts_with(tok, 'inlined_') OR starts_with(tok, 'altered_table:')) "
+        "    AND split_part(tok, ':', 2) = CAST(tbl.table_id AS VARCHAR)"
         ")"
     )
     try:
-        row = conn.execute(sql, [schema, table] * 6).fetchone()
+        row = conn.execute(sql, [schema, table] * 7).fetchone()
         return int(row[0]) if row and row[0] is not None else None
     except Exception as exc:  # noqa: BLE001 - metadata is best-effort
         logger.warning("ducklake snapshot lookup failed for %s.%s: %s", schema, table, exc)

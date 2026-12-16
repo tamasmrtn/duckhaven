@@ -24,6 +24,7 @@ from api.models.catalog import (
     Catalog,
     WorkspaceCatalog,
 )
+from api.models.catalog_export import CatalogExport
 from api.models.maintenance import MaintenanceRecommendation, TableHealthSample
 from api.models.storage_backend import StorageBackend
 from api.models.table_metadata import TableMetadata
@@ -35,6 +36,7 @@ from api.services.catalog_backends import (
     capabilities_for,
 )
 from api.services.catalog_backends.ducklake import metadata_schema_for, new_role_password
+from api.services.export import ACTIVE_STATUSES as EXPORT_ACTIVE
 from api.services.polaris import PolarisClient
 from api.services.workspace import validate_catalog_slug
 
@@ -220,6 +222,24 @@ async def drop_catalog(db: AsyncSession, polaris: PolarisClient, *, catalog: Cat
             detail=(
                 f"Catalog '{catalog.slug}' is still attached to {bindings} workspace(s). "
                 "Detach it everywhere before dropping."
+            ),
+        )
+    # The export still needs its target to copy into. Checked before the
+    # deprovision below, so a refused drop destroys nothing.
+    exporting = await db.scalar(
+        select(func.count())
+        .select_from(CatalogExport)
+        .where(
+            CatalogExport.target_catalog_id == catalog.id,
+            CatalogExport.status.in_(EXPORT_ACTIVE),
+        )
+    )
+    if exporting:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Catalog '{catalog.slug}' is the target of an export that is still running. "
+                "Wait for it to finish or fail before dropping."
             ),
         )
     # Load eagerly: a lazy relationship in async code raises MissingGreenlet.

@@ -229,13 +229,42 @@ async def test_create_query_dispatches(
     assert "storage_credentials" not in frame["payload"]
 
 
+async def test_dispatch_vends_the_polaris_block(
+    authed_client: AsyncClient, workspace: Workspace, connected_agent, monkeypatch
+):
+    """A static agent has no Polaris settings of its own, so every dispatch carries
+    the connection, at the address agents reach rather than the control plane's."""
+    import json
+
+    from api.config import settings
+
+    monkeypatch.setattr(settings, "elastic_agent_polaris_base_url", "https://polaris.example.com")
+    agent, mock_ws = connected_agent
+
+    resp = await authed_client.post(
+        f"/workspaces/{workspace.slug}/queries",
+        json={"sql": "SELECT 1", "agent_id": str(agent.id)},
+    )
+    assert resp.status_code == 202, resp.text
+
+    payload = json.loads(mock_ws.sent[-1])["payload"]
+    assert payload["polaris"] == {
+        "endpoint": "https://polaris.example.com",
+        "client_id": settings.polaris_client_id,
+        "client_secret": settings.polaris_client_secret,
+    }
+    # Last, so a debug log that truncates the frame stops short of the secret.
+    assert list(payload)[-1] == "polaris"
+
+
 async def test_dispatch_payload_carries_backend_and_no_credentials(
     authed_client: AsyncClient, db_session, user: User, connected_agent
 ):
     """For an Iceberg catalog on an external store: the descriptor, but no
-    credentials and no catalog endpoint — the agent attaches Polaris from its
-    config, which vends storage creds. The fallback secret's credential is minted
-    in the background, never on dispatch, so this first dispatch carries none."""
+    credentials and no catalog endpoint — the agent attaches through the frame's
+    Polaris block, and Polaris vends storage creds. The fallback secret's credential
+    is minted in the background, never on dispatch, so this first dispatch carries
+    none."""
     import json
 
     agent, mock_ws = connected_agent

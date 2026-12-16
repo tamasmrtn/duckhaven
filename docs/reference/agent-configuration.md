@@ -18,9 +18,9 @@ first column is checked by a unit test against the agent's settings, so the list
 | `BOOTSTRAP_TOKEN` | – | The one-time token from **Compute → Generate bootstrap**, valid for 24 hours. **Required** on the first start |
 | `AGENT_NAME` | the host name | Display name, set at first registration and kept after |
 | `SESSION_TOKEN_PATH` | `⟨RESULTS_DIR⟩/.session-token` | Where the agent keeps the long-lived credential it gets for the bootstrap token, so it reconnects after a restart without a new token. The bundled stack and the bootstrap snippet set `/var/duckhaven-agent/state/session-token`, on a volume of its own apart from the results. When it is set, a credential at the default location moves there on start |
-| `POLARIS_BASE_URL` | `http://localhost:8181` | Polaris address for one-shot queries, batches and table probes on Iceberg catalogs. SQL sessions get theirs from the control plane. Elastic agents get it from the control plane's settings; set it on a static agent to an address its host can reach |
-| `POLARIS_CLIENT_ID` | `root` | Polaris client id, used with `POLARIS_BASE_URL` |
-| `POLARIS_CLIENT_SECRET` | `s3cr3t` | Polaris client secret, used with `POLARIS_BASE_URL` |
+| `POLARIS_BASE_URL` | `http://localhost:8181` | Fallback Polaris address for queries on Iceberg catalogs, used only when the control plane sends none. The control plane sends its own with every query, batch, table probe and SQL session, so an agent from the bootstrap snippet needs no Polaris settings. See [`ELASTIC_AGENT_POLARIS_BASE_URL`](configuration/compute.md) for the address it sends |
+| `POLARIS_CLIENT_ID` | `root` | Fallback Polaris client id, used with `POLARIS_BASE_URL` |
+| `POLARIS_CLIENT_SECRET` | `s3cr3t` | Fallback Polaris client secret, used with `POLARIS_BASE_URL` |
 
 ## Results
 

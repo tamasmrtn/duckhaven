@@ -176,6 +176,11 @@ describe('AgentsPage', () => {
     // The result-server bind host must be documented in the snippet so
     // externally-added agents are reachable by the control plane out of the box.
     expect(snippet.textContent).toContain('RESULTS_HTTP_HOST: 0.0.0.0')
+    // ...and the port the control plane reads results from must be published.
+    expect(snippet.textContent).toContain('"8001:8001"')
+    // Polaris comes from the control plane with each query: the snippet must
+    // never print its client secret.
+    expect(snippet.textContent).not.toContain('POLARIS_')
     // The credential lives in its own volume, apart from the result files.
     expect(snippet.textContent).toContain(
       'SESSION_TOKEN_PATH: /var/duckhaven-agent/state/session-token',

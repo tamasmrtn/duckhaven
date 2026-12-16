@@ -182,3 +182,40 @@ async def test_table_write_then_read(api_client, workspace, catalog, healthy_age
     assert select["status"] == "done", select
     rows = (await api_client.get(f"/api/queries/{select['id']}/rows")).json()
     assert rows["rows"] == [{"k": "a", "v": "1"}, {"k": "b", "v": "2"}]
+
+
+async def test_an_agent_without_polaris_settings_reads_a_table(
+    api_client, workspace, catalog, healthy_agent, spawn_agent
+) -> None:
+    """A static agent from the bootstrap snippet has no Polaris settings of its own,
+    so it must attach with the block the control plane puts in the dispatch frame.
+
+    The other cross-component agents get the real Polaris address from their
+    environment, which is why this went unseen. This one is pointed at a dead
+    address, so a read can only succeed through the frame. It reads a *table*: a
+    failed attach is only logged, so `SELECT 1` passes either way."""
+    created = await api_client.post(
+        f"/api/workspaces/{workspace}/catalogs/{catalog}/schemas/analytics/tables",
+        json={"name": "vended", "columns": [{"name": "k", "type": "VARCHAR", "nullable": False}]},
+    )
+    assert created.status_code == 201, created.text
+    insert = await _run(
+        api_client, workspace, healthy_agent["id"], "INSERT INTO vended VALUES ('a'), ('b')"
+    )
+    assert insert["status"] == "done", insert
+
+    known = {a["id"] for a in (await api_client.get("/api/agents")).json()}
+    spawn_agent({"POLARIS_BASE_URL": "http://127.0.0.1:1"})
+    bare_id = None
+    deadline = asyncio.get_event_loop().time() + 90.0
+    while bare_id is None and asyncio.get_event_loop().time() < deadline:
+        for a in (await api_client.get("/api/agents")).json():
+            if a["id"] not in known and a["status"] == "healthy" and a.get("capabilities"):
+                bare_id = a["id"]
+        await asyncio.sleep(0.5)
+    assert bare_id is not None, "spawned agent never registered healthy"
+
+    select = await _run(api_client, workspace, bare_id, "SELECT count(*) AS n FROM vended")
+    assert select["status"] == "done", select
+    rows = (await api_client.get(f"/api/queries/{select['id']}/rows")).json()
+    assert rows["rows"] == [{"n": "2"}]

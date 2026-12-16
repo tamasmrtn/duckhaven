@@ -563,10 +563,16 @@ class DuckLakeCatalogBackend:
         """The catalog snapshots in which this table changed.
 
         DuckLake snapshots are catalog-wide, so this unions ``ducklake_table``,
-        ``ducklake_data_file``, ``ducklake_delete_file`` and, for inlined writes
-        that leave no file row, ``ducklake_snapshot_changes``. Its
-        ``inlined_<verb>:<table_id>`` tokens are matched one at a time, since
-        ``LIKE '%:1%'`` would also match table 13.
+        ``ducklake_data_file``, ``ducklake_delete_file`` and, for changes that
+        leave no such row, ``ducklake_snapshot_changes``: inlined writes
+        (``inlined_<verb>:<table_id>``) and schema changes
+        (``altered_table:<table_id>``). An ``ALTER`` or a ``COMMENT`` touches no
+        file and no table row, so its token is the only trace of some of them.
+        Tokens are matched one at a time, since ``LIKE '%:1%'`` would also match
+        table 13.
+
+        ``is_current`` marks the catalog's current snapshot, and only when it
+        touched this table; a table last changed earlier has no current row.
         """
         rows = await self._rows(
             catalog,
@@ -589,10 +595,12 @@ class DuckLakeCatalogBackend:
             "  UNION SELECT c.snapshot_id FROM {schema}.ducklake_snapshot_changes c, tbl "
             "    WHERE EXISTS ("
             "      SELECT 1 FROM unnest(string_to_array(c.changes_made, ',')) AS tok "
-            "      WHERE tok LIKE 'inlined@_%' ESCAPE '@' "
+            "      WHERE (tok LIKE 'inlined@_%' ESCAPE '@' "
+            "          OR tok LIKE 'altered@_table:%' ESCAPE '@') "
             "        AND split_part(tok, ':', 2) = tbl.table_id::text)"
             ") "
-            "SELECT s.snapshot_id, s.snapshot_time, s.schema_version "
+            "SELECT s.snapshot_id, s.snapshot_time, s.schema_version, "
+            "  (SELECT max(snapshot_id) FROM {schema}.ducklake_snapshot) AS current_snapshot "
             "FROM {schema}.ducklake_snapshot s "
             "JOIN touched ON touched.sid = s.snapshot_id "
             "ORDER BY s.snapshot_id DESC",
@@ -601,13 +609,12 @@ class DuckLakeCatalogBackend:
         )
         if not rows:
             return []
-        newest = rows[0][0]
         return [
             SnapshotInfo(
                 snapshot_id=int(r[0]),
                 timestamp_ms=_epoch_ms(r[1]),
                 schema_id=int(r[2]) if r[2] is not None else None,
-                is_current=r[0] == newest,
+                is_current=r[0] == r[3],
                 granularity="catalog",
             )
             for r in rows

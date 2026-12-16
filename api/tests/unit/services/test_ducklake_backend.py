@@ -261,8 +261,8 @@ async def test_snapshot_derivation_covers_files_deletes_and_the_table_itself():
     backend = DuckLakeCatalogBackend()
     rows = _FakeRows(
         [
-            (7, datetime(2026, 9, 1, 12, 0, tzinfo=UTC), 2),
-            (4, datetime(2026, 8, 1, 12, 0, tzinfo=UTC), 1),
+            (7, datetime(2026, 9, 1, 12, 0, tzinfo=UTC), 2, 7),
+            (4, datetime(2026, 8, 1, 12, 0, tzinfo=UTC), 1, 7),
         ]
     )
     backend._rows = rows  # type: ignore[method-assign]
@@ -273,10 +273,30 @@ async def test_snapshot_derivation_covers_files_deletes_and_the_table_itself():
     assert "ducklake_data_file" in sql
     assert "ducklake_delete_file" in sql
     assert "ducklake_snapshot_changes" in sql
-    # Newest first; only the newest is current, and all are catalog-granularity.
+    # Newest first; the catalog's current snapshot is current, and all are
+    # catalog-granularity.
     assert [s.snapshot_id for s in got] == [7, 4]
     assert [s.is_current for s in got] == [True, False]
     assert all(s.granularity == "catalog" for s in got)
+
+
+@pytest.mark.asyncio
+async def test_a_snapshot_is_current_only_when_it_is_the_catalogs_current_one():
+    """Another table's later commit leaves this table's newest snapshot not current."""
+    from datetime import UTC, datetime
+
+    backend = DuckLakeCatalogBackend()
+    rows = _FakeRows(
+        [
+            (7, datetime(2026, 9, 1, 12, 0, tzinfo=UTC), 2, 9),
+            (4, datetime(2026, 8, 1, 12, 0, tzinfo=UTC), 1, 9),
+        ]
+    )
+    backend._rows = rows  # type: ignore[method-assign]
+    got = await backend.list_snapshots(_catalog(), "analytics", "t")
+
+    assert [s.is_current for s in got] == [False, False]
+    assert "(SELECT max(snapshot_id) FROM {schema}.ducklake_snapshot)" in rows.sql[0]
 
 
 @pytest.mark.asyncio
@@ -333,6 +353,17 @@ async def test_inlined_writes_are_matched_a_token_at_a_time():
     assert "string_to_array(c.changes_made, ',')" in sql
     assert "split_part(tok, ':', 2) = tbl.table_id::text" in sql
     assert "ESCAPE" in sql
+
+
+@pytest.mark.asyncio
+async def test_schema_changes_are_matched_by_their_altered_table_token():
+    """An ALTER or a COMMENT leaves no file or table row, only `altered_table:<id>`."""
+    backend = DuckLakeCatalogBackend()
+    rows = _FakeRows([])
+    backend._rows = rows  # type: ignore[method-assign]
+    await backend.list_snapshots(_catalog(), "analytics", "t")
+
+    assert "tok LIKE 'altered@_table:%' ESCAPE '@'" in rows.sql[0]
 
 
 @pytest.mark.asyncio

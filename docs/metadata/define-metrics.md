@@ -55,6 +55,7 @@ rather than grow it past that.
       "status": "draft",
       "provider": "native",
       "metric_count": 0,
+      "published_metric_count": 0,
       "dimension_count": 0,
       "dataset_count": 0,
       "broken_count": 0,
@@ -297,22 +298,29 @@ window you asked for.
 
 ## 8. Publish
 
-Publishing takes two steps, both needing the workspace `owner` role: publish the model, then each metric the assistant
-should use. Publishing a model validates it first, and leaves its metrics as they are.
+Publishing is two steps: the model, then each metric the assistant and dashboards should use. Publishing a model
+validates it and leaves its metrics as they are, so a metric stays a draft until you publish it, including one added
+to the model later. The model needs `owner`; a metric needs `owner` once its model is published, and `writer` before.
 
-```bash
-curl -s -X POST "$DH/api/workspaces/analytics/semantic/models/sales/publish" \
-  -H "Authorization: Bearer $DH_TOKEN"
-curl -s -X PATCH "$DH/api/workspaces/analytics/semantic/models/sales/metrics/revenue" \
-  -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
-  -d '{"status": "published"}'
-```
+=== "Web app"
 
-The first response is the model with `"status": "published"`, the second the metric with `"status": "published"`.
+    Open the model and choose **Publish**. The message says how many metrics are still drafts, and a notice above the
+    tabs names them. On the **Metrics** tab, choose **Publish** on each one. Its status changes to `published` and the
+    notice goes. **Back to draft** takes a published metric back after a confirmation.
 
-In the web app, **Publish** publishes the model; there is no control for a metric's status, so publish metrics
-through the API. Until both are published, the assistant does not see the metric: a question about it is answered by
-writing SQL instead, and `query_metric` reports `'sales' has no metric called 'revenue'.` Metrics in an
+=== "REST API"
+
+    ```bash
+    curl -s -X POST "$DH/api/workspaces/analytics/semantic/models/sales/publish" \
+      -H "Authorization: Bearer $DH_TOKEN"
+    curl -s -X PATCH "$DH/api/workspaces/analytics/semantic/models/sales/metrics/revenue" \
+      -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
+      -d '{"status": "published"}'
+    ```
+
+    The first response is the model with `"status": "published"`, the second the metric with `"status": "published"`.
+
+Until both are published, the assistant does not see the metric. Dashboards cannot read it either. Metrics in an
 [imported](#importing-instead-of-authoring) model arrive published, so publishing the model is enough there.
 
 ## Importing instead of authoring
@@ -448,9 +456,9 @@ model or the metric is not published, or its synonyms do not include the words b
 Validation found a binding that does not resolve, and the 422 lists each one. Open the model, fix each definition
 marked `broken`, validate, and publish again.
 
-### "'sales' has no metric called 'revenue'."
+### "Metric 'revenue' is a draft in 'sales' …"
 
-The metric is a draft. Publish it as in [step 8](#8-publish); publishing the model does not publish its metrics.
+The model is published but the metric is not. Publish it as in [step 8](#8-publish).
 
 ### "revenue is measured on 'ordered_on'. Rebind or remove it first …"
 

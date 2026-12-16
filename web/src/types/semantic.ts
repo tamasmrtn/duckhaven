@@ -152,6 +152,8 @@ export interface SemanticModelSummary {
   provider: string;
   owner_id: string | null;
   metric_count: number;
+  /** How many of `metric_count` the assistant and dashboards can use. */
+  published_metric_count: number;
   dimension_count: number;
   dataset_count: number;
   broken_count: number;

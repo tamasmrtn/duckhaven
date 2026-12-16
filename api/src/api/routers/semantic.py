@@ -208,6 +208,7 @@ def _summary(model: SemanticModel, datasets, dimensions, metrics) -> ModelSummar
         provider=model.provider,
         owner_id=model.owner_id,
         metric_count=len(metrics),
+        published_metric_count=sum(1 for m in metrics if m.status == "published"),
         dimension_count=len(dimensions),
         dataset_count=len(datasets),
         broken_count=broken,
@@ -893,10 +894,12 @@ async def update_metric(
             )
         metric.time_dimension_id = dim.id
 
-    # Any edit invalidates the previous verdict. Leaving it "ok" would let an
-    # expression that no longer resolves keep answering questions.
-    metric.validation_state = "unchecked"
-    metric.validation_detail = None
+    # Any edit to the definition invalidates the previous verdict. Leaving it "ok"
+    # would let an expression that no longer resolves keep answering questions.
+    # Publishing or unpublishing changes who sees the metric, not what it says.
+    if body.model_fields_set - {"status"}:
+        metric.validation_state = "unchecked"
+        metric.validation_detail = None
     metric.updated_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(metric)

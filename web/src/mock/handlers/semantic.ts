@@ -13,6 +13,14 @@ function find(slug: string): SemanticModel | undefined {
   return SEMANTIC_MODELS.find((m) => m.slug === slug);
 }
 
+/** Keep the summary counts in step with the metrics, as the API derives them. */
+function recount(model: SemanticModel): void {
+  model.metric_count = model.metrics.length;
+  model.published_metric_count = model.metrics.filter(
+    (m) => m.status === "published",
+  ).length;
+}
+
 /**
  * Mirrors the server's ranking closely enough for the UI to be exercised: exact
  * name and exact synonym dominate, everything else is token overlap, metrics
@@ -136,6 +144,7 @@ export const semanticHandlers = [
       provider: "native",
       owner_id: "user-1",
       metric_count: 0,
+      published_metric_count: 0,
       dimension_count: 0,
       dataset_count: 0,
       broken_count: 0,
@@ -379,8 +388,31 @@ export const semanticHandlers = [
         validation_detail: null,
       };
       model.metrics.push(metric);
-      model.metric_count = model.metrics.length;
+      recount(model);
       return HttpResponse.json(metric, { status: 201 });
+    },
+  ),
+
+  http.patch(
+    "/api/workspaces/:ws/semantic/models/:slug/metrics/:metric",
+    async ({ params, request }) => {
+      const model = find(params.slug as string);
+      if (!model) return HttpResponse.json({}, { status: 404 });
+      const metric = model.metrics.find((m) => m.name === params.metric);
+      if (!metric)
+        return httpError(404, `No metric '${params.metric as string}'.`);
+      const body = (await request.json()) as Partial<typeof metric>;
+      // Mirrors the API: a status-only change keeps the validation verdict,
+      // because it changes who sees the metric, not what it says.
+      const { status, ...definition } = body;
+      if (Object.keys(definition).length > 0) {
+        Object.assign(metric, definition);
+        metric.validation_state = "unchecked";
+        metric.validation_detail = null;
+      }
+      if (status) metric.status = status;
+      recount(model);
+      return HttpResponse.json(metric);
     },
   ),
 

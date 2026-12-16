@@ -130,9 +130,10 @@ draft ──(an owner publishes)──> published ──> deprecated
 Only published metrics in published models reach the AI assistant, so a draft experiment is never quoted back as what
 the company means. Publishing is a status change; there is no approval workflow.
 
-A metric written here has a status of its own, and starts as a draft. Publishing the model leaves its metrics as they
-are, so an owner publishes each metric the assistant should use as well; see
-[Define metrics](define-metrics.md#8-publish).
+A metric written here has a status of its own, and starts as a draft, including one added to a model that is already
+published. Publishing the model leaves its metrics as they are, so each metric the assistant and
+[dashboards](../querying/dashboards.md) should use is published as well, from the model page or the REST API; see
+[Define metrics](define-metrics.md#8-publish). The model page names the drafts in a published model.
 
 Publishing validates first and is refused if anything is broken. Deprecated models stay readable, so old links keep
 working, but are excluded from new answers.

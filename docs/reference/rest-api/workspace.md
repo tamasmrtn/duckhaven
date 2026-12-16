@@ -133,7 +133,7 @@ Define what business terms mean, and compile questions into SQL from those defin
 | `POST …/semantic/models/{model}/deprecate` | `owner` | Retire it: still readable, left out of new answers |
 | `POST …/semantic/models/{model}/validate` | `writer` | Resolve every binding against the live catalog and record the outcome |
 | `POST …/semantic/models/{model}/{datasets,dimensions,metrics,relationships}` | `writer`, plus the `metadata` tier on any table a dataset binds; `owner` once published | Add a definition. **409** if the name is taken |
-| `PATCH …/semantic/models/{model}/metrics/{metric}` | `writer`; `owner` once published | Edit a metric. Its validation state returns to `unchecked` |
+| `PATCH …/semantic/models/{model}/metrics/{metric}` | `writer`; `owner` once published | Edit a metric. A change to its definition returns its validation state to `unchecked`; changing only `status` leaves it. `status: published` makes the metric visible to the assistant and dashboards. **409** `breaking_dashboards` when taking back to `draft` a metric a published dashboard reads |
 | `DELETE …/semantic/models/{model}/{metrics,dimensions,relationships}/{name}` | `writer`; `owner` once published | Remove one definition. A dimension a metric is measured on answers **409** `dimension_in_use` |
 | `DELETE …/semantic/models/{model}/datasets/{dataset}` | `writer`; `owner` once published | Remove a dataset. **409** `dataset_in_use`, naming the dependents, while anything binds it |
 | `GET …/semantic/models/{model}/metrics/{metric}/dimensions` | Any member | The dimensions this metric can be sliced by |

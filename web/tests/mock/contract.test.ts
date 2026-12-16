@@ -332,6 +332,7 @@ describe("semantic contract", () => {
         "name",
         "owner_id",
         "provider",
+        "published_metric_count",
         "slug",
         "status",
         "updated_at",

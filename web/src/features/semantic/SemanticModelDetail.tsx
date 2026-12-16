@@ -22,6 +22,7 @@ import {
   AddRelationshipDialog,
 } from "./DefinitionDialogs";
 import { DeleteDefinitionButton } from "./DeleteDefinitionButton";
+import { MetricStatusButton } from "./MetricStatusButton";
 import { useCanEditModel } from "./useCanEditModel";
 import { MetricSqlPreview } from "./MetricSqlPreview";
 import { StatusPill, ValidationPill } from "./SemanticStatusPill";
@@ -87,6 +88,9 @@ export function SemanticModelDetail() {
   const imported = model.provider !== "native";
   // A native model past draft that this user may not change: only an owner can.
   const locked = !imported && !canEdit(model);
+  // Publishing the model leaves these as drafts, and a draft is invisible to the
+  // assistant and to dashboards, so a published model has to say which they are.
+  const draftMetrics = model.metrics.filter((m) => m.status === "draft");
 
   const runValidate = () => {
     validate.mutate(undefined, {
@@ -103,9 +107,24 @@ export function SemanticModelDetail() {
 
   const runPublish = () => {
     publish.mutate(undefined, {
-      onSuccess: () => {
+      onSuccess: (published) => {
         setPublishError(null);
-        toast.success("Published. The assistant will use these definitions.");
+        const drafts = published.metrics.filter((m) => m.status === "draft");
+        if (drafts.length === 0) {
+          toast.success("Published. The assistant will use these definitions.");
+          return;
+        }
+        // Publishing a model does not publish its metrics, so say how many the
+        // assistant still cannot see rather than claiming it will use them.
+        toast.warning(
+          `Published. ${drafts.length} of ${published.metrics.length} ${
+            published.metrics.length === 1 ? "metric" : "metrics"
+          } ${drafts.length === 1 ? "is a draft" : "are drafts"}, so the assistant cannot use ${
+            drafts.length === 1 ? "it" : "them"
+          } yet. Publish ${
+            drafts.length === 1 ? "it" : "them"
+          } from the Metrics tab.`,
+        );
       },
       // Shown inline rather than in a toast. A publish is refused because
       // several definitions do not resolve, and a list somebody has to read and
@@ -245,6 +264,19 @@ export function SemanticModelDetail() {
           </Banner>
         )}
 
+        {model.status === "published" && draftMetrics.length > 0 && (
+          <Banner className="mx-6 mt-3">
+            The assistant and dashboards cannot use{" "}
+            {draftMetrics.length === 1 ? "this metric" : "these metrics"} yet,
+            because{" "}
+            {draftMetrics.length === 1 ? "it is a draft" : "they are drafts"}:{" "}
+            {draftMetrics.map((m) => m.name).join(", ")}.
+            {!imported &&
+              !locked &&
+              ` Publish ${draftMetrics.length === 1 ? "it" : "them"} from the Metrics tab.`}
+          </Banner>
+        )}
+
         {publishError && <Banner className="mx-6 mt-3">{publishError}</Banner>}
 
         <TabsContent
@@ -271,10 +303,19 @@ export function SemanticModelDetail() {
                     <code className="rounded bg-[var(--bg-code)] px-1 text-2xs text-[var(--text-code)]">
                       {metric.name}
                     </code>
-                    <StatusPill status={metric.status} />
+                    <StatusPill status={metric.status} kind="metric" />
                     <ValidationPill state={metric.validation_state} />
                     {!locked && (
-                      <div className="ml-auto">
+                      <div className="ml-auto flex items-center gap-1">
+                        {!imported && (
+                          <MetricStatusButton
+                            ws={ws}
+                            slug={slug}
+                            name={metric.name}
+                            status={metric.status}
+                            modelStatus={model.status}
+                          />
+                        )}
                         <DeleteDefinitionButton
                           ws={ws}
                           slug={slug}

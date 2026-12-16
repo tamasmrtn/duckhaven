@@ -492,7 +492,7 @@ class Gateway:
                 "model": m["slug"],
                 "name": m["name"],
                 "description": m.get("description"),
-                "metrics": m.get("metric_count", 0),
+                "metrics": m.get("published_metric_count", 0),
             }
             for m in resp.json()
         ]

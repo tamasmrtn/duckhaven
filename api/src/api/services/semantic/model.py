@@ -214,9 +214,18 @@ class LoadedModel:
     # hand, which is exactly what this subsystem exists to prevent.
     broken_metrics: dict[str, str] = field(default_factory=dict)
     broken_dimensions: dict[str, str] = field(default_factory=dict)
+    # Metrics left out only because they are still drafts, so the refusal can say
+    # who can fix it. Empty when the model was loaded with drafts included.
+    draft_metrics: frozenset[str] = frozenset()
 
     def why_missing(self, kind: str, name: str) -> str | None:
         """A better explanation than "unknown", when there is one."""
+        if kind == "metric" and name in self.draft_metrics:
+            return (
+                f"Metric {name!r} is a draft in {self.slug!r}, so the assistant and dashboards "
+                "cannot use it yet. A workspace owner can publish it from the model's page. "
+                "Say that it is unpublished rather than calculating it another way."
+            )
         broken = self.broken_metrics if kind == "metric" else self.broken_dimensions
         if name in broken:
             return (
@@ -324,6 +333,7 @@ def to_loaded(
 
     metric_out: dict[str, Metric] = {}
     broken_metrics: dict[str, str] = {}
+    draft_metrics: set[str] = set()
     for m in metrics:
         parent = by_id.get(m.dataset_id)
         if m.validation_state == "broken":
@@ -332,6 +342,8 @@ def to_loaded(
         if parent is None or parent.name not in ds_out:
             continue
         if not include_unpublished and m.status != "published":
+            if m.status == "draft":
+                draft_metrics.add(m.name)
             continue
         resolved_axis = dim_names.get(m.time_dimension_id) if m.time_dimension_id else None
         metric_out[m.name] = Metric(
@@ -389,6 +401,7 @@ def to_loaded(
         relationships=tuple(rel_out),
         broken_metrics=broken_metrics,
         broken_dimensions=broken_dimensions,
+        draft_metrics=frozenset(draft_metrics),
     )
 
 

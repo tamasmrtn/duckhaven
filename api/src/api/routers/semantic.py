@@ -893,10 +893,12 @@ async def update_metric(
             )
         metric.time_dimension_id = dim.id
 
-    # Any edit invalidates the previous verdict. Leaving it "ok" would let an
-    # expression that no longer resolves keep answering questions.
-    metric.validation_state = "unchecked"
-    metric.validation_detail = None
+    # Any edit to the definition invalidates the previous verdict. Leaving it "ok"
+    # would let an expression that no longer resolves keep answering questions.
+    # Publishing or unpublishing changes who sees the metric, not what it says.
+    if body.model_fields_set - {"status"}:
+        metric.validation_state = "unchecked"
+        metric.validation_detail = None
     metric.updated_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(metric)

@@ -604,6 +604,23 @@ async def test_validating_reports_what_publishing_would_refuse(as_owner, ws):
     assert (await as_owner.get(f"/workspaces/{ws}/dashboards")).json()["items"] == []
 
 
+async def test_validating_names_a_draft_metric_as_a_draft(as_owner, ws):
+    """A metric added after the model was published is a draft, and a dashboard that reads it
+    must be told that rather than that the metric does not exist."""
+    await as_owner.post(
+        f"/workspaces/{ws}/semantic/models/sales/metrics",
+        json={"name": "order_count", "dataset": "orders", "agg": "count", "expr": "id"},
+    )
+    draft = spec()
+    draft["rows"][0]["widgets"][0]["query"]["metrics"] = ["order_count"]
+
+    resp = await as_owner.post(f"/workspaces/{ws}/dashboard-validations", json={"spec": draft})
+
+    assert resp.json()["valid"] is False
+    [error] = resp.json()["errors"]
+    assert "'order_count' is a draft" in error["message"]
+
+
 async def test_validating_checks_a_parameter_querys_sql(as_owner, ws):
     bad = spec()
     bad["parameters"]["store"] = {

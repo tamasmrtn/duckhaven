@@ -588,6 +588,64 @@ async def test_compile_refuses_an_unpublished_model(auth_client, ws):
     assert resp.status_code == 404
 
 
+async def test_compile_says_a_draft_metric_is_a_draft(auth_client, ws):
+    """Publishing the model leaves its metrics as drafts, and the refusal must say so
+    rather than claim the metric does not exist."""
+    await build_model(auth_client, ws)
+    await auth_client.post(f"/workspaces/{ws}/semantic/models/sales/publish")
+
+    resp = await auth_client.post(
+        f"/workspaces/{ws}/semantic/compile", json={"model": "sales", "metrics": ["revenue"]}
+    )
+
+    assert resp.status_code == 422
+    message = resp.json()["message"]
+    assert "'revenue' is a draft" in message
+    assert "no metric called" not in message
+
+
+async def test_a_metric_added_to_a_published_model_is_a_draft_until_published(auth_client, ws):
+    await _published(auth_client, ws)
+    base = f"/workspaces/{ws}/semantic/models/sales"
+    added = await auth_client.post(
+        f"{base}/metrics",
+        json={"name": "order_count", "dataset": "orders", "agg": "count", "expr": "id"},
+    )
+    assert added.json()["status"] == "draft"
+    request = {"model": "sales", "metrics": ["order_count"]}
+
+    refused = await auth_client.post(f"/workspaces/{ws}/semantic/compile", json=request)
+    await auth_client.patch(f"{base}/metrics/order_count", json={"status": "published"})
+    compiled = await auth_client.post(f"/workspaces/{ws}/semantic/compile", json=request)
+
+    assert refused.status_code == 422
+    assert compiled.status_code == 200
+
+
+async def test_publishing_a_metric_keeps_its_validation_verdict(auth_client, ws):
+    """Flipping status changes who sees a metric, not what it says."""
+    await build_model(auth_client, ws)
+    base = f"/workspaces/{ws}/semantic/models/sales"
+    await auth_client.post(f"{base}/validate")
+
+    published = await auth_client.patch(f"{base}/metrics/revenue", json={"status": "published"})
+
+    assert published.json()["status"] == "published"
+    assert published.json()["validation_state"] == "ok"
+
+
+async def test_editing_a_metric_still_resets_its_validation_verdict(auth_client, ws):
+    await build_model(auth_client, ws)
+    base = f"/workspaces/{ws}/semantic/models/sales"
+    await auth_client.post(f"{base}/validate")
+
+    edited = await auth_client.patch(
+        f"{base}/metrics/revenue", json={"status": "published", "caveat": "Net of refunds."}
+    )
+
+    assert edited.json()["validation_state"] == "unchecked"
+
+
 async def test_compile_applies_a_time_window(auth_client, ws):
     await _published(auth_client, ws)
 

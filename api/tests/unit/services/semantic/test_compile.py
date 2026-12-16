@@ -486,6 +486,25 @@ def test_a_broken_metric_says_it_is_broken_rather_than_missing():
     assert "Do not substitute your own calculation" in message
 
 
+def test_a_draft_metric_says_it_is_a_draft_rather_than_missing():
+    """A draft left out of an assistant's view is waiting on an owner, not absent."""
+    model = make_model(
+        datasets=[make_dataset("orders")],
+        metrics=[make_metric("revenue", "orders", time_dimension=None)],
+    )
+    # As the loader leaves it for a published-only load: absent from `metrics`,
+    # remembered in `draft_metrics`.
+    hidden = replace(model, metrics={}, draft_metrics=frozenset({"revenue"}))
+
+    with pytest.raises(SemanticError) as excinfo:
+        compile_metric_query(hidden, MetricQuery(metrics=("revenue",)), today=TODAY)
+
+    message = str(excinfo.value)
+    assert "'revenue' is a draft" in message
+    assert "workspace owner can publish it" in message
+    assert "has no metric" not in message
+
+
 def test_a_genuinely_unknown_metric_still_reports_as_unknown(star):
     with pytest.raises(SemanticError) as excinfo:
         compiled(star, metrics=("profit",))

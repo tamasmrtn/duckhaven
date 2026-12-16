@@ -188,6 +188,10 @@ export button; the REST endpoint is `POST /api/catalogs/{catalog_id}/exports`.
 
 The source catalog stays as it was, readable only by DuckDB, with the Iceberg copy beside it.
 
+The Iceberg copy [drops](manage-catalogs.md) like any other catalog once its export has finished or failed. Drop a
+failed export's partial copy before you retry under the same name. The export stays in `dh catalog export list`,
+with its `target_name` and no target catalog id.
+
 ## Converting an existing Iceberg catalog
 
 There is no way to turn an existing Iceberg catalog into a DuckLake one, in DuckHaven or outside it. (The reverse,

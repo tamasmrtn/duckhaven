@@ -24,9 +24,10 @@ class CatalogExport(Base):
     source_catalog_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("catalogs.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    # Null until `pending` creates it.
+    # Null until `pending` creates it, and again once the target is dropped: the
+    # row stays as history, and `target_name` still says what it made.
     target_catalog_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("catalogs.id"), nullable=True
+        ForeignKey("catalogs.id", ondelete="SET NULL"), nullable=True
     )
     target_name: Mapped[str] = mapped_column(String(255), nullable=False)
     target_storage_backend_id: Mapped[uuid.UUID] = mapped_column(

@@ -1212,3 +1212,27 @@ async def test_a_query_over_tables_is_sent_as_before():
         )
 
     assert route.called
+
+
+@respx.mock
+async def test_the_model_list_counts_only_the_metrics_the_assistant_can_use():
+    """A draft metric is invisible to the assistant, so the per-turn model list must not
+    advertise it: "2 metrics" over an empty model view sends it to query_metric for nothing."""
+    respx.get("http://assistant.internal/workspaces/ws/semantic/models").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {
+                    "slug": "sales",
+                    "name": "Sales",
+                    "description": None,
+                    "metric_count": 2,
+                    "published_metric_count": 1,
+                }
+            ],
+        )
+    )
+    async with httpx.AsyncClient(base_url="http://assistant.internal") as client:
+        models = await _gateway(client=client).list_semantic_models()
+
+    assert models == [{"model": "sales", "name": "Sales", "description": None, "metrics": 1}]

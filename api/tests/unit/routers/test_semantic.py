@@ -588,6 +588,19 @@ async def test_compile_refuses_an_unpublished_model(auth_client, ws):
     assert resp.status_code == 404
 
 
+async def test_a_model_summary_counts_its_published_metrics(auth_client, ws):
+    await _published(auth_client, ws)
+    base = f"/workspaces/{ws}/semantic/models"
+    await auth_client.post(
+        f"{base}/sales/metrics",
+        json={"name": "order_count", "dataset": "orders", "agg": "count", "expr": "id"},
+    )
+
+    [summary] = (await auth_client.get(base)).json()
+
+    assert (summary["metric_count"], summary["published_metric_count"]) == (2, 1)
+
+
 async def test_compile_says_a_draft_metric_is_a_draft(auth_client, ws):
     """Publishing the model leaves its metrics as drafts, and the refusal must say so
     rather than claim the metric does not exist."""

@@ -208,6 +208,7 @@ def _summary(model: SemanticModel, datasets, dimensions, metrics) -> ModelSummar
         provider=model.provider,
         owner_id=model.owner_id,
         metric_count=len(metrics),
+        published_metric_count=sum(1 for m in metrics if m.status == "published"),
         dimension_count=len(dimensions),
         dataset_count=len(datasets),
         broken_count=broken,

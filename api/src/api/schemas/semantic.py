@@ -301,6 +301,13 @@ class ModelSummaryOut(BaseModel):
     provider: str
     owner_id: uuid.UUID | None
     metric_count: int = 0
+    published_metric_count: int = Field(
+        default=0,
+        description=(
+            "How many of `metric_count` are published. Only these reach the assistant "
+            "and dashboards."
+        ),
+    )
     dimension_count: int = 0
     dataset_count: int = 0
     broken_count: int = 0

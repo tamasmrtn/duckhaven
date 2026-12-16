@@ -123,7 +123,13 @@ an `admin` can create one, so add a `user` to an existing workspace.
 
 What each role allows is in the [permissions reference](../reference/permissions.md#workspace-roles). A workspace
 `owner` without `users:manage` can add new members to their workspace with
-`dh workspace member add ⟨user id⟩ --role reader`; changing or removing a membership takes `users:manage`.
+`dh workspace member add ⟨user id⟩ --role reader`, or with `POST /api/workspaces/{workspace}/members` and a body of
+`{"user_id": "⟨user id⟩", "role": "reader"}`, which answers **201** with the membership. Changing or removing a
+membership takes `users:manage`.
+
+**Errors:** `not_found` when no user has that id, `conflict` when the person already belongs to the workspace, and
+`unprocessable_content` for a role other than `reader`, `writer` or `owner`. See [Errors](../reference/errors.md).
+`dh` exits `4` on the first and `5` on the others.
 
 Workspace membership is always set in DuckHaven. Identity-provider groups decide only the global role.
 
@@ -159,6 +165,11 @@ in the identity provider.
 
 The message is "Cannot remove the last active admin." DuckHaven never lets the last active admin be deactivated or
 demoted, so it cannot lock itself out. Make another account an admin first.
+
+### Adding a member answers "is already a member of this workspace"
+
+The person already has a role there, and adding them again does not change it. An admin, or anyone with `users:manage`,
+can change the role: in **Admin** → **Users** → **Manage workspaces**, or with `dh admin user set-workspace-role`.
 
 ### Someone is still an admin after leaving the admin group
 

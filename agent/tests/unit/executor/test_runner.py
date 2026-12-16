@@ -561,6 +561,80 @@ def test_ducklake_health_reports_file_and_snapshot_metrics():
     assert health["orphan_file_count"] is None
 
 
+def _ducklake_metadata(changes: list[tuple[int, str]], data_file_begin: int | None = None):
+    """A DuckDB database laid out like a DuckLake catalog's Postgres metadata.
+
+    Table 6 is ``s.events``; table 13 is ``s.other``, to show that a token for
+    one table is not read as a change to another.
+    """
+    import duckdb
+
+    con = duckdb.connect()
+    con.execute("ATTACH ':memory:' AS \"__ducklake_metadata_c\"")
+    con.execute('CREATE SCHEMA "__ducklake_metadata_c".cat')
+    meta = '"__ducklake_metadata_c".cat'
+    con.execute(f"CREATE TABLE {meta}.ducklake_schema(schema_id BIGINT, schema_name VARCHAR)")
+    con.execute(
+        f"CREATE TABLE {meta}.ducklake_table(table_id BIGINT, schema_id BIGINT, "
+        "table_name VARCHAR, begin_snapshot BIGINT, end_snapshot BIGINT)"
+    )
+    for name in ("ducklake_data_file", "ducklake_delete_file"):
+        con.execute(
+            f"CREATE TABLE {meta}.{name}(table_id BIGINT, begin_snapshot BIGINT, "
+            "end_snapshot BIGINT)"
+        )
+    con.execute(
+        f"CREATE TABLE {meta}.ducklake_snapshot_changes(snapshot_id BIGINT, changes_made VARCHAR)"
+    )
+    con.execute(f"INSERT INTO {meta}.ducklake_schema VALUES (1, 's')")
+    con.execute(
+        f"INSERT INTO {meta}.ducklake_table VALUES (6, 1, 'events', 10, NULL), "
+        "(13, 1, 'other', 12, NULL)"
+    )
+    if data_file_begin is not None:
+        con.execute(f"INSERT INTO {meta}.ducklake_data_file VALUES (6, {data_file_begin}, NULL)")
+    for snapshot_id, made in changes:
+        con.execute(
+            f"INSERT INTO {meta}.ducklake_snapshot_changes VALUES (?, ?)", [snapshot_id, made]
+        )
+    return con
+
+
+def test_ducklake_table_snapshot_follows_a_schema_change_after_the_last_write():
+    """An ALTER leaves no file or table row, only a token, and it is a change."""
+    from agent.executor.runner import _ducklake_table_snapshot
+
+    con = _ducklake_metadata(
+        [(11, "inserted_into_table:6"), (12, "altered_table:6"), (13, "altered_table:6")],
+        data_file_begin=11,
+    )
+    assert _ducklake_table_snapshot(con, "c", "s", "events", metadata_schema="cat") == 13
+
+
+def test_ducklake_table_snapshot_follows_an_inlined_write():
+    from agent.executor.runner import _ducklake_table_snapshot
+
+    con = _ducklake_metadata([(11, "inserted_into_table:6"), (14, "inlined_insert:6")], 11)
+    assert _ducklake_table_snapshot(con, "c", "s", "events", metadata_schema="cat") == 14
+
+
+def test_ducklake_table_snapshot_ignores_other_tables_tokens():
+    """`altered_table:60`, `altered_table:13` and a commit naming another table
+    are not changes to table 6."""
+    from agent.executor.runner import _ducklake_table_snapshot
+
+    con = _ducklake_metadata(
+        [
+            (11, "inserted_into_table:6"),
+            (12, "altered_table:13"),
+            (13, "altered_table:60,inlined_insert:13"),
+            (14, "altered_table:16"),
+        ],
+        data_file_begin=11,
+    )
+    assert _ducklake_table_snapshot(con, "c", "s", "events", metadata_schema="cat") == 11
+
+
 def test_ducklake_health_is_best_effort_per_field():
     """A failing probe costs its own fields only."""
     from agent.executor.runner import collect_ducklake_table_health

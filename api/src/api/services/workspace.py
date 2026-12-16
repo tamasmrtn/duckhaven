@@ -10,6 +10,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from api.config import settings
 from api.models.assistant import AssistantConversation
 from api.models.catalog import Catalog, WorkspaceCatalog
+from api.models.catalog_export import CatalogExport
 from api.models.maintenance import MaintenanceRecommendation, TableHealthSample
 from api.models.query import Query, SavedQuery, Schedule
 from api.models.sql_session import SqlSession
@@ -230,7 +231,7 @@ async def update_workspace(
 async def delete_workspace(db: AsyncSession, workspace: Workspace) -> None:
     """Permanently delete a workspace and its intrinsic control-plane rows
     (membership, schedules, query/session history, worksheets, saved queries, assistant
-    conversations, maintenance sidecars).
+    conversations, catalog exports, maintenance sidecars).
 
     Never touches Polaris or `Catalog` rows: catalogs are decoupled M:N and are
     explicitly designed to survive their owning workspace being removed, same
@@ -267,6 +268,7 @@ async def delete_workspace(db: AsyncSession, workspace: Workspace) -> None:
         SavedQuery,
         SqlSession,
         AssistantConversation,
+        CatalogExport,
         TableHealthSample,
         MaintenanceRecommendation,
     ):

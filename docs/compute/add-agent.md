@@ -15,10 +15,12 @@ a route to port 8001 on the agent's host. For agents that DuckHaven starts and s
 
 - **You need:** the `agents:manage` permission, which the `admin` role holds.
 - **The host:** Linux with Docker Engine 24 or later, about 8 GB of memory for DuckDB, and a network path to the
-  control plane and to Polaris, such as Tailscale or a direct route. Port 8001 must be reachable from the control
-  plane, and from nothing else.
-- **Polaris credentials:** the Polaris client id and secret the control plane uses, `POLARIS_CLIENT_ID` and
-  `POLARIS_CLIENT_SECRET` in its `.env`.
+  control plane, to Polaris and to the object store, such as Tailscale or a direct route. Port 8001 must be reachable
+  from the control plane, and from nothing else.
+- **Polaris and the object store:** the control plane sends each agent the Polaris address and credentials with every
+  query, so the agent needs no Polaris settings. The address is `ELASTIC_AGENT_POLARIS_BASE_URL`, or
+  `POLARIS_BASE_URL` when that is unset, and Polaris hands out the object store's address from `S3_ENDPOINT`. Set both
+  to addresses the agent's host can reach; see [Compute settings](../reference/configuration/compute.md).
 
 ## 1. Mint a bootstrap token
 
@@ -79,8 +81,7 @@ runtime the control plane does not know is refused work, so upgrade the control 
 
 ## 2. Start it on the host
 
-Save this as `docker-compose.yml` on the new host. The web app's snippet has the rest; add the three `POLARIS_`
-settings, with an address the agent's host can reach, and the `ports` entry that lets the control plane read results:
+Save the snippet as `docker-compose.yml` on the new host. It looks like this, and needs no edits:
 
 ```yaml
 services:
@@ -92,9 +93,6 @@ services:
       BOOTSTRAP_TOKEN: dh_boot_…
       RESULTS_HTTP_HOST: 0.0.0.0
       SESSION_TOKEN_PATH: /var/duckhaven-agent/state/session-token
-      POLARIS_BASE_URL: https://polaris.example.com
-      POLARIS_CLIENT_ID: ⟨Polaris client id⟩
-      POLARIS_CLIENT_SECRET: ⟨Polaris client secret⟩
     ports:
       - "8001:8001"
     volumes:
@@ -169,7 +167,6 @@ cd agent
 uv sync
 export CONTROL_PLANE_URL=wss://duckhaven.example.com/agents/connect
 export BOOTSTRAP_TOKEN=dh_boot_…
-export POLARIS_BASE_URL=https://polaris.example.com POLARIS_CLIENT_ID=⟨client id⟩ POLARIS_CLIENT_SECRET=⟨secret⟩
 uv run python -m agent.main
 ```
 
@@ -200,8 +197,12 @@ with an empty `agent_state` volume. An agent that registered once keeps working 
 
 ### "Could not get token from `http://localhost:8181/api/catalog/v1/oauth/tokens` …"
 
-The agent has no `POLARIS_BASE_URL`, or one it cannot reach, so its queries on Iceberg catalogs fail. Set the three
-`POLARIS_` settings as in step 2 and restart it.
+The agent cannot reach the Polaris address the control plane sends with each query, so its queries on Iceberg
+catalogs fail. A query that reads no table still succeeds, so a `SELECT 1` hides the problem. From the agent's host,
+`curl` the address in `ELASTIC_AGENT_POLARIS_BASE_URL` (or `POLARIS_BASE_URL` when that is unset); if it does not
+answer, set `ELASTIC_AGENT_POLARIS_BASE_URL` on the control plane to an address the host can reach. A control plane
+that sends no address leaves the agent on its own `POLARIS_BASE_URL`, `POLARIS_CLIENT_ID` and `POLARIS_CLIENT_SECRET`;
+set those on the agent for it.
 
 ### Queries finish but their results fail to load
 

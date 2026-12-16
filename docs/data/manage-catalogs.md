@@ -83,7 +83,8 @@ right-click menu.
 - **Detach**: right-click a catalog node → *Detach from workspace*. The catalog survives for any other workspace it is
   attached to; if you detach the default, another attached catalog is promoted.
 - **Drop**: right-click → *Drop catalog*. Refused while the catalog is still attached to any workspace, so a shared
-  catalog is never pulled out from under another workspace. Detach it from every workspace, then drop it.
+  catalog is never pulled out from under another workspace. Detach it from every workspace, then drop it. A catalog that
+  an [export](ducklake.md#exporting-to-iceberg) is still copying into is refused too.
 
 Creating, attaching and detaching a catalog require workspace `owner`. Attaching an existing catalog also requires its
 creator or `catalogs:admin`, so that owning a workspace does not reach every catalog. A global drop is allowed for the
@@ -151,6 +152,12 @@ extension version on the executing agent.
 ### "Catalog '⟨name⟩' is still attached to N workspace(s). Detach it everywhere before dropping."
 
 Another workspace still attaches the catalog. Detach it there first, or ask an owner of that workspace to.
+
+### "Catalog '⟨name⟩' is the target of an export that is still running."
+
+A DuckLake [export](ducklake.md#exporting-to-iceberg) created this catalog and is still copying into it. Wait for the
+export to reach `completed` or `failed`, which `dh catalog export list ⟨source catalog id⟩` shows, then drop the
+catalog again.
 
 ### Row counts and sizes stay blank after Refresh
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Wait for the compose stack's API and agent containers to report healthy.
+# Wait for the compose stack's API container to report healthy. Agents are not
+# part of the stack: the API provisions them when a query needs one.
 # Used by the E2E CI job (and handy locally after `make compose-up`).
 set -euo pipefail
 
@@ -25,5 +26,4 @@ wait_healthy() {
 }
 
 wait_healthy api
-wait_healthy agent
 echo "Stack is ready."

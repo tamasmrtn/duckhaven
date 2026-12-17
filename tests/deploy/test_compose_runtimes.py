@@ -1,9 +1,9 @@
 """Agent runtimes in the deploy manifests.
 
-The bundled agent, the API's default runtime and the image tags CI builds must all
-name the same runtime, or a stack comes up with an agent the API routes nothing
-to, or pulls a tag that was never published. These pin that agreement against the
-manifest (duckhaven_shared.runtimes), which is where the default is changed.
+The API's default runtime and the image tags CI builds must name the same runtime,
+or a stack provisions agents from a tag that was never published. These pin that
+agreement against the manifest (duckhaven_shared.runtimes), which is where the
+default is changed.
 """
 
 import re
@@ -29,12 +29,6 @@ def _default(expr: str) -> str:
     return match.group(1)
 
 
-def test_the_bundled_agent_runs_the_default_runtime_image():
-    for name in ("docker-compose.yml", "docker-compose.ha.yml"):
-        image = _load(name)["services"]["agent"]["image"]
-        assert image.endswith("-duckdb${DEFAULT_RUNTIME:-" + DEFAULT_RUNTIME_ID + "}"), name
-
-
 def test_the_api_defaults_to_the_same_runtime():
     api = _load("docker-compose.yml")["services"]["api"]["environment"]
     assert _default(api["DEFAULT_RUNTIME"]) == DEFAULT_RUNTIME_ID
@@ -42,13 +36,15 @@ def test_the_api_defaults_to_the_same_runtime():
     assert _default(ha_api["DEFAULT_RUNTIME"]) == DEFAULT_RUNTIME_ID
 
 
-def test_elastic_compute_resolves_images_by_runtime_unless_overridden():
+def test_agents_resolve_images_by_runtime_unless_overridden():
     """A non-empty AGENT_IMAGE pins the default runtime's image, so it must default
     to empty or every deployment would run in override mode."""
-    api = _load("docker-compose.elastic.yml")["services"]["api"]["environment"]
+    api = _load("docker-compose.yml")["services"]["api"]["environment"]
     assert api["AGENT_IMAGE"] == "${AGENT_IMAGE:-}"
+    ha_api = _load("docker-compose.ha.yml")["x-api-base"]["environment"]
+    assert ha_api["AGENT_IMAGE"] == "${AGENT_IMAGE:-}"
 
 
-def test_ci_e2e_builds_the_tag_the_bundled_agent_pulls():
+def test_ci_e2e_builds_the_tag_provisioned_agents_pull():
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
     assert f"duckhaven-agent:ci-e2e-duckdb{DEFAULT_RUNTIME_ID}" in ci

@@ -350,9 +350,8 @@ test-runtime-compat:
 	uv run pytest tests/runtime_compat/ -v -m runtime_compat
 
 # Build one runtime's agent image locally: `make build-agent RUNTIME=1.5`. Tagged
-# the way the API resolves images (`<tag>-duckdb<id>`), so elastic compute uses
-# this build instead of pulling the published one; the default runtime also gets
-# the unsuffixed tag the bundled compose agent has always used.
+# the way the API resolves images (`<tag>-duckdb<id>`), so provisioned agents use
+# this build instead of pulling the published one.
 AGENT_REPO ?= ghcr.io/tamasmrtn/duckhaven-agent
 AGENT_TAG ?= latest
 # Deferred (`=`), so only targets that use it pay for the lookup.
@@ -360,8 +359,7 @@ DEFAULT_RUNTIME_ID = $(shell uv run --no-sync python -c "from duckhaven_shared.r
 RUNTIME ?= $(DEFAULT_RUNTIME_ID)
 build-agent:
 	docker build -f agent/Dockerfile --build-arg DUCKHAVEN_RUNTIME=$(RUNTIME) \
-		-t $(AGENT_REPO):$(AGENT_TAG)-duckdb$(RUNTIME) \
-		$(if $(filter $(RUNTIME),$(DEFAULT_RUNTIME_ID)),-t $(AGENT_REPO):$(AGENT_TAG)) .
+		-t $(AGENT_REPO):$(AGENT_TAG)-duckdb$(RUNTIME) .
 
 # ── Cleanup ───────────────────────────────────────────────────────────────────
 clean:

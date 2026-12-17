@@ -80,7 +80,8 @@ body:
     attributes:
       label: Relevant logs
       description: |
-        For example `docker compose logs api agent`. This is formatted as code automatically, so no backticks needed.
+        For example `docker compose logs api`, plus `docker logs <container>` for an agent container listed by
+        `docker ps --filter label=duckhaven-managed=true`. This is formatted as code automatically, so no backticks needed.
       render: text
   - type: textarea
     id: context

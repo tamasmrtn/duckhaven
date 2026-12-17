@@ -9,6 +9,9 @@
 #     changing the API's database_url;
 #   * runs TWO API replicas (api-1, api-2) behind Caddy, which load-balances
 #     browser + agent traffic and health-checks /api/readyz for graceful drain;
+#   * provisions compute agents on demand through a docker-socket-proxy, like the
+#     single-node stack; the reaper that terminates idle agents is leader-elected
+#     by a Postgres advisory lock, so exactly one replica runs it;
 #   * leaves the maintenance scanner enabled on both replicas — it is coordinated
 #     by a Postgres advisory lock, so exactly one runs a cycle at a time;
 #   * relies on the migration advisory lock (alembic env.py) so both replicas can
@@ -31,8 +34,7 @@ x-api-base: &api-base
       required: false
   depends_on:
     # Wait for a healthy Postgres primary before migrating/booting, so the
-    # advisory-locked migrations and the bootstrap-token seed don't race
-    # leader election on a clean bring-up.
+    # advisory-locked migrations don't race leader election on a clean bring-up.
     patroni-1:
       condition: service_healthy
     patroni-2:
@@ -41,6 +43,8 @@ x-api-base: &api-base
       condition: service_started
     polaris:
       condition: service_healthy
+    docker-socket-proxy:
+      condition: service_started
   environment: &api-env
     SECRET_KEY: ${SECRET_KEY:?set a fixed SECRET_KEY so all replicas agree}
     POSTGRES_HOST: pg-haproxy
@@ -66,14 +70,27 @@ x-api-base: &api-base
     AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
     AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
     AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
-    AGENT_BOOTSTRAP_TOKEN: ${AGENT_BOOTSTRAP_TOKEN:-dh_boot_localdev_seed}
     # See docker-compose.yml: the runtime and image tag agents are resolved at.
     DEFAULT_RUNTIME: ${DEFAULT_RUNTIME:-2.0}
     AGENT_IMAGE_TAG: ${DUCKHAVEN_IMAGE_TAG:-latest}
+    # Compute, as in docker-compose.yml: agents are containers the API creates on
+    # this host through docker-socket-proxy.
+    ELASTIC_PROVIDER: docker
+    ELASTIC_DOCKER_HOST: tcp://docker-socket-proxy:2375
+    ELASTIC_DOCKER_NETWORK: duckhaven_internal
+    AGENT_IMAGE: ${AGENT_IMAGE:-}
+    # Agents dial Caddy: each lands on one replica and reconnects to another if
+    # that replica drains or dies.
+    ELASTIC_CONTROL_PLANE_URL: ws://caddy:80/agents/connect
+    ELASTIC_AGENT_ENV: ${ELASTIC_AGENT_ENV:-{}}
+    ELASTIC_DEFAULT_CPU: ${ELASTIC_DEFAULT_CPU:-2}
+    ELASTIC_DEFAULT_MEMORY_GB: ${ELASTIC_DEFAULT_MEMORY_GB:-4}
+    ELASTIC_DOCKER_RESERVE_CPU: ${ELASTIC_DOCKER_RESERVE_CPU:-1}
+    ELASTIC_DOCKER_RESERVE_MEMORY_GB: ${ELASTIC_DOCKER_RESERVE_MEMORY_GB:-2}
     COOKIE_SECURE: ${COOKIE_SECURE:-false}
     # Every request reaches the replicas through Caddy, which sets
-    # X-Forwarded-For, so the API takes the client's (and each agent's) address
-    # from it rather than from the socket peer, which is Caddy.
+    # X-Forwarded-For, so the API takes the client's address from it rather than
+    # from the socket peer, which is Caddy.
     TRUSTED_PROXY_INGRESS: "true"
     # Shared secret guarding the private /internal dispatch endpoints between
     # replicas. Required for cross-replica agent dispatch to work.
@@ -330,57 +347,36 @@ services:
       - caddy_data:/data
       - caddy_config:/config
 
-  # Bundled agent dials Caddy; it lands on one replica and reconnects to another
-  # if that replica drains or dies.
-  agent:
-    # The default runtime's image (a DuckDB line plus its extensions), named
-    # explicitly so the bundled agent and the API's DEFAULT_RUNTIME change together,
-    # and only when .env says so.
-    image: ghcr.io/tamasmrtn/duckhaven-agent:${DUCKHAVEN_IMAGE_TAG:-latest}-duckdb${DEFAULT_RUNTIME:-2.0}
+  # Mediates every Docker API call the replicas make to provision agents.
+  # Identical to the single-node stack: read the note on it in
+  # deploy/docker-compose.yml before deploying. Agents land on this host's
+  # daemon whichever replica provisions them.
+  docker-socket-proxy:
+    image: ghcr.io/tecnativa/docker-socket-proxy:3.4
     restart: unless-stopped
-    mem_limit: ${AGENT_MEM_LIMIT:-4g}
-    # Sandbox hardening, identical to the dev compose file. Because the API
-    # statement policy (not a hard SQL allowlist) governs which statements reach
-    # DuckDB, the agent must be contained at the OS layer: a read-only root
-    # filesystem means any local write outside the results volume fails at the
-    # kernel, dropped capabilities + no-new-privileges shrink the blast radius,
-    # and a pids cap bounds fork bombs. DuckDB's extensions are baked into the
-    # image (INSTALL is a no-op when present) and it writes temp/spill + result
-    # Parquet only under the writable results volume + /tmp tmpfs.
+    networks:
+      - duckhaven_internal
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     read_only: true
     tmpfs:
+      - /run
       - /tmp
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    pids_limit: 512
-    # Egress restriction: the agent is on the isolated network ONLY, so it can
-    # reach caddy/api/polaris/objectstore/otel-collector and nothing else. See the
-    # networks block at the bottom of this file.
-    networks:
-      - duckhaven_internal
-    depends_on:
-      caddy:
-        condition: service_started
+    cap_add:
+      - NET_BIND_SERVICE
     environment:
-      CONTROL_PLANE_URL: ws://caddy:80/agents/connect
-      BOOTSTRAP_TOKEN: ${AGENT_BOOTSTRAP_TOKEN:-dh_boot_localdev_seed}
-      AGENT_NAME: TestAgent-1
-      POLARIS_BASE_URL: http://polaris:8181
-      POLARIS_CLIENT_ID: ${POLARIS_CLIENT_ID:-root}
-      POLARIS_CLIENT_SECRET: ${POLARIS_CLIENT_SECRET:-s3cr3t}
-      RESULTS_HTTP_HOST: 0.0.0.0
-      # See deploy/docker-compose.yml for the rationale on both sandbox knobs.
-      SANDBOX_DISABLED_FILESYSTEMS: ${SANDBOX_DISABLED_FILESYSTEMS:-}
-      SANDBOX_LOCK_CONFIGURATION: ${SANDBOX_LOCK_CONFIGURATION:-true}
-      # OpenTelemetry tracing (empty = disabled), same collector as the api.
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
-      # The session token lives in its own volume, apart from the result files.
-      SESSION_TOKEN_PATH: /var/duckhaven-agent/state/session-token
-    volumes:
-      - agent_results:/var/duckhaven-agent/results
-      - agent_state:/var/duckhaven-agent/state
+      POST: 1
+      CONTAINERS: 1
+      ALLOW_START: 1
+      ALLOW_STOP: 1
+      ALLOW_RESTARTS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      INFO: 1
 
   # ── Tracing: OTel Collector + Tempo (single-instance; the observability ──────
   # plane is not HA). No bundled Grafana here — point your own at
@@ -415,19 +411,19 @@ volumes:
   api1_data:
   api2_data:
   objectstore_data:
-  agent_results:
-  agent_state:
   caddy_data:
   caddy_config:
   tempo_data:
 
 # Agent egress restriction — see deploy/docker-compose.yml for the full rationale.
-# `duckhaven_internal` is an isolated bridge with no route off the host, so the
+# `duckhaven_internal` is an isolated bridge with no route off the host, so an
 # agent (attached to it alone) cannot reach an arbitrary address even if a
 # statement slips past the API policy. Opt out with
-# deploy/docker-compose.egress-opt-out.yml when the agent needs real internet
+# deploy/docker-compose.egress-opt-out.yml when agents need real internet
 # (external s3/adls_gen2 storage, off-host Polaris).
 networks:
   default:
   duckhaven_internal:
+    # Pinned so ELASTIC_DOCKER_NETWORK names it; see docker-compose.yml.
+    name: duckhaven_internal
     internal: true

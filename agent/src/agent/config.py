@@ -6,9 +6,6 @@ class Settings(BaseSettings):
 
     control_plane_url: str = "ws://localhost:8000/agents/connect"
     bootstrap_token: str = ""
-    # Operator-assigned display name, set once at first registration. Empty =>
-    # falls back to the host name. Ignored on reconnect (name is bound at signup).
-    agent_name: str = ""
     # Apache Polaris (Iceberg REST catalog) the agent's DuckDB ATTACHes per
     # query. DuckDB performs the OAuth2 client-credentials exchange itself using
     # these; storage creds are then vended by Polaris on attach. Dev defaults
@@ -16,25 +13,20 @@ class Settings(BaseSettings):
     polaris_base_url: str = "http://localhost:8181"
     polaris_client_id: str = "root"
     polaris_client_secret: str = "s3cr3t"
+    # Also holds `.session-token`, where the agent persists its long-lived session
+    # token so it can re-authenticate across restarts instead of re-consuming the
+    # single-use bootstrap token (the retention sweep only touches `*.parquet`).
     results_dir: str = "/var/duckhaven-agent/results"
-    # File where the agent persists its long-lived session token so it can
-    # re-authenticate across restarts instead of re-consuming the single-use
-    # bootstrap token. Empty => resolved at runtime to `<results_dir>/.session-token`
-    # (the retention sweep only touches `*.parquet`, so a dotfile there is safe).
-    # The bundled compose and the bootstrap snippet point it at a volume of its
-    # own, apart from the results; a token at the default location moves there
-    # on start (see agent.main._session_token_path).
-    session_token_path: str = ""
     # Interface the result server binds. Defaults to all interfaces because the
-    # control plane reaches the result port across a container/host boundary in the
-    # remote-agent topology; the endpoint is Bearer-gated by the session token.
+    # control plane reaches the result port across a container boundary; the
+    # endpoint is Bearer-gated by the session token.
     results_http_host: str = "0.0.0.0"  # noqa: S104 - intentional; Bearer-gated endpoint
     results_http_port: int = 8001
     # Address the control plane should use to reach this agent's result server.
-    # Normally the API derives it from the socket peer (works when the agent's
-    # inbound and outbound addresses match). Set this when they differ — e.g. an
-    # Azure Container Instances agent whose result server is reached via a public
-    # DNS label distinct from its egress IP. Empty => fall back to the peer address.
+    # Normally the API asks the compute backend that provisioned the agent. Set
+    # this when the agent knows better, e.g. an Azure Container Instances agent
+    # whose result server is reached via a public DNS label. Empty => the backend's
+    # address.
     result_advertise_host: str = ""
     # Operator-set, non-overridable ceiling: per-query timeout overrides clamp to this.
     max_timeout_s: float = 600.0

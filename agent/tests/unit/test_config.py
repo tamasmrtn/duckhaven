@@ -8,12 +8,6 @@ def test_results_http_host_defaults_to_all_interfaces():
     assert Settings.model_fields["results_http_host"].default == "0.0.0.0"
 
 
-def test_session_token_path_defaults_empty_for_runtime_resolution():
-    """An empty session-token path is resolved at runtime to a file under the
-    persistent results dir (BUG-2)."""
-    assert Settings.model_fields["session_token_path"].default == ""
-
-
 def test_configuration_lock_is_on_by_default():
     """Secure by default: flipping this off silently removes the control that
     stops a session statement re-widening its own DuckDB sandbox with `SET`."""

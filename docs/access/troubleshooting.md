@@ -52,7 +52,7 @@ so the email and password form refuses more until the minute is up. The limits a
 **What to do.** Wait the number of seconds shown, then sign in again. If it happens for an account nobody is signing in
 to, someone else is trying its password. If every user behind a reverse proxy is refused at once, they share the
 proxy's address: set `TRUSTED_PROXY_INGRESS=true` as in
-[Reverse proxy & TLS](../deployment/reverse-proxy-tls.md#what-the-agent-sees).
+[Reverse proxy & TLS](../deployment/reverse-proxy-tls.md#client-addresses).
 
 ## "Single sign-on failed. Try again or sign in locally." {#single-sign-on-failed-try-again-or-sign-in-locally}
 

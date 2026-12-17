@@ -91,7 +91,7 @@ has no default. When too many queries already wait for compute, the call answers
 with a `Retry-After`; see [Work waiting for compute](../../compute/elastic-compute.md#work-waiting-for-compute).
 
 **Errors:** `query_id_conflict`, `sql_not_allowed`, `invalid_parameters`, `grant_denied`, `catalog_read_only`,
-`agent_forbidden`, `agent_required`, `unavailable`, `default_compute_unavailable`, `no_compute_available`,
+`agent_forbidden`, `unavailable`, `default_compute_unavailable`, `no_compute_available`,
 `compute_queue_full`, and when the agent cannot take the query, `agent_incompatible`, `runtime_retired`,
 `runtime_unsupported` or `ducklake_format_unsupported`. See [Errors](../errors.md).
 
@@ -147,7 +147,7 @@ curl -s -X POST "$DH/api/workspaces/analytics/queries/describe" \
 - Describes do not appear in history and record no lineage.
 
 **Errors:** `not_describable`, `sql_not_allowed`, `invalid_parameters`, `grant_denied`, `agent_forbidden`,
-`agent_required`, `unavailable`, `compute_starting`, `compute_queue_full`, `default_compute_unavailable`,
+`unavailable`, `compute_starting`, `compute_queue_full`, `default_compute_unavailable`,
 `no_compute_available`, `upstream_timeout`, and the agent codes above. See [Errors](../errors.md).
 
 ### Reading results

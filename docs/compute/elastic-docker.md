@@ -4,32 +4,25 @@ type: how-to
 
 # Elastic compute on a single Docker host
 
-Turn on elastic compute with the Docker backend, so DuckHaven starts agent containers on the host running your stack
-when work arrives and removes them when idle.
+The bundled Docker Compose stack starts agent containers on the host running your stack when work arrives, and removes
+them when idle.
 
 It is the single-host counterpart to [Elastic compute on Azure](elastic-azure.md): the same auto-terminating model, on
-one machine, with no cloud account.
-
-Everything is in one override file, `deploy/docker-compose.elastic.yml`:
-
-```bash
-docker compose -f deploy/docker-compose.yml \
-               -f deploy/docker-compose.elastic.yml up -d
-```
-
-That points the API at the Docker backend, adds a socket proxy between the two, and removes the
-always-on `agent` service, so nothing runs while no work arrives. Run a query against the elastic
-pool and an agent appears; leave it idle and it goes away.
+one machine, with no cloud account. `deploy/docker-compose.yml` and `deploy/docker-compose.ha.yml` both point the API
+at the Docker backend and put a socket proxy between the two, so nothing runs while no work arrives. Run a query and an
+agent appears; leave it idle and it goes away.
 
 ## Before you begin
 
 - **You need:** shell access to the Docker host, and the `agents:manage` permission to create compute by hand.
+- **Applies to:** the bundled Docker Compose stacks. Azure deployments use
+  [Elastic compute on Azure](elastic-azure.md).
 
 Provisioning containers means giving the control plane a path to the Docker daemon, and creating a
 container is close to being root on the host. A container can ask for a bind mount of `/` and for
 `Privileged: true`, and the daemon will grant it.
 
-The override does not hand over the socket directly. It runs
+The stack does not hand over the socket directly. It runs
 [`docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy), which sits between the
 API and the daemon and allows only the calls the backend makes. What that does and does not
 protect:
@@ -54,7 +47,7 @@ unprivileged, and it is not a sandbox.
 !!! warning "Bound container creation in the daemon"
     If you want container creation to stop short of host root, configure the daemon that way. Both
     options below bound the blast radius regardless of what a compromised control plane asks for,
-    and neither is enabled by this override; they are host configuration you apply yourself.
+    and neither is enabled by the compose file; they are host configuration you apply yourself.
 
 - **[Rootless mode](https://docs.docker.com/engine/security/rootless/)**: the daemon and every
   container run as an unprivileged user, so a container that maps "root" maps to your user.
@@ -77,7 +70,7 @@ Every section not listed here stays denied, which is the image's default. That c
 | `CONTAINERS` | Create, inspect and remove agents, and list them for the leak sweep |
 | `ALLOW_START` | Start a created container |
 | `ALLOW_STOP`, `ALLOW_RESTARTS` | Terminate an agent when it goes idle |
-| `IMAGES` | Pull the agent image the first time, on a host that has never run a static agent |
+| `IMAGES` | Pull the agent image the first time a runtime is needed on this host |
 | `NETWORKS` | Resolve the agent network when attaching a new container to it |
 | `INFO` | Read this host's CPU and memory, so the create-agent dialog can offer sizes it will actually run |
 
@@ -86,22 +79,21 @@ so widening the proxy cannot land unnoticed.
 
 ## Agent networking
 
-Provisioned agents join `duckhaven_internal`, the same isolated network the static agent already
-sits on alone. It is declared `internal: true`, so an agent has no route off the host: it reaches
+Provisioned agents join `duckhaven_internal`, the stack's isolated agent network. It is declared `internal: true`, so
+an agent has no route off the host: it reaches
 the API, Polaris, the object store and the OTLP collector, and nothing else. No ports are published, so an
 agent's result server is reachable from the control plane and from nowhere else.
 
 That is the single-host equivalent of the Azure design's delegated subnet and its network security
-group, and it needs no configuration: it is the network the stack already has.
+group, and it needs no configuration.
 
 If a catalog uses external storage (`s3`, `adls_gen2`) an agent needs egress and this restriction
-gets in the way; see `deploy/docker-compose.egress-opt-out.yml` and understand the trade before
-using it.
+gets in the way. To lift it, and for what that costs, see
+[When you must opt out](../deployment/install.md#when-you-must-opt-out).
 
 ## Agent hardening
 
-A provisioned agent is contained as tightly as one you start by hand. The backend
-reproduces the static agent's sandbox in every provisioned container:
+The backend applies the same sandbox to every agent container:
 
 - read-only root filesystem, with a `tmpfs` on `/tmp` and a private volume for results
 - `no-new-privileges`
@@ -113,8 +105,8 @@ The API's [statement policy](../querying/sql-sessions.md#statement-policy), not 
 reaches DuckDB, so the agent is contained at the OS layer instead.
 
 Agent-side tracing is forwarded automatically: whatever `OTEL_EXPORTER_OTLP_ENDPOINT` the control
-plane is configured with is passed to each agent, so spans keep flowing after the static agent is
-taken out. Anything else you tuned on a static agent goes in `ELASTIC_AGENT_ENV`.
+plane is configured with is passed to each agent. Any other [agent setting](../reference/agent-configuration.md) goes
+in `ELASTIC_AGENT_ENV`.
 
 ## Sizing
 
@@ -138,35 +130,25 @@ refuses surfaces as a provisioning failure minutes later instead of as a narrowe
 
 ## Cost
 
-The admin UI shows an hourly rate per agent size. On hardware you already own the marginal hourly
-cost is zero, so the override sets it to zero instead of the Azure list prices it otherwise
-defaults to.
-
-If you want a real figure, set both variables to an electricity-derived rate:
-
-```bash
-ELASTIC_AZURE_PRICE_VCPU_HOUR=0.004
-ELASTIC_AZURE_PRICE_MEMORY_GB_HOUR=0.0005
-```
-
-They read `AZURE` for historical reasons but apply to whichever provider is configured.
+The Docker backend prices nothing: a container on a machine you already own has no hourly rate, so the
+**New compute** dialog and the Compute list show no cost for it.
 
 ## Settings
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ELASTIC_PROVIDER` | `null` | Set to `docker` for this backend |
+| `ELASTIC_PROVIDER` | `docker` | The compute backend; `docker` for this one |
 | `ELASTIC_DOCKER_HOST` | `tcp://docker-socket-proxy:2375` | Where the daemon is reached. Point it at the proxy, not at a socket |
 | `ELASTIC_DOCKER_NETWORK` | `duckhaven_internal` | The network agents are attached to |
 | `ELASTIC_DOCKER_RESERVE_CPU` | `1` | vCPU held back from agent sizing for the rest of the stack |
 | `ELASTIC_DOCKER_RESERVE_MEMORY_GB` | `2` | Memory held back, same |
 | `ELASTIC_DEFAULT_CPU` | `2` | vCPU per agent when nothing names a size (provider-independent) |
 | `ELASTIC_DEFAULT_MEMORY_GB` | `4` | Memory per agent, same |
-| `ELASTIC_AGENT_ENV` | `{}` | JSON object of extra environment for every provisioned agent, for anything you tuned on a static one |
+| `ELASTIC_AGENT_ENV` | `{}` | JSON object of extra [agent settings](../reference/agent-configuration.md) for every provisioned agent |
 
 Provisioned agents run their [runtime](runtimes.md)'s image,
 `ghcr.io/tamasmrtn/duckhaven-agent:<DUCKHAVEN_IMAGE_TAG>-duckdb<runtime>`, which is pulled the first time
-it is needed. `DEFAULT_RUNTIME` picks the pool's runtime and the bundled agent's. To run a local build,
+it is needed. `DEFAULT_RUNTIME` picks the pool's runtime. To run a local build,
 `make build-agent RUNTIME=<runtime>` tags it the way the API looks it up.
 
 The lifecycle settings (`ELASTIC_IDLE_TIMEOUT_S`, `ELASTIC_MAX_LIFETIME_S`,
@@ -198,7 +180,7 @@ GET /v1.44/secrets 403
 POST /v1.44/exec/x/start 403
 ```
 
-Then run a query against the elastic pool and watch an agent appear, serve it, and go away. Use a query the
+Then run a query and watch an agent appear, serve it, and go away. Use a query the
 [result cache](../querying/result-cache.md) cannot answer, such as one that calls `now()`; a cached result starts
 no agent.
 
@@ -217,11 +199,6 @@ that label on nothing else.
 
 ## If it goes wrong
 
-### "Elastic compute is not enabled."
-
-The API was started without the override, so `ELASTIC_COMPUTE_ENABLED` and `ELASTIC_PROVIDER` are unset. Bring the
-stack up with both compose files, as above.
-
 ### No agent container appears
 
 Check that the API reaches the proxy (the first check above), and read the API's logs for the provisioning error. The
@@ -231,7 +208,7 @@ first start pulls the agent image, which takes longer on a slow connection; a st
 ### The size slider offers only 1–4 vCPU and 1–16 GiB
 
 The API could not read the host's size through the proxy, so it offers a conservative range. Check that the proxy
-allows `INFO`, as the override sets.
+allows `INFO`, as the compose file sets.
 
 ### A container you started is removed
 
@@ -242,4 +219,4 @@ label on anything else.
 
 - [Elastic compute](elastic-compute.md): what the lifecycle does and why.
 - [Elastic compute on Azure](elastic-azure.md): the same feature against Container Instances.
-- [Add an agent](add-agent.md): running a static agent by hand, which still works alongside.
+- [Agent configuration](../reference/agent-configuration.md): what `ELASTIC_AGENT_ENV` can set.

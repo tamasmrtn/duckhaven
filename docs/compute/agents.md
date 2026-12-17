@@ -4,11 +4,12 @@ type: concept
 
 # Agents
 
-An agent is a process running DuckDB on its own host that connects out to the control plane and runs the queries it is
-sent.
+An agent is a container running DuckDB that DuckHaven starts on demand, which connects out to the control plane and
+runs the queries it is sent.
 
 !!! info "Availability"
-    Every deployment; the stack ships one agent. Adding an agent, or creating compute, needs `agents:manage`.
+    Every deployment. DuckHaven starts agents itself when work arrives; creating compute by hand needs
+    `agents:manage`.
 
 Agents are DuckHaven's unit of compute and the only component that executes user SQL. Each one dials home over a
 WebSocket, and the control plane reads query results back from the agent's result server on port 8001, so that port
@@ -19,16 +20,15 @@ must be reachable from the control plane.
 Users pick **which agent runs each query** from the worksheet's engine picker. Work that names no agent, such as the
 assistant, MCP and SQL sessions, runs on the workspace's
 [default compute](elastic-compute.md#a-workspaces-default-compute) when its owner set one. There is no distributed
-query planner and no cost-based routing: you choose the agent. Add an agent host when you need more
-capacity; see [Scaling compute](scaling.md).
+query planner and no cost-based routing: you choose the agent. Create more compute when you need more capacity; see
+[Scaling compute](scaling.md).
 
 ## How an agent connects
 
-An agent needs only a control-plane URL and a one-time [bootstrap token](add-agent.md). It registers
-itself, advertises its capabilities, and holds one outbound WebSocket open. The control plane keeps no static
-inventory of agent addresses and never dials an agent's control channel.
-
-Agents can be run by an operator (static) or provisioned automatically and torn down when idle; see
+DuckHaven creates every agent through its compute backend (Docker on the stack's own host, or Azure Container
+Instances) and hands the new container a control-plane URL and a one-time bootstrap token. The agent trades the token
+for a credential of its own, advertises its capabilities, and holds one outbound WebSocket open. The control plane
+never dials an agent's control channel. Agents start when work arrives and stop after sitting idle; see
 [Elastic compute](elastic-compute.md).
 
 ## Capabilities and backend compatibility
@@ -86,8 +86,8 @@ own **Monitoring** page (Compute → *an agent*) covering up to a week: where it
 running), the queries it finished by outcome, how many were running and waiting, and CPU and memory with their peaks.
 Each chart leads to the queries behind it. See [Agent monitoring](agent-monitoring.md).
 
-The Compute page opens on the **active** agents (running, or on their way up or down), with **Stopped** (terminated,
-failed, or an offline operator-run host) and **All** one click away, and a search by name or host. A fleet that has
+The Compute page opens on the **active** agents (running, or on their way up or down), with **Stopped** (terminated
+or failed) and **All** one click away, and a search by name or host. A fleet that has
 run for a while accumulates stopped agents; they stay listed, not deleted, but out of the way. Last ping reads in
 seconds, minutes, hours or days.
 
@@ -95,12 +95,12 @@ In a worksheet the agent picker groups agents the same way; see
 [Pick an agent](../querying/run-queries.md#pick-an-agent-and-a-catalog).
 
 **Compute** sits in the main navigation rather than under Admin, because anyone granted `use` on an agent can see its
-status and monitoring page without a global permission. The list shows only the agents you can see, and the fleet-level
-actions in it, **New compute** and **Generate bootstrap**, still need `agents:manage`.
+status and monitoring page without a global permission. The list shows only the agents you can see, and its
+fleet-level action, **New compute**, still needs `agents:manage`.
 
 ## Related
 
-- [Add an agent](add-agent.md): register a new agent.
+- [Elastic compute](elastic-compute.md): when agents start and stop, and creating one by hand.
 - [Runtimes](runtimes.md): which DuckDB and extensions an agent runs.
 - [Agent configuration](../reference/agent-configuration.md): every agent setting.
 - [Troubleshoot compute](troubleshooting.md): agents that will not connect or run work.

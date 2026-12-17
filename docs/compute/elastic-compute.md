@@ -7,29 +7,28 @@ type: concept
 Elastic compute starts agents when work arrives and none is running, and stops them after they sit idle, so nothing
 runs, or is billed, between queries.
 
-By default, [agents](agents.md) are **static**: an operator starts an agent host and it runs until it is stopped. With
-elastic compute the control plane creates agent containers itself, on demand, and removes them when idle, like an
-auto-terminating cluster. Static and elastic agents work side by side.
+The control plane creates every [agent](agents.md) container itself, on demand, and removes it when idle, like an
+auto-terminating cluster.
 
 !!! info "Availability"
-    Off until an operator sets `ELASTIC_COMPUTE_ENABLED=true`. Two backends:
-    [Docker](elastic-docker.md), which starts containers on the host running your stack, and
+    Every deployment; it is how DuckHaven runs compute. Two backends, chosen with `ELASTIC_PROVIDER`:
+    [Docker](elastic-docker.md), the default, which starts containers on the host running your stack, and
     [Azure Container Instances](elastic-azure.md), which starts them in your Azure subscription. Creating compute by
     hand needs `agents:manage`.
 
 ## How it works
 
-An elastic agent is the same agent container as a static one, started for you. It enrolls the same way: the control
-plane mints a one-time bootstrap token, and the agent dials home and registers. Elastic compute adds creating the
-container that runs the agent, and tearing it down when it goes idle. The control plane creates the container but never
-dials the agent's control channel.
+The control plane writes the agent's row, mints a one-time bootstrap token bound to it, and asks the backend for a
+container that runs the agent image with that token. The agent dials home, trades the token for a credential of its
+own, and registers. When it goes idle, the control plane tears the container down. The control plane creates the
+container but never dials the agent's control channel.
 
 ### Scaling out
 
 Run a query against the **elastic pool** (in the worksheet, target the pool instead of picking a
 specific agent; over the API, omit `agent_id`):
 
-1. If a compatible agent is already connected, the query dispatches to it, as it would without elastic compute.
+1. If a compatible agent is already connected, the query dispatches to it.
 2. Otherwise the run is parked `queued` and the control plane provisions one agent for the
    workspace's storage shape. Concurrent requests coalesce (a Postgres advisory lock) so a burst
    of queries provisions *one* agent, not one each.
@@ -110,9 +109,8 @@ A workspace owner can choose one agent as the workspace's [default compute](../a
 Work that names no agent runs there: an API call without `agent_id`, a [SQL session](../querying/sql-sessions.md), a
 describe, the assistant and MCP, and a schedule or saved query that has no agent of its own.
 
-The default can be a static agent or an elastic one. A stopped elastic default is started the way naming it would
-start it, and the work waits for it. If it is already starting, the work waits for that start instead of beginning a
-second one.
+A stopped default is started the way naming it would start it, and the work waits for it. If it is already starting,
+the work waits for that start instead of beginning a second one.
 
 The default is strict. DuckHaven never runs the work on another agent, and never adds a pool agent for a workspace
 that has a default. When the default cannot take the work, the request fails with `default_compute_unavailable`, and
@@ -120,9 +118,8 @@ the message names the agent and says why:
 
 | Reason | Meaning | Status |
 |---|---|---|
-| `stopped`, `starting`, `stopping` | An elastic default the request may not start, or that is shutting down | 503, retry |
-| `disconnected` | A static agent that is offline, or an elastic one that lost its connection while running | 503 |
-| `elastic_disabled` | An elastic default while elastic compute is off | 503 |
+| `stopped`, `starting`, `stopping` | A default the request may not start, or that is shutting down | 503, retry |
+| `disconnected` | A default that lost its connection while running | 503 |
 | `start_failed` | The backend could not start it | 503 |
 | `incompatible` | It lacks an extension a catalog needs, or its runtime cannot open a catalog | 422 |
 | `runtime_retired` | Its runtime is retired, so it can never start | 422 |
@@ -151,14 +148,14 @@ A cold start is time work spends waiting for an agent, and these [metrics](../op
 
 ### Scaling in
 
-A background reaper (leader-elected, like the scheduler and session reapers) terminates an elastic
-agent when it has had no work for the idle timeout *and* has no in-flight queries and no open
+A background reaper (leader-elected, like the scheduler and session reapers) terminates an agent
+when it has had no work for the idle timeout *and* has no in-flight queries and no open
 [SQL sessions](../querying/sql-sessions.md). An idle clock alone never tears down an agent that is mid-work. A
 max-lifetime backstop bounds long-lived agents once their work drains.
 
 ## Lifecycle
 
-An elastic agent's `lifecycle` is distinct from its socket *presence* (a running agent can briefly
+An agent's `lifecycle` is distinct from its socket *presence* (a running agent can briefly
 disconnect without being torn down):
 
 | State | Meaning |
@@ -202,8 +199,6 @@ only a new submit would start compute, and the parked work would wait until `COM
 ## Related
 
 - [Agents](agents.md): the unit of compute elastic provisioning starts.
-- [Elastic compute on a single Docker host](elastic-docker.md): enabling it on
-  the box already running your stack.
-- [Elastic compute on Azure](elastic-azure.md): enabling it against Container
-  Instances.
+- [Elastic compute on a single Docker host](elastic-docker.md): the default backend, on the box running your stack.
+- [Elastic compute on Azure](elastic-azure.md): the Container Instances backend.
 - [Query execution](../querying/query-execution.md): how an agent admits and runs a query.

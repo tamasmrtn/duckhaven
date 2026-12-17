@@ -30,8 +30,8 @@ needs only `use`. It is dispatch, not a lifecycle operation: the caller chooses 
 stops. Restarting an agent deliberately, from the **Compute** page or the API, needs `operate`.
 
 Holding `agents:manage` gives `admin` on every agent. Agent access can add access for people without that permission,
-but never takes it away from someone who has it. Creating compute and minting bootstrap tokens stay with
-`agents:manage` alone: both are spending decisions about the deployment.
+but never takes it away from someone who has it. Creating compute stays with
+`agents:manage` alone: it is a spending decision about the deployment.
 
 ## Open and restricted agents
 

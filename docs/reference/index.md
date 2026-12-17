@@ -32,7 +32,7 @@ metrics and system tables.
 | [info_schema tables](system-catalog-info-schema.md) | Every column of the duckhaven.info_schema tables, which any member of a workspace queries in SQL to list its catalogs, schemas, tables, columns, macros and semantic models. |
 | [Access and lineage tables](system-catalog-access.md) | Every column of the duckhaven.access and duckhaven.lineage tables: the audit log, current access, accounts, tokens, which tables each query used, and lineage. |
 | [Operations tables](system-catalog-operations.md) | Every column of the duckhaven tables of queries, SQL sessions, schedules, compute, storage and the assistant: the query, jobs, compute, storage and ai schemas. |
-| [Agent configuration](agent-configuration.md) | Every environment variable an agent reads; an agent needs only CONTROL_PLANE_URL and BOOTSTRAP_TOKEN. |
+| [Agent configuration](agent-configuration.md) | Every environment variable an agent reads; the compute backend sets the ones an agent needs to start, such as CONTROL_PLANE_URL and BOOTSTRAP_TOKEN. |
 | [CLI reference](cli.md) | Every dh command, its summary and its flags. |
 | [REST API](rest-api.md) | DuckHaven's REST API, under /api, does everything the web UI does, so any task can be scripted with a token. |
 | [Query endpoints](rest-api/queries.md) | Endpoints that run a query, describe it, read its results as JSON, Arrow or Parquet, list query history and save queries. |

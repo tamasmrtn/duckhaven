@@ -8,7 +8,8 @@ Find what you see on the control-plane host, behind your proxy or on the network
 
 Problems with one subject have their own pages: [sign-in and access](../access/troubleshooting.md),
 [queries](../querying/troubleshooting.md) and [compute](../compute/troubleshooting.md). Start with the logs:
-`docker compose logs api`, `docker compose logs agent`, or any other service of the stack.
+`docker compose logs api`, or any other service of the stack. Agents are not compose services: list them with
+`docker ps --filter label=duckhaven-managed=true` and read one with `docker logs ⟨container name⟩`.
 
 ## You need a shell inside the `api` or `agent` container
 

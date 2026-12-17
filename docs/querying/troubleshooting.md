@@ -85,14 +85,6 @@ after the server or the agent restarted.
 **What to do.** Wait until an agent shows **Running** under **Compute**, then retry. With
 [elastic compute](../compute/elastic-compute.md), DuckHaven starts an agent instead of answering this.
 
-## "agent_id is required" {#agent_id-is-required}
-
-**What it means.** No agent is connected, elastic compute is off, the workspace has no default compute, and the request
-named no agent.
-
-**What to do.** Start or connect an agent, or ask a workspace owner to set a
-[default compute](../access/workspaces.md#default-compute); see [Add an agent](../compute/add-agent.md).
-
 ## "Default compute '⟨name⟩' …" {#default-compute-name}
 
 **What it means.** The workspace's [default compute](../access/workspaces.md#default-compute) cannot take the work, and

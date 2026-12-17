@@ -522,7 +522,7 @@ The agent registry is the screen operators will spend the most time on.
 It's a list with one drawer-style detail panel.
 
 ```
-┌─ Admin / Agents ────────────────────────────────────── [Generate bootstrap] ┐
+┌─ Admin / Agents ────────────────────────────────────────────── [New compute] ┐
 │                                                                              │
 │ Status  Name         DuckDB  Host           Extensions        Mem  Last ping │
 │ ●green  agent-a      1.5.2   homeserver-01  iceberg,httpfs,az 6G  2s ago    │
@@ -540,10 +540,6 @@ It's a list with one drawer-style detail panel.
 
 Notes:
 
-- **Bootstrap token modal** shows the one-time token with a copy-to-
-  clipboard button and a clear "this is the only time we'll show it"
-  warning. The token field is `JetBrains Mono`, 14 px, shown in full rather than
-  obscured.
 - **Amber status** = connected but missing an extension that some
   workspace it could serve needs. Hovering the dot lists which.
 
@@ -624,7 +620,7 @@ Every list and grid has a real empty state. Never a blank pane.
 |---|---|---|
 | No worksheets yet | "Open a worksheet to start querying." | `[New worksheet]` |
 | No tables in schema | "No tables in `raw` yet." | `[Create table…]` if writer+ |
-| No agents connected | "No agents are connected. Generate a bootstrap token to register one." | `[Generate bootstrap]` |
+| No agents yet | "No compute yet. Compute starts when a query needs it and stops when idle." | `[New compute]` |
 | No audit rows | "No queries yet." | – (read-only) |
 | No saved queries | "Save a worksheet to keep it here." | `[Save current worksheet]` |
 | No workspaces | "You're not a member of any workspace yet. Ask an admin to add you." | – |

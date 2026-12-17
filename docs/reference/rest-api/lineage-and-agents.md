@@ -160,7 +160,7 @@ Every endpoint under `/api/admin/agents/{agent_id}` checks your [tier](../../acc
 | `operate` | `POST …/{agent_id}/restart`, `/terminate` and `/disconnect`, and `DELETE …/{agent_id}/credential` |
 | `admin` | `DELETE …/{agent_id}`, and the access endpoints below |
 
-`POST /api/admin/agents/elastic`, `POST /api/admin/agents/bootstrap` and `GET /api/admin/agents/compute-options` need
+`POST /api/admin/agents/elastic` and `GET /api/admin/agents/compute-options` need
 the `agents:manage` permission, because they concern the fleet, not one agent. `POST …/elastic` takes an optional
 `access_mode` (`open`, the default, or `restricted`), applied before the agent is provisioned.
 

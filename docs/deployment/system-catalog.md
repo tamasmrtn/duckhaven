@@ -21,7 +21,7 @@ A new install creates the database on first start. An install that predates it n
 
 - **Applies to:** the single-host Compose stack. [Azure with Terraform](azure-terraform.md#system-catalog) creates
   the database itself. The [HA stack](high-availability.md#limitations) does not create the database. Agents that run
-  on another host reach it at `SYSTEM_CATALOG_AGENT_HOST`; see the
+  outside the stack's network, such as on Azure, reach it at `SYSTEM_CATALOG_AGENT_HOST`; see the
   [configuration reference](../reference/configuration/data.md#system-catalog).
 - **You need:** shell access to the control-plane host, in a checkout of the repository; see
   [Operator scripts](../reference/operator-scripts.md#requirements).
@@ -179,8 +179,8 @@ docker compose exec postgres psql -U duckhaven -d duckhaven \
 - **A query on it fails with `422` and `"error": "agent_incompatible"`, saying the agent is too old.** The agent's
   image predates the release the API runs. Update the agent; see [Update DuckHaven](updating.md#agents).
 - **A query on it fails with `IO Error: Unable to connect to Postgres at …`.** The agent cannot reach
-  `SYSTEM_CATALOG_AGENT_HOST` on `SYSTEM_CATALOG_AGENT_PORT`. On the bundled stack that is `postgres:5432`; for an
-  agent on another host, set them to an address it can reach and restart the API.
+  `SYSTEM_CATALOG_AGENT_HOST` on `SYSTEM_CATALOG_AGENT_PORT`. On the bundled stack that is `postgres:5432`; for
+  agents outside the stack's network, set them to an address they can reach and restart the API.
 - **The API logs `Could not read catalog ⟨slug⟩ for the system catalog: …`.** `info_schema` keeps what it last read of
   that catalog, and the API tries again when the catalog is next due for a whole read, or on the next tick for a table a
   statement changed. The message is logged once. The catalog's metastore is unreachable, or, for an Iceberg catalog,

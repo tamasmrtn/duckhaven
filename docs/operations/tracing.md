@@ -181,8 +181,10 @@ the log shape stays consistent and grep-able either way:
 
 The line is wrapped here as well.
 
-To find the log lines for one request or query, get its trace id from Tempo and search the logs of both services for
-it, such as `docker compose logs api agent | grep trace_id=⟨trace id⟩`.
+To find the log lines for one request or query, get its trace id from Tempo and search the API's and the agent's logs
+for it, such as `docker compose logs api | grep trace_id=⟨trace id⟩` and
+`docker logs ⟨agent container⟩ | grep trace_id=⟨trace id⟩`. `docker ps --filter label=duckhaven-managed=true` lists the
+agent containers.
 
 ## Related
 

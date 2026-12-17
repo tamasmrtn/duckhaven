@@ -186,13 +186,12 @@ The worksheet (`src/features/worksheet/`) is split by concern:
 
 `deploy/docker-compose.yml` defines the all-in-one stack:
 `postgres` → `polaris-bootstrap` (one-shot schema + root principal) →
-`polaris` → `api` → `agent`, plus `objectstore` for object storage.
+`polaris` → `api`, plus `docker-socket-proxy`, which the API starts agents through,
+and `objectstore` for object storage.
 The API's own entrypoint (`api/src/api/entrypoint.py`) generates the first-boot
 secrets (including the one-shot admin setup token), runs Alembic migrations,
-then starts uvicorn; the API
-also seeds the agent bootstrap token on startup. The `objectstore-bootstrap`
-one-shot creates the warehouse bucket. Remote agents can still be deployed
-per host against the same control plane. `scripts/` holds operator helpers
+then starts uvicorn. The `objectstore-bootstrap`
+one-shot creates the warehouse bucket. `scripts/` holds operator helpers
 (`pg-backup.sh`, `assistant-mine-feedback.py`, `wait-for-stack.sh`).
 
 ## 3. Data model
@@ -381,7 +380,7 @@ Notes that matter for changes:
 - **`credentials` is polymorphic** by `kind`: user `session`, user `pat`
   (a bearer-token Personal Access Token, hashed with SHA-256 for O(1)
   lookup-by-hash, operator-chosen expiry), agent `agent_bootstrap`
-  (single-use), and agent `agent_session` (long-lived).
+  (single-use, always bound to the provisioned agent's row), and agent `agent_session` (long-lived).
 - **`workspace_catalogs.access_mode`** is `open` (the default: the
   workspace role applies uniformly) or `scoped` (per-principal
   `catalog_grants` narrow access below the workspace role; see

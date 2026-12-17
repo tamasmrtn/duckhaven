@@ -54,7 +54,7 @@ DuckDB 2.0, a benchmark conclusion reversed completely, so results never carry o
 
 ## Changing the default runtime
 
-The default runtime is the one the API itself runs, the bundled agent runs, and auto-provisioned compute runs. Moving
+The default runtime is the one the API itself runs and auto-provisioned compute runs. Moving
 it is a release, not a setting. Do it only once the new runtime has passed every check above **on its release
 build**, including the benchmark. For a new line `N` replacing `O`:
 
@@ -73,8 +73,8 @@ build**, including the benchmark. For a new line `N` replacing `O`:
    their format, since nothing migrates them.
 6. Keep the agent's base image on a Python that has wheels for every runtime still built. DuckDB 1.5 has none for Python
    3.15, so the image stays on 3.14 while 1.5 is built, which a Dependabot digest bump can break.
-7. In the release notes, say that the unsuffixed `:latest` and `:X.Y.Z` agent tags now mean `N`. That affects any
-   static agent run from them.
+7. In the release notes, say that the unsuffixed `:latest` and `:X.Y.Z` agent tags now mean `N`. That affects
+   anything that still pulls them.
 
 ## Deprecating and retiring a runtime
 

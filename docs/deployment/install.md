@@ -8,7 +8,7 @@ Install DuckHaven on one Linux host with Docker Compose, create the first admin,
 
 DuckHaven runs as one `docker compose` stack: Postgres, Apache Polaris, the bundled
 object store, the DuckHaven API (which serves both the REST API and the web UI on
-port 8000), a bundled DuckDB agent, and the tracing services. No `git clone` is
+port 8000), a socket proxy the API starts DuckDB agents through, and the tracing services. No `git clone` is
 required.
 
 ## Before you begin
@@ -56,13 +56,17 @@ docker compose down -v
 
 (This wipes Postgres, secrets, and the setup token.)
 
-## Add agents
+## Compute
 
-Agents are deployed to separate hosts. See [Add an agent](../compute/add-agent.md).
+The stack runs no agent until there is work. The first query starts an agent container on this host, so the first one
+after a fresh install, or after the agents have gone idle, waits a few seconds longer, plus the agent image pull the
+first time. Idle agents are removed. Starting containers means the API can reach the Docker daemon, through a proxy
+that allows only the calls it needs; read what that does and does not protect in
+[Elastic compute on a single Docker host](../compute/elastic-docker.md).
 
 ## Agent network egress
 
-The bundled agent is attached to an **isolated Docker network with no route off the host**. It can reach the API,
+Agents are attached to an **isolated Docker network with no route off the host**. They can reach the API,
 Polaris, the object store, and the trace collector, and nothing else. Because agents run a broad SQL surface governed
 by a statement policy rather than a hard allowlist, this is the layer that contains a statement trying to read from or
 write to an arbitrary address. See [Sandboxing](../querying/sql-sessions.md#sandboxing).
@@ -75,77 +79,30 @@ An agent needs real outbound access when any of these are true:
 - Polaris runs off-host
 - the OTLP collector runs off-host
 
-Apply the shipped override, from the directory that holds `docker-compose.yml`:
+Apply the shipped override, from the directory that holds `docker-compose.yml`. Docker does not change an existing
+network in place, so the network has to be removed and created again. `docker compose down` leaves running agents
+behind, and they keep the network in use, so remove them before starting the stack again:
 
 ```sh
+docker compose down
+docker ps -aq --filter label=duckhaven-managed=true | xargs -r docker rm -fv
 docker compose -f docker-compose.yml -f docker-compose.egress-opt-out.yml up -d
 ```
 
-It adds the stack's default network to the agent, beside the isolated one. Pass the same two `-f` files to every later
-`docker compose` command, or the next `up -d` puts the agent back on the isolated network alone.
+Queries still running on those agents fail. The override gives the agents' network a route off the host, and
+DuckHaven starts new agents on it as queries need them. Pass the same two `-f` files to every later `docker compose`
+command; going back to the isolated network takes the same three steps without the override.
 
 !!! warning "Opting out removes a security layer"
-    With the agent back on the default network, the API statement policy is the only thing left between a session
-    statement and arbitrary egress. Prefer restricting egress to the hosts you need (with a host firewall, or
-    the `NetworkPolicy` below) over removing the restriction entirely.
-
-### On Kubernetes
-
-DuckHaven ships no Kubernetes manifests, so this is a recipe rather than something the product applies for you. A
-default-deny egress policy for the agent, allowing only DNS plus the hosts it needs:
-
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: duckhaven-agent-egress
-spec:
-  podSelector:
-    matchLabels:
-      app: duckhaven-agent
-  policyTypes:
-    - Egress
-  egress:
-    # DNS resolution.
-    - to:
-        - namespaceSelector: {}
-          podSelector:
-            matchLabels:
-              k8s-app: kube-dns
-      ports:
-        - protocol: UDP
-          port: 53
-    # The control plane and Polaris.
-    - to:
-        - podSelector:
-            matchLabels:
-              app: duckhaven-api
-        - podSelector:
-            matchLabels:
-              app: polaris
-      ports:
-        - protocol: TCP
-          port: 8000
-        - protocol: TCP
-          port: 8181
-    # External object storage, if your catalogs use it.
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except:
-              - 169.254.169.254/32 # block the cloud metadata endpoint
-      ports:
-        - protocol: TCP
-          port: 443
-```
-
-!!! warning "NetworkPolicy needs a CNI that implements it"
-    A `NetworkPolicy` is inert unless your cluster runs a network plugin that enforces it (Calico, Cilium, Antrea,
-    and others do). Applying this manifest on a cluster without one gives you **no protection at all** and no error.
-    Confirm enforcement before relying on it.
+    With the agents' network open, the API statement policy is the only thing left between a session statement and
+    arbitrary egress. Prefer restricting egress to the hosts you need, with a host firewall, over removing the
+    restriction entirely.
 
 ## If it goes wrong
 
+- **"error while removing network: network duckhaven_internal has active endpoints".** An agent was still running
+  when you changed the network. Remove the agents as shown under [When you must opt out](#when-you-must-opt-out), and
+  run `docker compose up -d` again.
 - **The setup screen rejects the token.** See
   [Troubleshoot sign-in and access](../access/troubleshooting.md#invalid-or-missing-setup-token).
 - **A container keeps restarting.** Read its log with `docker compose logs ⟨service⟩`, and see

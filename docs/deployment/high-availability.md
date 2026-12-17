@@ -80,8 +80,8 @@ docker compose -f deploy/docker-compose.ha.yml --env-file deploy/.env up -d
 ```
 
 This starts: `etcd` + `patroni-1/2` + `pg-haproxy` (HA Postgres), `polaris` +
-`objectstore`, `api-1` + `api-2`, `caddy` (load balancer on `:8000`), and the bundled
-`agent`. The API is reachable on `http://localhost:8000`.
+`objectstore`, `api-1` + `api-2`, `caddy` (load balancer on `:8000`), and the `docker-socket-proxy` the replicas
+start agents through. The API is reachable on `http://localhost:8000`.
 
 ### First-admin onboarding under HA
 
@@ -131,13 +131,11 @@ replica gets a unique `REPLICA_ID` and `REPLICA_INTERNAL_URL` so peers can reach
 it; the `/internal` endpoints are refused at the load balancer and only used
 replica-to-replica on the private network.
 
-Every replica runs with `TRUSTED_PROXY_INGRESS=true`, which the HA compose file sets, and the load balancer must
-set `X-Forwarded-For` on the agent WebSocket upgrade. The control plane records the agent's result-server address
-from the header's last hop (the socket peer is the load balancer, not the agent), and an API replica fetches result
-Parquet from the agent directly using it, so without either, paging query results fails. Caddy sets
-`X-Forwarded-For` automatically; on nginx, add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. Keep
-the load balancer the replicas' only ingress: with the setting on, a client that reaches a replica directly can name
-any address in the header.
+Every replica runs with `TRUSTED_PROXY_INGRESS=true`, which the HA compose file sets, so client addresses come from
+the load balancer's `X-Forwarded-For` header. Caddy sets it automatically; on nginx, add
+`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. Keep the load balancer the replicas' only ingress:
+with the setting on, a client that reaches a replica directly can name any address in the header. An agent's
+result-server address never comes from the header: the control plane takes it from the compute backend.
 
 To add a third replica, copy the `api-2` service to `api-3` (its own
 `REPLICA_ID`/`REPLICA_INTERNAL_URL` and data volume) and add `api-3:8000` to the
@@ -163,12 +161,6 @@ The resolved URL is the container's own address, which is what peers need. An
 ingress hostname would load-balance the forward back to an arbitrary replica and
 reintroduce the same bug. `INTERNAL_API_SECRET` is still required; without it peer
 forwarding stays off and an agent held elsewhere is treated as unreachable.
-
-Under `auto`, an agent's result-server address is not taken from
-`X-Forwarded-For` for elastic agents; the control plane asks the cloud instead,
-because a provisioned agent may sit behind a NAT gateway that makes the header
-report the gateway. Static agents are unaffected. See
-[Azure with Terraform](azure-terraform.md).
 
 ### HA Postgres with Patroni + HAProxy
 
@@ -229,12 +221,12 @@ the scanner and migrations don't double-run across replicas.
 
 ## Agent sandboxing
 
-The bundled agent in `docker-compose.ha.yml` carries the same containment as the
-single-node stack: a read-only root filesystem, dropped capabilities,
+Agents the HA stack starts carry the same containment as on the single-node
+stack: a read-only root filesystem, dropped capabilities,
 `no-new-privileges`, a process cap, and attachment to the isolated
-`duckhaven_internal` network only, so it can reach Caddy, Polaris, the object store, and the
-collector, and nothing else. Opting out (for external cloud storage) works the
-same way as on the single-node stack; see
+`duckhaven_internal` network only, so they reach Caddy, Polaris, the object store, and the
+collector, and nothing else. They dial the API through Caddy, so their connections spread across the replicas.
+Opting out (for external cloud storage) works the same way as on the single-node stack; see
 [Install](install.md#agent-network-egress) and
 [Sandboxing](../querying/sql-sessions.md#sandboxing).
 

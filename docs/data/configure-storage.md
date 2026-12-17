@@ -13,8 +13,9 @@ A [storage backend](storage-backends.md) is the object-storage location where a 
 
 - **You need:** the `storage:manage` permission, which the `admin` role holds. Backends are under
   **Admin → Storage backends**.
-- **Applies to:** deployments whose agents can reach your cloud storage. The bundled agent's network has no route off
-  the host, so external storage needs the egress opt-out; see [Install](../deployment/install.md).
+- **Applies to:** deployments whose agents can reach your cloud storage. The bundled stack's agent network has no route
+  off the host, so external storage needs the egress opt-out; see
+  [Install](../deployment/install.md#when-you-must-opt-out).
 - **Enabled by:** `SUPPORTED_CATALOG_STORAGE_TYPES`, which the bundled stack sets to `["S3","AZURE"]`.
 
 ## The bundled object store

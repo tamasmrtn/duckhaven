@@ -32,11 +32,8 @@ with it:
   runtime has to be acknowledged before the agent is created. A restart keeps it, but picks up the newest build of that
   runtime that the control plane ships, the way a maintenance update would. An agent never moves to a different DuckDB
   line on its own.
-- **A static agent** is whatever image its operator runs. The *Add an agent* snippet names the runtime's image
-  (`duckhaven-agent:<tag>-duckdb<runtime>`). Changing it later means re-running the agent from another image.
 - **The default runtime** (`DEFAULT_RUNTIME`) is what compute runs when nobody chose. The elastic pool provisions
-  it when work arrives and nothing is up, and the create-compute dialog preselects it. The bundled agent in the
-  compose stack runs it too.
+  it when work arrives and nothing is up, and the create-compute dialog preselects it.
 
 To run work on a particular runtime, send it to an agent on that runtime. A worksheet, a saved query, or a schedule
 that names an elastic agent keeps running on that agent's runtime, because a restart never changes it.
@@ -143,8 +140,7 @@ queries together) and the rest wait in the
 [admission queue](../querying/query-execution.md#admission-control-and-concurrency). A DuckDB 1.5 agent of the same
 size holds 89, so a 1.5 agent suits tools that hold many sessions. The cap shrinks as cores grow, because the I/O pool
 grows with them: a 24-core 2.0 agent holds 2. Elastic compute fixes the process limit at 512, so pick fewer cores for a
-2.0 agent that must hold many sessions, or add agents. A static agent takes its limit from the container (`pids_limit`
-in the compose file).
+2.0 agent that must hold many sessions, or add agents.
 
 ## SQL on DuckDB 2.0
 

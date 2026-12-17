@@ -8,7 +8,7 @@ Add agents for more capacity, give an agent more memory for heavier queries, or 
 between queries.
 
 !!! info "Availability"
-    Every deployment, for static and elastic agents alike. Adding an agent needs `agents:manage`.
+    Every deployment. Creating compute by hand needs `agents:manage`.
 
 The control plane stays small; capacity is the agents. Each agent is an independent DuckDB process, so scaling is
 adding agents or making them larger. With [elastic compute](elastic-compute.md), the pool adds and removes agents for
@@ -18,14 +18,14 @@ you, up to `ELASTIC_MAX_AGENTS_PER_POOL`.
 
 | What you see | What it means | What to do |
 |---|---|---|
-| A persistent **waiting** layer in [Agent monitoring](agent-monitoring.md), or `queue full` errors | The agent is saturated | Add an agent, or switch to a profile with more slots if each query still gets enough memory |
+| A persistent **waiting** layer in [Agent monitoring](agent-monitoring.md), or `queue full` errors | The agent is saturated | Create another agent, or switch to a profile with more slots if each query still gets enough memory |
 | `compute_queue_full` errors | More queries are waiting for compute to start than the limits allow | Give the workspace a [default compute](elastic-compute.md#a-workspaces-default-compute) that stays up, or raise the caps in [Configuration](../reference/configuration.md) |
-| Queries spill to disk, or fail with out-of-memory errors | Queries need more memory than the agent has | Give the agent's container more memory |
-| An agent shows **Can't serve this workspace** | It lacks an extension a catalog needs | Run an agent on a runtime that has it |
+| Queries spill to disk, or fail with out-of-memory errors | Queries need more memory than the agent has | Create an agent with more memory |
+| An agent shows **Can't serve this workspace** | It lacks an extension a catalog needs | Create an agent on a runtime that has it |
 
-To add an agent, see [Add an agent](add-agent.md); agents connect out, so the control plane needs no route to them. An
-agent sizes itself from its container's memory limit, so giving the container more memory is how you make an agent
-larger.
+To add an agent, open **Compute** → **New compute** and pick its size; see
+[Creating compute manually](elastic-compute.md#creating-compute-manually). An agent sizes itself from its container's
+memory limit, and its size is fixed when it is created, so a larger agent is a new one.
 
 ## How one agent shares its memory
 

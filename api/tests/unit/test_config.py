@@ -115,6 +115,23 @@ def test_replica_identity_auto_yields_distinct_urls_per_host(monkeypatch):
     assert first != second
 
 
+def test_log_level_defaults_to_info():
+    assert Settings().log_level == "INFO"
+
+
+def test_log_level_accepts_any_case(monkeypatch):
+    monkeypatch.setenv("LOG_LEVEL", "warning")
+    assert Settings().log_level == "WARNING"
+
+
+def test_log_level_rejects_unknown_values(monkeypatch):
+    """logging.basicConfig(force=True) raises on an unknown level from inside the
+    lifespan; refuse it at settings load, naming the field, instead."""
+    monkeypatch.setenv("LOG_LEVEL", "loud")
+    with pytest.raises(ValidationError, match="log_level"):
+        Settings()
+
+
 def test_db_auth_mode_defaults_to_password():
     """Compose, tests and every self-hosted deployment must be unaffected by the
     Entra path existing."""

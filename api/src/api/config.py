@@ -61,10 +61,10 @@ class Settings(BaseSettings):
     # local/dev runs report the placeholder.
     app_version: str = Field(default="0.0.0-dev", validation_alias="DUCKHAVEN_APP_VERSION")
     database_url: str = "postgresql+asyncpg://duckhaven:duckhaven@localhost:5432/duckhaven"
-    # Root log level. uvicorn configures only its own loggers (and leaves the root
-    # logger handler-less), so without this the API's module loggers — scanner
-    # leadership, cross-replica dispatch warnings, Polaris errors — are dropped.
-    log_level: str = "INFO"
+    # Root log level, applied by the lifespan (main._configure_logging). Validated
+    # here because logging.basicConfig(force=True) raises on an unknown name, which
+    # would otherwise stop the API from starting from deep inside the lifespan.
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     # OpenTelemetry tracing. Unset endpoint (the default) disables the SDK
     # entirely — no spans, no exporter, no instrumentation. Maps from the
     # standard OTEL_EXPORTER_OTLP_ENDPOINT / OTEL_SERVICE_NAME env vars.
@@ -694,6 +694,12 @@ class Settings(BaseSettings):
         if self.replica_internal_url == REPLICA_AUTO:
             self.replica_internal_url = f"http://{_own_address()}:{REPLICA_INTERNAL_PORT}"
         return self
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _upper_log_level(cls, v: object) -> object:
+        """Accept ``info`` as well as ``INFO``."""
+        return v.upper() if isinstance(v, str) else v
 
     @field_validator("default_runtime")
     @classmethod

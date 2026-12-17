@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { useParams, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { AlertCircle, Check, PanelLeft, Sparkles, X } from "lucide-react";
+import { Check, PanelLeft, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -169,8 +169,10 @@ export function WorksheetPage() {
   const [metricSql, setMetricSql] = useState<string | null>(null);
   const updateSaved = useUpdateSavedQuery(ws);
 
+  // With no agent to name, the run goes without one and the server picks or
+  // starts compute for it.
   function runText(text: string, opts?: { useCache?: boolean }) {
-    if (!sheet || !resolution.agentId) return;
+    if (!sheet || agentsLoading) return;
     void run(sheet, text, {
       agentId: resolution.agentId,
       catalog,
@@ -285,8 +287,6 @@ export function WorksheetPage() {
     );
   }
 
-  const showNoAgent = !agentsLoading && resolution.agentId === null;
-
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <h1 className="sr-only">Worksheets</h1>
@@ -387,8 +387,11 @@ export function WorksheetPage() {
             saveStatus={sheets.status[sheet.id]}
             edited={sheet.version > 1}
             isRunning={isRunning}
-            runDisabled={isDispatching || !resolution.agentId}
-            willStart={resolution.agentId !== null && resolution.willStart}
+            runDisabled={isDispatching || agentsLoading}
+            willStart={
+              !agentsLoading &&
+              (resolution.agentId === null || resolution.willStart)
+            }
             onRun={() =>
               runText(editorRef.current?.getRunPayload() ?? sheet.sql)
             }
@@ -413,28 +416,6 @@ export function WorksheetPage() {
               setMetricSql(selected);
             }}
           />
-
-          {showNoAgent && (
-            <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-text-secondary shrink-0">
-              <AlertCircle className="size-3.5 text-[var(--status-running)] shrink-0" />
-              <span>
-                {resolution.agentId === null &&
-                resolution.reason === "no-agents"
-                  ? "No compute agents yet — add one to run queries."
-                  : "No running agent can serve this workspace — start one or pick another."}
-              </span>
-              <Link
-                to="/$ws/compute"
-                params={{ ws }}
-                className="font-medium text-[var(--link)] hover:underline"
-              >
-                {resolution.agentId === null &&
-                resolution.reason === "no-agents"
-                  ? "Add an agent"
-                  : "Manage compute"}
-              </Link>
-            </div>
-          )}
 
           {sheets.conflicts[sheet.id] && (
             <ConflictBanner

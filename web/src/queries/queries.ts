@@ -60,7 +60,7 @@ export function useDispatchQuery(ws: string) {
       opts,
     }: {
       sql: string;
-      agentId: string;
+      agentId: string | null;
       opts?: {
         memory_limit?: number;
         timeout?: number;

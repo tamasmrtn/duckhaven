@@ -101,9 +101,10 @@ CREATE TABLE sales.analytics.orders (
 );
 ```
 
-The first statement starts an agent, so it waits in **queued** for a few seconds, longer while the stack pulls the
-agent image for the first time. Then the status above the results reads **done**, with **0 rows**, and the agent
-picker shows the new agent with a green status dot.
+With no agent running yet, the button reads **Start & run**. The first statement starts an agent, so it waits in
+**queued** for a few seconds, longer while the stack pulls the agent image for the first time. Then the status above
+the results reads **done**, with **0 rows**, the agent picker shows the new agent with a green status dot, and the
+button reads **Run** again.
 
 Add four orders:
 

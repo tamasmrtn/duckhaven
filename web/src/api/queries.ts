@@ -11,7 +11,8 @@ export const queriesApi = {
   dispatch: (
     ws: string,
     sql: string,
-    agentId: string,
+    // Null leaves the choice to the server, which starts compute when none runs.
+    agentId: string | null,
     opts?: {
       timeout?: number;
       savedQueryId?: string;

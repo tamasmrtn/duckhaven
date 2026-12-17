@@ -115,3 +115,36 @@ def test_the_installed_sqlalchemy_is_one_the_instrumentation_accepts(span_export
     attributes = spans[0].attributes
     assert "SELECT" in attributes["db.statement"]
     assert "a-bound-value" not in str(dict(attributes))
+
+
+async def test_setup_telemetry_traces_statements_on_the_api_engine(monkeypatch, span_exporter):
+    """The guard above proves the instrumentation accepts the installed SQLAlchemy.
+    This one proves setup_telemetry hands it the API's own async engine, through its
+    sync core, so a statement run on that engine is a span. A SQLite async engine
+    stands in for api.db.session.engine, which points at Postgres."""
+    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+    from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
+    from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine("sqlite+aiosqlite://")
+    monkeypatch.setattr("api.db.session.engine", engine)
+    monkeypatch.setattr(settings, "otel_exporter_otlp_endpoint", "http://collector:4318")
+    app = fastapi.FastAPI()
+    try:
+        assert telemetry.setup_telemetry(app) is True
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT :v"), {"v": "a-bound-value"})
+    finally:
+        FastAPIInstrumentor.uninstrument_app(app)
+        HTTPXClientInstrumentor().uninstrument()
+        SQLAlchemyInstrumentor().uninstrument()
+        telemetry._configured = False
+        await engine.dispose()
+
+    spans = [s for s in span_exporter.get_finished_spans() if s.name.startswith("SELECT")]
+    assert spans, "no database span: setup_telemetry did not instrument the API's engine"
+    attributes = spans[0].attributes
+    assert "SELECT" in attributes["db.statement"]
+    assert "a-bound-value" not in str(dict(attributes))

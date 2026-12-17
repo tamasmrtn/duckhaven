@@ -6,6 +6,7 @@ import pytest
 from conftest import seed_owned_workspace, seed_workspace
 from fake_polaris import FakePolaris
 from httpx import AsyncClient
+from sqlalchemy import event
 
 from api.models.user import User
 from api.services.auth import hash_password
@@ -369,3 +370,73 @@ async def test_owner_can_set_the_default_of_an_attached_catalog_they_did_not_cre
 
     moved = await client.put("/workspaces/team/catalogs/second", json={"make_default": True})
     assert moved.status_code == 200, moved.text
+
+
+@pytest.fixture
+def workspace_catalog_counts(db_engine):
+    """The attachment-count statements run while a test makes its requests."""
+    seen: list[str] = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if "count(" in statement and "FROM workspace_catalogs" in statement:
+            seen.append(statement)
+
+    event.listen(db_engine.sync_engine, "before_cursor_execute", record)
+    yield seen
+    event.remove(db_engine.sync_engine, "before_cursor_execute", record)
+
+
+async def _seed_shared_catalogs(auth_client, owner, db_session) -> None:
+    """``dev`` attaches the seeded catalog and three more; ``prod`` attaches ``c0``."""
+    await seed_workspace(db_session, user_id=owner.id, slug="dev", name="Dev")
+    await seed_workspace(db_session, user_id=owner.id, slug="prod", name="Prod")
+    for i in range(3):
+        created = await auth_client.post("/workspaces/dev/catalogs", json={"name": f"c{i}"})
+        assert created.status_code == 201, created.text
+    assert (await auth_client.put("/workspaces/prod/catalogs/c0", json={})).status_code == 201
+
+
+async def test_workspace_catalog_list_counts_attachments_in_one_query(
+    auth_client, owner, db_session, fake_polaris, workspace_catalog_counts
+):
+    """The count per catalog used to be one statement each, so a workspace with
+    N catalogs cost N extra round trips on every listing."""
+    await _seed_shared_catalogs(auth_client, owner, db_session)
+    workspace_catalog_counts.clear()
+
+    listing = await auth_client.get("/workspaces/dev/catalogs")
+
+    assert listing.status_code == 200
+    counts = {c["slug"]: c["attached_workspaces"] for c in listing.json()}
+    assert counts == {"dev": 1, "c0": 2, "c1": 1, "c2": 1}
+    assert len(workspace_catalog_counts) == 1
+
+
+async def test_attachable_catalog_list_counts_attachments_in_one_query(
+    auth_client, owner, db_session, fake_polaris, workspace_catalog_counts
+):
+    await _seed_shared_catalogs(auth_client, owner, db_session)
+    workspace_catalog_counts.clear()
+
+    listing = await auth_client.get("/catalogs")
+
+    assert listing.status_code == 200
+    counts = {c["slug"]: c["attached_workspaces"] for c in listing.json()}
+    # The seeded catalogs of "dev" and "prod" are listed too.
+    assert counts == {"dev": 1, "prod": 1, "c0": 2, "c1": 1, "c2": 1}
+    assert len(workspace_catalog_counts) == 1
+
+
+async def test_unattached_catalog_counts_zero_attachments(
+    auth_client, owner, db_session, fake_polaris
+):
+    """A catalog with no attachment has no row to group, so the count must default to 0."""
+    await seed_workspace(db_session, user_id=owner.id, slug="dev", name="Dev")
+    created = await auth_client.post("/workspaces/dev/catalogs", json={"name": "solo"})
+    assert (await auth_client.delete("/workspaces/dev/catalogs/solo")).status_code == 204
+
+    listing = await auth_client.get("/catalogs")
+
+    counts = {c["slug"]: c["attached_workspaces"] for c in listing.json()}
+    assert counts == {"dev": 1, "solo": 0}
+    assert created.status_code == 201

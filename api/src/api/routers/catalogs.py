@@ -364,6 +364,20 @@ async def _binding_count(db: AsyncSession, catalog_id: uuid.UUID) -> int:
     )
 
 
+async def _binding_counts(db: AsyncSession, catalog_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """:func:`_binding_count` for a listing: one grouped query rather than one per
+    catalog. A catalog with no attachment has no row to group, so it counts 0."""
+    if not catalog_ids:
+        return {}
+    rows = await db.execute(
+        select(WorkspaceCatalog.catalog_id, func.count())
+        .where(WorkspaceCatalog.catalog_id.in_(catalog_ids))
+        .group_by(WorkspaceCatalog.catalog_id)
+    )
+    counts = {catalog_id: count for catalog_id, count in rows}
+    return {catalog_id: counts.get(catalog_id, 0) for catalog_id in catalog_ids}
+
+
 def _capabilities_out(kind: str) -> CatalogCapabilitiesOut | None:
     """This kind's capabilities, or None for a kind this build does not know."""
     try:
@@ -444,7 +458,8 @@ async def list_all_catalogs(
     picker."""
     admin = await has_permission(db, user, Permission.CATALOGS_ADMIN)
     catalogs = await catalog_service.list_attachable(db, created_by=None if admin else user.id)
-    return [_catalog_out(c, attached_workspaces=await _binding_count(db, c.id)) for c in catalogs]
+    counts = await _binding_counts(db, [c.id for c in catalogs])
+    return [_catalog_out(c, attached_workspaces=counts[c.id]) for c in catalogs]
 
 
 @router.get("/workspaces/{workspace}/catalogs", response_model=list[CatalogOut])
@@ -476,11 +491,12 @@ async def list_workspace_catalogs(
     )
     defaults = {link.catalog_id for link in links if link.is_default}
     modes = {link.catalog_id: link.access_mode for link in links}
+    counts = await _binding_counts(db, [c.id for c in catalogs])
     return [
         _catalog_out(
             c,
             is_default=c.id in defaults,
-            attached_workspaces=await _binding_count(db, c.id),
+            attached_workspaces=counts[c.id],
             access_mode=modes.get(c.id, "open"),
         )
         for c in catalogs

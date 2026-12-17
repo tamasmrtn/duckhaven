@@ -21,8 +21,6 @@ duckhaven_image_tag = "REPLACE_ME"
 # `az postgres flexible-server stop` pauses compute for up to 7 days if the data needs
 # keeping.
 
-elastic_compute_enabled = true
-
 # The Terraform runner's egress address (`curl -s https://api.ipify.org`).
 management_plane_allowed_ips = []
 

@@ -6,8 +6,8 @@
 # move and query real data, so that is the deployment, not a tier of it. The savings
 # here come from SKUs and replica counts, which is where the money actually is.
 #
-# Elastic compute is off, and with it the NAT gateway -- both bill hourly whether or not
-# anything runs. Turn them on together for a session that exercises agents.
+# The NAT gateway stays: agents dial the API through it. It bills hourly whether or not
+# anything runs; the agents themselves stop when idle.
 
 variable "environment" {
   description = "Environment name; part of every resource name and the state key."
@@ -79,12 +79,6 @@ module "duckhaven" {
   polaris_max_replicas = 1
   polaris_cpu          = 0.5
   polaris_memory       = "1Gi"
-
-  # Off together: a VNet-injected agent has no route to the API's public ingress
-  # without the gateway, so elastic compute cannot work, and the module rejects the
-  # combination rather than letting agents fail to register.
-  nat_gateway_enabled     = false
-  elastic_compute_enabled = false
 
   # Retention is already at the 30-day floor; the cap is what actually bounds the bill,
   # since Log Analytics charges per GB ingested with no ceiling by default.

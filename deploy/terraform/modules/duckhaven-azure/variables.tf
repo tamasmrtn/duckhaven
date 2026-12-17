@@ -399,27 +399,6 @@ variable "api_memory" {
   default     = "2Gi"
 }
 
-# ── Elastic compute ───────────────────────────────────────────────────────────
-
-variable "elastic_compute_enabled" {
-  description = <<-EOT
-    Whether the control plane may provision agents on demand as container instances.
-    Agents are injected into the delegated agent subnet with private addresses only.
-
-    Requires nat_gateway_enabled: an agent dials the control plane at its public
-    ingress, and with Azure's default outbound access retired a subnet-injected group
-    has no route there without a NAT gateway. It would provision, fail to register, and
-    be reaped at the provisioning deadline.
-  EOT
-  type        = bool
-  default     = false
-
-  validation {
-    condition     = !var.elastic_compute_enabled || var.nat_gateway_enabled
-    error_message = "elastic_compute_enabled requires nat_gateway_enabled: agents cannot reach the control plane without an outbound route."
-  }
-}
-
 # ── Polaris ───────────────────────────────────────────────────────────────────
 
 variable "polaris_enabled" {
@@ -439,8 +418,8 @@ variable "polaris_enabled" {
 variable "polaris_external_base_url" {
   description = <<-EOT
     Base URL of an existing Polaris, used when polaris_enabled is false. Must be
-    reachable from the Container Apps environment and, when elastic compute is on, from
-    the agent subnet -- both leave through this deployment's NAT gateway, so one
+    reachable from the Container Apps environment and from the agent subnet -- both
+    leave through this deployment's NAT gateway, so one
     firewall rule for that address covers them.
 
     The credential DuckHaven authenticates with is still generated here and kept in Key
@@ -517,23 +496,6 @@ variable "polaris_memory" {
   description = "Memory per replica, as a Container Apps quantity. Must equal 2 GiB per vCPU."
   type        = string
   default     = "2Gi"
-}
-
-# ── Cost controls ─────────────────────────────────────────────────────────────
-
-variable "nat_gateway_enabled" {
-  description = <<-EOT
-    Whether to provision the NAT gateway that gives the agent and Container Apps
-    subnets outbound internet access. It bills hourly whether or not traffic flows,
-    plus its public IP.
-
-    Disabling it saves that standing cost but breaks elastic compute: Azure has retired
-    default outbound access, so a VNet-injected agent would have no route to the API's
-    public ingress and could never dial home. Private endpoints and intra-VNet traffic
-    still work. Leave it off while testing everything except elastic agents.
-  EOT
-  type        = bool
-  default     = true
 }
 
 # ── Observability ─────────────────────────────────────────────────────────────

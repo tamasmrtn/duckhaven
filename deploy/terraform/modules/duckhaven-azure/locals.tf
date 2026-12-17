@@ -146,26 +146,20 @@ locals {
   # exposed, and both the control plane and the agents reach it through this
   # deployment's NAT gateway, so one firewall rule on their side covers everything here.
   #
-  # For a Polaris deployed by this stack, internal ingress is the default and the better
-  # posture: the name resolves only inside the environment and there is no public
-  # listener at all.
+  # For a Polaris deployed by this stack, internal ingress would be the better posture:
+  # the name would resolve only inside the environment, with no public listener at all.
+  # Agents rule it out. An agent runs in its own subnet, outside the environment, and
+  # only replicas *inside* an environment resolve an internal-ingress app -- measured
+  # from the agent subnet, Polaris' internal name resolved to the environment's public
+  # address and returned 404. A private endpoint cannot fix it either: Azure rejects one
+  # unless the environment's public access is disabled, which would take the API offline
+  # with it. So Polaris takes external ingress locked to this deployment's single egress
+  # address (see polaris.tf).
   #
-  # Elastic compute forces the alternative. An agent runs in its own subnet, outside the
-  # environment, and only replicas *inside* an environment resolve an internal-ingress
-  # app -- measured from the agent subnet, Polaris' internal name resolved to the
-  # environment's public address and returned 404. A private endpoint cannot fix it
-  # either: Azure rejects one unless the environment's public access is disabled, which
-  # would take the API offline with it. So when agents exist, Polaris takes external
-  # ingress locked to this deployment's single egress address (see polaris.tf).
-  #
-  # The platform issues a certificate covering either name, so callers verify TLS
-  # normally.
+  # The platform issues a certificate for the name, so callers verify TLS normally.
   polaris_url = (!var.polaris_enabled
     ? var.polaris_external_base_url
-    : (var.elastic_compute_enabled
-      ? "https://${local.polaris_app_name}.${azurerm_container_app_environment.main.default_domain}"
-      : "https://${local.polaris_app_name}.internal.${azurerm_container_app_environment.main.default_domain}"
-    )
+    : "https://${local.polaris_app_name}.${azurerm_container_app_environment.main.default_domain}"
   )
 
   # sslmode=require rather than the driver default of prefer: Azure enforces TLS, and

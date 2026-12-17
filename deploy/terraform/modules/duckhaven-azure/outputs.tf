@@ -84,11 +84,8 @@ output "agent_identity_id" {
 }
 
 output "nat_gateway_public_ip" {
-  description = <<-EOT
-    Egress IP for the Container Apps and agent subnets; null when the NAT gateway is
-    disabled, in which case elastic agents have no outbound route.
-  EOT
-  value       = var.nat_gateway_enabled ? azurerm_public_ip.natgw[0].ip_address : null
+  description = "Egress IP for the Container Apps and agent subnets."
+  value       = azurerm_public_ip.natgw.ip_address
 }
 
 output "api_url" {
@@ -113,8 +110,8 @@ output "container_app_environment_default_domain" {
 output "polaris_url" {
   description = <<-EOT
     Polaris catalog REST endpoint (POLARIS_BASE_URL and ELASTIC_AGENT_POLARIS_BASE_URL).
-    Internal to the Container Apps environment unless elastic compute is enabled, in
-    which case it is a public listener restricted to this deployment's egress address.
+    A public listener restricted to this deployment's egress address, or the external
+    catalog's URL when Polaris is not deployed here.
   EOT
   value       = local.polaris_url
 }

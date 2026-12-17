@@ -31,22 +31,12 @@ roughly $7/month each.
 The registry SKU costs nothing in security either way: every image pull is
 authenticated by a managed identity holding `AcrPull`, on Basic exactly as on Premium.
 
-## Elastic compute is off
+## The NAT gateway stays
 
-So is the NAT gateway, and they belong together: Azure has retired default outbound
-access, so a VNet-injected agent has no route to the API's public ingress without the
-gateway. It would provision, fail to register, and be reaped at the provisioning
-deadline. The module rejects that combination rather than letting it happen.
-
-Both bill hourly whether or not traffic flows, which is why they are off by default.
-Turn them on together for a session that exercises agents:
-
-```sh
-terraform apply ... -var nat_gateway_enabled=true -var elastic_compute_enabled=true
-```
-
-…after adding those two as variables here, or by editing `main.tf`. This root sets them
-directly, so the quickstart asks no questions about NAT gateways.
+Every query runs on an agent the API starts on demand, and Azure has retired default
+outbound access, so a VNet-injected agent has no route to the API's public ingress
+without the gateway. It bills hourly, roughly $36/month with its public IP, whether or
+not traffic flows. Agents themselves bill only while they run and stop when idle.
 
 ## Destroying is the real saving
 

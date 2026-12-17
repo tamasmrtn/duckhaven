@@ -34,7 +34,7 @@ async def plain(db_session):
 
 @pytest_asyncio.fixture
 async def agent(db_session):
-    a = Agent(name="fleet-1", status="healthy")
+    a = Agent(provider="null", lifecycle="running", name="fleet-1", status="healthy")
     db_session.add(a)
     await db_session.commit()
     await db_session.refresh(a)
@@ -216,7 +216,7 @@ async def test_deleting_a_grant_from_another_agent_404s(
 ):
     """The grant id is scoped to the agent in the path, so a cross-agent id cannot
     be used to revoke something the caller does not administer."""
-    other = Agent(name="other", status="healthy")
+    other = Agent(provider="null", lifecycle="running", name="other", status="healthy")
     db_session.add(other)
     await db_session.commit()
     await db_session.refresh(other)
@@ -250,7 +250,13 @@ async def test_a_deleted_agent_grants_nothing(
 async def test_tier3_grantee_can_administer_only_their_agent(
     admin_client: AsyncClient, plain_client: AsyncClient, agent: Agent, plain: User, db_session
 ):
-    other = Agent(name="not-theirs", status="healthy", access_mode="restricted")
+    other = Agent(
+        provider="null",
+        lifecycle="running",
+        name="not-theirs",
+        status="healthy",
+        access_mode="restricted",
+    )
     db_session.add(other)
     await db_session.commit()
     await db_session.refresh(other)
@@ -268,7 +274,6 @@ async def test_tier3_grantee_can_administer_only_their_agent(
     # ...and nothing on an agent they hold no tier on.
     assert (await plain_client.get(f"/admin/agents/{other.id}/access")).status_code == 404
     # Tier 3 is per-agent, never a fleet-level permission.
-    assert (await plain_client.post("/admin/agents/bootstrap")).status_code == 403
     assert (
         await plain_client.post("/admin/agents/elastic", json={"cpu": 2, "memory_gb": 4})
     ).status_code == 403

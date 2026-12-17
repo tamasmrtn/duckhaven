@@ -128,15 +128,11 @@ def _assert_owner(session: SqlSession, user: User) -> None:
 def _is_restartable_elastic(agent: Agent) -> bool:
     """Whether sending work to this agent should start it rather than fail.
 
-    Only an elastic agent the reaper (or a failed provision) already took down:
-    a static agent has nothing to start, and one still ``running`` that merely
-    lost its socket is a connectivity problem, not a cold pool.
+    Only an agent the reaper (or a failed provision) already took down: one still
+    ``running`` that merely lost its socket is a connectivity problem, not a cold
+    pool.
     """
-    return (
-        settings.elastic_compute_enabled
-        and agent.provider is not None
-        and agent.lifecycle in ("terminated", "failed")
-    )
+    return agent.lifecycle in ("terminated", "failed")
 
 
 async def _start_compute(

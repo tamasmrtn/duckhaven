@@ -170,6 +170,8 @@ async def test_a_described_pivot_needs_reader(authed_client, db_session, workspa
         )
     )
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="describe-agent",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"]},
@@ -210,7 +212,6 @@ async def test_with_no_agent_a_describe_starts_compute_and_gives_up_cleanly(
     async def ensure_agent(db, pool_key):
         started.append(pool_key)
 
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     monkeypatch.setattr(compute_service, "ensure_agent", ensure_agent)
     with pytest.raises(query_service.ComputeStarting):
         await query_service.run_internal_query(
@@ -248,7 +249,6 @@ async def test_a_stopped_workspace_default_is_restarted_for_a_describe(
     async def ensure_agent(db, pool_key):
         pooled.append(pool_key)
 
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     monkeypatch.setattr(compute_service, "restart_elastic_agent", restart_elastic_agent)
     monkeypatch.setattr(compute_service, "ensure_agent", ensure_agent)
     with pytest.raises(query_service.ComputeStarting):
@@ -271,7 +271,7 @@ async def test_a_stopped_workspace_default_is_restarted_for_a_describe(
 async def test_an_offline_workspace_default_is_reported_by_name(db_session, workspace, user):
     from api.models.agent import Agent
 
-    offline = Agent(name="ops-owned", status="unavailable")
+    offline = Agent(provider="null", lifecycle="running", name="ops-owned", status="unavailable")
     db_session.add(offline)
     await db_session.flush()
     workspace.default_agent_id = offline.id
@@ -294,7 +294,6 @@ async def test_an_offline_workspace_default_is_reported_by_name(db_session, work
 async def test_a_describe_is_refused_when_too_many_runs_already_wait(
     db_session, workspace, user, monkeypatch
 ):
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     monkeypatch.setattr(settings, "compute_queue_max_per_workspace", 1)
     db_session.add(
         Query(
@@ -320,18 +319,6 @@ async def test_a_describe_is_refused_when_too_many_runs_already_wait(
     # Nothing was parked for it, and no compute was started.
     rows = (await db_session.execute(select(Query))).scalars().all()
     assert [q.sql for q in rows] == ["SELECT 1"]
-
-
-async def test_without_elastic_compute_no_agent_is_unavailable(db_session, workspace, user):
-    with pytest.raises(query_service.AgentUnavailable):
-        await query_service.run_internal_query(
-            db_session,
-            workspace=workspace,
-            user_id=user.id,
-            sql="DESCRIBE SELECT 1",
-            origin="describe",
-            wait_s=0.1,
-        )
 
 
 def test_describes_stay_out_of_history():

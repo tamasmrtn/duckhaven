@@ -36,8 +36,8 @@ from dataclasses import dataclass, field
 class ProvisionRequest:
     """Everything a backend needs to start one agent container.
 
-    The agent enrolls with exactly these two env vars (see add-agent docs), so a
-    backend just starts ``image`` with ``CONTROL_PLANE_URL`` + ``BOOTSTRAP_TOKEN``.
+    The agent enrolls with exactly these two env vars, so a backend just starts
+    ``image`` with ``CONTROL_PLANE_URL`` + ``BOOTSTRAP_TOKEN``.
     ``instance_id`` is chosen by the caller (deterministic from the agent id) so a
     crash between "create" and "record" is reconcilable, never a silent leak.
     """
@@ -78,8 +78,8 @@ class NullBackend:
         self._instances.discard(instance_id)
 
     async def address(self, instance_id: str) -> str | None:
-        """No network to report: a null instance is reached over the socket it dialed
-        in on, the same as a static agent."""
+        """No network to report: a null instance has no address the backend knows.
+        It is reached at whatever ``result_host`` the agent advertises itself."""
         return None
 
     async def status(self, instance_id: str) -> str:

@@ -372,8 +372,8 @@ async def _catalog_fields(
 
 async def _dispatched(db: AsyncSession, agent_id: uuid.UUID, queries: list[Query]) -> None:
     """Bookkeeping once ``queries`` are on their way to ``agent_id``."""
-    # Mark the (possibly elastic) agent as having done work now, so the idle
-    # reaper doesn't scale it in under an active workload. No-op for static agents.
+    # Mark the agent as having done work now, so the idle reaper doesn't scale it
+    # in under an active workload.
     from api.services.compute.service import record_activity
 
     await record_activity(db, agent_id)
@@ -941,10 +941,10 @@ async def resolve_result_source(db: AsyncSession, query: Query) -> ResultSource:
         query = source
     agent = (await db.execute(select(Agent).where(Agent.id == query.agent_id))).scalar_one_or_none()
 
-    if agent is not None and agent.provider is not None:
+    if agent is not None:
         from api.services.compute.service import ensure_result_host, record_activity
 
-        # An elastic agent's address is assigned after its instance is created, so it
+        # An agent's address is assigned after its instance is created, so it
         # can be unknown at registration time. Resolve it on first use, when the cloud
         # is certain to be able to answer.
         if agent.result_host is None:
@@ -1376,10 +1376,10 @@ async def resolve_compute(
     """Decide where work that named no agent runs. Read-only: nothing is started.
 
     With no workspace default this is the old behaviour exactly: auto-pick a
-    connected agent the caller may use, else scale out the elastic pool when that is
+    connected agent the caller may use, else scale out the pool when that is
     allowed. With a default it is strict, as both Databricks (a Genie space's
     warehouse) and Snowflake (an agent tool's warehouse) are: run on the default,
-    start it if it is a stopped elastic agent, join the start already in flight, and
+    start it if it is stopped, join the start already in flight, and
     otherwise say why not. It never picks another agent and never adds one to the
     pool, because the owner chose this compute.
 
@@ -1391,8 +1391,6 @@ async def resolve_compute(
     no principal to embed a grant for. ``catalogs``, the workspace's, saves looking
     them up again for a caller that already has them.
     """
-    from api.config import settings
-
     default = (
         await db.get(Agent, workspace.default_agent_id)
         if honor_default and workspace.default_agent_id is not None
@@ -1404,7 +1402,7 @@ async def resolve_compute(
         )
         if agent is not None:
             return ComputeDecision(Placement.USE, agent)
-        if settings.elastic_compute_enabled and allow_scale_out and allow_start:
+        if allow_scale_out and allow_start:
             return ComputeDecision(Placement.SCALE_OUT)
         return ComputeDecision(Placement.UNAVAILABLE, reason="no_compute")
 
@@ -1421,10 +1419,6 @@ async def resolve_compute(
         except runtime_service.AgentNotDispatchable as exc:
             return unavailable("incompatible", exc)
         return ComputeDecision(Placement.USE, default, via_default=True)
-    if default.provider is None:
-        return unavailable("disconnected")
-    if not settings.elastic_compute_enabled:
-        return unavailable("elastic_disabled")
     if default.lifecycle == "provisioning":
         if not allow_start:
             return unavailable("starting")
@@ -1447,7 +1441,6 @@ _DEFAULT_UNAVAILABLE_TEXT = {
     "starting": "is still starting; retry shortly",
     "stopping": "is shutting down; retry shortly",
     "disconnected": "is not connected",
-    "elastic_disabled": "is not connected, and elastic compute is off so it cannot be started",
     "runtime_retired": "runs a retired runtime and can no longer be started",
     "start_failed": "could not be started",
 }
@@ -1475,11 +1468,9 @@ def compute_unavailable_error(decision: ComputeDecision) -> HTTPException:
 
     A default that cannot run the workspace (``incompatible``, ``runtime_retired``)
     is 422, because retrying cannot help; every other default failure is a 503 the
-    caller can retry. With no default the old codes are kept: ``agent_required`` when
-    elastic compute is off, ``no_compute_available`` when it is on but this request
-    may not add an agent.
+    caller can retry. With no default it is ``no_compute_available``: nothing is
+    running and this request may not add an agent.
     """
-    from api.config import settings
     from api.metrics import record_compute_unavailable
 
     record_compute_unavailable(decision.reason)
@@ -1501,15 +1492,10 @@ def compute_unavailable_error(decision: ComputeDecision) -> HTTPException:
             },
             headers=None if permanent else {"Retry-After": "5"},
         )
-    if settings.elastic_compute_enabled:
-        return HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"error": "no_compute_available", "detail": _NO_COMPUTE_TEXT},
-            headers={"Retry-After": "5"},
-        )
     return HTTPException(
-        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        detail={"error": "agent_required", "detail": "agent_id is required"},
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail={"error": "no_compute_available", "detail": _NO_COMPUTE_TEXT},
+        headers={"Retry-After": "5"},
     )
 
 
@@ -1661,8 +1647,8 @@ async def run_internal_query(
 ) -> Query:
     """Run platform SQL on the caller's behalf and wait up to ``wait_s`` for it.
 
-    Like :func:`run_sync_query`, but when no agent is given or connected and
-    elastic compute is on, it starts compute the way a pool run does: the run is
+    Like :func:`run_sync_query`, but when no agent is given or connected it
+    starts compute the way a pool run does: the run is
     parked with no agent and the provisioned agent picks it up when it registers
     (``compute.service.bind_queued_work`` binds ``origin`` alongside pool runs).
     If the wait runs out while the run is still parked it is cancelled and

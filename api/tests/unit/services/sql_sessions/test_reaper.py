@@ -41,7 +41,9 @@ async def _seed(session_factory) -> dict[str, SqlSession]:
         db.add(u)
         await db.flush()
         ws, _ = await seed_workspace(db, user_id=u.id)
-        agent = Agent(name="a", status="healthy", capabilities={})
+        agent = Agent(
+            provider="null", lifecycle="running", name="a", status="healthy", capabilities={}
+        )
         db.add(agent)
         await db.flush()
 
@@ -108,7 +110,9 @@ async def test_reaps_stuck_opening_but_keeps_recent_opening(session_factory, _sp
         db.add(u)
         await db.flush()
         ws, _ = await seed_workspace(db, user_id=u.id)
-        agent = Agent(name="ao", status="healthy", capabilities={})
+        agent = Agent(
+            provider="null", lifecycle="running", name="ao", status="healthy", capabilities={}
+        )
         db.add(agent)
         await db.flush()
         now = datetime.now(tz=UTC)
@@ -194,6 +198,8 @@ async def _seed_statement(
         ws, _ = await seed_workspace(db, user_id=u.id)
         feature_list = features if features is not None else ["statement_ack"]
         agent = Agent(
+            provider="null",
+            lifecycle="running",
             name=f"a-{uuid.uuid4().hex[:6]}",
             status="healthy",
             capabilities={"protocol_features": feature_list},
@@ -332,7 +338,9 @@ async def test_expiring_a_session_resolves_its_in_flight_statements(session_fact
         db.add(u)
         await db.flush()
         ws, _ = await seed_workspace(db, user_id=u.id)
-        agent = Agent(name="orph-a", status="healthy", capabilities={})
+        agent = Agent(
+            provider="null", lifecycle="running", name="orph-a", status="healthy", capabilities={}
+        )
         db.add(agent)
         await db.flush()
         sess = SqlSession(
@@ -380,7 +388,9 @@ async def test_opening_deadline_is_measured_from_opening_at(session_factory, _sp
         db.add(u)
         await db.flush()
         ws, _ = await seed_workspace(db, user_id=u.id)
-        agent = Agent(name="ac", status="healthy", capabilities={})
+        agent = Agent(
+            provider="null", lifecycle="running", name="ac", status="healthy", capabilities={}
+        )
         db.add(agent)
         await db.flush()
         now = datetime.now(tz=UTC)

@@ -53,6 +53,8 @@ async def workspace(db_session, user: User):
 @pytest_asyncio.fixture
 async def agent(db_session):
     a = Agent(
+        provider="null",
+        lifecycle="running",
         name="sess-agent",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"]},
@@ -1162,14 +1164,21 @@ async def test_open_session_on_a_restricted_agent_is_hidden(
 async def test_open_session_auto_pick_skips_unusable_agents(
     authed_client: AsyncClient, workspace, connected_agent: Agent, db_session, enabled
 ):
-    """No `agent_id` must not become a way around a denial on the only agent."""
+    """No `agent_id` must not become a way around a denial on the only agent: the
+    pool starts compute of its own instead."""
+    from sqlalchemy import select
+
     connected_agent.access_mode = "restricted"
     db_session.add(connected_agent)
     await db_session.commit()
 
     resp = await authed_client.post(f"/workspaces/{workspace.slug}/sql/sessions", json={})
     assert resp.status_code == 503
-    assert resp.json()["message"] == "No connected agent available"
+    assert resp.json()["message"] == "Compute is starting; retry shortly."
+    bound = await db_session.execute(
+        select(SqlSession).where(SqlSession.agent_id == connected_agent.id)
+    )
+    assert bound.scalars().all() == []
 
 
 async def test_open_session_auto_pick_finds_a_granted_agent(
@@ -1193,7 +1202,6 @@ async def test_open_session_auto_pick_finds_a_granted_agent(
 def elastic_enabled(monkeypatch):
     from api.services.compute.backends import get_backend
 
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     monkeypatch.setattr(settings, "elastic_provider", "null")
     monkeypatch.setattr(settings, "elastic_max_agents_per_pool", 1)
     backend = get_backend("null")
@@ -1359,16 +1367,6 @@ async def test_open_with_a_terminated_agent_needs_only_use_tier(
     assert resp.status_code == 404
 
 
-async def test_open_with_an_offline_static_agent_still_503s(
-    authed_client, workspace, agent, enabled, elastic_enabled
-):
-    """A static agent has nothing to start; the restart branch must stay narrow."""
-    resp = await authed_client.post(
-        f"/workspaces/{workspace.slug}/sql/sessions", json={"agent_id": str(agent.id)}
-    )
-    assert resp.status_code == 503
-
-
 async def test_open_with_a_disconnected_running_elastic_agent_still_503s(
     authed_client, db_session, workspace, terminated_agent, enabled, elastic_enabled
 ):
@@ -1508,13 +1506,6 @@ async def test_statement_on_a_pending_session_is_409(
     )
     assert resp.status_code == 409
     assert "pending" in resp.json()["message"]
-
-
-async def test_no_agent_with_elastic_disabled_still_503s(authed_client, workspace, enabled):
-    """Unchanged for a deployment that does not run elastic compute at all."""
-    resp = await authed_client.post(f"/workspaces/{workspace.slug}/sql/sessions", json={})
-    assert resp.status_code == 503
-    assert resp.json()["message"] == "No connected agent available"
 
 
 async def test_statement_wait_returns_200_when_it_finishes_in_time(

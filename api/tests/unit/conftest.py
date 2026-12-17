@@ -83,6 +83,9 @@ settings.cookie_secure = False
 # The result cache is on by default in production. Off here so tests that run the
 # same SQL twice keep exercising dispatch; the cache's own tests turn it on.
 settings.result_cache_enabled = False
+# Provisioning goes to the no-op backend: production defaults to `docker`, which
+# would try to reach a daemon. Tests of a real backend select it themselves.
+settings.elastic_provider = "null"
 
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
 

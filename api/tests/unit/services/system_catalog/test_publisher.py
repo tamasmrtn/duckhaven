@@ -104,7 +104,7 @@ async def test_history_reads_only_what_is_inside_the_retention_window(db_session
 async def test_grants_list_every_kind_of_access(db_session):
     ana, robot = await _people(db_session)
     workspace, catalog = await seed_workspace(db_session, user_id=ana.id, slug="sales")
-    agent = Agent(name="agent-a", access_mode="scoped")
+    agent = Agent(provider="null", lifecycle="running", name="agent-a", access_mode="scoped")
     db_session.add(agent)
     await db_session.flush()
     workspace.default_agent_id = agent.id

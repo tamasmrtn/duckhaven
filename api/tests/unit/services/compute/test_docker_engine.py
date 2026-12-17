@@ -1,4 +1,4 @@
-"""The container spec built for an elastic agent on a Docker host.
+"""The container spec built for an agent on a Docker host.
 
 Pure construction — no daemon involved. Two properties are worth asserting here.
 
@@ -6,12 +6,11 @@ The first is isolation: an agent joins one user-defined network and publishes no
 ports, which on the bundled stack (`duckhaven_internal`, `internal: true`) is what
 keeps its result server reachable from the control plane and from nowhere else.
 
-The second is that an agent *provisioned for you* is contained exactly as tightly as
-one you start by hand. The static agent in deploy/docker-compose.yml runs read-only
-with no-new-privileges, all capabilities dropped and a pids cap, because the API's
-statement policy governs which SQL reaches DuckDB rather than a hard allowlist. If
-the elastic path quietly dropped any of that it would be a downgrade disguised as a
-feature, so each flag is asserted individually rather than as a blob.
+The second is hardening: an agent runs read-only with no-new-privileges, all
+capabilities dropped and a pids cap, because the API's statement policy governs
+which SQL reaches DuckDB rather than a hard allowlist. The backend writes the whole
+container spec, so nothing else adds these back if it drops one; each flag is
+asserted individually rather than as a blob.
 """
 
 import docker.errors
@@ -52,7 +51,7 @@ def test_agent_joins_one_network_and_publishes_no_ports(req):
     assert "ports" not in spec
 
 
-def test_agent_is_hardened_exactly_like_the_static_one(req):
+def test_agent_is_hardened(req):
     spec = DockerEngineBackend()._container_spec(req)
 
     assert spec["read_only"] is True
@@ -126,8 +125,8 @@ def test_size_falls_back_to_configured_defaults(req, monkeypatch):
 
 
 def test_enrollment_contract_is_unchanged(req):
-    """An elastic agent is the same container as a static one; it just gets started
-    for you. The two enrollment variables are the whole contract."""
+    """The two enrollment variables are the whole contract between a provisioned
+    container and the control plane."""
     spec = DockerEngineBackend()._container_spec(req)
     env = spec["environment"]
 
@@ -169,9 +168,8 @@ def test_operator_env_overrides_a_requested_max_timeout_s(req, monkeypatch):
 
 
 def test_tracing_is_forwarded_to_the_agent(req, monkeypatch):
-    """The static agent gets this from compose, and the elastic overlay takes the
-    static agent out -- so without forwarding it, switching to elastic silently
-    loses every agent-side span."""
+    """No compose service carries an agent's environment, so without forwarding it
+    every agent-side span is silently lost."""
     monkeypatch.setattr(settings, "otel_exporter_otlp_endpoint", "http://otel-collector:4318")
 
     spec = DockerEngineBackend()._container_spec(req)
@@ -191,7 +189,7 @@ def test_tracing_is_omitted_when_not_configured(req, monkeypatch):
 
 def test_operator_env_is_forwarded_and_wins(req, monkeypatch):
     """A provisioned agent's environment is written entirely by the backend, so
-    this is the only way to carry over something tuned on a static agent."""
+    this is the only way for an operator to tune it."""
     monkeypatch.setattr(
         settings,
         "elastic_agent_env",
@@ -302,8 +300,8 @@ async def test_provision_creates_and_starts(backend, req):
 
 
 async def test_provision_pulls_a_missing_image_and_retries(backend, req):
-    """A box that has never run a static agent has no local copy, so the first
-    elastic query would otherwise fail on a missing image."""
+    """A fresh host has no local copy of the agent image, so the first query
+    would otherwise fail on a missing image."""
     backend.fake.containers.create_raises = [docker.errors.ImageNotFound("nope")]
 
     await backend.provision(req)

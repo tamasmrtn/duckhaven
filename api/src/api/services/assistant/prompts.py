@@ -210,13 +210,13 @@ rather than a fault."""
 
 NO_DEFAULT_PROMPT = """\
 
-This deployment has elastic compute, but this workspace has no default compute.
+This workspace has no default compute.
 If no compute is running you cannot start any: tell the user that a workspace
 owner can set a default compute in Settings."""
 
 ELASTIC_PROMPT = """\
 
-This deployment has elastic compute: agents start on demand and stop when idle,
+Compute in this deployment is elastic: agents start on demand and stop when idle,
 so a query may wait while one starts. You cannot start compute yourself. If the
 user asks why a query was queued or why an agent went away, that is expected
 behaviour rather than a fault."""
@@ -334,17 +334,14 @@ def _compute_name(name: str) -> str:
     return " ".join(name.replace("'", "").split())[:64]
 
 
-def _compute_block(deps: AssistantDeps) -> str | None:
+def _compute_block(deps: AssistantDeps) -> str:
     compute = deps.default_compute
     if compute is None:
         # The workspace could not be read: say only what the deployment guarantees.
-        return ELASTIC_PROMPT if deps.elastic_enabled else None
+        return ELASTIC_PROMPT
     if compute.name is None:
-        return NO_DEFAULT_PROMPT if deps.elastic_enabled else None
-    text = DEFAULT_COMPUTE_PROMPT.format(name=_compute_name(compute.name))
-    if compute.elastic and deps.elastic_enabled:
-        text += DEFAULT_ELASTIC_SUFFIX
-    return text
+        return NO_DEFAULT_PROMPT
+    return DEFAULT_COMPUTE_PROMPT.format(name=_compute_name(compute.name)) + DEFAULT_ELASTIC_SUFFIX
 
 
 _INJECTORS = (

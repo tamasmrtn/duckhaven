@@ -165,6 +165,8 @@ class _Socket:
 @pytest_asyncio.fixture
 async def agent(db_session):
     a = Agent(
+        provider="null",
+        lifecycle="running",
         name="agent",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"]},

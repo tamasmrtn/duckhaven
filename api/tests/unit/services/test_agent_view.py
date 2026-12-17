@@ -12,6 +12,8 @@ from api.services.agent_view import build_agent_out, build_agent_outs, effective
 def _agent(name: str, **kwargs) -> Agent:
     kwargs.setdefault("status", "unavailable")
     kwargs.setdefault("access_mode", "open")
+    kwargs.setdefault("provider", "null")
+    kwargs.setdefault("lifecycle", "running")
     return Agent(id=uuid.uuid4(), name=name, created_at=datetime(2026, 1, 2, tzinfo=UTC), **kwargs)
 
 

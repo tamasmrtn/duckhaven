@@ -129,7 +129,14 @@ class FakeWS:
 
 async def _done_on_agent_at(db, host: str) -> Query:
     workspace_id = await _workspace(db)
-    agent = Agent(name="a", status="healthy", result_host=host, result_port=8001)
+    agent = Agent(
+        provider="null",
+        lifecycle="running",
+        name="a",
+        status="healthy",
+        result_host=host,
+        result_port=8001,
+    )
     db.add(agent)
     await db.flush()
     query = Query(
@@ -191,6 +198,8 @@ async def test_an_unchanged_scheduled_run_is_answered_from_the_cache(
         ws = await _workspace(db)
         creator = (await db.scalars(select(User))).first()
         agent = Agent(
+            provider="null",
+            lifecycle="running",
             name="a",
             status="healthy",
             capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"], "timezone": "UTC"},

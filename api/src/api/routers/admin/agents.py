@@ -1,9 +1,9 @@
 import secrets
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 
 import sqlalchemy as sa
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,8 +17,6 @@ from api.schemas.agent import (
     AgentMonitoringOut,
     AgentOut,
     AgentQueryOut,
-    BootstrapCreate,
-    BootstrapTokenOut,
     ComputeOptionsOut,
     ElasticAgentCreate,
     MetricsSampleOut,
@@ -43,13 +41,11 @@ from api.services.compute import service as compute_service
 from api.services.permissions import Permission
 from api.services.query_failure import classify_failure
 from api.services.rbac import has_permission
-from api.services.runtimes import RuntimeRetired, image_for
+from api.services.runtimes import RuntimeRetired
 from duckhaven_shared.runtimes import RUNTIMES, Runtime
 from duckhaven_shared.runtimes import get as get_runtime
 
 router = APIRouter(prefix="/agents")
-
-BOOTSTRAP_TTL = timedelta(hours=24)
 
 
 @router.get("", response_model=list[AgentOut])
@@ -96,24 +92,6 @@ async def list_metrics(
     ]
 
 
-def _agent_dial_url(request: Request) -> str:
-    """WebSocket URL the new agent should dial.
-
-    Prefers X-Forwarded-* headers so it Just Works behind a TLS reverse proxy;
-    falls back to the request's own scheme + Host header for direct deployments.
-    """
-    forwarded_proto = request.headers.get("x-forwarded-proto")
-    forwarded_host = request.headers.get("x-forwarded-host")
-    scheme = (forwarded_proto or request.url.scheme).split(",", 1)[0].strip()
-    host = (
-        (forwarded_host or request.headers.get("host") or request.url.netloc)
-        .split(",", 1)[0]
-        .strip()
-    )
-    ws_scheme = "wss" if scheme == "https" else "ws"
-    return f"{ws_scheme}://{host}/agents/connect"
-
-
 def _selectable_runtime(runtime_id: str | None, *, allow_beta: bool = True) -> Runtime:
     """The runtime new compute may be created on, or a 422 naming why not.
 
@@ -146,40 +124,6 @@ def _selectable_runtime(runtime_id: str | None, *, allow_beta: bool = True) -> R
     return runtime
 
 
-@router.post("/bootstrap", response_model=BootstrapTokenOut, status_code=status.HTTP_201_CREATED)
-async def bootstrap(
-    request: Request,
-    body: BootstrapCreate | None = None,
-    admin: User = Depends(require_permission(Permission.AGENTS_MANAGE)),
-    db: AsyncSession = Depends(get_db),
-) -> BootstrapTokenOut:
-    """Mint a short-lived token an agent uses to register itself.
-
-    Returns the token with the WebSocket URL to dial and the agent image to run —
-    the requested runtime's, or the default's — so the response is everything
-    needed to start an agent. Single-use and expiring; it is shown once and cannot
-    be listed again."""
-    runtime = _selectable_runtime(body.runtime_id if body else None)
-    token = f"dh_boot_{secrets.token_urlsafe(16)}"
-    expires_at = datetime.now(tz=UTC) + BOOTSTRAP_TTL
-    cred = Credential(
-        user_id=None,
-        agent_id=None,
-        kind="agent_bootstrap",
-        token=token,
-        expires_at=expires_at,
-    )
-    db.add(cred)
-    await db.commit()
-    return BootstrapTokenOut(
-        token=token,
-        expires_at=expires_at,
-        control_plane_url=_agent_dial_url(request),
-        agent_image=image_for(runtime.id),
-        runtime_id=runtime.id,
-    )
-
-
 @router.get("/compute-options", response_model=ComputeOptionsOut)
 async def compute_options(
     admin: User = Depends(require_permission(Permission.AGENTS_MANAGE)),
@@ -192,7 +136,6 @@ async def compute_options(
     """
     lim = await pricing.limits()
     return ComputeOptionsOut(
-        enabled=settings.elastic_compute_enabled,
         provider=settings.elastic_provider,
         currency=await pricing.currency(),
         cpu_min=lim.cpu_min,
@@ -368,18 +311,13 @@ async def create_elastic_agent(
     admin: User = Depends(require_permission(Permission.AGENTS_MANAGE)),
     db: AsyncSession = Depends(get_db),
 ) -> AgentOut:
-    """Provision an elastic agent at a chosen vCPU/memory size (the "new compute"
-    action), optionally with a per-agent idle-terminate timeout and access mode.
+    """Provision an agent at a chosen vCPU/memory size (the "new compute" action),
+    optionally with a per-agent idle-terminate timeout and access mode.
 
     Stays on the global ``agents:manage`` rather than a per-agent tier: creating an
     agent is a spend decision about the fleet, and there is no agent yet to hold a
     tier on. ``access_mode`` defaults to ``open``.
     """
-    if not settings.elastic_compute_enabled:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"error": "elastic_disabled", "detail": "Elastic compute is not enabled."},
-        )
     lim = await pricing.limits()
     if not lim.allows(body.cpu, body.memory_gb):
         raise HTTPException(
@@ -419,14 +357,14 @@ async def restart_elastic_agent(
     resolved: ResolvedAgent = Depends(require_agent_tier("operate")),
     db: AsyncSession = Depends(get_db),
 ) -> AgentOut:
-    """Re-provision a terminated/failed elastic agent, reusing its row + settings."""
+    """Re-provision a terminated/failed agent, reusing its row + settings."""
     agent = resolved.agent
-    if agent.provider is None or agent.lifecycle not in ("terminated", "failed"):
+    if agent.lifecycle not in ("terminated", "failed"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "error": "not_restartable",
-                "detail": "Only a terminated elastic agent can be restarted.",
+                "detail": "Only a terminated agent can be restarted.",
             },
         )
     try:
@@ -449,14 +387,14 @@ async def terminate_elastic_agent(
     resolved: ResolvedAgent = Depends(require_agent_tier("operate")),
     db: AsyncSession = Depends(get_db),
 ) -> AgentOut:
-    """Scale a running/provisioning elastic agent in now (destroy its instance)."""
+    """Scale a running/provisioning agent in now (destroy its instance)."""
     agent = resolved.agent
-    if agent.provider is None or agent.lifecycle not in ("provisioning", "running"):
+    if agent.lifecycle not in ("provisioning", "running"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "error": "not_terminable",
-                "detail": "Only a running elastic agent can be terminated.",
+                "detail": "Only a running agent can be terminated.",
             },
         )
     await compute_service.terminate_agent(db, agent, reason="manual")
@@ -472,11 +410,8 @@ async def force_disconnect_agent(
 ) -> AgentOut:
     """Drop the agent's WebSocket, forcing it to reconnect.
 
-    The lifecycle action that works on *every* agent: restart and terminate are
-    elastic-only, so without this a static, operator-run agent had no `operate`
-    action at all. The agent dials back in on its own, so this is a nudge for a
-    wedged socket, not a teardown -- nothing is destroyed and no credential is
-    revoked.
+    The agent dials back in on its own, so this is a nudge for a wedged socket, not
+    a teardown -- nothing is destroyed and no credential is revoked.
     """
     agent = resolved.agent
     await disconnect_agent(db, agent.id)
@@ -502,7 +437,8 @@ async def revoke_agent(
     """Revoke an agent's credential and disconnect it.
 
     The agent row survives, marked unavailable: this locks a compromised agent
-    out without losing the history of what it ran. Re-registering needs a fresh
+    out without losing the history of what it ran. Its instance can no longer
+    reconnect; terminating and restarting it provisions a fresh one with a new
     bootstrap token."""
     agent_id = resolved.agent.id
     await db.execute(

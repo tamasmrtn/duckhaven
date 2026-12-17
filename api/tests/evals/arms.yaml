@@ -33,8 +33,7 @@ everything:
     semantic_summary: "  - sales (12 metrics) — Orders and revenue."
     storage_kinds: [s3, adls_gen2]
     catalog_kinds: [iceberg_polaris, ducklake]
-    elastic_enabled: true
-    default_compute: {name: analytics, elastic: true}
+    default_compute: {name: analytics}
     can_write: true
     page:
       page: dashboard

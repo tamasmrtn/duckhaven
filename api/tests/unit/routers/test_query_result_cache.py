@@ -140,6 +140,8 @@ def _set_version(fake_polaris, snapshot: int, *, schema: int = 0, location: str 
 @pytest_asyncio.fixture
 async def agent(db_session):
     a = Agent(
+        provider="null",
+        lifecycle="running",
         name="cache-agent",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"], "timezone": "UTC"},

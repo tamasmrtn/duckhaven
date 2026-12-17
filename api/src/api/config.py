@@ -167,8 +167,8 @@ class Settings(BaseSettings):
     # the first admin is refused outright once any user exists.
     setup_token: str | None = None
     # Agent images, one per runtime (duckhaven_shared.runtimes): the image for
-    # runtime R is `{repository}:{tag}-duckdb{R}`. Used for elastic compute and in
-    # the add-agent compose snippet. An empty tag means this release's own version
+    # runtime R is `{repository}:{tag}-duckdb{R}`, which is what every agent is
+    # provisioned from. An empty tag means this release's own version
     # (`latest` for a dev build), so the API and the agents it starts match.
     agent_image_repository: str = "ghcr.io/tamasmrtn/duckhaven-agent"
     agent_image_tag: str = ""
@@ -181,11 +181,6 @@ class Settings(BaseSettings):
     # existed. Empty means unset. Other runtimes always resolve from the
     # repository and tag above.
     agent_image: str = ""
-    # Single-use token the bundled agent exchanges for a session credential on
-    # first registration. When set, the API seeds it on startup (folds in the
-    # former agent-bootstrap one-shot); unset disables seeding.
-    agent_bootstrap_token: str | None = None
-    agent_bootstrap_ttl_hours: int = 240
 
     # Autonomous maintenance scanner. When enabled, a background loop in the API
     # lifespan periodically scans tables for health metrics. The cadence
@@ -358,25 +353,25 @@ class Settings(BaseSettings):
     # The most queries in one batch. The agent protocol carries at most 20.
     dashboard_batch_max_queries: int = 20
 
-    # ── Elastic compute (scale-to-zero agents) ────────────────────────────────
-    # OFF by default: an operator enables it to let the control plane provision
-    # agents on demand and terminate them when idle. The reaper is a leader-elected
-    # loop like the scheduler/scanner. `elastic_provider` selects the compute
-    # backend; "null" is a no-op backend for tests, "azure_aci" provisions Azure
-    # Container Instances. An elastic agent is terminated when it has been idle
-    # (no work dispatched) for elastic_idle_timeout_s AND has no in-flight queries
-    # or open SQL sessions; it is force-terminated at elastic_max_lifetime_s once
-    # its work drains. A row stuck `provisioning` past elastic_provisioning_deadline_s
-    # (the agent never dialed home) is failed and its instance cleaned up.
-    elastic_compute_enabled: bool = False
-    elastic_provider: str = "null"
-    # The wss:// URL a provisioned agent dials home to. The interactive add-agent
-    # flow derives this from the request headers, but elastic provisioning has no
-    # request, so it must be configured. Unused by the "null" backend.
+    # ── Compute (scale-to-zero agents) ────────────────────────────────────────
+    # Every agent is provisioned on demand by the control plane and terminated when
+    # idle. The reaper is a leader-elected loop like the scheduler/scanner.
+    # `elastic_provider` selects the compute backend: "docker" creates containers on
+    # one host (the bundled compose stacks), "azure_aci" provisions Azure Container
+    # Instances, and "null" is a no-op backend for tests. An agent is terminated
+    # when it has been idle (no work dispatched) for elastic_idle_timeout_s AND has
+    # no in-flight queries or open SQL sessions; it is force-terminated at
+    # elastic_max_lifetime_s once its work drains. A row stuck `provisioning` past
+    # elastic_provisioning_deadline_s (the agent never dialed home) is failed and
+    # its instance cleaned up.
+    elastic_provider: str = "docker"
+    # The wss:// URL a provisioned agent dials home to. Provisioning has no request
+    # to derive it from, so it must be configured. Unused by the "null" backend.
     elastic_control_plane_url: str | None = None
-    # Apache Polaris URL a provisioned agent attaches catalogs against. A remote
-    # (e.g. ACI) agent cannot use the API's in-cluster polaris_base_url, so this is
-    # the externally reachable Polaris endpoint. Falls back to polaris_base_url.
+    # Apache Polaris URL a provisioned agent attaches catalogs against. An agent
+    # outside the API's network (e.g. ACI) cannot use its in-cluster
+    # polaris_base_url, so this is the externally reachable Polaris endpoint.
+    # Falls back to polaris_base_url.
     # The agent authenticates with polaris_client_id / polaris_client_secret.
     elastic_agent_polaris_base_url: str | None = None
     elastic_idle_timeout_s: float = 900.0
@@ -405,8 +400,8 @@ class Settings(BaseSettings):
 
     @property
     def agent_polaris_base_url(self) -> str:
-        """The Polaris address an agent attaches against, which a remote agent
-        cannot take from the control plane's own in-cluster ``polaris_base_url``.
+        """The Polaris address an agent attaches against, which an agent outside the
+        control plane's network cannot take from its in-cluster ``polaris_base_url``.
 
         The one definition for every agent: the control plane vends it in each
         dispatch frame, and the elastic backends put it in the agent's env."""
@@ -425,12 +420,10 @@ class Settings(BaseSettings):
     # enforced separately by the backend (see services/compute/pricing.py).
     elastic_default_cpu: float = 2.0
     elastic_default_memory_gb: float = 4.0
-    # Extra environment for every provisioned agent, as a JSON object. A static
-    # agent's environment is written by whoever runs it; a provisioned one gets
-    # only what the backend sets, so an operator who tuned something on their
-    # static agent -- SANDBOX_DISABLED_FILESYSTEMS is the realistic case -- has no
-    # other way to carry it over. Applied after the backend's own variables, so it
-    # can override them.
+    # Extra environment for every provisioned agent, as a JSON object. An agent gets
+    # only what the backend sets, so this is the one way to tune anything else on
+    # it -- SANDBOX_DISABLED_FILESYSTEMS is the realistic case. Applied after the
+    # backend's own variables, so it can override them.
     elastic_agent_env: dict[str, str] = {}
     # Azure Container Instances backend (used when elastic_provider="azure_aci").
     # The subscription/resource-group DuckHaven provisions agent container groups

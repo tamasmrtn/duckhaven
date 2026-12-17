@@ -496,7 +496,7 @@ async def test_internal_queries_are_excluded_but_session_statements_count(
 
 
 async def test_another_agents_activity_never_leaks_in(db_session, agent, workspace):
-    other = Agent(name="other", status="healthy")
+    other = Agent(provider="null", lifecycle="running", name="other", status="healthy")
     db_session.add(other)
     await db_session.commit()
     await add_query(

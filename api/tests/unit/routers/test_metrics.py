@@ -57,7 +57,7 @@ def _sample(**overrides) -> dict:
 
 
 async def _make_query(db, *, origin: str | None) -> Query:
-    agent = Agent(name="runner", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="runner", status="healthy")
     db.add(agent)
     await db.flush()
     q = Query(
@@ -179,7 +179,7 @@ async def test_a_dashboard_run_counts_as_interactive(db_session):
 
 
 async def test_agent_gauges_from_local_registry(client: AsyncClient, db_session):
-    agent = Agent(name="busy-agent", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="busy-agent", status="healthy")
     db_session.add(agent)
     await db_session.commit()
     registry.register(agent.id, object())  # type: ignore[arg-type]
@@ -198,7 +198,7 @@ async def test_agent_gauges_from_local_registry(client: AsyncClient, db_session)
 async def test_new_agent_measurements_are_exported(client: AsyncClient, db_session):
     """Executing vs idle sessions, the interval memory peak, and cumulative CPU and
     OOM counters — counters so no scrape interval can miss an event."""
-    agent = Agent(name="measured-agent", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="measured-agent", status="healthy")
     db_session.add(agent)
     await db_session.commit()
     registry.register(agent.id, object())  # type: ignore[arg-type]
@@ -227,7 +227,7 @@ async def test_an_older_agent_has_no_series_for_what_it_cannot_measure(
     client: AsyncClient, db_session
 ):
     """Absent, not zero: a zero OOM counter would claim a measurement never taken."""
-    agent = Agent(name="old-agent", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="old-agent", status="healthy")
     db_session.add(agent)
     await db_session.commit()
     registry.register(agent.id, object())  # type: ignore[arg-type]
@@ -245,6 +245,8 @@ async def test_peer_owned_agents_not_reported(client: AsyncClient, db_session):
     """HA: a replica reports only agents it owns (in its local ring buffer), so a
     peer-owned agent never appears here and `sum()` across replicas cannot double."""
     peer_agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="peer-agent",
         status="healthy",
         owner_url="http://other-replica:8000",

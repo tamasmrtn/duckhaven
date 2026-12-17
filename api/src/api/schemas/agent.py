@@ -73,9 +73,10 @@ class AgentOut(BaseModel):
     capabilities: AgentCapabilitiesOut | None
     last_ping_at: datetime | None
     created_at: datetime
-    # Elastic-agent fields; all null for a static, operator-run agent.
-    provider: str | None = None
-    lifecycle: str | None = None
+    # The compute backend that provisions this agent, and where its instance is in
+    # the provisioning -> running -> terminated lifecycle.
+    provider: str
+    lifecycle: str
     requested_cpu: float | None = None
     requested_memory_gb: float | None = None
     # Hourly cost of the provisioned size, computed from the configured rates.
@@ -103,7 +104,6 @@ class ComputeOptionsOut(BaseModel):
     ``cpu * price_vcpu_hour + memory_gb * price_memory_gb_hour``.
     """
 
-    enabled: bool
     provider: str
     # None when the configured provider prices nothing (a container on your own
     # machine); the UI then shows no cost rather than picking a symbol.
@@ -279,22 +279,6 @@ class AgentQueryOut(BaseModel):
     cpu_time_ms: float | None = None
     spill_bytes: int | None = None
     bytes_read: int | None = None
-
-
-class BootstrapTokenOut(BaseModel):
-    token: str
-    expires_at: datetime
-    # WebSocket URL the new agent should dial (derived from the request's
-    # Host / X-Forwarded-Proto so it Just Works behind a TLS terminator).
-    control_plane_url: str
-    # Image the agent compose snippet pins to: the requested runtime's.
-    agent_image: str
-    runtime_id: str
-
-
-class BootstrapCreate(BaseModel):
-    # The runtime the new agent should run; omit for the deployment's default.
-    runtime_id: str | None = None
 
 
 # --- Per-agent access control -------------------------------------------------

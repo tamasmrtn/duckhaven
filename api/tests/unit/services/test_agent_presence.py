@@ -35,7 +35,9 @@ STALE = NOW - timedelta(
 
 
 async def _agent(db, *, last_ping_at=None, events=()) -> Agent:
-    agent = Agent(name="a", status="healthy", last_ping_at=last_ping_at)
+    agent = Agent(
+        provider="null", lifecycle="running", name="a", status="healthy", last_ping_at=last_ping_at
+    )
     db.add(agent)
     await db.commit()
     for event, at in events:

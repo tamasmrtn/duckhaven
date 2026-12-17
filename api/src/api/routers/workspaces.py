@@ -102,7 +102,7 @@ async def _validate_default_agent(
     The tier check comes first so a caller without access learns nothing about the
     agent. What is checked after it depends on what is knowable: a connected agent
     has reported its capabilities, so it is judged against the workspace's catalogs
-    now. A stopped elastic agent has not, so only whether its runtime can still be
+    now. A stopped agent has not, so only whether its runtime can still be
     started is checked; anything else surfaces when it comes back up."""
     agent = await assert_can_set_default_agent(db, user, agent_id)
     if agent is None:
@@ -115,7 +115,7 @@ async def _validate_default_agent(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail={"error": exc.code, "detail": exc.detail},
             ) from None
-    if agent.provider is not None and agent.lifecycle in ("terminated", "failed"):
+    if agent.lifecycle in ("terminated", "failed"):
         try:
             assert_restartable(agent)
         except RuntimeRetired as exc:

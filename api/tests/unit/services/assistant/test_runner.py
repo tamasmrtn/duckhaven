@@ -50,6 +50,7 @@ from api.services.assistant.persistence import render_transcript_with_sql
 from api.services.assistant.prompts import (
     BASE_PROMPT,
     DOCS_INDEX_PROMPT,
+    ELASTIC_PROMPT,
     PRODUCT_PROMPT,
     TODAY_PROMPT,
 )
@@ -181,12 +182,11 @@ def _instruction_capturing_model(captured: list[str]) -> FunctionModel:
 async def test_resolved_workspace_context_reaches_the_model(
     client, db_session, factory, monkeypatch
 ):
-    """The wiring end to end: a deployment setting becomes prompt text.
+    """The wiring end to end: the workspace's compute becomes prompt text.
 
     ``build_instructions`` is unit-tested against hand-built deps; this is the
     other half — that the turn actually resolves the context and hands it over.
     """
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     ws, _catalog, conv = await _seed(db_session, sa_role="reader")
     captured: list[str] = []
 
@@ -195,7 +195,7 @@ async def test_resolved_workspace_context_reaches_the_model(
 
     assert captured
     assert "About DuckHaven, the product you run inside" in captured[0]
-    assert "This deployment has elastic compute" in captured[0]
+    assert "This workspace has no default compute." in captured[0]
 
 
 async def test_the_date_reaches_the_model_in_the_workspace_time_zone(client, db_session, factory):
@@ -236,12 +236,14 @@ async def test_a_turn_survives_every_advisory_lookup_failing(
     # Thinned to the baseline, not broken: no half-rendered feature paragraphs.
     # The docs index survives, because it ships with the code rather than being
     # resolved per turn — losing the gateway does not lose the documentation.
-    # So does the date, which is read from the workspace row, not the gateway.
+    # So does the date, which is read from the workspace row, not the gateway, and
+    # what the deployment guarantees about compute, which needs no lookup at all.
     assert captured[0] == "\n".join(
         [
             BASE_PROMPT,
             PRODUCT_PROMPT,
             DOCS_INDEX_PROMPT.format(index=load_index().prompt_block),
+            ELASTIC_PROMPT,
             TODAY_PROMPT.format(
                 weekday=today_in("UTC").strftime("%A"),
                 date=today_in("UTC").isoformat(),
@@ -364,16 +366,11 @@ async def test_the_sql_guard_refusing_a_statement_is_recorded_as_a_denial(
     assert status == "denied"
 
 
-async def test_the_assistant_adds_no_agent_when_there_is_no_compute(
-    client, db_session, factory, monkeypatch
-):
-    """The original report: with elastic compute on and nothing running, a question
-    to the assistant provisioned a new agent. It now fails as an error and starts
-    nothing."""
-    from api.config import settings
+async def test_the_assistant_adds_no_agent_when_there_is_no_compute(client, db_session, factory):
+    """The original report: with nothing running, a question to the assistant
+    provisioned a new agent. It now fails as an error and starts nothing."""
     from api.models.agent import Agent
 
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     ws, _catalog, conv = await _seed(db_session, sa_role="reader")
 
     assert await _tool_status(db_session, factory, ws, conv, "SELECT 1") == "error"

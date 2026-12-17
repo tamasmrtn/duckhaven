@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 
 from api.config import settings
 from api.models.agent import Agent
@@ -28,23 +29,18 @@ async def admin_client(client: AsyncClient, admin: User):
     return client
 
 
-async def test_bootstrap_creates_token(admin_client: AsyncClient):
+async def test_no_endpoint_mints_a_token_for_an_agent_run_by_hand(
+    admin_client: AsyncClient, db_session
+):
+    """Every agent is provisioned, with a token minted for its own row; nothing hands
+    out one an operator could start an agent of their own with."""
     resp = await admin_client.post("/admin/agents/bootstrap")
-    assert resp.status_code == 201
-    data = resp.json()
-    assert data["token"].startswith("dh_boot_")
-    assert "expires_at" in data
-    assert data["control_plane_url"].endswith("/agents/connect")
-    assert data["agent_image"].startswith("ghcr.io/")
-
-
-async def test_bootstrap_derives_wss_from_forwarded_proto(admin_client: AsyncClient):
-    resp = await admin_client.post(
-        "/admin/agents/bootstrap",
-        headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "duckhaven.example.com"},
+    # The path now matches /agents/{agent_id}, which takes no POST.
+    assert resp.status_code == 405
+    tokens = await db_session.execute(
+        select(Credential).where(Credential.kind == "agent_bootstrap")
     )
-    assert resp.status_code == 201
-    assert resp.json()["control_plane_url"] == "wss://duckhaven.example.com/agents/connect"
+    assert tokens.scalars().all() == []
 
 
 async def test_list_agents_empty(admin_client: AsyncClient):
@@ -60,7 +56,7 @@ async def test_list_metrics_empty(admin_client: AsyncClient):
 
 
 async def test_list_metrics_returns_samples_with_name(admin_client: AsyncClient, db_session):
-    agent = Agent(name="busy-agent", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="busy-agent", status="healthy")
     db_session.add(agent)
     await db_session.commit()
     await db_session.refresh(agent)
@@ -103,7 +99,7 @@ async def test_revoke_nonexistent_agent(admin_client: AsyncClient):
 
 
 async def test_revoke_agent_marks_unavailable(admin_client: AsyncClient, db_session, admin: User):
-    agent = Agent(name="test-agent", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="test-agent", status="healthy")
     db_session.add(agent)
     await db_session.flush()
     cred = Credential(
@@ -131,7 +127,6 @@ def elastic_enabled(monkeypatch):
     from api.config import settings
     from api.services.compute.backends import get_backend
 
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     monkeypatch.setattr(settings, "elastic_provider", "null")
     backend = get_backend("null")
     backend._instances.clear()
@@ -148,12 +143,6 @@ async def test_compute_options_returns_ranges_and_rates(admin_client: AsyncClien
     assert body["price_vcpu_hour"] == 0.0486
     assert body["price_memory_gb_hour"] == 0.0054
     assert body["default_idle_minutes"] == 15  # 900s default
-
-
-async def test_create_elastic_agent_disabled_returns_409(admin_client: AsyncClient):
-    resp = await admin_client.post("/admin/agents/elastic", json={"cpu": 1, "memory_gb": 4})
-    assert resp.status_code == 409
-    assert resp.json()["error"] == "elastic_disabled"
 
 
 async def test_create_elastic_agent_out_of_range_returns_422(
@@ -430,7 +419,7 @@ async def test_create_elastic_agent_accepts_a_sane_idle_timeout(
 
 
 async def test_get_agent_returns_one_agent(admin_client: AsyncClient, db_session):
-    agent = Agent(name="detail-agent", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="detail-agent", status="healthy")
     db_session.add(agent)
     await db_session.commit()
     await db_session.refresh(agent)
@@ -453,7 +442,7 @@ async def test_literal_paths_are_not_shadowed_by_the_id_route(admin_client: Asyn
 
 
 async def _mon_agent(db_session, name: str) -> Agent:
-    agent = Agent(name=name, status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name=name, status="healthy")
     db_session.add(agent)
     await db_session.commit()
     await db_session.refresh(agent)
@@ -539,7 +528,13 @@ async def test_detail_and_monitoring_hidden_on_a_restricted_agent(client: AsyncC
     member = User(
         email="member@agents.local", password_hash=hash_password("pw"), name="M", role="user"
     )
-    agent = Agent(name="guarded", status="healthy", access_mode="restricted")
+    agent = Agent(
+        provider="null",
+        lifecycle="running",
+        name="guarded",
+        status="healthy",
+        access_mode="restricted",
+    )
     db_session.add_all([member, agent])
     await db_session.commit()
     await db_session.refresh(agent)
@@ -563,7 +558,7 @@ async def test_detail_and_monitoring_open_to_any_caller_on_an_open_agent(
     member = User(
         email="member2@agents.local", password_hash=hash_password("pw"), name="M2", role="user"
     )
-    agent = Agent(name="shared", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="shared", status="healthy")
     db_session.add_all([member, agent])
     await db_session.commit()
     await db_session.refresh(agent)
@@ -662,7 +657,6 @@ async def test_fleet_level_actions_stay_on_the_global_permission(
     """Creating agents is a spend decision about the fleet, so Tier 3 on one agent
     never confers it."""
     await _grant(db_session, elastic_agent, grantee, "admin")
-    assert (await grantee_client.post("/admin/agents/bootstrap")).status_code == 403
     assert (await grantee_client.get("/admin/agents/compute-options")).status_code == 403
     assert (
         await grantee_client.post("/admin/agents/elastic", json={"cpu": 2, "memory_gb": 4})
@@ -672,7 +666,7 @@ async def test_fleet_level_actions_stay_on_the_global_permission(
 async def test_listing_annotates_each_row_with_the_callers_tier(
     grantee_client: AsyncClient, db_session, elastic_agent: Agent, grantee: User
 ):
-    open_agent = Agent(name="shared-open", status="healthy")
+    open_agent = Agent(provider="null", lifecycle="running", name="shared-open", status="healthy")
     db_session.add(open_agent)
     await db_session.commit()
     await _grant(db_session, elastic_agent, grantee, "operate")
@@ -876,18 +870,6 @@ async def test_compute_options_offer_only_runtimes_open_to_new_compute(
     assert "ducklake" in default["extensions"]
 
 
-async def test_the_add_agent_snippet_follows_the_chosen_runtime(
-    admin_client: AsyncClient, more_runtimes
-):
-    default = (await admin_client.post("/admin/agents/bootstrap")).json()
-    assert default["runtime_id"] == DEFAULT_RUNTIME_ID
-    assert default["agent_image"].endswith(f"-duckdb{DEFAULT_RUNTIME_ID}")
-
-    beta = (await admin_client.post("/admin/agents/bootstrap", json={"runtime_id": "2.1"})).json()
-    assert beta["runtime_id"] == "2.1"
-    assert beta["agent_image"].endswith("-duckdb2.1")
-
-
 async def test_restart_keeps_the_runtime_and_refuses_a_retired_one(
     admin_client: AsyncClient, db_session, elastic_enabled, more_runtimes, provisioned_images
 ):
@@ -942,7 +924,7 @@ async def test_a_gone_agent_whose_row_still_says_healthy_shows_unavailable(
     """When the API holding an agent's socket stops before recording the
     disconnect, the row keeps saying `healthy` and nothing writes it back. The
     list and the detail page used to show that stale value."""
-    agent = Agent(name="gone", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="gone", status="healthy")
     db_session.add(agent)
     await db_session.commit()
 
@@ -959,7 +941,7 @@ async def test_a_connected_agent_shows_healthy_before_its_row_catches_up(
 ):
     from api.services.agent_registry import registry
 
-    agent = Agent(name="just-connected", status="unavailable")
+    agent = Agent(provider="null", lifecycle="running", name="just-connected", status="unavailable")
     db_session.add(agent)
     await db_session.commit()
     registry.register(agent.id, object())  # type: ignore[arg-type]
@@ -983,8 +965,8 @@ async def ranked_agent(db_session, admin: User):
     from api.models.query import Query as QueryRow
 
     ws, _ = await seed_workspace(db_session, user_id=admin.id)
-    agent = Agent(name="ranked", status="healthy")
-    other = Agent(name="elsewhere", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="ranked", status="healthy")
+    other = Agent(provider="null", lifecycle="running", name="elsewhere", status="healthy")
     db_session.add_all([agent, other])
     await db_session.commit()
     now = datetime.now(tz=UTC)
@@ -1135,7 +1117,9 @@ async def test_agent_queries_need_cross_workspace_query_access(client, db_sessio
     db_session.add_all(
         [
             User(email="m3@agents.local", password_hash=hash_password("pw"), name="M", role="user"),
-            agent := Agent(name="open-shared", status="healthy"),
+            agent := Agent(
+                provider="null", lifecycle="running", name="open-shared", status="healthy"
+            ),
         ]
     )
     await db_session.commit()

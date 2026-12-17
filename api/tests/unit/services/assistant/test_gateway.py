@@ -114,24 +114,7 @@ async def test_workspace_compute_reads_the_default_from_the_workspace():
         )
     )
     async with httpx.AsyncClient(base_url="http://assistant.internal") as client:
-        assert await _gateway(client=client).workspace_compute() == {
-            "name": "analytics",
-            "elastic": True,
-        }
-
-
-@respx.mock
-async def test_workspace_compute_marks_a_static_default_as_not_elastic():
-    respx.get("http://assistant.internal/workspaces/ws").mock(
-        return_value=httpx.Response(
-            200, json={"default_agent": {"id": "a", "name": "ops", "provider": None}}
-        )
-    )
-    async with httpx.AsyncClient(base_url="http://assistant.internal") as client:
-        assert await _gateway(client=client).workspace_compute() == {
-            "name": "ops",
-            "elastic": False,
-        }
+        assert await _gateway(client=client).workspace_compute() == {"name": "analytics"}
 
 
 @respx.mock
@@ -140,10 +123,7 @@ async def test_workspace_compute_without_a_default_says_so():
         return_value=httpx.Response(200, json={"slug": "ws", "default_agent": None})
     )
     async with httpx.AsyncClient(base_url="http://assistant.internal") as client:
-        assert await _gateway(client=client).workspace_compute() == {
-            "name": None,
-            "elastic": False,
-        }
+        assert await _gateway(client=client).workspace_compute() == {"name": None}
 
 
 # --- lineage ------------------------------------------------------------------
@@ -320,15 +300,6 @@ async def test_run_sql_lets_the_server_choose_the_agent():
 
     body = submitted.calls.last.request.content
     assert b"agent_id" not in body
-
-
-def test_translate_says_plainly_when_no_agent_can_run_sql():
-    err = _translate(
-        _status_error(
-            422, {"detail": {"error": "agent_required", "detail": "agent_id is required"}}
-        )
-    )
-    assert str(err) == "No compute agent is currently available to run SQL."
 
 
 def test_translate_reads_the_apis_error_envelope():
@@ -591,11 +562,6 @@ def test_metric_tags_fit_the_servers_value_limit():
             409,
             {"error": "catalog_read_only", "message": "read-only window", "details": None},
             "denied",
-        ),
-        (
-            422,
-            {"error": "agent_required", "message": "agent_id is required", "details": None},
-            "error",
         ),
         (503, {"error": "no_compute_available", "message": "none", "details": None}, "error"),
         (
@@ -1098,7 +1064,6 @@ def test_translate_429_is_a_limit_with_its_reason():
         (422, {"error": "grant_denied", "detail": "no grant on sales.orders"}, True),
         (403, {"error": "agent_forbidden", "detail": "no"}, True),
         (409, {"error": "catalog_read_only", "detail": "migrating"}, True),
-        (422, {"error": "agent_required", "detail": "x"}, True),
         (503, {"error": "no_compute_available", "detail": "x"}, True),
         (503, {"error": "default_compute_unavailable", "detail": "agent main"}, True),
         (429, {"error": "compute_queue_full", "detail": "x"}, True),

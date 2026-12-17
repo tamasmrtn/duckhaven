@@ -38,6 +38,8 @@ async def test_dispatch_injects_trace_context(db_session, span_exporter):
     ws, _catalog = await seed_workspace(db_session, user_id=user.id, slug="trace-ws")
 
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="a",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs", "iceberg"]},
@@ -75,6 +77,8 @@ async def test_dispatch_span_labels_scheduled_origin(db_session, span_exporter):
     ws, _catalog = await seed_workspace(db_session, user_id=user.id, slug="sched-ws")
 
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="a",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs", "iceberg"]},

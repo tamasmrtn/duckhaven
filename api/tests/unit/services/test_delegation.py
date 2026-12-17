@@ -373,7 +373,13 @@ async def test_a_delegated_request_holds_only_the_permissions_both_roles_grant(
 
 @pytest_asyncio.fixture
 async def restricted_agent(db_session):
-    agent = Agent(name="locked", status="healthy", access_mode="restricted")
+    agent = Agent(
+        provider="null",
+        lifecycle="running",
+        name="locked",
+        status="healthy",
+        access_mode="restricted",
+    )
     db_session.add(agent)
     await db_session.commit()
     await db_session.refresh(agent)
@@ -455,6 +461,8 @@ class _Socket:
 @pytest_asyncio.fixture
 async def connected_agent(db_session):
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="agent",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"]},

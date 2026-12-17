@@ -48,6 +48,8 @@ async def authed_client(client: AsyncClient, user: User):
 @pytest_asyncio.fixture
 async def connected_agent(db_session):
     a = Agent(
+        provider="null",
+        lifecycle="running",
         name="test-agent",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"]},

@@ -24,8 +24,8 @@ class DefaultAgentOut(BaseModel):
 
     id: uuid.UUID
     name: str
-    provider: str | None = None
-    lifecycle: str | None = None
+    provider: str
+    lifecycle: str
     status: str
 
 
@@ -45,7 +45,7 @@ class WorkspaceOut(BaseModel):
     # Whether repeated queries may be answered from the result cache.
     result_cache_enabled: bool = True
     # The compute that runs work nobody pointed at an agent. ``None`` = the server
-    # picks a connected agent (or starts one when elastic compute is on).
+    # picks a connected agent, or starts one.
     default_agent_id: uuid.UUID | None = None
     default_agent: DefaultAgentOut | None = None
     # The IANA zone relative time windows ("month to date") resolve in.

@@ -109,7 +109,6 @@ async def _count_active(db: AsyncSession, pool_key: str, runtime_id: str) -> int
             sa.select(sa.func.count())
             .select_from(Agent)
             .where(
-                Agent.provider.is_not(None),
                 Agent.pool_key == pool_key,
                 Agent.requested_runtime_id == runtime_id,
                 Agent.lifecycle.in_(_ACTIVE_LIFECYCLE),
@@ -119,15 +118,13 @@ async def _count_active(db: AsyncSession, pool_key: str, runtime_id: str) -> int
 
 
 async def ensure_agent(db: AsyncSession, pool_key: str) -> Agent | None:
-    """Ensure at least one elastic agent is provisioning/running for ``pool_key``.
+    """Ensure at least one agent is provisioning/running for ``pool_key``.
 
     Returns the newly-provisioned agent, or ``None`` when supply already exists or
     the per-pool cap is reached. Concurrent callers coalesce on the advisory lock,
     so exactly one provisions. Pool agents always run the deployment's default
     runtime: nobody named an agent, so nobody chose anything else.
     """
-    if not settings.elastic_compute_enabled:
-        return None
     runtime_id = settings.default_runtime
 
     # Serialize the check-then-provision against other callers for this pool.
@@ -161,14 +158,13 @@ async def provision_elastic_agent(
     max_timeout_s: float | None = None,
     access_mode: str = "open",
 ) -> Agent | None:
-    """Provision one elastic agent at an explicit size and runtime (admin-initiated).
+    """Provision one agent at an explicit size and runtime (admin-initiated).
 
     Unlike ``ensure_agent`` this is a deliberate action — no pool coalescing or cap
     — mirroring starting a compute cluster by hand. The agent is not bound to a pool
     (``pool_key`` NULL); it serves interactive queries once it registers, and the
     idle reaper (using ``idle_timeout_s``, or the global default when None)
-    auto-terminates it. Returns the agent, or ``None`` if elastic compute is
-    disabled or provisioning failed.
+    auto-terminates it. Returns the agent, or ``None`` if provisioning failed.
 
     ``access_mode`` is applied to the row before the backend is asked for anything,
     so an agent created ``restricted`` is never briefly usable by everyone: it
@@ -177,8 +173,6 @@ async def provision_elastic_agent(
     ``runtime_id`` defaults to the deployment's default runtime. Which runtimes an
     admin may choose is the caller's decision (see routers/admin/agents).
     """
-    if not settings.elastic_compute_enabled:
-        return None
     return await _create_and_provision(
         db,
         name=name,
@@ -193,7 +187,7 @@ async def provision_elastic_agent(
 
 
 async def terminate_agent(db: AsyncSession, agent: Agent, *, reason: str) -> None:
-    """Scale an elastic agent in now: destroy its instance and mark it terminated.
+    """Scale an agent in now: destroy its instance and mark it terminated.
 
     Shared by the idle reaper and the admin/worksheet "terminate" action. The
     backend call is best-effort — if it raises, the row is still marked so the leak
@@ -231,12 +225,12 @@ async def terminate_agent(db: AsyncSession, agent: Agent, *, reason: str) -> Non
 async def delete_agent(db: AsyncSession, agent: Agent) -> None:
     """Permanently remove an agent row. Irreversible.
 
-    Destroys a live elastic instance first, then clears the references that would
+    Destroys a live instance first, then clears the references that would
     otherwise block the delete (queries/saved-queries/table-metadata keep their
     rows but lose the agent link), and deletes the row. Credentials cascade;
     schedules and SQL sessions null their agent by FK.
     """
-    if agent.provider is not None and agent.lifecycle in ("provisioning", "running", "terminating"):
+    if agent.lifecycle in ("provisioning", "running", "terminating"):
         if agent.instance_id:
             with contextlib.suppress(Exception):
                 await get_backend(agent.provider).terminate(agent.instance_id)
@@ -284,17 +278,15 @@ async def delete_agent(db: AsyncSession, agent: Agent) -> None:
 
 
 async def restart_elastic_agent(db: AsyncSession, agent: Agent) -> Agent | None:
-    """Re-provision a terminated/failed elastic agent, reusing its row.
+    """Re-provision a terminated/failed agent, reusing its row.
 
     Restarting keeps the agent's identity (name, size, idle timeout, runtime) and
     gives it a fresh instance + bootstrap token. The runtime's image is this
     release's build of it, so a restart picks up the runtime's latest maintenance
     update but never moves the agent to a different DuckDB line. Returns the agent,
-    or ``None`` if it is not a restartable elastic agent or elastic compute is
-    disabled. Raises ``RuntimeRetired`` if its runtime is no longer served.
+    or ``None`` if it is not stopped. Raises ``RuntimeRetired`` if its runtime is no
+    longer served.
     """
-    if not settings.elastic_compute_enabled or agent.provider is None:
-        return None
     if agent.lifecycle not in ("terminated", "failed"):
         return None
     runtime = assert_restartable(agent)
@@ -478,16 +470,17 @@ async def _mint_and_provision(
 async def resolve_result_host(agent: Agent) -> str | None:
     """Where the control plane should fetch ``agent``'s results, per its backend.
 
-    Only meaningful for elastic agents: the control plane created the instance, so the
-    cloud is the authority on its address. A subnet-injected instance cannot be told
+    The control plane created the instance, so the backend is the authority on its
+    address. A subnet-injected instance cannot be told
     its own address (it is assigned after the container's configuration is fixed) and
     cannot be inferred from the connection either, because the agent dials home through
     a NAT gateway and so appears to come from the gateway.
 
-    ``None`` for static agents, for backends with no address to report, and on any
-    backend error — in each case the caller falls back to the connection's peer.
+    ``None`` for backends with no address to report, before the instance exists, and
+    on any backend error. The caller then uses an address the agent advertised, or
+    resolves it again when it is first needed (``ensure_result_host``).
     """
-    if agent.provider is None or not agent.instance_id:
+    if not agent.instance_id:
         return None
     try:
         return await get_backend(agent.provider).address(agent.instance_id)
@@ -497,7 +490,7 @@ async def resolve_result_host(agent: Agent) -> str | None:
 
 
 async def ensure_result_host(db: AsyncSession, agent: Agent) -> str | None:
-    """Resolve and store an elastic agent's result address if it is not known yet.
+    """Resolve and store an agent's result address if it is not known yet.
 
     Registration can legitimately find nothing: the address is assigned after the
     container group is created, and ARM does not always report it by the time the agent
@@ -582,9 +575,9 @@ async def assert_parked_capacity(db: AsyncSession, workspace_id: uuid.UUID) -> N
 
 
 async def bind_queued_work(db: AsyncSession, agent: Agent) -> int:
-    """Dispatch queued, agent-less elastic queries this agent can now serve.
+    """Dispatch queued, agent-less queries this agent can now serve.
 
-    Called right after an elastic agent registers (dials home). A query that
+    Called right after an agent registers (dials home). A query that
     triggered scale-out was parked ``queued`` with ``agent_id=NULL`` and
     ``origin="elastic"``; now that a compatible agent is up, bind and dispatch each
     one whose workspace matches this agent's ``pool_key``. Returns the count bound.
@@ -929,13 +922,9 @@ async def bind_scheduled_work(db: AsyncSession, agent: Agent) -> int:
 
 
 async def record_activity(db: AsyncSession, agent_id: uuid.UUID) -> None:
-    """Stamp ``last_active_at`` when work is dispatched to an elastic agent.
-
-    A no-op for static agents (``provider IS NULL``): their idle state is
-    irrelevant and we never terminate them. The caller commits.
+    """Stamp ``last_active_at`` when work is dispatched to an agent, which is what
+    keeps the reaper from scaling it in. The caller commits.
     """
     await db.execute(
-        sa.update(Agent)
-        .where(Agent.id == agent_id, Agent.provider.is_not(None))
-        .values(last_active_at=datetime.now(tz=UTC))
+        sa.update(Agent).where(Agent.id == agent_id).values(last_active_at=datetime.now(tz=UTC))
     )

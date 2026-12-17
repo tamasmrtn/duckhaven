@@ -484,11 +484,8 @@ async def _turn_context(
                 semantic_summary=format_summary(published) if published else None,
                 storage_kinds=storage_kinds,
                 catalog_kinds=catalog_kinds,
-                elastic_enabled=settings.elastic_compute_enabled,
                 docs_enabled=settings.assistant_docs_enabled,
-                default_compute=(
-                    DefaultCompute(compute["name"], compute["elastic"]) if compute else None
-                ),
+                default_compute=(DefaultCompute(compute["name"]) if compute else None),
                 docs_search=_docs_search(session_factory),
                 today=today_in(timezone),
                 timezone=timezone,

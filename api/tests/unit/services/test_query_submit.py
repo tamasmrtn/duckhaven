@@ -46,6 +46,8 @@ async def workspace(db_session, user):
 @pytest_asyncio.fixture
 async def agent(db_session):
     a = Agent(
+        provider="null",
+        lifecycle="running",
         name="submit-agent",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"]},
@@ -65,7 +67,6 @@ def connected(agent):
 
 @pytest.fixture
 def elastic_enabled(monkeypatch):
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     monkeypatch.setattr(settings, "elastic_provider", "null")
     monkeypatch.setattr(settings, "elastic_max_agents_per_pool", 1)
     backend = get_backend("null")

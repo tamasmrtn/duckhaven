@@ -152,10 +152,10 @@ def _arm_settings(arm: ArmConfig):
 
 
 def _default_compute(spec: dict | None) -> DefaultCompute | None:
-    """An arm's ``default_compute: {name, elastic}`` as the runner would have read it."""
+    """An arm's ``default_compute: {name}`` as the runner would have read it."""
     if spec is None:
         return None
-    return DefaultCompute(spec.get("name"), bool(spec.get("elastic", False)))
+    return DefaultCompute(spec.get("name"))
 
 
 def deps_for(arm: ArmConfig, *, gateway: Any = None, docs_search: Any = None) -> AssistantDeps:
@@ -169,7 +169,6 @@ def deps_for(arm: ArmConfig, *, gateway: Any = None, docs_search: Any = None) ->
         semantic_summary=arm.workspace.get("semantic_summary"),
         storage_kinds=tuple(arm.workspace.get("storage_kinds", ()) or ()) or None,
         catalog_kinds=tuple(arm.workspace.get("catalog_kinds", ()) or ()) or None,
-        elastic_enabled=arm.workspace.get("elastic_enabled", False),
         docs_enabled=arm.docs_enabled,
         default_compute=_default_compute(arm.workspace.get("default_compute")),
         docs_search=docs_search,

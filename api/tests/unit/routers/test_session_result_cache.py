@@ -223,6 +223,8 @@ async def setup(db_session, user, fake_polaris):
         table_uuid="u", snapshot_id=1, schema_id=0, metadata_location="m/1"
     )
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="a",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"], "timezone": "UTC"},

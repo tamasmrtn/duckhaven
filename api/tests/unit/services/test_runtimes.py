@@ -29,6 +29,8 @@ def extra_runtimes(monkeypatch):
 
 def _agent(caps: dict | None = None, *, requested: str | None = None, name: str = "a") -> Agent:
     return Agent(
+        provider="null",
+        lifecycle="running",
         id=uuid.uuid4(),
         name=name,
         status="healthy",

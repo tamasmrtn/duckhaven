@@ -207,8 +207,6 @@ def _describe(exc: httpx.HTTPStatusError) -> GatewayError:
         return GatewayError(f"Access denied: {detail}", terminal=True)
     if code == 404:
         return GatewayError(f"Not found (or not accessible): {detail}")
-    if error == "agent_required":
-        return GatewayError("No compute agent is currently available to run SQL.", terminal=True)
     if error == "no_compute_available":
         return GatewayError(
             "No compute is running for this workspace and I cannot start any. Tell the user "
@@ -290,9 +288,7 @@ class Gateway:
         # execution timeout rather than carved out of it: the agent starts that clock
         # only once the run is bound, so a cold start must not eat the query's budget.
         self._queue_wait_s = (
-            queue_wait_s
-            if queue_wait_s is not None
-            else (settings.compute_queue_wait_s if settings.elastic_compute_enabled else 0.0)
+            queue_wait_s if queue_wait_s is not None else settings.compute_queue_wait_s
         )
 
     @property
@@ -355,16 +351,14 @@ class Gateway:
     async def workspace_compute(self) -> dict:
         """The compute this workspace runs on, for prompt context.
 
-        ``{"name": <agent name or None>, "elastic": <can it be started on demand>}``.
+        ``{"name": <agent name or None>}``.
         Read from the workspace itself, not from ``GET /agents``: that list is
         filtered by the service account's own agent grants and says nothing about
         which agent a query will actually be sent to.
         """
         resp = await self._get(f"/workspaces/{self._ws}")
         agent = resp.json().get("default_agent")
-        if not agent:
-            return {"name": None, "elastic": False}
-        return {"name": agent["name"], "elastic": agent.get("provider") is not None}
+        return {"name": agent["name"] if agent else None}
 
     async def list_schemas(self, catalog: str) -> list[str]:
         resp = await self._get(f"/workspaces/{self._ws}/catalogs/{catalog}/schemas")

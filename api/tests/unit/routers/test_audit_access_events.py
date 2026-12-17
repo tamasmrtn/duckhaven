@@ -210,7 +210,9 @@ async def test_dropping_a_table_records_the_grants_it_takes(
 async def test_agent_access_changes_are_recorded(client, db_session):
     admin = await _user(db_session, "admin@audit.local", role="admin")
     person = await _user(db_session, "analyst@audit.local")
-    agent = Agent(name="etl", status="healthy", capabilities={})
+    agent = Agent(
+        provider="null", lifecycle="running", name="etl", status="healthy", capabilities={}
+    )
     db_session.add(agent)
     await db_session.commit()
     await client.post("/auth/login", json={"email": admin.email, "password": "pw"})

@@ -105,7 +105,6 @@ EXEMPT_PREFIXES: dict[str, str] = {
 
 # Single routes exempt, with the reason.
 EXEMPT: dict[tuple[str, str], str] = {
-    ("POST", "/admin/agents/bootstrap"): "agent lifecycle",
     ("POST", "/admin/agents/elastic"): "agent lifecycle",
     ("DELETE", "/admin/agents/{agent_id}"): "agent lifecycle",
     ("DELETE", "/admin/agents/{agent_id}/credential"): "agent lifecycle",

@@ -36,16 +36,47 @@ execution.
 - **`tempo`** ([Grafana Tempo](https://grafana.com/oss/tempo/)) stores traces on a local named volume with 72-hour
   retention (`deploy/tempo/tempo.yaml`). It runs as a single instance in both stacks; the observability plane is
   not HA.
-- **`grafana`** is bundled only in the single-node stack (`deploy/docker-compose.yml`) as a dev convenience:
-  anonymous admin on `http://localhost:3000` with the Tempo datasource pre-provisioned, and with usage reporting and
-  update checks to grafana.com turned off. The compose file publishes
-  port 3000 on every interface, so anyone who can reach the host on that port is a Grafana admin: block the port in
-  the host's firewall, or remove the `grafana` service on a host others can reach. The HA stack ships no Grafana;
-  add a Tempo datasource pointing at `http://tempo:3200` to your own Grafana, next to the Prometheus datasource you
+- **`grafana`** is bundled only in the single-node stack (`deploy/docker-compose.yml`) as a dev convenience, on
+  `http://localhost:3000` with the Tempo datasource pre-provisioned, and with usage reporting and update checks to
+  grafana.com turned off. It listens on the host's loopback only and signs every visitor in as a Viewer, who can search
+  traces in Explore but cannot change settings or add datasources. To open it from another machine, see
+  [Reaching Grafana from another machine](#reaching-grafana-from-another-machine). The HA stack ships no Grafana; add
+  a Tempo datasource pointing at `http://tempo:3200` to your own Grafana, next to the Prometheus datasource you
   already run for the metrics.
 
 To export to a different OTLP backend (another collector, or a SaaS), point `OTEL_EXPORTER_OTLP_ENDPOINT` at it or
 edit the collector's exporter block; the services only talk to the collector.
+
+## Reaching Grafana from another machine
+
+Grafana has no sign-in, so the compose file publishes it on the host's loopback (`127.0.0.1:3000`) and nothing else
+on the network can reach it. From another machine, open an SSH tunnel and browse to `http://localhost:3000`:
+
+```bash
+ssh -L 3000:localhost:3000 ⟨user⟩@⟨host⟩
+```
+
+To publish Grafana on every interface of the host instead, add an overlay file next to `docker-compose.yml`, named
+`docker-compose.grafana.yml`:
+
+```yaml
+services:
+  grafana:
+    ports: !override
+      - "3000:3000"
+```
+
+Start the stack with it, `docker compose -f docker-compose.yml -f docker-compose.grafana.yml up -d`, and pass both
+files to every later `docker compose` command. Grafana is then at `http://⟨host⟩:3000`, and Explore opens on the Tempo
+datasource.
+
+!!! warning
+    Anyone who can reach the port can read every trace, including the AI assistant's prompts, generated SQL and result
+    samples unless `ASSISTANT_TRACE_INCLUDE_CONTENT` is `false`. Prefer the tunnel, or put your own authenticating proxy
+    in front of Grafana.
+
+`!override` needs Docker Compose 2.24 or later. Without it, Compose merges your `ports` list with the base one, and the
+service fails to start with `failed to bind host port 127.0.0.1:3000/tcp: address already in use`.
 
 ## Enabling and disabling
 

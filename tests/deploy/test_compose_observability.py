@@ -28,6 +28,21 @@ def test_grafana_only_in_dev_compose():
     assert "grafana" not in HA["services"]
 
 
+def test_grafana_is_published_on_loopback_only():
+    # Grafana signs visitors in without a password, so it must never be reachable
+    # from another machine by default. A bare "3000:3000" binds every interface.
+    assert DEV["services"]["grafana"]["ports"] == ["127.0.0.1:3000:3000"]
+
+
+def test_grafana_anonymous_visitors_are_viewers_who_can_open_explore():
+    env = DEV["services"]["grafana"]["environment"]
+    assert env["GF_AUTH_ANONYMOUS_ENABLED"] == "true"
+    # Admin could change settings and point datasources at other services.
+    assert env["GF_AUTH_ANONYMOUS_ORG_ROLE"] == "Viewer"
+    # A Viewer cannot open Explore, where traces are searched, without this.
+    assert env["GF_USERS_VIEWERS_CAN_EDIT"] == "true"
+
+
 def test_api_services_export_otlp():
     assert "OTEL_EXPORTER_OTLP_ENDPOINT" in DEV["services"]["api"]["environment"]
     for replica in ("api-1", "api-2"):

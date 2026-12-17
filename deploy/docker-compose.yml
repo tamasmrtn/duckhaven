@@ -436,17 +436,23 @@ services:
     volumes:
       - ./otel/otel-collector.yaml:/etc/otelcol/config.yaml:ro
 
-  # Dev-only trace viewer with the Tempo datasource pre-provisioned (anonymous
-  # admin — do not expose beyond localhost). The HA compose file deliberately
-  # ships no Grafana; point your own at http://tempo:3200.
+  # Dev-only trace viewer with the Tempo datasource pre-provisioned. It is
+  # published on the host's loopback only and signs every visitor in as a
+  # Viewer: they can search traces in Explore but cannot change settings or add
+  # datasources. Reach it from another machine through an SSH tunnel, or see
+  # docs/operations/tracing.md before publishing it wider. The HA compose file
+  # deliberately ships no Grafana; point your own at http://tempo:3200.
   grafana:
     image: grafana/grafana:${GRAFANA_IMAGE_TAG:-13.2.0}
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      # A Viewer cannot open Explore, where traces are searched, unless
+      # viewers can edit. That setting adds only the Explore permission.
+      GF_USERS_VIEWERS_CAN_EDIT: "true"
       # Keep the trace viewer from contacting grafana.com: by default it
       # reports usage stats and checks for Grafana and plugin updates.
       GF_ANALYTICS_REPORTING_ENABLED: "false"

@@ -38,3 +38,8 @@ output "polaris_bootstrap_job_name" {
   description = "Manual-trigger job that creates the Polaris realm and root principal."
   value       = module.duckhaven.polaris_bootstrap_job_name
 }
+
+output "api_identity_name" {
+  description = "The API's managed identity, and its PostgreSQL login role name when bringing your own server."
+  value       = module.duckhaven.api_identity_name
+}

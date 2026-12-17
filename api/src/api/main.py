@@ -104,15 +104,25 @@ def _stale_slug_setting() -> bool:
     return False
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    # uvicorn configures only its own loggers and leaves the root logger without
-    # a handler, so module-level logs (scanner leadership, cross-replica dispatch
-    # warnings, Polaris errors) would otherwise be dropped. Give the root logger a
-    # handler; uvicorn's loggers don't propagate, so this won't double-log access.
-    logging.basicConfig(level=settings.log_level, format=LOG_FORMAT)
+def _configure_logging() -> None:
+    """Give the root logger one handler with LOG_FORMAT, at LOG_LEVEL.
+
+    uvicorn configures only its own loggers and leaves the root logger without a
+    handler, so module-level logs (scanner leadership, cross-replica dispatch
+    warnings, Polaris errors) need one here; uvicorn's loggers don't propagate, so
+    this won't double-log access. ``force=True`` is load-bearing: the MCP SDK
+    installs its own ``%(message)s`` root handler when the server is built at
+    import time, and without it this call would find that handler and do nothing,
+    leaving the API with no timestamp, level or trace id, and LOG_LEVEL ignored.
+    """
+    logging.basicConfig(level=settings.log_level, format=LOG_FORMAT, force=True)
     # basicConfig has no filter= param; attach trace_id/span_id correlation now.
     install_log_correlation()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    _configure_logging()
 
     # Migrations have already run (api.entrypoint) by the time the app
     # starts, so the credentials table exists. Seed before serving traffic so

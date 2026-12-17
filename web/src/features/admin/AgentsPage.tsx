@@ -1,14 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import {
-  Copy,
-  Cpu,
-  Loader2,
-  Plus,
-  RefreshCw,
-  Search,
-  Server,
-} from "lucide-react";
+import { Cpu, Loader2, Plus, Search, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
@@ -34,7 +26,6 @@ import {
 } from "@/components/ui/select";
 import {
   useAdminAgents,
-  useBootstrapAgent,
   useComputeOptions,
   useCreateElasticAgent,
 } from "@/queries/agents";
@@ -45,7 +36,6 @@ import {
   runtimeLabel,
   type Agent,
   type AgentAccessMode,
-  type BootstrapToken,
   type Runtime,
 } from "@/types/agent";
 import { cn } from "@/utils";
@@ -55,8 +45,8 @@ import { CountCell, CpuCell, MemoryCell } from "./FleetColumns";
 type FleetFilter = "active" | "stopped" | "all";
 
 // Up or on its way up (or down): an agent a run could reach or soon will. Every
-// other agent is stopped — terminated, failed, or an offline static host — and
-// a long-lived fleet accumulates those, so the page opens on the active ones.
+// other agent is stopped — terminated or failed — and a long-lived fleet
+// accumulates those, so the page opens on the active ones.
 export function isActiveAgent(agent: Agent): boolean {
   return (
     agent.status !== "unavailable" ||
@@ -76,36 +66,6 @@ function fleetOrder(a: Agent, b: Agent): number {
   if (active) return active;
   const rank = STATUS_RANK[a.status] - STATUS_RANK[b.status];
   return rank || a.name.localeCompare(b.name);
-}
-
-function buildComposeSnippet(token: BootstrapToken, name?: string): string {
-  return [
-    "services:",
-    "  duckhaven-agent:",
-    `    image: ${token.agent_image}`,
-    "    restart: unless-stopped",
-    "    environment:",
-    `      CONTROL_PLANE_URL: ${token.control_plane_url}`,
-    `      BOOTSTRAP_TOKEN: ${token.token}`,
-    ...(name ? [`      AGENT_NAME: ${name}`] : []),
-    "      # Bind the agent's result server to all interfaces so the control",
-    "      # plane can fetch query results back across the host boundary.",
-    "      RESULTS_HTTP_HOST: 0.0.0.0",
-    "      # Keep the agent's credential in its own volume, apart from results.",
-    "      SESSION_TOKEN_PATH: /var/duckhaven-agent/state/session-token",
-    "    ports:",
-    "      # The control plane reads each query's result from this port, so it",
-    "      # must be reachable from the control plane and from nothing else.",
-    '      - "8001:8001"',
-    "    volumes:",
-    "      - agent_results:/var/duckhaven-agent/results",
-    "      - agent_state:/var/duckhaven-agent/state",
-    "",
-    "volumes:",
-    "  agent_results:",
-    "  agent_state:",
-    "",
-  ].join("\n");
 }
 
 /**
@@ -142,146 +102,6 @@ function RuntimeSelect({
         ))}
       </SelectContent>
     </Select>
-  );
-}
-
-interface BootstrapModalProps {
-  open: boolean;
-  onClose: () => void;
-}
-
-function BootstrapModal({ open, onClose }: BootstrapModalProps) {
-  const bootstrap = useBootstrapAgent();
-  const { data: options } = useComputeOptions();
-  const runtimes = options?.runtimes ?? [];
-  const [token, setToken] = useState<BootstrapToken | null>(null);
-  const [name, setName] = useState("");
-  const [runtimeId, setRuntimeId] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const chosenRuntime = runtimeId ?? options?.default_runtime ?? null;
-
-  function handleGenerate() {
-    bootstrap.mutate(chosenRuntime ?? undefined, {
-      onSuccess: (data) => setToken(data),
-    });
-  }
-
-  function handleCopy() {
-    if (!token) return;
-    void navigator.clipboard.writeText(buildComposeSnippet(token, name));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
-  function handleClose() {
-    setToken(null);
-    setName("");
-    setRuntimeId(null);
-    setCopied(false);
-    onClose();
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Add an agent</DialogTitle>
-          <DialogDescription>
-            Generate a single-use bootstrap token and a compose snippet to
-            register a new agent host.
-          </DialogDescription>
-        </DialogHeader>
-        {!token ? (
-          <div className="space-y-4 py-2">
-            <p className="text-sm text-text-secondary">
-              Generate a one-time bootstrap token and a ready-to-paste compose
-              snippet for a new agent host. Token is valid for 24 hours.
-            </p>
-            <div className="space-y-1.5">
-              <Label htmlFor="agent-display-name">
-                Display name (optional)
-              </Label>
-              <Input
-                id="agent-display-name"
-                placeholder="e.g. analytics-prod-1"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-              <p className="text-2xs text-text-tertiary">
-                Shown in charts and lists. Defaults to the host name if left
-                blank, and cannot be changed after the agent registers.
-              </p>
-            </div>
-            {runtimes.length > 1 && chosenRuntime && (
-              <div className="space-y-1.5">
-                <Label htmlFor="bootstrap-runtime">Runtime</Label>
-                <RuntimeSelect
-                  id="bootstrap-runtime"
-                  runtimes={runtimes}
-                  value={chosenRuntime}
-                  onChange={setRuntimeId}
-                />
-                <p className="text-2xs text-text-tertiary">
-                  The DuckDB version and extensions the agent's image carries.
-                  Its image tag in the snippet follows this choice.
-                </p>
-              </div>
-            )}
-            <Button
-              onClick={handleGenerate}
-              disabled={bootstrap.isPending}
-              className="w-full"
-            >
-              {bootstrap.isPending ? "Generating…" : "Generate snippet"}
-            </Button>
-          </div>
-        ) : (
-          <div className="space-y-4 py-2">
-            <p className="text-sm text-text-secondary">
-              On the new agent host, save the snippet below as
-              <code className="mx-1 rounded bg-[var(--bg-code)] px-1 py-0.5 font-mono text-xs text-[var(--text-code)]">
-                docker-compose.yml
-              </code>
-              and run
-              <code className="mx-1 rounded bg-[var(--bg-code)] px-1 py-0.5 font-mono text-xs text-[var(--text-code)]">
-                docker compose up -d
-              </code>
-              .
-            </p>
-            <p className="text-xs text-[var(--status-running)] font-medium">
-              This is the only time this token will be shown.
-            </p>
-            <div className="relative">
-              <pre
-                className="overflow-x-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-code)] p-3 font-mono text-xs text-[var(--text-code)]"
-                data-testid="agent-compose-snippet"
-              >
-                {buildComposeSnippet(token, name)}
-              </pre>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="absolute right-2 top-2 size-7"
-                onClick={handleCopy}
-                aria-label="Copy compose snippet"
-              >
-                {copied ? (
-                  <RefreshCw className="size-3.5 text-[var(--status-success)]" />
-                ) : (
-                  <Copy className="size-3.5" />
-                )}
-              </Button>
-            </div>
-            <p className="text-2xs text-text-tertiary">
-              Token expires: {new Date(token.expires_at).toLocaleString()}
-            </p>
-            <Button variant="outline" className="w-full" onClick={handleClose}>
-              Done
-            </Button>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -364,13 +184,9 @@ function CreateComputeModal({ open, onClose }: CreateComputeModalProps) {
             <Skeleton className="h-9 w-full rounded" />
             <Skeleton className="h-20 w-full rounded" />
           </div>
-        ) : !options?.enabled ? (
+        ) : !options ? (
           <p className="py-4 text-sm text-text-secondary">
-            Elastic compute is not enabled on this control plane. Set{" "}
-            <code className="rounded bg-[var(--bg-code)] px-1 py-0.5 font-mono text-xs text-[var(--text-code)]">
-              ELASTIC_COMPUTE_ENABLED=true
-            </code>{" "}
-            to provision agents on demand.
+            Compute options could not be loaded. Close this and try again.
           </p>
         ) : (
           <div className="space-y-4 py-2">
@@ -545,9 +361,7 @@ function CreateComputeModal({ open, onClose }: CreateComputeModalProps) {
           </Button>
           <Button
             onClick={handleCreate}
-            disabled={
-              !options?.enabled || create.isPending || (isBeta && !betaAccepted)
-            }
+            disabled={!options || create.isPending || (isBeta && !betaAccepted)}
           >
             {create.isPending ? (
               <span className="flex items-center gap-1.5">
@@ -575,7 +389,6 @@ export function AgentsPage() {
     () => new Map(metrics.map((m) => [m.agent_id, m.samples])),
     [metrics],
   );
-  const [bootstrapOpen, setBootstrapOpen] = useState(false);
   const [computeOpen, setComputeOpen] = useState(false);
   const navigate = useNavigate();
   const { ws } = useParams({ from: "/$ws/compute" });
@@ -612,25 +425,15 @@ export function AgentsPage() {
         title="Compute"
         actions={
           canManageFleet && (
-            <div className="flex items-center gap-2">
-              <Button
-                variant="brand"
-                size="sm"
-                className="h-7 gap-1.5 text-xs"
-                onClick={() => setComputeOpen(true)}
-              >
-                <Plus className="size-3.5" />
-                New compute
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-7 text-xs"
-                onClick={() => setBootstrapOpen(true)}
-              >
-                Generate bootstrap
-              </Button>
-            </div>
+            <Button
+              variant="brand"
+              size="sm"
+              className="h-7 gap-1.5 text-xs"
+              onClick={() => setComputeOpen(true)}
+            >
+              <Plus className="size-3.5" />
+              New compute
+            </Button>
           )
         }
       />
@@ -676,12 +479,10 @@ export function AgentsPage() {
         ) : agents.length === 0 ? (
           <EmptyState
             icon={Server}
-            title={
-              canManageFleet ? "No agents connected" : "No agents available"
-            }
+            title={canManageFleet ? "No compute yet" : "No agents available"}
             description={
               canManageFleet
-                ? "Generate a bootstrap token to connect an agent host."
+                ? "Compute starts when a query needs it and stops when idle."
                 : "You have not been granted access to any agent yet."
             }
             action={
@@ -689,9 +490,9 @@ export function AgentsPage() {
                 <Button
                   size="sm"
                   className="h-7 text-xs"
-                  onClick={() => setBootstrapOpen(true)}
+                  onClick={() => setComputeOpen(true)}
                 >
-                  Generate bootstrap
+                  New compute
                 </Button>
               ) : undefined
             }
@@ -829,10 +630,6 @@ export function AgentsPage() {
         )}
       </div>
 
-      <BootstrapModal
-        open={bootstrapOpen}
-        onClose={() => setBootstrapOpen(false)}
-      />
       <CreateComputeModal
         open={computeOpen}
         onClose={() => setComputeOpen(false)}

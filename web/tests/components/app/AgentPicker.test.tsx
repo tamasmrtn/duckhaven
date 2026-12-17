@@ -44,13 +44,12 @@ const TERMINATED = {
   capabilities: null,
   lifecycle: 'terminated',
 }
-const STATIC_DOWN = {
+// Still running, but its socket is gone: nothing restarts it.
+const LOST = {
   ...RUNNING,
-  id: 'ag-static',
-  name: 'static-c',
+  id: 'ag-lost',
+  name: 'lost-c',
   status: 'unavailable',
-  provider: null,
-  lifecycle: null,
   access_tier: 'use',
 }
 
@@ -81,7 +80,7 @@ describe('AgentPicker workspace default', () => {
   }
 
   it('marks the workspace default in the list', async () => {
-    server.use(http.get('/api/agents', () => HttpResponse.json([STATIC_DOWN, RUNNING])))
+    server.use(http.get('/api/agents', () => HttpResponse.json([LOST, RUNNING])))
     renderPicker({ defaultAgent: DEFAULT })
     await openPicker()
 
@@ -120,8 +119,8 @@ describe('AgentPicker search and grouping', () => {
     server.use(
       http.get('/api/agents', () =>
         HttpResponse.json([
-          { ...RUNNING, id: '1aa40d14-7a2e', name: 'ducklake-bench', provider: null, lifecycle: null },
-          { ...RUNNING, id: '9f0c2b1d-1111', name: 'tpch-duckdb155', provider: null, lifecycle: null },
+          { ...RUNNING, id: '1aa40d14-7a2e', name: 'ducklake-bench' },
+          { ...RUNNING, id: '9f0c2b1d-1111', name: 'tpch-duckdb155' },
         ]),
       ),
     )
@@ -135,26 +134,26 @@ describe('AgentPicker search and grouping', () => {
   })
 
   it('lists running agents first and folds the unavailable ones away', async () => {
-    server.use(http.get('/api/agents', () => HttpResponse.json([STATIC_DOWN, RUNNING])))
+    server.use(http.get('/api/agents', () => HttpResponse.json([LOST, RUNNING])))
     renderPicker()
     const user = await openPicker()
 
     expect(await screen.findByText('Running')).toBeInTheDocument()
     expect(screen.getByText('warehouse-a')).toBeInTheDocument()
-    expect(screen.queryByText('static-c')).not.toBeInTheDocument()
+    expect(screen.queryByText('lost-c')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Show 1 unavailable' }))
-    expect(screen.getByText('static-c')).toBeInTheDocument()
+    expect(screen.getByText('lost-c')).toBeInTheDocument()
   })
 
   it('still finds an unavailable agent when searching for it', async () => {
-    server.use(http.get('/api/agents', () => HttpResponse.json([STATIC_DOWN, RUNNING])))
+    server.use(http.get('/api/agents', () => HttpResponse.json([LOST, RUNNING])))
     renderPicker()
     const user = await openPicker()
 
-    await user.type(screen.getByPlaceholderText('Search agents…'), 'static')
+    await user.type(screen.getByPlaceholderText('Search agents…'), 'lost')
 
-    expect(await screen.findByText('static-c')).toBeInTheDocument()
+    expect(await screen.findByText('lost-c')).toBeInTheDocument()
   })
 
   it('tells same-named agents apart', async () => {
@@ -256,15 +255,16 @@ describe('AgentPicker stopped elastic agents', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('never lets an offline static agent be picked', async () => {
-    server.use(http.get('/api/agents', () => HttpResponse.json([STATIC_DOWN])))
+  it('never lets an agent that only lost its socket be picked', async () => {
+    server.use(http.get('/api/agents', () => HttpResponse.json([LOST])))
     const { onChange } = renderPicker({ allowTerminatedElastic: true })
     const user = await openPicker()
 
     await user.click(screen.getByRole('button', { name: 'Show 1 unavailable' }))
-    await user.click(await screen.findByText('static-c'))
+    await user.click(await screen.findByText('lost-c'))
 
-    // Nothing can start an operator-run host, so the run would only fail.
+    // The API restarts only a stopped instance; this one is still running, so
+    // the run would only fail.
     expect(onChange).not.toHaveBeenCalled()
   })
 })

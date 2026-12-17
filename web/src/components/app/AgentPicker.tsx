@@ -67,7 +67,7 @@ interface AgentPickerProps {
   /**
    * Allow picking a stopped elastic agent. The API starts it for the run: a
    * worksheet run parks queued until it is up, and a schedule restarts it at
-   * run time. Static agents stay unselectable when offline either way.
+   * run time.
    */
   allowTerminatedElastic?: boolean;
   // The workspace slug, for the "Manage compute" link in the footer.
@@ -155,11 +155,7 @@ function AgentRow({
 }) {
   const gb = memoryGb(agent);
   const cores = agent.capabilities?.cores ?? agent.requested_cpu;
-  const detail = [
-    runtimeLabel(agent),
-    cores ? `${cores} cores` : null,
-    agent.provider ? "elastic" : null,
-  ]
+  const detail = [runtimeLabel(agent), cores ? `${cores} cores` : null]
     .filter(Boolean)
     .join(" · ");
   return (
@@ -262,7 +258,7 @@ export function AgentPicker({
   }
 
   function canControl(agent: Agent): boolean {
-    return agentTierAtLeast(agent, "operate") && !!agent.provider;
+    return agentTierAtLeast(agent, "operate");
   }
 
   async function start(agent: Agent) {

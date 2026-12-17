@@ -6,9 +6,9 @@ import { server } from '@tests/mock/server'
 import { renderWithProviders } from '@tests/utils'
 import { makeEmptyMonitoring, makeMonitoring } from '@/mock/fixtures/monitoring'
 
-// ag-5 (warehouse-a) is a running elastic agent; ag-1 (agent-a) is static.
+// ag-5 (warehouse-a) and ag-1 (agent-a) are both running agents.
 const ELASTIC = '/acme-analytics/compute/ag-5'
-const STATIC = '/acme-analytics/compute/ag-1'
+const AGENT_A = '/acme-analytics/compute/ag-1'
 
 describe('AgentDetailPage', () => {
   it('puts its tabs in the toolbar row under the header', async () => {
@@ -143,7 +143,7 @@ describe('AgentDetailPage', () => {
         ]),
       ),
     )
-    renderWithProviders({ initialRoute: STATIC })
+    renderWithProviders({ initialRoute: AGENT_A })
 
     await waitFor(() => expect(screen.getByTestId('live-executing')).toHaveTextContent('1'))
     expect(screen.getByText('+2 idle connections')).toBeInTheDocument()
@@ -171,7 +171,7 @@ describe('AgentDetailPage', () => {
         ]),
       ),
     )
-    renderWithProviders({ initialRoute: STATIC })
+    renderWithProviders({ initialRoute: AGENT_A })
 
     await waitFor(() => expect(screen.getByTestId('live-cpu')).toHaveTextContent('5%'))
     expect(screen.getByTestId('live-executing')).toHaveTextContent('—')
@@ -347,7 +347,7 @@ describe('AgentDetailPage', () => {
         ),
       )
       const user = userEvent.setup()
-      renderWithProviders({ initialRoute: STATIC })
+      renderWithProviders({ initialRoute: AGENT_A })
       await user.click(await screen.findByRole('tab', { name: /overview/i }))
 
       const section = (await screen.findByText('Capabilities')).closest('section')!
@@ -360,7 +360,7 @@ describe('AgentDetailPage', () => {
 
     it('lists every extension in full rather than truncating the line', async () => {
       const user = userEvent.setup()
-      renderWithProviders({ initialRoute: STATIC })
+      renderWithProviders({ initialRoute: AGENT_A })
       await user.click(await screen.findByRole('tab', { name: /overview/i }))
 
       const list = await screen.findByRole('list', { name: 'Extensions' })
@@ -374,7 +374,7 @@ describe('AgentDetailPage', () => {
 
     it('explains each capability from the ⓘ beside it', async () => {
       const user = userEvent.setup()
-      renderWithProviders({ initialRoute: STATIC })
+      renderWithProviders({ initialRoute: AGENT_A })
       await user.click(await screen.findByRole('tab', { name: /overview/i }))
 
       for (const label of ['Runtime', 'DuckDB', 'Memory cap', 'Cores', 'Host', 'Extensions']) {
@@ -419,7 +419,7 @@ describe('AgentDetailPage', () => {
         ),
       )
       const user = userEvent.setup()
-      renderWithProviders({ initialRoute: STATIC })
+      renderWithProviders({ initialRoute: AGENT_A })
       await user.click(await screen.findByRole('tab', { name: /overview/i }))
 
       expect(

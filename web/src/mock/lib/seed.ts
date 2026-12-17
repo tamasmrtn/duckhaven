@@ -9,12 +9,6 @@ export function nextId(prefix: string): string {
   return `${prefix}-new-${counter}`;
 }
 
-// Deterministic bootstrap token, shaped like the backend's `dh_boot_<token>`.
-export function nextBootstrapToken(): string {
-  counter += 1;
-  return `dh_boot_seed${String(counter).padStart(12, "0")}`;
-}
-
 // Deterministic PAT, shaped like the backend's `dh_pat_<token>`.
 export function nextServiceAccountToken(): string {
   counter += 1;

@@ -81,6 +81,8 @@ function makeAgents(): Agent[] {
       },
       last_ping_at: new Date(Date.now() - 2000).toISOString(),
       created_at: "2026-01-01T00:00:00Z",
+      provider: "docker",
+      lifecycle: "running",
     },
     {
       id: "ag-2",
@@ -98,6 +100,8 @@ function makeAgents(): Agent[] {
       },
       last_ping_at: new Date(Date.now() - 1000).toISOString(),
       created_at: "2026-01-05T00:00:00Z",
+      provider: "docker",
+      lifecycle: "running",
     },
     {
       id: "ag-3",
@@ -115,6 +119,8 @@ function makeAgents(): Agent[] {
       },
       last_ping_at: new Date(Date.now() - 240000).toISOString(),
       created_at: "2026-02-01T00:00:00Z",
+      provider: "docker",
+      lifecycle: "running",
     },
     {
       id: "ag-4",
@@ -132,6 +138,8 @@ function makeAgents(): Agent[] {
       },
       last_ping_at: new Date(Date.now() - 12000).toISOString(),
       created_at: "2026-03-01T00:00:00Z",
+      provider: "docker",
+      lifecycle: "running",
     },
     {
       id: "ag-5",

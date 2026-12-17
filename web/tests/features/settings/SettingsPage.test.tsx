@@ -128,8 +128,8 @@ describe("SettingsPage — Workspace tab", () => {
           default_agent: {
             id: "ag-1",
             name: "agent-a",
-            provider: null,
-            lifecycle: null,
+            provider: "docker",
+            lifecycle: "running",
             status: "healthy",
           },
           created_at: "2026-01-01T00:00:00Z",
@@ -169,8 +169,8 @@ describe("SettingsPage — Workspace tab", () => {
           default_agent: {
             id: "ag-1",
             name: "agent-a",
-            provider: null,
-            lifecycle: null,
+            provider: "docker",
+            lifecycle: "running",
             status: "healthy",
           },
           created_at: "2026-01-01T00:00:00Z",
@@ -208,8 +208,8 @@ describe("SettingsPage — Workspace tab", () => {
           default_agent: {
             id: "not-in-my-list",
             name: "team-restricted",
-            provider: null,
-            lifecycle: null,
+            provider: "docker",
+            lifecycle: "running",
             status: "healthy",
           },
           created_at: "2026-01-01T00:00:00Z",

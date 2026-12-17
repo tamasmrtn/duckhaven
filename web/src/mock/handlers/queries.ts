@@ -86,10 +86,14 @@ export const queryHandlers = [
       );
     }
 
-    // Mirror the backend: an offline static agent is a 503, and the rejected
-    // attempt is recorded as a failed run so History can show it.
+    // Mirror the backend: an agent that is up but not connected is a 503, and
+    // the rejected attempt is recorded as a failed run so History can show it.
     const target = AGENTS.find((a) => a.id === body.agent_id);
-    if (target && target.status === "unavailable" && !target.provider) {
+    if (
+      target &&
+      target.status === "unavailable" &&
+      target.lifecycle === "running"
+    ) {
       const failedId = nextId("q");
       const now = new Date().toISOString();
       liveQueries[failedId] = {

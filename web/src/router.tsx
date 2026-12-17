@@ -295,7 +295,7 @@ const healthRoute = createRoute({
 // Compute sits alongside the other workspace sections, not under /admin: a user
 // with a per-agent grant is entitled to their agent's status and monitoring page
 // without holding any global admin permission. The fleet-level actions inside
-// (new compute, bootstrap tokens) are gated on `agents:manage` within the page.
+// (new compute) are gated on `agents:manage` within the page.
 const computeRoute = createRoute({
   getParentRoute: () => wsRoute,
   path: "/compute",

@@ -38,7 +38,6 @@ import {
   useDeleteAgent,
   useDisconnectAgent,
   useRestartAgent,
-  useRevokeAgent,
   useRuntimes,
   useTerminateAgent,
 } from "@/queries/agents";
@@ -156,7 +155,6 @@ function OverviewTab({ agent }: { agent: Agent }) {
   const currency = computeOptions?.currency ?? null;
   const navigate = useNavigate();
   const { ws } = useParams({ from: "/$ws/compute/$agentId" });
-  const revoke = useRevokeAgent();
   const restart = useRestartAgent();
   const terminate = useTerminateAgent();
   const disconnect = useDisconnectAgent();
@@ -177,45 +175,42 @@ function OverviewTab({ agent }: { agent: Agent }) {
   const restartable = canOperate && agentRestartable(agent);
   const terminable =
     canOperate &&
-    !!agent.provider &&
     (agent.lifecycle === "running" || agent.lifecycle === "provisioning");
 
   return (
     <>
       <RuntimeNotice agent={agent} />
       <div className="grid gap-4 md:grid-cols-2">
-        {agent.provider && (
-          <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-            <SectionLabel className="mb-2">Elastic compute</SectionLabel>
-            <div className="space-y-1 text-sm">
-              <Field label="Lifecycle" value={agent.lifecycle ?? "—"} />
-              {agent.runtime?.display_name && (
-                <Field label="Runtime" value={agent.runtime.display_name} />
-              )}
-              {agent.requested_cpu != null &&
-                agent.requested_memory_gb != null && (
-                  <Field
-                    label="Size"
-                    value={`${agent.requested_cpu} vCPU · ${agent.requested_memory_gb} GB`}
-                  />
-                )}
-              {agent.hourly_cost != null && currency != null && (
+        <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <SectionLabel className="mb-2">Elastic compute</SectionLabel>
+          <div className="space-y-1 text-sm">
+            <Field label="Lifecycle" value={agent.lifecycle} />
+            {agent.runtime?.display_name && (
+              <Field label="Runtime" value={agent.runtime.display_name} />
+            )}
+            {agent.requested_cpu != null &&
+              agent.requested_memory_gb != null && (
                 <Field
-                  label="Cost"
-                  value={formatCost(agent.hourly_cost, currency)}
+                  label="Size"
+                  value={`${agent.requested_cpu} vCPU · ${agent.requested_memory_gb} GB`}
                 />
               )}
+            {agent.hourly_cost != null && currency != null && (
               <Field
-                label="Idle timeout"
-                value={
-                  agent.idle_timeout_minutes != null
-                    ? `${agent.idle_timeout_minutes} min`
-                    : "default"
-                }
+                label="Cost"
+                value={formatCost(agent.hourly_cost, currency)}
               />
-            </div>
-          </section>
-        )}
+            )}
+            <Field
+              label="Idle timeout"
+              value={
+                agent.idle_timeout_minutes != null
+                  ? `${agent.idle_timeout_minutes} min`
+                  : "default"
+              }
+            />
+          </div>
+        </section>
 
         <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
           <SectionLabel className="mb-2">Capabilities</SectionLabel>
@@ -351,17 +346,6 @@ function OverviewTab({ agent }: { agent: Agent }) {
             {disconnect.isPending ? "Disconnecting…" : "Force disconnect"}
           </Button>
         )}
-        {canOperate && !agent.provider && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5 text-xs"
-            onClick={() => revoke.mutate(agent.id)}
-            disabled={revoke.isPending}
-          >
-            Revoke credential
-          </Button>
-        )}
         <Button
           variant="outline"
           size="sm"
@@ -401,14 +385,13 @@ function OverviewTab({ agent }: { agent: Agent }) {
             </DialogDescription>
           </DialogHeader>
           <ul className="list-disc space-y-1 py-2 pl-5 text-sm text-text-secondary">
-            {agent.provider &&
-              (agent.lifecycle === "running" ||
-                agent.lifecycle === "provisioning") && (
-                <li>
-                  Its running cloud instance is terminated immediately (billing
-                  stops).
-                </li>
-              )}
+            {(agent.lifecycle === "running" ||
+              agent.lifecycle === "provisioning") && (
+              <li>
+                Its running cloud instance is terminated immediately (billing
+                stops).
+              </li>
+            )}
             <li>
               It cannot be restarted afterwards — you would create a new agent.
             </li>

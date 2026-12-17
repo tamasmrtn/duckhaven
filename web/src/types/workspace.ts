@@ -6,8 +6,8 @@ export type WorkspaceMemberRole = "owner" | "writer" | "reader";
 export interface DefaultAgent {
   id: string;
   name: string;
-  provider: string | null;
-  lifecycle: string | null;
+  provider: string;
+  lifecycle: string;
   status: string;
 }
 

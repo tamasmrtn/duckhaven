@@ -90,3 +90,28 @@ def test_a_request_is_one_span_not_one_per_asgi_message(monkeypatch, span_export
         HTTPXClientInstrumentor().uninstrument()
         SQLAlchemyInstrumentor().uninstrument()
         telemetry._configured = False
+
+
+def test_the_installed_sqlalchemy_is_one_the_instrumentation_accepts(span_exporter):
+    """SQLAlchemyInstrumentor logs a warning and instruments nothing when the
+    installed SQLAlchemy is outside the range it declares, so a dependency bump can
+    silently remove every database span (it did on SQLAlchemy 2.1 until the
+    instrumentation caught up) and leave docs/operations/tracing.md wrong. A
+    statement must come out as a span with its text and no bound values."""
+    from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+    from sqlalchemy import create_engine, text
+
+    engine = create_engine("sqlite://")
+    SQLAlchemyInstrumentor().instrument(engine=engine)
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT :v"), {"v": "a-bound-value"})
+    finally:
+        SQLAlchemyInstrumentor().uninstrument()
+        engine.dispose()
+
+    spans = [s for s in span_exporter.get_finished_spans() if s.name == "SELECT"]
+    assert spans, "no database span: the instrumentation refused the installed SQLAlchemy"
+    attributes = spans[0].attributes
+    assert "SELECT" in attributes["db.statement"]
+    assert "a-bound-value" not in str(dict(attributes))

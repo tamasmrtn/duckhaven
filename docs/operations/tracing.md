@@ -126,21 +126,30 @@ also queryable directly (Tempo's TraceQL: `{ .service.name = "duckhaven-api" }`)
 
 ## Correlating logs with traces
 
-Every log line from the agent carries the active span's trace and span id:
+Every log line from the API and from the agent carries the active span's trace and span id, after the time, level and
+logger name. This is an agent line:
 
 ```text
 2026-12-12 19:56:05,622 INFO agent.control.channel [trace_id=d5708b2e0b0d050deb1c7887644f23dc span_id=426d9a76472e8ab9]
   Catalog sales refused for query 0b9e4c61-2f7a-4d3e-8c15-6a9d2e7f1b40: runtime_unsupported
 ```
 
-The line is wrapped here to fit; the agent prints it on one line.
-
-The API's own log lines print the message alone, with no time, level or trace id: the MCP server library sets up the
-API's log format before DuckHaven does. Find an API request's trace in Tempo by route and time instead.
+The line is wrapped here to fit; it is one line in the log. The API's lines have the same shape, with logger names
+that start with `api.` (or `duckhaven.audit` for [audit events](../access/audit-log.md#stream-events-to-a-siem)). The
+API's log level is the [`LOG_LEVEL`](../reference/configuration/core.md#observability) setting.
 
 Outside a span (startup, background loops between requests) both fields print as `-` rather than being omitted, so
-the log shape stays consistent and grep-able either way. To find an agent's log lines for one query, get its trace id
-from Tempo and search the agent's logs for it, such as `docker compose logs agent | grep trace_id=⟨trace id⟩`.
+the log shape stays consistent and grep-able either way:
+
+```text
+2026-12-17 06:02:11,408 INFO api.services.maintenance.scanner [trace_id=- span_id=-]
+  Maintenance scanner started (tick 900s)
+```
+
+The line is wrapped here as well.
+
+To find the log lines for one request or query, get its trace id from Tempo and search the logs of both services for
+it, such as `docker compose logs api agent | grep trace_id=⟨trace id⟩`.
 
 ## Related
 

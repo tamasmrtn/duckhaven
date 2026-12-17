@@ -130,7 +130,7 @@ Grafana dashboard, and [Distributed tracing](../../operations/tracing.md) for th
 | `AGENT_PRESENCE_SWEEP_INTERVAL_S` | `30` | A number of seconds | How often the presence sweeper closes the lifecycle trail of agents that went away without a clean disconnect (a crashed replica, a lost network), so the monitoring timeline stops showing them as up. It also fails queries their agent cannot answer, and runs the retention purge. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | – | A URL | OTLP (http/protobuf) endpoint to export traces to; the compose files default it to the bundled collector, `http://otel-collector:4318`. Unset/empty disables tracing entirely. |
 | `OTEL_SERVICE_NAME` | `duckhaven-api` | Any string | Service name reported on spans. Replicas are distinguished by `REPLICA_ID` as `service.instance.id`. |
-| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` | The lowest level of the API's own log messages that reach its log. |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` (any case) | The lowest level of the API's own log messages that reach its log. Applies to every logger in the API, the audit event lines included. Any other value stops the API from starting. |
 
 ## Related
 

@@ -187,8 +187,8 @@ async def test_table_write_then_read(api_client, workspace, catalog, healthy_age
 async def test_an_agent_without_polaris_settings_reads_a_table(
     api_client, workspace, catalog, healthy_agent, spawn_agent
 ) -> None:
-    """A static agent from the bootstrap snippet has no Polaris settings of its own,
-    so it must attach with the block the control plane puts in the dispatch frame.
+    """A provisioned agent is given no Polaris settings of its own, so it must
+    attach with the block the control plane puts in the dispatch frame.
 
     The other cross-component agents get the real Polaris address from their
     environment, which is why this went unseen. This one is pointed at a dead

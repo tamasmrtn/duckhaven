@@ -56,20 +56,17 @@ async def test_agent_disconnect_marks_unavailable(api_client, spawn_agent) -> No
     assert await _poll(_is_unavailable, timeout=30.0), "agent stayed healthy after disconnect"
 
 
-async def test_a_restarted_agent_moves_its_token_and_reconnects_as_itself(
-    api_client, spawn_agent, tmp_path
-) -> None:
-    """A restart keeps the agent's identity, also when SESSION_TOKEN_PATH moves.
+async def test_a_restarted_agent_reconnects_as_itself(api_client, spawn_agent, tmp_path) -> None:
+    """A restart keeps the agent's identity.
 
-    The first run keeps its session token beside the results, the default. The
-    restart points SESSION_TOKEN_PATH elsewhere, as the bundled compose file does:
-    the agent moves the token there and reconnects with it rather than with the
-    fresh bootstrap token it is also given, so it comes back as the same agent.
+    The first run keeps its session token beside the results, on the volume a
+    restarted container gets back. The restart is handed the same bootstrap token,
+    which that first run spent: the agent reconnects with its session token, so it
+    comes back as the same agent rather than being refused.
     """
     results = tmp_path / "results"
     results.mkdir()
-    legacy = results / ".session-token"
-    moved = tmp_path / "state" / "session-token"
+    token_file = results / ".session-token"
     before = {a["id"] for a in (await api_client.get("/api/agents")).json()}
 
     async def _healthy_new_ids() -> set[str]:
@@ -77,7 +74,7 @@ async def test_a_restarted_agent_moves_its_token_and_reconnects_as_itself(
         return {a["id"] for a in agents if a["id"] not in before and a["status"] == "healthy"}
 
     async def _token_saved() -> bool:
-        return legacy.exists()
+        return token_file.exists()
 
     proc = spawn_agent({"RESULTS_DIR": str(results)})
     first = await _poll(_healthy_new_ids, timeout=90.0)
@@ -94,11 +91,10 @@ async def test_a_restarted_agent_moves_its_token_and_reconnects_as_itself(
 
     assert await _poll(_is_unavailable, timeout=30.0), "agent stayed healthy after it stopped"
 
-    spawn_agent({"RESULTS_DIR": str(results), "SESSION_TOKEN_PATH": str(moved)})
+    spawn_agent({"RESULTS_DIR": str(results), "BOOTSTRAP_TOKEN": proc.env["BOOTSTRAP_TOKEN"]})
     back = await _poll(_healthy_new_ids, timeout=90.0)
     assert back == {agent_id}, "the restarted agent registered as a new agent"
-    assert moved.exists() and not legacy.exists()
-    assert stat.S_IMODE(moved.stat().st_mode) == 0o600
+    assert stat.S_IMODE(token_file.stat().st_mode) == 0o600
 
 
 async def _poll(predicate, timeout: float, interval: float = 0.5):

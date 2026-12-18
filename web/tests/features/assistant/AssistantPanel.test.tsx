@@ -1098,7 +1098,8 @@ describe("AssistantPanel", () => {
       stream.push({ type: "token", text: "First part." });
       await screen.findByText("First part.");
 
-      expect(scroll).toHaveBeenCalled();
+      // The scroll runs in an effect, which can land just after the text does.
+      await waitFor(() => expect(scroll).toHaveBeenCalled());
       for (const [options] of scroll.mock.calls) {
         expect(options).not.toMatchObject({ behavior: "smooth" });
       }
@@ -1130,7 +1131,8 @@ describe("AssistantPanel", () => {
       stream.push({ type: "token", text: " Second part." });
       await screen.findByText("First part. Second part.");
 
-      expect(scroll).toHaveBeenCalled();
+      // The scroll runs in an effect, which can land just after the text does.
+      await waitFor(() => expect(scroll).toHaveBeenCalled());
     });
 
     it("scrolls to the new turn when the reader sends from higher up", async () => {
@@ -1197,7 +1199,8 @@ describe("AssistantPanel", () => {
       scroll.mockClear();
       stream.push({ type: "token", text: " Second part." });
       await screen.findByText("First part. Second part.");
-      expect(scroll).toHaveBeenCalled();
+      // The scroll runs in an effect, which can land just after the text does.
+      await waitFor(() => expect(scroll).toHaveBeenCalled());
     });
 
     // Once shipped in the answers' own background colour, with a border too faint to

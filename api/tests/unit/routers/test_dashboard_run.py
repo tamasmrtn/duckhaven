@@ -311,6 +311,8 @@ async def _agent(
     db_session, sessions, polaris, features=("on_demand_attach", "exact_hugeint", "batch_dispatch")
 ):
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name=f"dash-{uuid.uuid4().hex[:6]}",
         status="healthy",
         capabilities={
@@ -988,7 +990,6 @@ async def test_a_view_with_no_compute_up_says_compute_is_starting(
 ):
     from api.services.compute.backends import get_backend
 
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     monkeypatch.setattr(settings, "elastic_provider", "null")
     monkeypatch.setattr(settings, "elastic_max_agents_per_pool", 1)
     get_backend("null")._instances.clear()
@@ -1040,7 +1041,6 @@ async def test_a_view_starts_a_stopped_workspace_default_once(
 ):
     from api.services.compute.backends import get_backend
 
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     monkeypatch.setattr(settings, "elastic_provider", "null")
     get_backend("null")._instances.clear()
     async with sessions() as db:

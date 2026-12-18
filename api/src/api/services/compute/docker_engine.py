@@ -89,17 +89,14 @@ class DockerEngineBackend:
         }
         if req.max_timeout_s is not None:
             environment["MAX_TIMEOUT_S"] = str(req.max_timeout_s)
-        # Agent-side tracing, which the static agent gets from compose. Without it
-        # every span from a provisioned agent disappears and a dispatch trace ends
-        # at the control plane's producer span -- and because the elastic overlay
-        # takes the static agent out, switching to elastic loses agent tracing
-        # entirely unless this is forwarded.
+        # Agent-side tracing. Without it every span from a provisioned agent
+        # disappears and a dispatch trace ends at the control plane's producer span.
         if settings.otel_exporter_otlp_endpoint:
             environment["OTEL_EXPORTER_OTLP_ENDPOINT"] = settings.otel_exporter_otlp_endpoint
-        # Anything else the operator tuned on their static agent. The agent's own
-        # defaults match the compose defaults for every other variable, so this is
-        # only needed by someone who changed one -- SANDBOX_DISABLED_FILESYSTEMS is
-        # the realistic case. Applied last so it can override the above.
+        # Anything else the operator tunes on every agent. The agent's own defaults
+        # suit the bundled stack for every other variable, so this is only needed by
+        # someone who changes one -- SANDBOX_DISABLED_FILESYSTEMS is the realistic
+        # case. Applied last so it can override the above.
         environment.update(settings.elastic_agent_env)
 
         return {
@@ -111,18 +108,15 @@ class DockerEngineBackend:
             # One user-defined network, no published ports. The result server is
             # reachable from the control plane and from nothing outside the host.
             "network": settings.elastic_docker_network,
-            # Sandbox hardening, matching the static agent in deploy/docker-compose.yml
-            # exactly. An elastic agent runs the same broad SQL surface governed by the
+            # Sandbox hardening. An agent runs a broad SQL surface governed by the
             # API's statement policy rather than a hard allowlist, so it has to be
-            # contained at the OS layer the same way -- otherwise provisioning one
-            # would be a quiet downgrade from running one by hand.
+            # contained at the OS layer.
             "read_only": True,
             "tmpfs": {"/tmp": ""},
             # An anonymous volume for the results directory. A read-only root is
-            # only workable because the agent has exactly one writable path -- the
-            # static agent gets it from the `agent_results` named volume, and
-            # without the equivalent here the agent authenticates, fails to persist
-            # its session token, and reconnects forever without ever registering.
+            # only workable because the agent has exactly one writable path; without
+            # it the agent authenticates, fails to persist its session token, and
+            # reconnects forever without ever registering.
             #
             # Anonymous rather than named: an elastic agent is disposable, so its
             # results should go when it does. The list form is what makes the daemon
@@ -157,7 +151,7 @@ class DockerEngineBackend:
             try:
                 container = client.containers.create(**spec)
             except docker.errors.ImageNotFound:
-                # A box that has never run a static agent has no local copy. Pull once
+                # A host that has never run this image has no local copy. Pull once
                 # and retry rather than making `docker pull` an undocumented
                 # prerequisite of the first elastic query.
                 logger.info("Pulling agent image %s", spec["image"])

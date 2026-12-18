@@ -63,7 +63,7 @@ from api.services.agent_telemetry import rollup_writer
 from api.services.assistant.identity import ASSISTANT_EMAIL
 from api.services.assistant.knowledge.sync import sync_corpus
 from api.services.audit import AuditContextMiddleware
-from api.services.bootstrap import ensure_assistant_service_account, seed_agent_bootstrap_token
+from api.services.bootstrap import ensure_assistant_service_account
 from api.services.catalog_backends import (
     CatalogBackendBadRequest,
     CatalogBackendConflict,
@@ -86,17 +86,17 @@ from api.telemetry import setup_telemetry
 from duckhaven_shared.telemetry import LOG_FORMAT, install_log_correlation
 
 
-def _stale_slug_setting() -> bool:
-    """Whether the removed ASSISTANT_SERVICE_ACCOUNT_SLUG is still configured."""
-    if os.environ.get("ASSISTANT_SERVICE_ACCOUNT_SLUG"):
+def _stale_setting(name: str) -> bool:
+    """Whether the removed setting ``name`` is still configured."""
+    if os.environ.get(name):
         return True
     env_file = Settings.model_config.get("env_file")
     if not env_file:
         return False
     try:
         for line in Path(env_file).read_text().splitlines():
-            name, _, value = line.partition("=")
-            if name.strip() == "ASSISTANT_SERVICE_ACCOUNT_SLUG" and value.strip():
+            key, _, value = line.partition("=")
+            if key.strip() == name and value.strip():
                 return True
     except OSError:
         # No dotenv file, or unreadable — the environment check above stands.
@@ -125,13 +125,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     _configure_logging()
 
     # Migrations have already run (api.entrypoint) by the time the app
-    # starts, so the credentials table exists. Seed before serving traffic so
-    # the bundled agent can register the moment /api/healthz reports ready.
+    # starts, so the tables exist. Seed before serving traffic.
     async with async_session_factory() as db:
         await seed_roles(db)
-        await seed_agent_bootstrap_token(
-            db, settings.agent_bootstrap_token, settings.agent_bootstrap_ttl_hours
-        )
         await ensure_assistant_service_account(db)
         # Load the shipped documentation into the search index. Keyed by a content
         # hash, so this is a no-op on every boot that is not a new release, and
@@ -143,12 +139,23 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # grants stopped applying. Check the dotenv file as well as the environment:
     # pydantic-settings reads .env itself and never writes into os.environ, so an
     # operator who set it there is exactly the one this warning is for.
-    if _stale_slug_setting():
+    if _stale_setting("ASSISTANT_SERVICE_ACCOUNT_SLUG"):
         logging.getLogger(__name__).warning(
             "ASSISTANT_SERVICE_ACCOUNT_SLUG is no longer used; the assistant always "
             "acts as %s. Grant that account the workspace access you want it to have.",
             ASSISTANT_EMAIL,
         )
+    # Every agent is provisioned by the control plane now. A deployment that turned
+    # elastic compute off, or still seeds a token for an agent it runs itself, gets
+    # compute it did not ask for and an agent that can no longer enroll.
+    for name in ("ELASTIC_COMPUTE_ENABLED", "AGENT_BOOTSTRAP_TOKEN"):
+        if _stale_setting(name):
+            logging.getLogger(__name__).warning(
+                "%s is no longer used: every agent is provisioned by the control plane "
+                "(ELASTIC_PROVIDER=%s). Agents you ran yourself cannot connect.",
+                name,
+                settings.elastic_provider,
+            )
 
     register_oidc()
 
@@ -195,8 +202,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         reaper_task = asyncio.create_task(reaper_loop(async_session_factory))
 
-    # Unconditional: static agents need their lifecycle trail closed too, and this
-    # loop owns the metrics/lifecycle retention purge.
+    # Unconditional: an agent's lifecycle trail is closed here when its replica died
+    # without recording the disconnect, and this loop owns the metrics/lifecycle
+    # retention purge.
     from api.services.agent_presence import presence_loop
 
     presence_task = asyncio.create_task(presence_loop(async_session_factory))
@@ -225,11 +233,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             metadata_loop(async_session_factory, app.state.polaris_client)
         )
 
-    compute_reaper_task: asyncio.Task | None = None
-    if settings.elastic_compute_enabled:
-        from api.services.compute.reaper import reaper_loop as compute_reaper_loop
+    from api.services.compute.reaper import reaper_loop as compute_reaper_loop
 
-        compute_reaper_task = asyncio.create_task(compute_reaper_loop(async_session_factory))
+    compute_reaper_task = asyncio.create_task(compute_reaper_loop(async_session_factory))
     try:
         yield
     finally:

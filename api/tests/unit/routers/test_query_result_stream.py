@@ -77,7 +77,14 @@ async def ws(db_session, user):
 
 @pytest_asyncio.fixture
 async def agent(db_session):
-    a = Agent(name="result-agent", status="healthy", result_host="agent", result_port=8001)
+    a = Agent(
+        provider="null",
+        lifecycle="running",
+        name="result-agent",
+        status="healthy",
+        result_host="agent",
+        result_port=8001,
+    )
     db_session.add(a)
     await db_session.commit()
     await db_session.refresh(a)

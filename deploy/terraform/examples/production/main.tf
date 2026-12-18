@@ -44,12 +44,6 @@ variable "duckhaven_image_tag" {
   type        = string
 }
 
-variable "elastic_compute_enabled" {
-  description = "Whether the control plane may provision agents on demand."
-  type        = bool
-  default     = true
-}
-
 variable "postgres_entra_admin" {
   description = <<-EOT
     Optional Entra principal (ideally a group) granted PostgreSQL administrator, for
@@ -114,12 +108,6 @@ module "duckhaven" {
   polaris_max_replicas = 2
   polaris_cpu          = 1.0
   polaris_memory       = "2Gi"
-
-  # Agents are injected into the delegated subnet with private addresses, so their
-  # result servers are reachable only from this virtual network. They still need the
-  # NAT gateway to dial the API's public ingress.
-  elastic_compute_enabled = var.elastic_compute_enabled
-  nat_gateway_enabled     = true
 
   log_retention_days    = 30
   alert_email_addresses = var.alert_email_addresses

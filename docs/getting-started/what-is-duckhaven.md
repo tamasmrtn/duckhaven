@@ -36,8 +36,8 @@ Everything runs on your network, and DuckHaven's own services send nothing outsi
 ## Who it is for
 
 Teams that want to own their lakehouse: a homelab on one box, or a company that would rather not put its data in
-someone else's account. Start with the bundled agent, add hosts when queries outgrow it, and turn on
-[elastic compute](../compute/elastic-compute.md) when you would rather not pay for idle agents.
+someone else's account. [Agents](../compute/elastic-compute.md) start when queries arrive and stop when idle, on the
+stack's own host or in Azure, so nothing runs, or is billed, between queries.
 
 DuckHaven is not a Spark replacement or a notebook platform, and it is not built to face the public internet.
 [How DuckHaven works](how-duckhaven-works.md#boundaries) lists its boundaries.

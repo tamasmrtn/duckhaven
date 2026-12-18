@@ -163,7 +163,7 @@ objectstore-bootstrap  rustfs/rc      (one-shot; creates the warehouse bucket)
 polaris-bootstrap      apache/polaris-admin-tool  (one-shot realm/principal; storage: S3)
 polaris                apache/polaris             (pinned via POLARIS_IMAGE_TAG)
 api                    duckhaven-api    (publishes :8000, serves SPA + REST + agent WS)
-agent                  duckhaven-agent  (bundled compute; dials the API WS)
+docker-socket-proxy    tecnativa/docker-socket-proxy  (the API starts agent containers through it)
 ```
 
 The same file also ships `otel-collector`, `tempo` and `grafana` for
@@ -179,19 +179,19 @@ than by making a directory. Both must exit 0 before `polaris` starts; the admin
 tool's exit code reaches Compose unchanged, and a re-run against an existing
 realm exits 0.
 Everything else self-prepares: the API's own entrypoint (`api.entrypoint`)
-generates the secret key + setup token on first boot and applies migrations; the
-API seeds the agent bootstrap token on startup; Postgres creates the dedicated
-`polaris` DB via an initdb script. The store's `:9000` endpoint must be reachable
-by remote agents (the URL Polaris vends to DuckDB), so it is published and
-configured via `S3_ENDPOINT` (default `http://objectstore:9000` for the bundled
-agent). `api` is published directly on `:8000` over the private
-network. There is no edge TLS terminator by default; transport security comes
+generates the secret key + setup token on first boot and applies migrations;
+Postgres creates the dedicated `polaris` DB via an initdb script. The store's `:9000`
+endpoint must be reachable by agents (the URL Polaris vends to DuckDB), configured via
+`S3_ENDPOINT` (default `http://objectstore:9000` on the agent network). `api` is published
+directly on `:8000` over the private network. There is no edge TLS terminator by default; transport security comes
 from the tunnel. Images are built for `linux/amd64,linux/arm64` and published to
 `ghcr.io/tamasmrtn/duckhaven-{api,agent}`.
 
-Additional agents run as one process per host, deployed separately against the
-same control plane. An agent needs only the control-plane WebSocket URL and a
-bootstrap token. It writes results and mounts under `/var/duckhaven-agent/`.
+Agents are not compose services: the API starts each one as a container through the
+socket proxy, on the isolated `duckhaven_internal` network, handing it the control-plane
+WebSocket URL and a bootstrap token bound to its row. It writes results and mounts
+under `/var/duckhaven-agent/`. The proxy is on `compute_control`, a network it shares with the API alone, so agents
+cannot reach it.
 
 ```
 /var/duckhaven-agent/
@@ -220,10 +220,10 @@ working around it.
   table names a query references with `sqlglot`, a pure-Python parser; it
   opens no DuckDB connection and executes nothing.
 - **I2: Agents initiate the control connection; the control plane does
-  not.** The control plane holds no static agent inventory and never dials an
-  agent's control channel. Its only outbound reach to an agent is the HTTP
+  not.** The control plane keeps no inventory of agent control addresses and never
+  dials an agent's control channel. Its only outbound reach to an agent is the HTTP
   result read (the API fetches the result Parquet and decodes it to JSON).
-  [Elastic compute](../compute/elastic-compute.md) adds a control-plane→cloud outbound
+  [Elastic compute](../compute/elastic-compute.md) adds a control-plane→backend outbound
   dependency (creating/terminating the *container* that runs an agent), which is
   not an I2 violation: the provisioned agent still dials home, and the control
   plane never opens the agent's control channel.

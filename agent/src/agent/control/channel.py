@@ -644,9 +644,9 @@ async def _send_session_opened(ws, session_id: str, status: str, error: str | No
 def _polaris_for(payload: dict) -> dict:
     """The Polaris connection a frame's connection attaches Iceberg catalogs with.
 
-    The control plane vends it in the frame (the session credential seam), so a
-    static agent needs no Polaris settings of its own. An older control plane sends
-    none, and the agent's own config is the fallback. DuckDB does the OAuth2
+    The control plane vends it in the frame (the session credential seam), so an
+    agent needs no Polaris settings of its own. An older control plane sends none,
+    and the agent's own config is the fallback. DuckDB does the OAuth2
     exchange itself, and Polaris vends storage credentials on attach."""
     return payload.get("polaris") or {
         "endpoint": settings.polaris_base_url,
@@ -1683,11 +1683,7 @@ async def run_control_channel(
         results_dir = Path(settings.results_dir)
     results_dir.mkdir(parents=True, exist_ok=True)
     if session_token_path is None:
-        session_token_path = (
-            Path(settings.session_token_path)
-            if settings.session_token_path
-            else results_dir / ".session-token"
-        )
+        session_token_path = results_dir / ".session-token"
 
     # One sampler for the agent's lifetime, so its memory-peak poll is started once
     # rather than per connection; rebased on every reconnect.
@@ -1711,11 +1707,10 @@ async def run_control_channel(
                 )
                 auth_payload: dict[str, object] = {
                     "token": auth_token,
-                    "name": settings.agent_name or platform.node(),
                     # Where the control plane fetches result Parquet. The host is
-                    # normally the socket peer address, observed by the API on
-                    # accept; an agent whose inbound address differs from its
-                    # egress (e.g. ACI behind a public DNS label) advertises it.
+                    # normally the address the compute backend reports; an agent
+                    # reached some other way (e.g. ACI behind a public DNS label)
+                    # advertises it.
                     "result_port": settings.results_http_port,
                 }
                 if settings.result_advertise_host:

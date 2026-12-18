@@ -1,14 +1,14 @@
 # DuckHaven on Azure with Terraform
 
 Provisions DuckHaven on Azure Container Apps with managed PostgreSQL, ADLS Gen2, and
-the infrastructure the API needs to create elastic agent container groups at runtime.
+the infrastructure the API needs to create agent container groups at runtime.
 
 Only the DuckHaven API is reachable from the internet. Postgres, storage and Key Vault
-sit behind private endpoints; elastic agents get private addresses in a delegated
-subnet, with a network security group admitting only the Container Apps subnet to their
-result port. Polaris uses internal-only ingress, except when elastic compute is
-enabled, which forces a listener restricted to this deployment's own egress address.
-The container registry is the other exception. Both are forced by Azure, not chosen; see
+sit behind private endpoints; agents get private addresses in a delegated subnet, with a
+network security group admitting only the Container Apps subnet to their result port.
+Polaris has a listener restricted to this deployment's own egress address, because
+agents run outside the Container Apps environment and must reach it. The container
+registry is the other exception. Both are forced by Azure, not chosen; see
 [the deviations](#three-documented-deviations).
 
 The API holds no password. It connects to PostgreSQL with a Microsoft
@@ -340,19 +340,18 @@ ever issued. Every pull is authenticated by a managed identity holding `AcrPull`
 app identities for Container Apps, and a dedicated agent identity that each container
 group carries and pulls as. `acr_sku` is therefore a cost decision, not a security one.
 
-**Enabling elastic compute exposes Polaris.** Only replicas *inside* a Container Apps
+**Agents expose Polaris.** Only replicas *inside* a Container Apps
 environment can resolve an internal-ingress app. An agent runs in its own subnet,
 outside the environment, so it resolves Polaris' internal hostname to the environment's
 *public* address and gets a 404, as measured from the agent subnet. A private endpoint
 cannot bridge it either: Azure rejects one unless the environment's public network
 access is disabled, which would take the API offline with it.
 
-So when `elastic_compute_enabled` is true, Polaris switches to external ingress with an
-allow rule for exactly one address: this deployment's NAT gateway, which is the egress
-for both the control plane and its agents. A Container Apps ingress with any allow rule
-denies everything unmatched, so the listener is public but reachable only from this deployment's
-own traffic; a request from anywhere else gets 403. With elastic compute off, Polaris has
-no public listener at all.
+So Polaris has external ingress with an allow rule for exactly one address: this
+deployment's NAT gateway, which is the egress for both the control plane and its agents.
+A Container Apps ingress with any allow rule denies everything unmatched, so the
+listener is public but reachable only from this deployment's own traffic; a request from
+anywhere else gets 403.
 
 If that is not acceptable, the fully private alternative is a second, internal-only
 Container Apps environment in the same VNet to host Polaris. That is a larger change and
@@ -368,7 +367,7 @@ resources bill hourly whether or not anything uses them.
 |---|---|---|---|
 | PostgreSQL | ~$155 | ~$16 | `GP_Standard_D2ds_v5` + zone-redundant HA + 128 GiB, versus Burstable `B1ms` + 32 GiB and no standby. HA roughly doubles compute. |
 | Container registry | ~$50 | ~$5 | Premium versus Basic. |
-| NAT gateway + public IP | ~$36 | $0 | Off in quickstart; bills hourly regardless of traffic. |
+| NAT gateway + public IP | ~$36 | ~$36 | Required: agents dial the API through it. Bills hourly regardless of traffic. |
 | Private endpoints | ~$29 | ~$29 | 4 × ~$7/mo. The same in both; see below. |
 | Private DNS zones | ~$2 | ~$2 | 4 × $0.50. |
 | Storage account | pennies | pennies | Standard, small data volume. |
@@ -391,11 +390,9 @@ Premium: a managed identity holding `AcrPull`, no credential issued. What Basic 
 up is zone redundancy, network rule sets, retention policies, and included storage and
 throughput.
 
-`nat_gateway_enabled = false` turns off more than a cost:
-Azure has retired default outbound access, so a VNet-injected agent has no route to the
-API's public ingress and cannot dial home. Turn it on for the session where elastic
-compute is being exercised; the module refuses the combination outright rather than
-letting agents fail to register.
+**The NAT gateway is not optional.** Azure has retired default outbound access, so
+without it a VNet-injected agent has no route to the API's public ingress and cannot
+dial home, and DuckHaven has no other compute.
 
 ## The Terraform runner needs data-plane access
 

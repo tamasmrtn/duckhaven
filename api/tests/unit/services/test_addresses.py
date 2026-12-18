@@ -91,7 +91,14 @@ def test_peer_address_without_a_client_is_none():
 
 def test_result_url_names_the_result_file():
     query_id = uuid.uuid4()
-    agent = Agent(name="a", status="healthy", result_host="10.0.0.5", result_port=8001)
+    agent = Agent(
+        provider="null",
+        lifecycle="running",
+        name="a",
+        status="healthy",
+        result_host="10.0.0.5",
+        result_port=8001,
+    )
     assert result_url(agent, query_id) == f"http://10.0.0.5:8001/results/{query_id}.parquet"
 
 
@@ -100,5 +107,12 @@ def test_result_url_names_the_result_file():
     [(None, 8001), ("10.0.0.5", None), ("agent.example/path", 8001), ("agent.example?x=1", 8001)],
 )
 def test_result_url_is_none_without_a_usable_address(host, port):
-    agent = Agent(name="a", status="healthy", result_host=host, result_port=port)
+    agent = Agent(
+        provider="null",
+        lifecycle="running",
+        name="a",
+        status="healthy",
+        result_host=host,
+        result_port=port,
+    )
     assert result_url(agent, uuid.uuid4()) is None

@@ -82,13 +82,13 @@ Cancelling a query, or hitting its timeout, stops it on the agent. Every run is 
 
 ## How agents connect
 
-An agent opens the control connection, not the control plane: it dials the API's `/agents/connect` WebSocket and
-keeps it open, so adding one needs no change on the control plane. The API connects back to an agent only to read
-result pages, over HTTP on port 8001, so a firewall or NAT in front of an agent must let the control plane reach that
-port.
+The control plane starts each agent as a container, through Docker on the stack's host or Azure Container Instances,
+when work arrives and none is running, and removes it after it sits idle. The agent then opens the control connection:
+it dials the API's `/agents/connect` WebSocket and keeps it open. The API connects back to an agent only to read
+result pages, over HTTP on port 8001, on the private network the agent was started in.
 
-An agent registers once with a single-use bootstrap token, which it exchanges for its own long-lived credential. See
-[Add an agent](../compute/add-agent.md).
+A new agent registers once with a single-use bootstrap token the control plane minted for it, which it exchanges for
+its own long-lived credential. See [Elastic compute](../compute/elastic-compute.md).
 
 Agents never store long-lived storage keys. When a query opens a catalog, the agent receives short-lived credentials
 scoped to that catalog: from Polaris for an Iceberg catalog, from the API for a DuckLake one.
@@ -123,12 +123,12 @@ DuckHaven is not:
 | Term | Meaning |
 |---|---|
 | **Control plane** | The DuckHaven API with Postgres and Polaris. Decides what runs where; never runs your SQL. |
-| **Agent** | A process embedding DuckDB, running on its own host and connected to the API over a WebSocket. The unit of compute. |
+| **Agent** | A container embedding DuckDB that the control plane starts on demand, connected to the API over a WebSocket. The unit of compute. |
 | **Workspace** | Where a team works: its members, roles, history, and the catalogs it attaches. |
 | **Catalog** | A data domain with one catalog kind and one storage backend, attachable to many workspaces. |
 | **Catalog kind** | Where a catalog's metadata lives and what format its tables use: Iceberg in Polaris, or DuckLake in Postgres. |
 | **Storage backend** | A registered storage location that catalogs use: the bundled object store, an S3 bucket, or ADLS Gen 2. |
-| **Bootstrap token** | A single-use token that lets a new agent register. |
+| **Bootstrap token** | A single-use token the control plane gives an agent it starts, so the agent can register. |
 | **Capabilities** | What an agent reports about itself (DuckDB version, extensions, memory), which DuckHaven checks to decide which catalogs it can serve. |
 | **SQL session** | A persistent connection on one agent, brokered by the API, so tools such as dbt and dlt can run many statements with shared state. |
 | **Vended credentials** | Short-lived storage credentials for one catalog, given to an agent for one connection. |

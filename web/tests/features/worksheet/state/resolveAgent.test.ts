@@ -20,6 +20,8 @@ function agent(id: string, over: Partial<Agent> = {}): Agent {
     },
     last_ping_at: null,
     created_at: "2026-01-01T00:00:00Z",
+    provider: "docker",
+    lifecycle: "running",
     ...over,
   };
 }
@@ -42,7 +44,7 @@ const base = { worksheetAgentId: null, lastUsedAgentId: null };
 describe("resolveWorksheetAgent", () => {
   it("never picks an offline agent just because it is listed first", () => {
     // The reported bug: a warm cache made agents[0] the default, and agents[0]
-    // was an offline static agent, so Run failed with "Agent not connected".
+    // was an offline agent, so Run failed with "Agent not connected".
     const result = resolveWorksheetAgent({
       ...base,
       agents: [offline("test-agent-1"), agent("ducklake-bench")],
@@ -109,7 +111,7 @@ describe("resolveWorksheetAgent", () => {
   it("starts a stopped elastic agent when nothing is running", () => {
     const result = resolveWorksheetAgent({
       ...base,
-      agents: [offline("static"), stoppedElastic("warehouse")],
+      agents: [offline("down"), stoppedElastic("warehouse")],
     });
     expect(result).toEqual({
       agentId: "warehouse",
@@ -250,8 +252,8 @@ describe("resolveWorksheetAgent", () => {
     const wsDefault = (over: Partial<DefaultAgent> = {}): DefaultAgent => ({
       id: "team",
       name: "team",
-      provider: null,
-      lifecycle: null,
+      provider: "docker",
+      lifecycle: "running",
       status: "healthy",
       ...over,
     });

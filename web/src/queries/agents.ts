@@ -82,12 +82,6 @@ export function useAgentQueries(
   });
 }
 
-export function useBootstrapAgent() {
-  return useMutation({
-    mutationFn: (runtimeId?: string) => agentsApi.bootstrap(runtimeId),
-  });
-}
-
 export function useRuntimes() {
   return useQuery({
     queryKey: ["runtimes"],
@@ -143,16 +137,6 @@ export function useDeleteAgent() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin", "agents"] });
       qc.invalidateQueries({ queryKey: ["agents"] });
-    },
-  });
-}
-
-export function useRevokeAgent() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => agentsApi.revoke(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin", "agents"] });
     },
   });
 }

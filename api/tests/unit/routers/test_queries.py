@@ -51,6 +51,8 @@ async def workspace(db_session, user: User):
 async def agent(db_session):
     # All backends (object_store is the bundled S3 store) require httpfs.
     a = Agent(
+        provider="null",
+        lifecycle="running",
         name="test-agent",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"]},
@@ -232,8 +234,8 @@ async def test_create_query_dispatches(
 async def test_dispatch_vends_the_polaris_block(
     authed_client: AsyncClient, workspace: Workspace, connected_agent, monkeypatch
 ):
-    """A static agent has no Polaris settings of its own, so every dispatch carries
-    the connection, at the address agents reach rather than the control plane's."""
+    """Every dispatch carries the Polaris connection, at the address agents reach
+    rather than the control plane's, so an agent needs no Polaris settings of its own."""
     import json
 
     from api.config import settings
@@ -813,6 +815,8 @@ async def test_admin_can_filter_by_agent_across_workspaces(
     )
     db_session.add(admin)
     other_agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="other-agent",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"]},
@@ -1526,7 +1530,14 @@ async def test_proxy_rows_sets_bearer_and_window(monkeypatch):
         query_service.agent_http, "client", lambda: httpx.AsyncClient(transport=transport)
     )
 
-    agent = Agent(name="a", status="healthy", result_host="127.0.0.1", result_port=8001)
+    agent = Agent(
+        provider="null",
+        lifecycle="running",
+        name="a",
+        status="healthy",
+        result_host="127.0.0.1",
+        result_port=8001,
+    )
     query = Query(
         workspace_id=uuid.uuid4(), sql="SELECT 1", status="done", started_at=datetime.now(UTC)
     )
@@ -1556,7 +1567,14 @@ async def test_proxy_rows_refuses_a_stored_host_that_is_not_bare(monkeypatch):
         query_service.agent_http, "client", lambda: httpx.AsyncClient(transport=transport)
     )
 
-    agent = Agent(name="a", status="healthy", result_host="agent.example/path", result_port=8001)
+    agent = Agent(
+        provider="null",
+        lifecycle="running",
+        name="a",
+        status="healthy",
+        result_host="agent.example/path",
+        result_port=8001,
+    )
     query = Query(
         workspace_id=uuid.uuid4(), sql="SELECT 1", status="done", started_at=datetime.now(UTC)
     )
@@ -1971,22 +1989,12 @@ def elastic_enabled(monkeypatch):
     from api.config import settings
     from api.services.compute.backends import get_backend
 
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     monkeypatch.setattr(settings, "elastic_provider", "null")
     monkeypatch.setattr(settings, "elastic_max_agents_per_pool", 1)
     backend = get_backend("null")
     backend._instances.clear()
     yield
     backend._instances.clear()
-
-
-async def test_elastic_pool_target_requires_flag(authed_client: AsyncClient, workspace: Workspace):
-    """With elastic disabled, omitting agent_id is a 422, not a silent pool run."""
-    resp = await authed_client.post(
-        f"/workspaces/{workspace.slug}/queries", json={"sql": "SELECT 1"}
-    )
-    assert resp.status_code == 422
-    assert resp.json()["error"] == "agent_required"
 
 
 async def test_elastic_pool_parks_queued_and_provisions(
@@ -2046,6 +2054,8 @@ async def test_elastic_pool_provisions_when_the_picked_agent_has_gone(
     # Fresh presence on the row, but no socket in the registry: exactly the state a
     # terminating agent, or one whose replica died, leaves behind.
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="ghost",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"]},
@@ -2066,11 +2076,9 @@ async def test_elastic_pool_provisions_when_the_picked_agent_has_gone(
     assert body["agent_id"] is None
 
     provisioned = (
-        (await db_session.execute(sa.select(Agent).where(Agent.provider.is_not(None))))
-        .scalars()
-        .all()
+        (await db_session.execute(sa.select(Agent).where(Agent.id != agent.id))).scalars().all()
     )
-    assert len(provisioned) == 1
+    assert [a.lifecycle for a in provisioned] == ["provisioning"]
 
 
 async def test_reading_results_advances_the_elastic_idle_clock(
@@ -2244,9 +2252,7 @@ async def test_elastic_auto_pick_skips_agents_the_caller_cannot_use(
     authed_client: AsyncClient, workspace: Workspace, connected_agent, db_session, monkeypatch
 ):
     """Omitting `agent_id` must not be a way around a denial on a specific agent."""
-    from api.config import settings
 
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     agent, _ws = connected_agent
     agent.access_mode = "restricted"
     db_session.add(agent)
@@ -2345,10 +2351,11 @@ async def test_targeted_terminated_agent_records_catalog_and_timeout(
     assert query.active_schema == "marts"
 
 
-async def test_targeted_offline_static_agent_still_503s(
+async def test_targeted_agent_that_lost_its_socket_still_503s(
     authed_client: AsyncClient, workspace, agent, elastic_enabled
 ):
-    """A static agent has nothing to start; the restart branch must stay narrow."""
+    """A running agent that merely disconnected is not restarted underneath itself;
+    the restart branch must stay narrow."""
     resp = await authed_client.post(
         f"/workspaces/{workspace.slug}/queries",
         json={"sql": "SELECT 1", "agent_id": str(agent.id)},
@@ -3349,6 +3356,8 @@ async def test_default_compute_needs_no_grant_even_when_the_agent_is_restricted(
 
     # The same member still cannot name a restricted agent that is not the default.
     other = Agent(
+        provider="null",
+        lifecycle="running",
         name="other-locked",
         status="healthy",
         access_mode="restricted",
@@ -3368,6 +3377,8 @@ async def test_default_compute_is_used_even_when_another_agent_is_connected(
 ):
     agent, _ = connected_agent
     rival = Agent(
+        provider="null",
+        lifecycle="running",
         name="rival",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"]},
@@ -3455,12 +3466,12 @@ async def test_a_second_caller_during_the_cold_start_waits_instead_of_failing(
     assert terminated_elastic_agent.instance_id == started_instance
 
 
-async def test_an_offline_static_default_is_an_error_naming_it_not_a_fallback(
+async def test_a_disconnected_default_is_an_error_naming_it_not_a_fallback(
     authed_client: AsyncClient, workspace, db_session, connected_agent
 ):
     """Another agent is connected and could run this. The owner chose the default, so
     the run fails instead of landing somewhere they did not choose."""
-    offline = Agent(name="owned-by-ops", status="unavailable")
+    offline = Agent(provider="null", lifecycle="running", name="owned-by-ops", status="unavailable")
     db_session.add(offline)
     await db_session.commit()
     await _set_default(db_session, workspace, offline)
@@ -3486,6 +3497,8 @@ async def test_an_incompatible_default_is_refused_with_the_underlying_cause(
     authed_client: AsyncClient, workspace, db_session
 ):
     bare = Agent(
+        provider="null",
+        lifecycle="running",
         name="no-httpfs",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": []},

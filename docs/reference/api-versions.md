@@ -19,7 +19,7 @@ curl -s "$DH/api/version"
 ```
 
 ```json
-{"version": "0.0.0-dev", "api_version": 4, "features": ["query_schema"]}
+{"version": "0.0.0-dev", "api_version": 5, "features": ["query_schema"]}
 ```
 
 | Field | Meaning |
@@ -43,10 +43,27 @@ There is no `/v1/` path prefix. One server serves one version, and `GET /api/ver
 
 | `api_version` | Servers |
 |---|---|
-| 4 | v0.11.0 and later, and the `:latest` image |
+| 5 | The `:latest` image |
+| 4 | v0.11.0 and later releases |
 | 3 | v0.9.0 – v0.10.0 |
 | 2 | v0.8.0 |
 | 1 | v0.5.0 – v0.7.0 |
+
+### `api_version` 5: the control plane starts every agent
+
+DuckHaven starts and stops every agent itself, so nothing outside it mints a token for an agent to register with.
+
+| Request | `api_version` 4 | `api_version` 5 |
+|---|---|---|
+| `POST /api/admin/agents/bootstrap` | **201** with a single-use bootstrap token | **405**; create compute with `POST /api/admin/agents/elastic` |
+| `GET /api/admin/agents/compute-options` | carries `enabled` | no `enabled`: compute can always be created |
+| A query, describe or SQL session with no agent named, none connected and no default compute | **422** `agent_required` when elastic compute was off | starts an agent; with `scale_out: false`, **503** `no_compute_available` |
+| A table sample, recount, stats refresh, maintenance apply or DuckLake DDL with no agent connected | **503** `unavailable`; DuckLake DDL **502** `upstream_error` | **503** `no_compute_available` |
+| `POST /api/catalogs/{catalog_id}/exports` with no agent connected | **202**; the export then fails | **503** `no_compute_available`, and no export starts |
+
+Every agent object's `provider` and `lifecycle` are always set. `dh admin agent bootstrap` calls the removed endpoint
+and fails with its 405. An agent registering with a bootstrap token that belongs to no agent record is
+refused with close code 1008.
 
 ### `api_version` 4: creating a workspace needs `workspaces:create`
 
@@ -127,7 +144,7 @@ For the last row, `GET /api/workspaces/{workspace}/catalogs` marks the default c
 **Status codes.**
 
 - `POST /api/setup/admin`, `POST /api/admin/agents/bootstrap` and `POST /api/sql/sessions/{session_id}/staging-files`
-  return **201**.
+  return **201**. Version 5 removes the bootstrap endpoint.
 - The two grant upserts return **201** on create and **200** on replace.
 - `POST …/saved-queries` returns **200** when it replaces a query of the same name.
 - `POST …/sql/sessions` returns **202** with `on_wait_timeout=continue` while compute starts.

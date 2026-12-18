@@ -9,7 +9,6 @@ import type {
   AgentMonitoring,
   AgentQuery,
   AgentQuerySort,
-  BootstrapToken,
   ComputeOptions,
   CreateElasticAgentBody,
   MonitoringRange,
@@ -58,13 +57,6 @@ export const agentsApi = {
     return get<Page<AgentQuery>>(`/admin/agents/${id}/queries?${qs}`);
   },
 
-  // The snippet's image is the chosen runtime's; omitted means the default.
-  bootstrap: (runtimeId?: string) =>
-    post<BootstrapToken>(
-      "/admin/agents/bootstrap",
-      runtimeId ? { runtime_id: runtimeId } : undefined,
-    ),
-
   runtimes: () => get<Runtime[]>("/runtimes"),
 
   computeOptions: () => get<ComputeOptions>("/admin/agents/compute-options"),
@@ -76,13 +68,10 @@ export const agentsApi = {
 
   terminate: (id: string) => post<Agent>(`/admin/agents/${id}/terminate`),
 
-  // Drops the agent's socket; it dials back in on its own. The one lifecycle
-  // action available on a static agent (restart/terminate are elastic-only).
+  // Drops the agent's socket; it dials back in on its own.
   disconnect: (id: string) => post<Agent>(`/admin/agents/${id}/disconnect`),
 
   remove: (id: string) => del(`/admin/agents/${id}`),
-
-  revoke: (id: string) => del(`/admin/agents/${id}/credential`),
 
   // Mode, grants and the candidate principals in one response, so the grant
   // picker needs no second call.

@@ -4,21 +4,21 @@ type: reference
 
 # Agent configuration
 
-Every environment variable an agent reads; an agent needs only `CONTROL_PLANE_URL` and `BOOTSTRAP_TOKEN`.
+Every environment variable an agent reads; the compute backend sets the ones an agent needs to start, such as
+`CONTROL_PLANE_URL` and `BOOTSTRAP_TOKEN`.
 
-The rest have working defaults. Set them in the agent's environment, such as the `environment:` block of its compose
-snippet, and restart the agent. The control plane's own settings are in [Configuration](configuration.md). Each table's
+The rest have working defaults. To change one for every agent, put it in the control plane's
+[`ELASTIC_AGENT_ENV`](configuration/compute.md#elastic-compute); agents pick it up when they next start. The control
+plane's own settings are in [Configuration](configuration.md). Each table's
 first column is checked by a unit test against the agent's settings, so the list is complete.
 
 ## Connection
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CONTROL_PLANE_URL` | `ws://localhost:8000/agents/connect` | The control plane's agent endpoint. Use `wss://` behind TLS. **Required** |
-| `BOOTSTRAP_TOKEN` | – | The one-time token from **Compute → Generate bootstrap**, valid for 24 hours. **Required** on the first start |
-| `AGENT_NAME` | the host name | Display name, set at first registration and kept after |
-| `SESSION_TOKEN_PATH` | `⟨RESULTS_DIR⟩/.session-token` | Where the agent keeps the long-lived credential it gets for the bootstrap token, so it reconnects after a restart without a new token. The bundled stack and the bootstrap snippet set `/var/duckhaven-agent/state/session-token`, on a volume of its own apart from the results. When it is set, a credential at the default location moves there on start |
-| `POLARIS_BASE_URL` | `http://localhost:8181` | Fallback Polaris address for queries on Iceberg catalogs, used only when the control plane sends none. The control plane sends its own with every query, batch, table probe and SQL session, so an agent from the bootstrap snippet needs no Polaris settings. See [`ELASTIC_AGENT_POLARIS_BASE_URL`](configuration/compute.md) for the address it sends |
+| `CONTROL_PLANE_URL` | `ws://localhost:8000/agents/connect` | The control plane's agent endpoint. The backend sets it from `ELASTIC_CONTROL_PLANE_URL` |
+| `BOOTSTRAP_TOKEN` | – | The one-time token the control plane minted for this agent's record. The backend sets it. The agent trades it for a long-lived credential, kept in `⟨RESULTS_DIR⟩/.session-token`, and reconnects with that after a restart |
+| `POLARIS_BASE_URL` | `http://localhost:8181` | Fallback Polaris address for queries on Iceberg catalogs, used only when the control plane sends none. The control plane sends its own with every query, batch, table probe and SQL session. See [`ELASTIC_AGENT_POLARIS_BASE_URL`](configuration/compute.md) for the address it sends |
 | `POLARIS_CLIENT_ID` | `root` | Fallback Polaris client id, used with `POLARIS_BASE_URL` |
 | `POLARIS_CLIENT_SECRET` | `s3cr3t` | Fallback Polaris client secret, used with `POLARIS_BASE_URL` |
 
@@ -26,10 +26,10 @@ first column is checked by a unit test against the agent's settings, so the list
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `RESULTS_DIR` | `/var/duckhaven-agent/results` | Where result files are written. Give each agent its own, on a persistent volume |
+| `RESULTS_DIR` | `/var/duckhaven-agent/results` | Where result files and the agent's credential are written. The Docker backend puts a private volume there |
 | `RESULTS_HTTP_HOST` | `0.0.0.0` | Interface the result server listens on. It answers only requests that carry the agent's session credential |
 | `RESULTS_HTTP_PORT` | `8001` | Port the control plane reads results from |
-| `RESULT_ADVERTISE_HOST` | the connection's source address | The address the control plane uses to reach the result server. Set it when the agent is reached at a different address than it connects from, such as a public DNS name. It must be a bare hostname or IP address, an IPv6 address in brackets, with no scheme, port or path; the control plane ignores any other value and logs a warning |
+| `RESULT_ADVERTISE_HOST` | the address the backend reports | The address the control plane uses to reach the result server, in place of the container address the compute backend reports. It must be a bare hostname or IP address, an IPv6 address in brackets, with no scheme, port or path; the control plane ignores any other value and logs a warning |
 | `RESULT_RETENTION_HOURS` | `24` | How long result files are kept. A file the [result cache](../querying/result-cache.md) serves is kept longer, until its entry expires |
 | `RETENTION_SWEEP_INTERVAL_S` | `3600` | How often expired result files are removed |
 | `RESULT_CACHE_MAX_BYTES` | `10737418240` (10 GiB) | Ceiling on result files kept past their retention for the result cache. Past it, the oldest go first and the cache misses for them |
@@ -101,6 +101,6 @@ Under `auto`, the agent runs `EXPLAIN` before each query and reserves memory fro
 
 ## Related
 
-- [Add an agent](../compute/add-agent.md): the compose snippet these go into.
+- [Elastic compute](../compute/elastic-compute.md): how agents are started.
 - [Agents](../compute/agents.md): extensions and runtimes.
 - [Configuration](configuration.md): the control plane's settings.

@@ -2,7 +2,7 @@
 
 Provisions each elastic agent as a single-container **container group** running the
 agent image with the two env vars it needs to enroll (``CONTROL_PLANE_URL`` +
-``BOOTSTRAP_TOKEN``) — the exact same contract as the manual add-agent flow. The
+``BOOTSTRAP_TOKEN``) — the same contract as every other backend. The
 agent then dials home and registers itself; this backend never reaches into the
 container after creating it (I2 is untouched — creating a container is not dialing
 the agent's control channel).

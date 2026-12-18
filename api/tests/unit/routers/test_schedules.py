@@ -316,7 +316,13 @@ async def test_non_member_forbidden(client: AsyncClient, db_session, workspace: 
 
 @pytest_asyncio.fixture
 async def restricted_agent(db_session):
-    a = Agent(name="locked", status="healthy", access_mode="restricted")
+    a = Agent(
+        provider="null",
+        lifecycle="running",
+        name="locked",
+        status="healthy",
+        access_mode="restricted",
+    )
     db_session.add(a)
     await db_session.commit()
     await db_session.refresh(a)

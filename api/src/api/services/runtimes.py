@@ -1,10 +1,10 @@
 """Agent runtimes from the control plane's side.
 
 A runtime (duckhaven_shared.runtimes) is a curated agent image: a DuckDB line plus a
-fixed set of extensions. Runtimes are a property of compute. An elastic agent is
-provisioned as the runtime it was created with (``Agent.requested_runtime_id``); a
-static agent is whatever image its operator runs. Every agent reports its runtime in
-``capabilities`` once it connects, and that report is what work is routed on.
+fixed set of extensions. Runtimes are a property of compute. An agent is
+provisioned as the runtime it was created with (``Agent.requested_runtime_id``), and
+reports its runtime in ``capabilities`` once it connects; that report is what work
+is routed on.
 
 This module answers four questions:
 

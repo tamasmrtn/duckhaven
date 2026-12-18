@@ -271,7 +271,7 @@ async def _make_workspace(db_session):
 
 async def _agent_id(db_session) -> uuid.UUID:
     """A registered agent for a test row to be dispatched to."""
-    agent = Agent(name="runner", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="runner", status="healthy")
     db_session.add(agent)
     await db_session.flush()
     return agent.id
@@ -1006,6 +1006,8 @@ async def test_a_script_that_writes_after_a_read_still_records_lineage(db_sessio
 async def test_pick_agent_for(db_session):
     ws, _catalog = await _make_workspace(db_session)
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="a",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["iceberg", "httpfs"]},
@@ -1170,6 +1172,8 @@ class _Socket:
 async def test_dispatch_records_the_probes_it_sends(db_session):
     ws, catalog = await _make_workspace(db_session)
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="a",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs", "iceberg"]},
@@ -1232,6 +1236,8 @@ class _AnsweringAgent:
 async def _dispatchable(db) -> tuple[Query, Agent]:
     ws, _ = await _make_workspace(db)
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="warm",
         status="healthy",
         capabilities={

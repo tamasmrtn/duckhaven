@@ -526,7 +526,9 @@ async def _plain_user(db_session, email: str):
 async def _agent(db_session, name: str, *, access_mode: str = "open"):
     from api.models.agent import Agent
 
-    a = Agent(name=name, status="healthy", access_mode=access_mode)
+    a = Agent(
+        provider="null", lifecycle="running", name=name, status="healthy", access_mode=access_mode
+    )
     db_session.add(a)
     await db_session.commit()
     await db_session.refresh(a)

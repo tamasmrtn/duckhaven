@@ -1,8 +1,8 @@
 """Where work that named no agent runs (``query.resolve_compute``).
 
 A workspace with no default compute keeps the old behaviour exactly: auto-pick a
-connected agent, else scale out the elastic pool when that is allowed. A workspace
-with one is strict: the default, started if it is a stopped elastic agent, joined if
+connected agent, else scale out the pool when that is allowed. A workspace
+with one is strict: the default, started if it is stopped, joined if
 it is already starting, and an error otherwise. It never picks another agent and never
 adds one to the pool.
 """
@@ -16,7 +16,6 @@ import pytest
 from conftest import seed_workspace
 from fastapi import HTTPException
 
-from api.config import settings
 from api.models.agent import Agent
 from api.models.user import User
 from api.services import query as query_service
@@ -36,11 +35,6 @@ def _clear_registry():
     yield
     for cid in list(registry.connected_ids()):
         registry.unregister(uuid.UUID(cid))
-
-
-@pytest.fixture
-def elastic(monkeypatch):
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
 
 
 def _caps(**extra) -> dict:
@@ -65,6 +59,8 @@ async def workspace(db_session):
 
 async def _agent(db, name: str, *, connected: bool = False, **fields) -> Agent:
     fields.setdefault("status", "healthy")
+    fields.setdefault("provider", "null")
+    fields.setdefault("lifecycle", "running")
     fields.setdefault("capabilities", _caps() if connected else None)
     agent = Agent(name=name, **fields)
     db.add(agent)
@@ -98,21 +94,19 @@ async def test_without_a_default_a_connected_agent_is_used(db_session, workspace
     )
 
 
-async def test_without_a_default_and_with_elastic_the_pool_scales_out(
-    db_session, workspace, elastic
-):
+async def test_without_a_default_the_pool_scales_out(db_session, workspace):
     decision = await _decide(db_session, workspace)
     assert decision.placement is Placement.SCALE_OUT
 
 
-async def test_without_a_default_scale_out_can_be_refused(db_session, workspace, elastic):
+async def test_without_a_default_scale_out_can_be_refused(db_session, workspace):
     decision = await _decide(db_session, workspace, allow_scale_out=False)
     assert (decision.placement, decision.reason) == (Placement.UNAVAILABLE, "no_compute")
     assert not decision.via_default
 
 
-async def test_without_a_default_and_without_elastic_nothing_is_unavailable(db_session, workspace):
-    decision = await _decide(db_session, workspace)
+async def test_without_a_default_a_background_read_starts_nothing(db_session, workspace):
+    decision = await _decide(db_session, workspace, allow_start=False)
     assert (decision.placement, decision.reason) == (Placement.UNAVAILABLE, "no_compute")
 
 
@@ -142,7 +136,7 @@ async def test_a_restricted_default_is_used_without_a_grant(db_session, workspac
     assert (decision.placement, decision.agent.id) == (Placement.USE, default.id)
 
 
-async def test_a_stopped_elastic_default_is_restarted(db_session, workspace, elastic):
+async def test_a_stopped_elastic_default_is_restarted(db_session, workspace):
     default = await _agent(db_session, "idle", provider="docker", lifecycle="terminated")
     await _make_default(db_session, workspace, default)
 
@@ -154,14 +148,14 @@ async def test_a_stopped_elastic_default_is_restarted(db_session, workspace, ela
     )
 
 
-async def test_a_failed_elastic_default_is_restarted(db_session, workspace, elastic):
+async def test_a_failed_elastic_default_is_restarted(db_session, workspace):
     default = await _agent(db_session, "broken", provider="docker", lifecycle="failed")
     await _make_default(db_session, workspace, default)
 
     assert (await _decide(db_session, workspace)).placement is Placement.RESTART
 
 
-async def test_a_starting_default_is_waited_for_not_restarted(db_session, workspace, elastic):
+async def test_a_starting_default_is_waited_for_not_restarted(db_session, workspace):
     default = await _agent(db_session, "booting", provider="docker", lifecycle="provisioning")
     await _make_default(db_session, workspace, default)
 
@@ -169,9 +163,7 @@ async def test_a_starting_default_is_waited_for_not_restarted(db_session, worksp
     assert (decision.placement, decision.agent.id) == (Placement.WAIT, default.id)
 
 
-async def test_the_default_is_never_replaced_by_the_pool_or_another_agent(
-    db_session, workspace, elastic
-):
+async def test_the_default_is_never_replaced_by_the_pool_or_another_agent(db_session, workspace):
     """A stopped default with a healthy agent available still restarts the default."""
     await _agent(db_session, "other", connected=True)
     default = await _agent(db_session, "idle", provider="docker", lifecycle="terminated")
@@ -184,13 +176,12 @@ async def test_the_default_is_never_replaced_by_the_pool_or_another_agent(
 @pytest.mark.parametrize(
     ("fields", "reason"),
     [
-        ({"provider": None}, "disconnected"),  # a static agent cannot be started
         ({"provider": "docker", "lifecycle": "running"}, "disconnected"),  # socket lost
         ({"provider": "docker", "lifecycle": "terminating"}, "stopping"),
     ],
 )
 async def test_a_default_that_cannot_be_started_is_unavailable(
-    db_session, workspace, elastic, fields, reason
+    db_session, workspace, fields, reason
 ):
     default = await _agent(db_session, "gone", **fields)
     await _make_default(db_session, workspace, default)
@@ -204,15 +195,7 @@ async def test_a_default_that_cannot_be_started_is_unavailable(
     assert decision.agent.id == default.id
 
 
-async def test_an_elastic_default_is_unavailable_when_elastic_compute_is_off(db_session, workspace):
-    default = await _agent(db_session, "idle", provider="docker", lifecycle="terminated")
-    await _make_default(db_session, workspace, default)
-
-    decision = await _decide(db_session, workspace)
-    assert (decision.placement, decision.reason) == (Placement.UNAVAILABLE, "elastic_disabled")
-
-
-async def test_a_default_on_a_retired_runtime_cannot_be_restarted(db_session, workspace, elastic):
+async def test_a_default_on_a_retired_runtime_cannot_be_restarted(db_session, workspace):
     default = await _agent(
         db_session,
         "old",
@@ -239,7 +222,7 @@ async def test_a_connected_default_that_cannot_serve_the_workspace_is_incompatib
     assert decision.refusal is not None
 
 
-async def test_background_callers_fail_rather_than_wake_the_default(db_session, workspace, elastic):
+async def test_background_callers_fail_rather_than_wake_the_default(db_session, workspace):
     stopped = await _agent(db_session, "idle", provider="docker", lifecycle="terminated")
     await _make_default(db_session, workspace, stopped)
     assert (await _decide(db_session, workspace, allow_start=False)).reason == "stopped"
@@ -279,7 +262,7 @@ async def test_pick_agent_for_returns_only_a_default_that_is_up(db_session, work
 # --- how an unavailable decision is reported -----------------------------------
 
 
-async def test_a_stopped_default_is_a_retryable_503_that_names_it(db_session, workspace, elastic):
+async def test_a_stopped_default_is_a_retryable_503_that_names_it(db_session, workspace):
     default = await _agent(db_session, "idle", provider="docker", lifecycle="terminated")
     await _make_default(db_session, workspace, default)
     decision = await _decide(db_session, workspace, allow_start=False)
@@ -306,11 +289,9 @@ async def test_an_incompatible_default_is_a_422_with_the_underlying_cause(db_ses
     assert error.detail["cause"] == decision.refusal.code
 
 
-async def test_no_default_keeps_the_old_codes(db_session, workspace, monkeypatch):
-    decision = await _decide(db_session, workspace)
-    assert query_service.compute_unavailable_error(decision).detail["error"] == "agent_required"
+async def test_no_default_is_a_retryable_no_compute_503(db_session, workspace):
+    decision = await _decide(db_session, workspace, allow_scale_out=False)
 
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     error = query_service.compute_unavailable_error(decision)
     assert error.status_code == 503
     assert error.detail["error"] == "no_compute_available"
@@ -320,7 +301,7 @@ async def test_no_agent_error_names_the_default_only_when_it_is_why(db_session, 
     plain = await query_service.no_agent_error(
         db_session, workspace, principal_id=workspace.user.id, fallback="nothing is up"
     )
-    assert plain.detail == "nothing is up"
+    assert plain.detail == {"error": "no_compute_available", "detail": "nothing is up"}
 
     default = await _agent(db_session, "gone")
     await _make_default(db_session, workspace, default)

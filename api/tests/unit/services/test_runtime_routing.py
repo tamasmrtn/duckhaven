@@ -70,7 +70,9 @@ async def _workspace(db):
 
 
 async def _connected(db, name: str, caps: dict) -> tuple[Agent, FakeWS]:
-    agent = Agent(name=name, status="healthy", capabilities=caps)
+    agent = Agent(
+        provider="null", lifecycle="running", name=name, status="healthy", capabilities=caps
+    )
     db.add(agent)
     await db.flush()
     ws = FakeWS()

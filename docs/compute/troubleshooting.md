@@ -6,27 +6,26 @@ type: troubleshooting
 
 Find the message you see in an agent's log, on the Compute page, or in a query's error, then follow what to do.
 
-Read a static agent's log on its host with `docker compose logs duckhaven-agent`, or `docker compose logs agent` for the
-bundled one. A query's errors are listed in [Troubleshoot queries](../querying/troubleshooting.md).
+On the bundled Docker stack, list agent containers with `docker ps --filter label=duckhaven-managed=true` and read one
+with `docker logs ⟨container name⟩`; on Azure, read the container group's logs. A query's errors are listed in
+[Troubleshoot queries](../querying/troubleshooting.md).
 
 ## "Disconnected (received 1008 (policy violation) Invalid token …), reconnecting in …s" {#invalid-token}
 
-**What it means.** The control plane refused the agent's token. A bootstrap token from **Generate bootstrap** works
-once and expires after 24 hours; a revoked agent's credential stops working at once.
+**What it means.** The control plane refused the agent's token. The bootstrap token DuckHaven gives a new agent works
+once and only for that agent's record. Revoking an agent's credential also destroys its container.
 
-**What to do.** Generate a new snippet under **Compute → Generate bootstrap**, put its `BOOTSTRAP_TOKEN` in the
-agent's environment, and restart it. An agent that registered once keeps its own credential and does not need the
-token again.
+**What to do.** Terminate the agent and start it again from its page (**Terminate**, then **Restart**). A restart
+gives the container a fresh bootstrap token.
 
 ## The agent shows "unavailable" {#the-agent-shows-unavailable}
 
-**What it means.** The agent is not connected: it stopped, cannot reach the control plane, or its credential was
-revoked.
+**What it means.** The agent is not connected: its container stopped, or it cannot reach the control plane.
 
 **What to do.**
 
 1. Read the agent's log for the reason.
-2. From the agent's host, check the control plane answers: `curl -I https://duckhaven.example.com`.
+2. Check the address in `ELASTIC_CONTROL_PLANE_URL` answers from the agent's network.
 3. Check nothing between them blocks the WebSocket at `/agents/connect`, such as a proxy that does not pass
    WebSocket upgrades; see [Reverse proxy & TLS](../deployment/reverse-proxy-tls.md).
 
@@ -38,14 +37,14 @@ arrived on, so each query it was running or holding fails with "The agent's conn
 result". Run them again once the connection holds.
 
 **What to do.** Check the network between them. Behind NAT or a load balancer, make sure idle long-lived connections
-are not closed. Tailscale usually keeps them open; a path over the internet may need its MTU lowered.
+are not closed.
 
 ## "Agent not connected" {#agent-not-connected}
 
-**What it means.** A query named an agent that is offline and that DuckHaven cannot start.
+**What it means.** A SQL session's agent lost its connection while the session was open.
 
-**What to do.** Choose another agent, or bring this one back as above. A stopped [elastic](elastic-compute.md) agent
-is started instead of refused.
+**What to do.** Open a new session. A stopped agent is started rather than refused; see
+[Elastic compute](elastic-compute.md#starting-a-terminated-agent-by-naming-it).
 
 ## An agent shows "Can't serve this workspace" {#an-agent-shows-cant-serve-this-workspace}
 
@@ -85,9 +84,9 @@ provisioning error.
 **What it means.** Results stay on the agent that ran the query, and the control plane reads them from its result
 server. The agent is gone, or its result port is not reachable from the control plane.
 
-**What to do.** Check the agent is running and that the control plane reaches its `RESULTS_HTTP_PORT` (8001). If the
-agent is reached at another address than it connects from, set `RESULT_ADVERTISE_HOST`; see
-[Agent configuration](../reference/agent-configuration.md#results).
+**What to do.** Check the agent is running and that the control plane reaches its `RESULTS_HTTP_PORT` (8001) at
+the address the backend reports for it: the container's address on `duckhaven_internal` with Docker, its private IP in
+the delegated subnet on Azure. If the agent is gone, run the query again.
 
 ## "This action on agent '⟨name⟩' requires the '⟨tier⟩' tier." {#agent-tier-required}
 
@@ -98,7 +97,7 @@ agent is reached at another address than it connects from, set `RESULT_ADVERTISE
 
 ## Related
 
-- [Add an agent](add-agent.md)
+- [Elastic compute](elastic-compute.md)
 - [Agent monitoring](agent-monitoring.md): whether an agent is saturated.
 - [Troubleshoot queries](../querying/troubleshooting.md)
 - [Troubleshooting the deployment](../operations/troubleshooting.md)

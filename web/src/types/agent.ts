@@ -131,9 +131,9 @@ export interface Agent {
   capabilities: AgentCapabilities | null;
   last_ping_at: string | null;
   created_at: string;
-  // Elastic-agent fields; null for a static, operator-run agent.
-  provider?: string | null;
-  lifecycle?: AgentLifecycle | null;
+  // The backend that provisioned it, and where it is in its lifecycle.
+  provider: string;
+  lifecycle: AgentLifecycle;
   requested_cpu?: number | null;
   requested_memory_gb?: number | null;
   hourly_cost?: number | null;
@@ -143,6 +143,8 @@ export interface Agent {
   access_tier?: AgentTier | null;
   access_mode?: AgentAccessMode;
   runtime?: AgentRuntime | null;
+  // Started by automatic compute (a workspace pool), not created by name.
+  automatic?: boolean;
 }
 
 /** One principal's tier on one agent. Exactly one of the id pairs is set. */
@@ -303,7 +305,6 @@ export interface AgentQuery {
 }
 
 export interface ComputeOptions {
-  enabled: boolean;
   provider: string;
   // null when the configured provider prices nothing — render no cost.
   currency: string | null;
@@ -335,14 +336,6 @@ export interface CreateElasticAgentBody {
   // `allow_beta`, so nobody lands on a pre-release DuckDB by accident.
   runtime_id?: string;
   allow_beta?: boolean;
-}
-
-export interface BootstrapToken {
-  token: string;
-  expires_at: string;
-  control_plane_url: string;
-  agent_image: string;
-  runtime_id: string;
 }
 
 /** The runtime the control plane trusts this agent with, as a short label. */
@@ -426,8 +419,8 @@ export interface AgentRequirements {
  * - `running` — connected and compatible; a run goes straight to it.
  * - `startable` — a stopped elastic agent the API restarts for the run.
  * - `incompatible` — up, but missing an extension a catalog or backend needs.
- * - `unavailable` — offline and not something a run can start (a static agent,
- *   or an elastic one mid-teardown or still provisioning).
+ * - `unavailable` — offline and not something a run can start: up but not
+ *   connected, mid-teardown, or still provisioning.
  */
 export type AgentAvailability =
   | { kind: "running" }
@@ -441,7 +434,6 @@ export type AgentAvailability =
  */
 export function agentRestartable(agent: Agent): boolean {
   return (
-    !!agent.provider &&
     (agent.lifecycle === "terminated" || agent.lifecycle === "failed") &&
     agent.runtime?.status !== "retired"
   );

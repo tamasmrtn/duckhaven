@@ -15,8 +15,8 @@ DuckHaven API, which checks it and passes it to the agent over the agent's own o
 
 !!! info "Availability"
     Off until an operator sets `SQL_SESSIONS_ENABLED=true` and runs `docker compose up -d`. Turn it on only with the
-    hardened agent described under [Sandboxing](#sandboxing), which the bundled agent is, because sessions accept more
-    statements than queries do. Any workspace member can open a session.
+    hardened agents described under [Sandboxing](#sandboxing), which the bundled stack starts, because sessions accept
+    more statements than queries do. Any workspace member can open a session.
 
 A single query that only needs its unqualified names to resolve in another schema does not need a session: send
 `catalog` and `schema` with it on [`POST /queries`](../reference/rest-api/queries.md#submitting-a-query).
@@ -153,20 +153,20 @@ every statement checked by the API against the caller's own access.
 Because sessions accept more SQL, the statement policy is not the only boundary. Three more layers contain an agent, all
 on by default:
 
-- **The container** runs with a read-only root filesystem (only its results and credential volumes and `/tmp` are
-  writable), dropped Linux capabilities, `no-new-privileges`, a process limit and a non-root user.
+- **The container** runs with a read-only root filesystem (only its results volume and `/tmp` are writable), dropped
+  Linux capabilities, `no-new-privileges`, a process limit and a non-root user.
 - **Network egress.** The agent sits on an isolated Docker network with no route off the host. It reaches the API,
-  Polaris, the object store and the trace collector, and nothing else.
+  Polaris, the object store, Postgres and the trace collector, and nothing else.
 - **DuckDB configuration.** After setting up a connection, the agent locks DuckDB's configuration
   (`SANDBOX_LOCK_CONFIGURATION`), so a statement cannot change filesystem access, extension loading or secret storage.
   The agent reads the lock back and reports it as `verified`, `failed` or `disabled`; an agent whose lock `failed` is
   refused sessions with `agent_sandbox_unverified`, and the API never picks it for one. See
   [Runtimes](../compute/runtimes.md).
 
-To check the egress layer on a running stack, try to reach the internet from the agent:
+To check the egress layer on a running stack, try to reach the internet from a running agent:
 
 ```bash
-docker compose exec -T agent python -c "
+docker exec "$(docker ps -q --filter label=duckhaven-managed=true | head -n1)" python -c "
 import duckdb; c = duckdb.connect(); c.execute('LOAD httpfs')
 c.execute(\"SELECT content FROM read_text('https://example.com/')\").fetchone()"
 ```
@@ -177,7 +177,7 @@ It should fail with a network error, not return a page.
     An agent whose catalogs use external storage (`s3`, `adls_gen2`), or that must reach an off-host Polaris or
     collector, needs outbound access, and runs with `deploy/docker-compose.egress-opt-out.yml`. The statement policy is
     then the only layer between a session and arbitrary addresses. Prefer limiting egress to the hosts you need, with a
-    host firewall or a Kubernetes `NetworkPolicy` (see [Install](../deployment/install.md)), over removing it.
+    host firewall (see [Install](../deployment/install.md#agent-network-egress)), over removing it.
 
 `SANDBOX_DISABLED_FILESYSTEMS` can also turn off a DuckDB filesystem. It is off by default, because the agent reads
 staged files over presigned HTTPS URLs and disabling `HTTPFileSystem` would break that. Set it to `HTTPFileSystem` on a

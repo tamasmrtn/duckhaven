@@ -1520,7 +1520,9 @@ def _agent_row(agent: Agent, now: datetime) -> dict[str, Any]:
     return {
         "agent_id": agent.id,
         "name": agent.name,
-        "kind": "static" if agent.provider is None else "elastic",
+        # Every agent is provisioned now. The column stays: the store's columns are
+        # never removed (see system_catalog.store).
+        "kind": "elastic",
         "provider": agent.provider,
         "status": agent.status,
         "lifecycle": agent.lifecycle,

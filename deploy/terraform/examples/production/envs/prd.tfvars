@@ -20,10 +20,6 @@ name_suffix = "REPLACE_ME"
 # run, so it has to exist in the registry before the apply.
 duckhaven_image_tag = "REPLACE_ME"
 
-# Agents are provisioned into the delegated agent subnet with private addresses, so
-# their result servers are reachable only from this virtual network.
-elastic_compute_enabled = true
-
 # The Terraform runner's egress address (`curl -s https://api.ipify.org`). Without it
 # the storage firewall refuses the data-plane call that creates the warehouse
 # filesystem, and the plan fails with that explanation.

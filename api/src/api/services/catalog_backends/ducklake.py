@@ -817,9 +817,14 @@ class DuckLakeCatalogBackend:
 
         agent = await query_service.pick_agent_for(ctx.db, ctx.workspace, principal_id=ctx.user.id)
         if agent is None:
-            raise CatalogBackendUnavailable(
-                f"No compatible agent is connected to {what}. A DuckLake catalog's DDL "
-                "runs on an agent, because only the DuckLake extension can commit it."
+            raise await query_service.no_agent_error(
+                ctx.db,
+                ctx.workspace,
+                principal_id=ctx.user.id,
+                fallback=(
+                    f"No compute is running to {what}. A DuckLake catalog's DDL runs on "
+                    "an agent, because only the DuckLake extension can commit it."
+                ),
             )
         try:
             query = await query_service.run_sync_query(

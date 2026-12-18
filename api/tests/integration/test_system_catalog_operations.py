@@ -47,7 +47,14 @@ async def published(system_store):
 async def _setup(factory) -> tuple[Workspace, User, Agent]:
     workspace = Workspace(id=uuid.uuid4(), slug="sales", name="Sales", timezone="Europe/Paris")
     ana = User(id=uuid.uuid4(), email="ana@example.com", name="Ana", auth_provider="local")
-    agent = Agent(id=uuid.uuid4(), name="etl", status="healthy", capabilities={"cores": 4})
+    agent = Agent(
+        provider="null",
+        lifecycle="running",
+        id=uuid.uuid4(),
+        name="etl",
+        status="healthy",
+        capabilities={"cores": 4},
+    )
     async with factory() as db:
         db.add_all([workspace, ana, agent])
         await db.commit()
@@ -90,7 +97,7 @@ async def test_what_an_agent_did_outlives_the_agent(published):
     (copied,) = await rows(store.AGENTS)
     assert (copied.name, copied.kind, copied.status, copied.cores) == (
         "etl",
-        "static",
+        "elastic",
         "healthy",
         4,
     )

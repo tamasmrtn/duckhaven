@@ -4,8 +4,8 @@ type: how-to
 
 # Elastic compute on Azure
 
-Turn on elastic compute with the Azure Container Instances backend, so DuckHaven starts agents in your Azure
-subscription when work arrives and stops them when idle.
+Run compute with the Azure Container Instances backend, so DuckHaven starts agents in your Azure subscription when
+work arrives and stops them when idle.
 
 DuckHaven creates agent container groups in a resource group you own, with an identity you control. It cannot
 provision into another tenant's resource group.
@@ -98,7 +98,6 @@ az role assignment create \
 Set these on the API (environment variables shown; they map to the matching settings):
 
 ```bash
-ELASTIC_COMPUTE_ENABLED=true
 ELASTIC_PROVIDER=azure_aci
 # Where a provisioned agent dials home. Elastic provisioning has no HTTP request
 # to derive this from, so it must be configured explicitly.
@@ -182,11 +181,6 @@ them for your region or negotiated pricing:
 
 ## If it goes wrong
 
-### "Elastic compute is not enabled."
-
-`ELASTIC_COMPUTE_ENABLED` or `ELASTIC_PROVIDER` is not set on the API. Set them as in step 2 and run
-`docker compose up -d`.
-
 ### "Failed to provision the agent."
 
 Azure refused to create the container group. The API's logs carry Azure's reason; the usual causes are the identity
@@ -201,4 +195,4 @@ route to it; see [Agent networking](#agent-networking). A start that does not re
 ## Related
 
 - [Elastic compute](elastic-compute.md): the concept and lifecycle.
-- [Add an agent](add-agent.md): the static, manual equivalent.
+- [Elastic compute on a single Docker host](elastic-docker.md): the default backend, with no cloud account.

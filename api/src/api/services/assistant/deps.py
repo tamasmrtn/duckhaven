@@ -30,12 +30,10 @@ class ToolCallRecord:
 class DefaultCompute:
     """What the instructions need to know about the workspace's compute.
 
-    ``name`` is None when the workspace has no default. ``elastic`` is whether that
-    agent is started on demand, which is what makes a slow first query expected.
+    ``name`` is None when the workspace has no default.
     """
 
     name: str | None
-    elastic: bool = False
 
 
 @dataclass
@@ -66,7 +64,6 @@ class AssistantDeps:
     # Deployment-level toggles, carried here with the workspace's own state so
     # build_instructions stays a pure function of its RunContext rather than
     # reading module-level settings behind the caller's back.
-    elastic_enabled: bool = False
     docs_enabled: bool = True
     # The compute this workspace runs on. None when the lookup failed, in which case
     # the instructions say only what the deployment guarantees.

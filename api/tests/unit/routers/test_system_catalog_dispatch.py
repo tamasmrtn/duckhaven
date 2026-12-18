@@ -132,6 +132,8 @@ def available(db_session, monkeypatch):
 
 async def _agent(db, *, features=FEATURES, extensions=("httpfs", "iceberg", "postgres_scanner")):
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name=f"agent-{uuid.uuid4().hex[:6]}",
         status="healthy",
         capabilities={

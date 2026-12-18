@@ -38,7 +38,7 @@ class Query(Base):
         ForeignKey("agents.id", ondelete="SET NULL"), nullable=True
     )
     # The runtime (DuckDB line) that ran this, stamped at dispatch. `agent_id`
-    # can't answer that later: a static agent can be re-imaged onto another one.
+    # can't answer that later: the agent may since have been deleted.
     runtime_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     # The person `user_id` ran this for: set on the assistant's runs, null on

@@ -47,10 +47,10 @@ export function useRunWorksheet({
     async (
       sheet: Worksheet,
       text: string,
-      target: { agentId: string; catalog?: string; useCache?: boolean },
+      target: { agentId: string | null; catalog?: string; useCache?: boolean },
     ) => {
       const statements = splitStatements(text);
-      if (statements.length === 0 || !target.agentId) return;
+      if (statements.length === 0) return;
       if (locks.current.has(sheet.id)) return;
       locks.current.add(sheet.id);
       update(sheet.id, { queryId: null, dispatchError: null, runSeq: null });
@@ -76,7 +76,7 @@ export function useRunWorksheet({
             last_query_id: result.id,
             agent_id: target.agentId,
           });
-          storeLastUsedAgent(ws, target.agentId);
+          if (target.agentId) storeLastUsedAgent(ws, target.agentId);
           const last = i === statements.length - 1;
           if (!last) {
             // Each statement finishes before the next; a failure stops the rest.

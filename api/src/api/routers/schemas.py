@@ -412,7 +412,7 @@ async def refresh_table_stats(
             db,
             workspace,
             principal_id=user.id,
-            fallback="No compatible agent is connected to refresh stats.",
+            fallback="No compute is running to refresh stats.",
         )
 
     probed = 0
@@ -749,7 +749,7 @@ async def preview_rows(
             db,
             workspace,
             principal_id=user.id,
-            fallback="No compatible agent is connected to preview this table.",
+            fallback="No compute is running to preview this table.",
         )
 
     try:
@@ -843,7 +843,7 @@ async def recount_table(
             db,
             workspace,
             principal_id=user.id,
-            fallback="No compatible agent is connected to recount this table.",
+            fallback="No compute is running to recount this table.",
         )
 
     query = await query_service.run_sync_query(

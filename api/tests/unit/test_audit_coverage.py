@@ -105,13 +105,13 @@ EXEMPT_PREFIXES: dict[str, str] = {
 
 # Single routes exempt, with the reason.
 EXEMPT: dict[tuple[str, str], str] = {
-    ("POST", "/admin/agents/bootstrap"): "agent lifecycle",
     ("POST", "/admin/agents/elastic"): "agent lifecycle",
     ("DELETE", "/admin/agents/{agent_id}"): "agent lifecycle",
     ("DELETE", "/admin/agents/{agent_id}/credential"): "agent lifecycle",
     ("POST", "/admin/agents/{agent_id}/disconnect"): "agent lifecycle",
     ("POST", "/admin/agents/{agent_id}/restart"): "agent lifecycle",
     ("POST", "/admin/agents/{agent_id}/terminate"): "agent lifecycle",
+    ("POST", "/workspaces/{workspace}/compute/start"): "agent lifecycle",
     ("PATCH", "/me"): "the caller's own display preferences",
     ("DELETE", "/queries/{query_id}"): "cancels a running query",
     ("POST", "/catalogs/{catalog_id}/exports/{export_id}/cancel"): (

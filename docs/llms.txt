@@ -94,12 +94,11 @@ Notes for language models:
 
 ## Compute
 
-- [Agents](https://tamasmrtn.github.io/duckhaven/compute/agents/index.md): An agent is a process running DuckDB on its own host that connects out to the control plane and runs the queries it is sent.
-- [Add an agent](https://tamasmrtn.github.io/duckhaven/compute/add-agent/index.md): Run a static agent on another host: mint a bootstrap token, start the agent with Docker Compose, and watch it register.
+- [Agents](https://tamasmrtn.github.io/duckhaven/compute/agents/index.md): An agent is a container running DuckDB that DuckHaven starts on demand, which connects out to the control plane and runs the queries it is sent.
 - [Runtimes](https://tamasmrtn.github.io/duckhaven/compute/runtimes/index.md): A runtime is the DuckDB an agent runs, together with the extensions baked into its image.
 - [Elastic compute](https://tamasmrtn.github.io/duckhaven/compute/elastic-compute/index.md): Elastic compute starts agents when work arrives and none is running, and stops them after they sit idle, so nothing runs, or is billed, between queries.
-- [Elastic compute on a single Docker host](https://tamasmrtn.github.io/duckhaven/compute/elastic-docker/index.md): Turn on elastic compute with the Docker backend, so DuckHaven starts agent containers on the host running your stack when work arrives and removes them when idle.
-- [Elastic compute on Azure](https://tamasmrtn.github.io/duckhaven/compute/elastic-azure/index.md): Turn on elastic compute with the Azure Container Instances backend, so DuckHaven starts agents in your Azure subscription when work arrives and stops them when idle.
+- [Elastic compute on a single Docker host](https://tamasmrtn.github.io/duckhaven/compute/elastic-docker/index.md): The bundled Docker Compose stack starts agent containers on the host running your stack when work arrives, and removes them when idle.
+- [Elastic compute on Azure](https://tamasmrtn.github.io/duckhaven/compute/elastic-azure/index.md): Run compute with the Azure Container Instances backend, so DuckHaven starts agents in your Azure subscription when work arrives and stops them when idle.
 - [Scaling compute](https://tamasmrtn.github.io/duckhaven/compute/scaling/index.md): Add agents for more capacity, give an agent more memory for heavier queries, or change how one agent shares its memory between queries.
 - [Agent monitoring](https://tamasmrtn.github.io/duckhaven/compute/agent-monitoring/index.md): An agent's Monitoring tab shows whether it was saturated, how its memory and CPU behaved, and which queries it ran, over up to a week.
 - [Troubleshoot compute](https://tamasmrtn.github.io/duckhaven/compute/troubleshooting/index.md): Find the message you see in an agent's log, on the Compute page, or in a query's error, then follow what to do.
@@ -143,7 +142,7 @@ Notes for language models:
 - [info_schema tables](https://tamasmrtn.github.io/duckhaven/reference/system-catalog-info-schema/index.md): Every column of the duckhaven.info_schema tables, which any member of a workspace queries in SQL to list its catalogs, schemas, tables, columns, macros and semantic models.
 - [Access and lineage tables](https://tamasmrtn.github.io/duckhaven/reference/system-catalog-access/index.md): Every column of the duckhaven.access and duckhaven.lineage tables: the audit log, current access, accounts, tokens, which tables each query used, and lineage.
 - [Operations tables](https://tamasmrtn.github.io/duckhaven/reference/system-catalog-operations/index.md): Every column of the duckhaven tables of queries, SQL sessions, schedules, compute, storage and the assistant: the query, jobs, compute, storage and ai schemas.
-- [Agent configuration](https://tamasmrtn.github.io/duckhaven/reference/agent-configuration/index.md): Every environment variable an agent reads; an agent needs only CONTROL_PLANE_URL and BOOTSTRAP_TOKEN.
+- [Agent configuration](https://tamasmrtn.github.io/duckhaven/reference/agent-configuration/index.md): Every environment variable an agent reads; the compute backend sets the ones an agent needs to start, such as CONTROL_PLANE_URL and BOOTSTRAP_TOKEN.
 - [CLI reference](https://tamasmrtn.github.io/duckhaven/reference/cli/index.md): Every dh command, its summary and its flags.
 
 ## REST API

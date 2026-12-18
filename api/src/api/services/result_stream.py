@@ -54,12 +54,11 @@ async def _touch_agent(agent_id: uuid.UUID) -> None:
 
 
 async def _relay(source: ResultSource, response: httpx.Response) -> AsyncIterator[bytes]:
-    """The agent's bytes as they arrive, keeping an elastic agent marked busy."""
-    elastic = source.agent is not None and source.agent.provider is not None
+    """The agent's bytes as they arrive, keeping the agent marked busy."""
     last_touch = time.monotonic()
     async for chunk in response.aiter_bytes():
         yield chunk
-        if elastic and time.monotonic() - last_touch >= _ACTIVITY_EVERY_S:
+        if source.agent is not None and time.monotonic() - last_touch >= _ACTIVITY_EVERY_S:
             await _touch_agent(source.agent.id)
             last_touch = time.monotonic()
 

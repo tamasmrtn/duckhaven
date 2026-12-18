@@ -19,7 +19,7 @@ workspace membership to query anything.
 |---|---|
 | `users:manage` | Create, edit and disable users; change their global role; manage their workspace memberships; revoke their sessions |
 | `service_accounts:manage` | Create and delete service accounts, and issue and revoke their tokens |
-| `agents:manage` | Create compute and mint bootstrap tokens, and act as `admin` on every agent. Also every table in `duckhaven.compute` in the [system catalog](../querying/system-catalog.md) |
+| `agents:manage` | Create compute, and act as `admin` on every agent. Also every table in `duckhaven.compute` in the [system catalog](../querying/system-catalog.md) |
 | `storage:manage` | Register, test and delete storage backends, and name one for a catalog's data: create a catalog on it, export to it, or migrate to it. Without it, a new catalog goes on the bundled object store. Also `duckhaven.storage.backends` in the [system catalog](../querying/system-catalog.md) |
 | `catalogs:admin` | Attach any catalog to a workspace, drop it, migrate its storage, export it, and rotate or reconcile DuckLake catalog roles; without it, only a catalog's creator can |
 | `maintenance:manage` | Change the maintenance policy, start a scan, and apply a recommendation (applying also needs workspace `writer`). Also `duckhaven.storage.table_health` and `duckhaven.storage.maintenance_operations` in the [system catalog](../querying/system-catalog.md) |

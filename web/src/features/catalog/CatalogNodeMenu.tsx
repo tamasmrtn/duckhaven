@@ -27,6 +27,7 @@ import { ConfirmDropDialog } from "./ConfirmDropDialog";
 import { PermissionsDialog } from "./PermissionsDialog";
 import { alterTemplate, selectTemplate } from "./worksheetSql";
 import { useOpenInWorksheet } from "@/features/worksheet/openInWorksheet";
+import { isComputeRequired } from "@/features/compute/computeRequest";
 
 export type CatalogNode =
   | { kind: "catalog" }
@@ -82,8 +83,9 @@ export function CatalogNodeMenu({
           ? `Recounted ${table}`
           : `${table}: ${row_count.toLocaleString()} rows`,
       );
-    } catch {
-      toast.error(`Couldn't recount ${table} — no agent connected.`);
+    } catch (err) {
+      // Needing compute opens the Start compute dialog instead.
+      if (!isComputeRequired(err)) toast.error(`Couldn't recount ${table}.`);
     }
   }
 

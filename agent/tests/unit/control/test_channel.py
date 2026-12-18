@@ -453,19 +453,21 @@ async def test_bootstrap_exchange(tmp_path, monkeypatch):
     assert received_caps[0].type == FrameType.AGENT_STATUS
 
 
-async def test_auth_frame_uses_configured_agent_name(tmp_path, monkeypatch):
-    """When AGENT_NAME is set, the agent advertises it as its display name."""
+async def test_auth_frame_names_no_agent_and_keeps_the_token_by_the_results(tmp_path, monkeypatch):
+    """The control plane provisioned the agent's row, so the auth frame carries only
+    the token and where results are served, and the session token it gets back is
+    kept beside the results, on the volume that outlives a restart."""
     import agent.control.channel as ch_module
 
-    auth_names: list[str] = []
+    auth_payloads: list[dict] = []
 
     async def handler(ws):
         raw = await ws.recv()
-        auth_names.append(Frame.model_validate_json(raw).payload["name"])
+        auth_payloads.append(Frame.model_validate_json(raw).payload)
         await ws.send(
             Frame(
                 type=FrameType.AUTH_OK,
-                payload={"agent_id": str(uuid.uuid4()), "session_token": "tok"},
+                payload={"agent_id": str(uuid.uuid4()), "session_token": "dh_sess_kept"},
             ).model_dump_json()
         )
         await ws.recv()  # capabilities
@@ -475,7 +477,7 @@ async def test_auth_frame_uses_configured_agent_name(tmp_path, monkeypatch):
         port = server.sockets[0].getsockname()[1]
         monkeypatch.setattr(ch_module.settings, "control_plane_url", f"ws://127.0.0.1:{port}")
         monkeypatch.setattr(ch_module.settings, "bootstrap_token", "tok-boot")
-        monkeypatch.setattr(ch_module.settings, "agent_name", "analytics-prod-1")
+        monkeypatch.setattr(ch_module.settings, "result_advertise_host", "")
 
         task = asyncio.create_task(ch_module.run_control_channel(results_dir=tmp_path))
         await asyncio.sleep(0.2)
@@ -485,44 +487,9 @@ async def test_auth_frame_uses_configured_agent_name(tmp_path, monkeypatch):
         except asyncio.CancelledError, Exception:
             pass
 
-    assert auth_names[0] == "analytics-prod-1"
-
-
-async def test_auth_frame_falls_back_to_hostname(tmp_path, monkeypatch):
-    """With no AGENT_NAME, the agent advertises its host name (platform.node)."""
-    import platform
-
-    import agent.control.channel as ch_module
-
-    auth_names: list[str] = []
-
-    async def handler(ws):
-        raw = await ws.recv()
-        auth_names.append(Frame.model_validate_json(raw).payload["name"])
-        await ws.send(
-            Frame(
-                type=FrameType.AUTH_OK,
-                payload={"agent_id": str(uuid.uuid4()), "session_token": "tok"},
-            ).model_dump_json()
-        )
-        await ws.recv()  # capabilities
-        await asyncio.sleep(0.05)
-
-    async with websockets.serve(handler, "127.0.0.1", 0) as server:
-        port = server.sockets[0].getsockname()[1]
-        monkeypatch.setattr(ch_module.settings, "control_plane_url", f"ws://127.0.0.1:{port}")
-        monkeypatch.setattr(ch_module.settings, "bootstrap_token", "tok-boot")
-        monkeypatch.setattr(ch_module.settings, "agent_name", "")
-
-        task = asyncio.create_task(ch_module.run_control_channel(results_dir=tmp_path))
-        await asyncio.sleep(0.2)
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError, Exception:
-            pass
-
-    assert auth_names[0] == platform.node()
+    assert auth_payloads[0].keys() == {"token", "result_port"}
+    assert auth_payloads[0]["token"] == "tok-boot"
+    assert (tmp_path / ".session-token").read_text().strip() == "dh_sess_kept"
 
 
 async def test_auth_ok_populates_token_holder(tmp_path, monkeypatch):

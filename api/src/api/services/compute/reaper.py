@@ -134,13 +134,7 @@ async def _reap_lifecycle(db: AsyncSession, now: datetime) -> dict[str, int]:
     reaped = {"idle": 0, "max_lifetime": 0, "provisioning_timeout": 0}
 
     agents = (
-        (
-            await db.execute(
-                sa.select(Agent).where(
-                    Agent.provider.is_not(None), Agent.lifecycle.in_(_ACTIVE_LIFECYCLE)
-                )
-            )
-        )
+        (await db.execute(sa.select(Agent).where(Agent.lifecycle.in_(_ACTIVE_LIFECYCLE))))
         .scalars()
         .all()
     )
@@ -457,9 +451,7 @@ async def _providers_to_reconcile(db: AsyncSession) -> list[str]:
     from_rows = (
         (
             await db.execute(
-                sa.select(Agent.provider)
-                .where(Agent.provider.is_not(None), Agent.lifecycle.in_(_ACTIVE_LIFECYCLE))
-                .distinct()
+                sa.select(Agent.provider).where(Agent.lifecycle.in_(_ACTIVE_LIFECYCLE)).distinct()
             )
         )
         .scalars()

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { schemasApi, type ColumnSpec } from "@/api/schemas";
+import { isComputeRequired } from "@/features/compute/computeRequest";
 
 // Mutations are catalog-scoped: every cache key includes the catalog slug so a
 // change in one catalog never invalidates a sibling catalog's tree.
@@ -15,7 +16,10 @@ export function useRefreshCatalogStats(ws: string) {
       for (const catalog of catalogs) {
         try {
           probed += (await schemasApi.refreshStats(ws, catalog)).probed;
-        } catch {
+        } catch (err) {
+          // No compute runs for any catalog: stop, so the mutation fails with it
+          // and the Start compute dialog opens.
+          if (isComputeRequired(err)) throw err;
           failed.push(catalog);
         }
       }

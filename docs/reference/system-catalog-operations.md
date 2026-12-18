@@ -95,21 +95,21 @@ One row per [schedule](../querying/schedule-queries.md), enabled or not.
 
 ## compute.agents
 
-One row per agent, static or [elastic](../compute/elastic-compute.md), as **Compute** lists it.
+One row per [agent](../compute/elastic-compute.md), as **Compute** lists it.
 
 | Column | Type | Meaning |
 |---|---|---|
 | `agent_id`, `name` | `UUID`, `VARCHAR` | The agent |
-| `kind` | `VARCHAR` | `static` for one you run, `elastic` for one DuckHaven starts |
-| `provider` | `VARCHAR` | For an elastic agent, the compute backend that starts it |
+| `kind` | `VARCHAR` | Always `elastic`: DuckHaven starts every agent |
+| `provider` | `VARCHAR` | The compute backend that starts it: `docker` or `azure_aci` |
 | `status` | `VARCHAR` | `healthy` while it is connected, otherwise `unavailable` |
-| `lifecycle` | `VARCHAR` | For an elastic agent: `provisioning`, `running`, `terminating`, `terminated` or `failed` |
+| `lifecycle` | `VARCHAR` | `provisioning`, `running`, `terminating`, `terminated` or `failed` |
 | `access_mode` | `VARCHAR` | `open` or `restricted`; see [Agent access](../access/agent-access.md) |
 | `runtime_id` | `VARCHAR` | Its [runtime](../compute/runtimes.md), as it reported it, or as it was started before it has |
 | `duckdb_version`, `agent_version` | `VARCHAR` | What it reported when it connected |
 | `cores`, `memory_limit_gb` | `INTEGER`, `DOUBLE` | The cores and memory it reported |
-| `requested_cpu`, `requested_memory_gb` | `DOUBLE` | The size an elastic agent was started at |
-| `idle_timeout_s` | `DOUBLE` | Seconds idle before an elastic agent stops; empty for the default |
+| `requested_cpu`, `requested_memory_gb` | `DOUBLE` | The size it was started at |
+| `idle_timeout_s` | `DOUBLE` | Seconds idle before it stops; empty for the default |
 | `max_timeout_s` | `DOUBLE` | Its longest query timeout; empty for the image's default |
 | `created_at`, `provisioned_at`, `terminated_at` | `TIMESTAMP WITH TIME ZONE` | When it was created, last started and last stopped |
 | `last_ping_at` | `TIMESTAMP WITH TIME ZONE` | Its last heartbeat |

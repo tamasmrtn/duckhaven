@@ -15,6 +15,12 @@ class WorkspaceCreate(BaseModel):
     name: str
 
 
+class ComputeStartRequest(BaseModel):
+    # The agent to start; omitted, whatever a query that named none would start:
+    # the workspace default, else an automatic pool agent.
+    agent_id: uuid.UUID | None = None
+
+
 class DefaultAgentOut(BaseModel):
     """The agent a workspace runs on when a caller names none.
 
@@ -24,9 +30,12 @@ class DefaultAgentOut(BaseModel):
 
     id: uuid.UUID
     name: str
-    provider: str | None = None
-    lifecycle: str | None = None
+    provider: str
+    lifecycle: str
     status: str
+    # Connected and has reported what it is, so work can run on it. An agent is
+    # connected a moment before it reports, and until then nothing is sent to it.
+    ready: bool = False
 
 
 class WorkspaceOut(BaseModel):
@@ -45,7 +54,7 @@ class WorkspaceOut(BaseModel):
     # Whether repeated queries may be answered from the result cache.
     result_cache_enabled: bool = True
     # The compute that runs work nobody pointed at an agent. ``None`` = the server
-    # picks a connected agent (or starts one when elastic compute is on).
+    # picks a connected agent, or starts one.
     default_agent_id: uuid.UUID | None = None
     default_agent: DefaultAgentOut | None = None
     # The IANA zone relative time windows ("month to date") resolve in.

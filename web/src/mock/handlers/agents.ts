@@ -8,7 +8,6 @@ import {
 } from "../fixtures/agents";
 import { agentQueriesPage } from "../fixtures/agentQueries";
 import { makeEmptyMonitoring, makeMonitoring } from "../fixtures/monitoring";
-import { nextBootstrapToken } from "../lib/seed";
 import { httpError } from "../lib/errors";
 import type {
   Agent,
@@ -43,12 +42,7 @@ function accessPayload(agent: Agent): AgentAccess {
 // Sibling routes under /api/admin/agents/ that are literal path segments, not
 // agent ids. Returning undefined for these lets MSW fall through to their own
 // handlers.
-const LITERAL_AGENT_PATHS = [
-  "metrics",
-  "compute-options",
-  "bootstrap",
-  "elastic",
-];
+const LITERAL_AGENT_PATHS = ["metrics", "compute-options", "elastic"];
 
 export const agentHandlers = [
   http.get("/api/agents", () => {
@@ -63,26 +57,8 @@ export const agentHandlers = [
     return HttpResponse.json(RUNTIMES);
   }),
 
-  http.post("/api/admin/agents/bootstrap", async ({ request }) => {
-    const body = (await request.json().catch(() => null)) as {
-      runtime_id?: string;
-    } | null;
-    const runtimeId = body?.runtime_id ?? DEFAULT_RUNTIME;
-    if (!RUNTIMES.some((r) => r.id === runtimeId)) {
-      return httpError(422, `Unknown runtime '${runtimeId}'.`);
-    }
-    return HttpResponse.json({
-      token: nextBootstrapToken(),
-      expires_at: new Date(Date.now() + 86400000).toISOString(),
-      control_plane_url: "ws://localhost:8000/agents/connect",
-      agent_image: `ghcr.io/tamasmrtn/duckhaven-agent:latest-duckdb${runtimeId}`,
-      runtime_id: runtimeId,
-    });
-  }),
-
   http.get("/api/admin/agents/compute-options", () => {
     return HttpResponse.json({
-      enabled: true,
       provider: "azure_aci",
       currency: "USD",
       cpu_min: 1,

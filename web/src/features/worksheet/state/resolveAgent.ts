@@ -47,7 +47,6 @@ function runtimeRank(agent: Agent): number | null {
 /** An elastic default the reaper took down: running anything starts it. */
 function isStoppedElastic(agent: DefaultAgent): boolean {
   return (
-    agent.provider !== null &&
     agent.status === "unavailable" &&
     (agent.lifecycle === "terminated" || agent.lifecycle === "failed")
   );

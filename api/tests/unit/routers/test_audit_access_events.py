@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
 import pytest
 from audit_helpers import actions, audit_events
 from conftest import seed_workspace
@@ -11,6 +13,7 @@ from api.models.agent import Agent
 from api.models.catalog_grant import CatalogGrant
 from api.models.user import User
 from api.models.workspace import WorkspaceMember
+from api.services import query as query_service
 from api.services.auth import hash_password
 
 
@@ -210,7 +213,9 @@ async def test_dropping_a_table_records_the_grants_it_takes(
 async def test_agent_access_changes_are_recorded(client, db_session):
     admin = await _user(db_session, "admin@audit.local", role="admin")
     person = await _user(db_session, "analyst@audit.local")
-    agent = Agent(name="etl", status="healthy", capabilities={})
+    agent = Agent(
+        provider="null", lifecycle="running", name="etl", status="healthy", capabilities={}
+    )
     db_session.add(agent)
     await db_session.commit()
     await client.post("/auth/login", json={"email": admin.email, "password": "pw"})
@@ -297,8 +302,10 @@ async def test_rotating_a_ducklake_password_is_recorded_without_it(
     assert (event.before, event.after, event.details) == (None, None, None)
 
 
-async def test_starting_an_export_is_recorded(client, db_session, owner, workspace):
+async def test_starting_an_export_is_recorded(client, db_session, owner, workspace, monkeypatch):
     """By an admin: naming the target backend takes `storage:manage`."""
+    # An export is refused while no compute runs; any agent will do here.
+    monkeypatch.setattr(query_service, "pick_agent_for", AsyncMock(return_value=object()))
     ws, cat, _ = workspace
     lake = await _ducklake_catalog(db_session, owner, ws)
     admin = await _user(db_session, "admin@audit.local", role="admin")

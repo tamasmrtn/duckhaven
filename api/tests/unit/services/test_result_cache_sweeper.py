@@ -39,7 +39,9 @@ async def test_expired_entries_go_and_their_agent_files_are_released(sessions) -
         db.add(user)
         await db.flush()
         ws, _ = await seed_workspace(db, user_id=user.id)
-        agent = Agent(name="a", status="healthy", capabilities={})
+        agent = Agent(
+            provider="null", lifecycle="running", name="a", status="healthy", capabilities={}
+        )
         db.add(agent)
         await db.flush()
 

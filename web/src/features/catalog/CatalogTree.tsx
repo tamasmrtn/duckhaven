@@ -67,6 +67,7 @@ import type { Catalog, CatalogTable } from "@/types/catalog";
 import type { SearchResult } from "@/types/search";
 import type { SystemCatalog, SystemTable } from "@/types/systemCatalog";
 import { SectionLabel } from "@/components/ui/section-label";
+import { isComputeRequired } from "@/features/compute/computeRequest";
 
 // Which nodes are expanded, shared by every node in one tree and remembered per
 // workspace in this browser. Everything starts collapsed: an expanded default
@@ -1118,9 +1119,16 @@ export function CatalogTree({
   async function handleRefresh() {
     const slugs = catalogs?.map((c) => c.slug) ?? [];
     if (slugs.length === 0) return;
-    const { failed } = await refreshStats.mutateAsync(slugs);
+    let failed: string[];
+    try {
+      ({ failed } = await refreshStats.mutateAsync(slugs));
+    } catch (err) {
+      // Needing compute opens the Start compute dialog instead.
+      if (!isComputeRequired(err)) toast.error("Couldn't refresh row counts.");
+      return;
+    }
     if (failed.length === slugs.length) {
-      toast.error("Couldn't refresh row counts — no agent connected.");
+      toast.error("Couldn't refresh row counts.");
     } else if (failed.length > 0) {
       toast.error(`Couldn't refresh row counts for ${failed.join(", ")}.`);
     }

@@ -67,6 +67,8 @@ async def _seed(
     ws_obj = None
     if connect_agent:
         agent = Agent(
+            provider="null",
+            lifecycle="running",
             name="a",
             status="healthy",
             capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs", "iceberg"]},
@@ -165,6 +167,8 @@ async def _seed_scoped(db, *, sql: str, grant_tier: str | None):
             )
         )
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="a",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs", "iceberg"]},
@@ -289,6 +293,8 @@ async def test_schedule_agent_wins_over_default(session_factory):
         # Connect the schedule's chosen agent; give the saved query a different default.
         schedule, chosen, _ws = await _seed(db, next_run_at=_PAST)
         other = Agent(
+            provider="null",
+            lifecycle="running",
             name="other",
             status="healthy",
             capabilities={"duckdb_version": "1.5.5", "extensions": []},
@@ -541,7 +547,6 @@ def elastic_enabled(monkeypatch):
     from api.config import settings
     from api.services.compute.backends import get_backend
 
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     monkeypatch.setattr(settings, "elastic_provider", "null")
     backend = get_backend("null")
     backend._instances.clear()
@@ -630,6 +635,8 @@ async def _seed_default_schedule(db, *, provider, lifecycle, connected, other_co
     workspace.default_agent_id = agent.id
     if other_connected:
         other = Agent(
+            provider="null",
+            lifecycle="running",
             name="rival",
             status="healthy",
             capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs", "iceberg"]},
@@ -686,20 +693,8 @@ async def test_an_offline_workspace_default_fails_the_run_instead_of_picking_ano
 ):
     async with session_factory() as db:
         await _seed_default_schedule(
-            db, provider=None, lifecycle=None, connected=False, other_connected=True
+            db, provider="null", lifecycle="running", connected=False, other_connected=True
         )
-
-    await run_cycle(session_factory, now=_NOW)
-
-    run = await _only_run(session_factory)
-    assert run.status == "failed"
-    assert run.error == "Configured agent is not connected"
-
-
-async def test_offline_static_agent_still_fails(session_factory, elastic_enabled):
-    """Nothing can start an operator-run host, so the run fails as it always did."""
-    async with session_factory() as db:
-        await _seed_with_agent(db, provider=None, lifecycle=None, connected=False)
 
     await run_cycle(session_factory, now=_NOW)
 
@@ -721,9 +716,17 @@ async def test_disconnected_but_running_elastic_agent_fails(session_factory, ela
     assert run.error == "Configured agent is not connected"
 
 
-async def test_restart_is_skipped_when_elastic_compute_is_disabled(session_factory):
-    """No elastic_enabled fixture: restart returns None and the run fails cleanly
+async def test_a_restart_that_fails_to_provision_fails_the_run(
+    session_factory, elastic_enabled, monkeypatch
+):
+    """Restart returns None when the backend refuses, and the run fails cleanly
     rather than parking forever."""
+    from api.services.compute.backends import get_backend
+
+    async def refuse(req):
+        raise RuntimeError("no capacity")
+
+    monkeypatch.setattr(get_backend("null"), "provision", refuse)
     async with session_factory() as db:
         await _seed_with_agent(db, provider="null", lifecycle="terminated", connected=False)
 
@@ -873,7 +876,9 @@ async def test_a_schedule_pinned_to_an_unsupported_runtime_fails_the_run(session
     run was dispatched with no capability or runtime check at all. The dispatch
     itself now refuses, and the run fails saying why."""
     async with session_factory() as db:
-        _schedule, agent = await _seed_with_agent(db, provider=None, lifecycle=None, connected=True)
+        _schedule, agent = await _seed_with_agent(
+            db, provider="null", lifecycle="running", connected=True
+        )
         agent.capabilities = {
             "duckdb_version": "9.9.0",
             "engine_version": "v9.9.0",

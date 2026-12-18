@@ -96,7 +96,9 @@ async def test_an_admin_adding_themselves_is_marked_as_their_own_change(client, 
 
 
 async def test_choosing_a_default_compute_is_recorded(client, db_session, owner):
-    agent = Agent(name="shared", status="healthy", access_mode="open")
+    agent = Agent(
+        provider="null", lifecycle="running", name="shared", status="healthy", access_mode="open"
+    )
     db_session.add(agent)
     await db_session.commit()
     await _login(client, owner.email)

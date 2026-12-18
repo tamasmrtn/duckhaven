@@ -24,7 +24,6 @@ async def null_backend():
 @pytest.fixture
 def elastic_on(monkeypatch, null_backend):
     """Enable elastic compute with the null backend and a per-pool cap of 1."""
-    monkeypatch.setattr(settings, "elastic_compute_enabled", True)
     monkeypatch.setattr(settings, "elastic_provider", "null")
     monkeypatch.setattr(settings, "elastic_max_agents_per_pool", 1)
     return settings

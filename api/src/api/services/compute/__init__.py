@@ -1,9 +1,9 @@
-"""Elastic compute: provision agents on demand and terminate them when idle.
+"""Compute: provision agents on demand and terminate them when idle.
 
-The control plane already knows how to *enroll* an agent (mint a bootstrap token,
-the agent dials home and registers — `routers/admin/agents.py`, `routers/agents_ws.py`).
-This package adds the missing piece: *lifecycle orchestration* — creating the
-container that runs the agent, and tearing it down when it goes idle.
+Every agent is created here. The control plane writes the agent's row, mints a
+single-use bootstrap token for it, and asks a backend to start the container; the
+agent dials home with the token and registers (`routers/agents_ws.py`). The reaper
+tears it down when it goes idle.
 
 Structure mirrors the repo's existing seams rather than introducing new ones:
 

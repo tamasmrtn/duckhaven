@@ -44,6 +44,8 @@ async def scoped(db_session, user):
         .values(access_mode="scoped")
     )
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="a",
         status="healthy",
         capabilities={"duckdb_version": "1.5.5", "extensions": ["httpfs"]},

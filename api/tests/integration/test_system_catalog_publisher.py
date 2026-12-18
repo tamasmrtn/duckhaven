@@ -232,7 +232,7 @@ async def test_grants_are_refreshed_without_an_event_every_few_minutes(published
     factory, tick, rows = published
     now = datetime.now(UTC)
     async with factory() as db:
-        agent = Agent(id=uuid.uuid4(), name="agent-a")
+        agent = Agent(provider="null", lifecycle="running", id=uuid.uuid4(), name="agent-a")
         db.add(agent)
         await db.commit()
     await tick(now)

@@ -50,7 +50,7 @@ internet; everything else is private or internal.
 | DuckHaven API and UI | yes | the internet |
 | Agent dial-home (WSS) | yes | agents, through the NAT gateway |
 | Container registry | yes, credential-gated | Container Apps, container instances, CI |
-| Polaris | only with elastic compute, restricted to one address | the Container Apps and agent subnets |
+| Polaris | yes, restricted to one address | the Container Apps and agent subnets |
 | PostgreSQL, storage, Key Vault | no | private endpoints |
 | Agent result servers | no | the Container Apps subnet only |
 
@@ -63,7 +63,7 @@ result data over the virtual network rather than the internet. The subnet theref
 needs a NAT gateway: an agent still has to reach the API's public ingress to
 register, and Azure has retired default outbound access.
 
-**Polaris is exposed once elastic compute is enabled.** Only replicas inside a Container
+**Polaris has a public listener for the agents.** Only replicas inside a Container
 Apps environment resolve an internal-ingress app. An agent sits in its own subnet,
 outside the environment, so it resolves Polaris' internal hostname to the environment's
 public address and receives a 404. A private endpoint cannot bridge the gap either:
@@ -71,7 +71,7 @@ Azure refuses one unless the environment's public network access is disabled, wh
 would take the API down with it. Polaris therefore switches to external ingress with a
 single allow rule for the deployment's NAT gateway, which is the egress address of both
 the control plane and its agents, and a Container Apps ingress with any allow rule
-denies everything else. Turning elastic compute off removes the listener entirely. The
+denies everything else. The
 fully private alternative is a second, internal-only environment for Polaris, which this
 deployment does not implement.
 
@@ -201,8 +201,8 @@ database all disappear; the credential DuckHaven authenticates with is still gen
 here and kept in Key Vault, so the matching principal has to exist in your Polaris under
 `polaris_client_id`.
 
-The catalog has to be reachable from the Container Apps environment and, when elastic
-compute is on, from the agent subnet. Both leave through this deployment's NAT gateway,
+The catalog has to be reachable from the Container Apps environment and from the agent
+subnet. Both leave through this deployment's NAT gateway,
 so a single firewall rule for that address covers everything on your side.
 
 Polaris is one of the two components that need a database password. Turning it off,
@@ -287,9 +287,8 @@ ingestion. It does not drop the network: private endpoints, VNet injection and t
 agent subnet are identical, because agents move real data over them.
 
 The Basic registry costs nothing in security: access is managed-identity authenticated
-on every SKU. Quickstart also turns off the NAT gateway, and elastic compute with it,
-because agents cannot register without an outbound route. The module rejects elastic
-compute without a NAT gateway rather than letting agents fail to register.
+on every SKU. Quickstart keeps the NAT gateway, about $36 a month with its public IP,
+because agents cannot register without an outbound route.
 
 Everything bills while it exists, whether used or not, so destroying an environment between test sessions saves more
 than any sizing decision. `az postgres flexible-server stop` pauses compute for up to 7 days if the data needs keeping.

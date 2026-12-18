@@ -14,8 +14,8 @@ global admin's access is unchanged and cannot be revoked per-agent.
 The tier ladder is ``use < operate < admin``:
 
 - ``use`` — target the agent for queries, SQL sessions and scheduled jobs; read its
-  status and monitoring page. No lifecycle operations. Sending work to an elastic
-  agent the reaper has terminated *starts* it, which is dispatch rather than a
+  status and monitoring page. No lifecycle operations. Sending work to an agent
+  the reaper has terminated *starts* it, which is dispatch rather than a
   lifecycle operation: the caller picks neither its size nor when it stops, and
   ``use`` can already provision a brand-new agent by targeting the pool.
 - ``operate`` — everything in ``use``, plus restart, terminate, force disconnect and

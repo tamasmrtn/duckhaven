@@ -124,11 +124,6 @@ describe("storage backends contract", () => {
 });
 
 describe("agents contract", () => {
-  it("bootstrap token is deterministic", async () => {
-    const a = await agentsApi.bootstrap();
-    expect(a.token).toBe("dh_boot_seed000000000001");
-  });
-
   it("surfaces a 401 from a handler override", async () => {
     server.use(
       http.get("/api/agents", () => new Response("x", { status: 401 })),
@@ -293,7 +288,7 @@ describe("agents contract", () => {
     expect(runtimes.filter((r) => r.default)).toHaveLength(1);
   });
 
-  it("an agent carries AgentRuntimeOut, and bootstrap names its runtime", async () => {
+  it("an agent carries AgentRuntimeOut", async () => {
     const agent = await agentsApi.adminGet("ag-5");
     expect(Object.keys(agent.runtime!).sort()).toEqual([
       "default",
@@ -302,9 +297,6 @@ describe("agents contract", () => {
       "state",
       "status",
     ]);
-    const token = await agentsApi.bootstrap("1.5");
-    expect(token.runtime_id).toBe("1.5");
-    expect(token.agent_image).toMatch(/-duckdb1\.5$/);
   });
 
   it("compute options offer runtimes and the default", async () => {

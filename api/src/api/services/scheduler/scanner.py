@@ -309,19 +309,18 @@ async def _resolve_agent(
     workspace default that cannot run is an error, not a reason to pick another.
 
     An explicit choice that is offline is *not* silently re-picked. What happens
-    instead depends on what kind of agent it is:
+    instead depends on where the agent is in its lifecycle:
 
-    - A **static** agent that is offline fails the run. Nothing here can start it —
-      it is an operator-run host, and the control plane only ever accepts its
-      inbound socket.
-    - An **elastic** agent that is ``terminated`` or ``failed`` is re-provisioned,
-      and the run parks ``queued`` until it dials home. Failing instead would make
-      an idle-terminated agent permanently unusable for unattended work: the reaper
+    - An agent that is ``terminated`` or ``failed`` is re-provisioned, and the run
+      parks ``queued`` until it dials home. Failing instead would make an
+      idle-terminated agent permanently unusable for unattended work: the reaper
       tears it down between runs precisely because nothing is using it, so every
       subsequent run would fail on the consequence of the previous one succeeding.
-    - An elastic agent that is merely disconnected while still ``running`` is not
-      restartable and fails like a static one; ``restart_elastic_agent`` only acts
-      on a torn-down instance.
+    - An agent that is ``provisioning`` is already starting: the run parks and binds
+      when it registers.
+    - An agent that is merely disconnected while still ``running`` is not
+      restartable and fails the run; ``restart_elastic_agent`` only acts on a
+      torn-down instance.
 
     Whichever branch wins, the agent must still be usable by ``schedule.created_by``
     — the person who chose it. Access is re-evaluated here, on every fire, rather
@@ -349,7 +348,7 @@ async def _resolve_agent(
             return _Resolution(error="Schedule owner no longer has access to the configured agent")
         if await is_agent_connected(db, chosen):
             return _Resolution(agent=agent)
-        if agent.provider is not None and agent.lifecycle in ("terminated", "failed"):
+        if agent.lifecycle in ("terminated", "failed"):
             try:
                 started = await compute_service.restart_elastic_agent(db, agent)
             except RuntimeRetired as exc:
@@ -358,7 +357,7 @@ async def _resolve_agent(
                 return _Resolution(error="Could not start the configured agent")
             logger.info("Schedule %s starting terminated agent %s", schedule.id, agent.id)
             return _Resolution(starting=True)
-        if agent.provider is not None and agent.lifecycle == "provisioning":
+        if agent.lifecycle == "provisioning":
             # Someone else began the start: park the run and let it bind on registration.
             return _Resolution(starting=True)
         return _Resolution(error="Configured agent is not connected")

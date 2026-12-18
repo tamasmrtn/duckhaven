@@ -70,8 +70,8 @@ A [workspace](../access/workspaces.md) is where a team works: its members, its w
 2. Enter `Analytics` as the **Workspace name**. The slug below it reads `analytics`.
 3. Click **Create workspace**.
 
-A worksheet opens. Beside it, the catalog tree says **No catalogs attached.**, and the agent picker in the toolbar shows
-the bundled agent with a green status dot.
+A worksheet opens. Beside it, the catalog tree says **No catalogs attached.**, and the agent picker in the toolbar reads
+**Select agent…**: no agent runs until there is work.
 
 ## 4. Create a catalog
 
@@ -101,7 +101,10 @@ CREATE TABLE sales.analytics.orders (
 );
 ```
 
-The status above the results reads **done**, with **0 rows**.
+With no agent running yet, the button reads **Start & run**. The first statement starts an agent, so it waits in
+**queued** for a few seconds, longer while the stack pulls the agent image for the first time. Then the status above
+the results reads **done**, with **0 rows**, the agent picker shows the new agent with a green status dot, and the
+button reads **Run** again.
 
 Add four orders:
 
@@ -156,10 +159,11 @@ directory and paste the new output.
 An admin already exists, so the token was used up. Sign in with that account. To start again from nothing, see
 [Start over](#start-over).
 
-### A query fails with "Agent not connected"
+### A query stays queued, then fails
 
-The bundled agent is not running. Check it with `docker compose ps agent` and `docker compose logs agent`. See
-[Troubleshooting](../operations/troubleshooting.md) for more.
+The stack could not start an agent. Check the API's log with `docker compose logs api` for the provisioning error,
+and that the `docker-socket-proxy` service is running in `docker compose ps`. See
+[Elastic compute on a single Docker host](../compute/elastic-docker.md#if-it-goes-wrong) for more.
 
 ## Start over
 
@@ -174,7 +178,7 @@ The next `docker compose up -d` starts from nothing, with a new setup token.
 ## What you built
 
 A complete DuckHaven stack on one host, with an admin account, an `Analytics` workspace, a `sales` Iceberg catalog on
-the bundled object store, and an `orders` table you queried through the bundled DuckDB agent.
+the bundled object store, and an `orders` table you queried on a DuckDB agent the stack started for you.
 
 ## Next steps
 
@@ -182,4 +186,4 @@ the bundled object store, and an `orders` table you queried through the bundled 
 - [Manage users & access](../access/manage-users.md): invite your team and give them roles.
 - [Command line (dh)](cli-quickstart.md): the same work from a terminal or a CI job.
 - [Install DuckHaven](../deployment/install.md): TLS, external storage and backups before production.
-- [Add an agent](../compute/add-agent.md): more compute, on another host.
+- [Elastic compute](../compute/elastic-compute.md): when agents start and stop, and creating more.

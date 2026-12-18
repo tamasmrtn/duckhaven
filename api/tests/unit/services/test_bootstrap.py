@@ -1,104 +1,15 @@
-"""Tests for the principals and credentials seeded on API startup."""
+"""Tests for the principals seeded on API startup."""
 
 from __future__ import annotations
-
-from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select
 
 from api.config import settings
-from api.models.user import Credential, User
+from api.models.user import User
 from api.models.workspace import WorkspaceMember
 from api.services.assistant.identity import ASSISTANT_EMAIL
-from api.services.bootstrap import ensure_assistant_service_account, seed_agent_bootstrap_token
-
-
-async def _tokens(db) -> list[Credential]:
-    result = await db.execute(select(Credential))
-    return list(result.scalars().all())
-
-
-@pytest.mark.asyncio
-async def test_seeds_bootstrap_credential(db_session) -> None:
-    await seed_agent_bootstrap_token(db_session, "tok-123", ttl_hours=240)
-
-    creds = await _tokens(db_session)
-    assert len(creds) == 1
-    cred = creds[0]
-    assert cred.kind == "agent_bootstrap"
-    assert cred.token == "tok-123"
-    # SQLite returns naive datetimes; compare tz-agnostically.
-    assert cred.expires_at is not None
-    assert cred.expires_at.replace(tzinfo=None) > datetime.now().replace(tzinfo=None)
-
-
-@pytest.mark.asyncio
-async def test_second_run_is_idempotent(db_session) -> None:
-    await seed_agent_bootstrap_token(db_session, "tok-123", ttl_hours=240)
-    await seed_agent_bootstrap_token(db_session, "tok-123", ttl_hours=240)
-
-    count = await db_session.scalar(select(func.count()).select_from(Credential))
-    assert count == 1
-
-
-@pytest.mark.asyncio
-async def test_expired_bootstrap_credentials_are_replaced(db_session) -> None:
-    """An expired seed is re-seeded with a fresh lifetime; other expired bootstrap
-    credentials go, live ones and session credentials stay."""
-    past = datetime.now(tz=UTC) - timedelta(minutes=1)
-    future = datetime.now(tz=UTC) + timedelta(hours=1)
-    db_session.add_all(
-        [
-            Credential(kind="agent_bootstrap", token="tok-123", expires_at=past),
-            Credential(kind="agent_bootstrap", token="tok-old", expires_at=past),
-            Credential(kind="agent_bootstrap", token="tok-live", expires_at=future),
-            Credential(kind="agent_session", token="tok-session", expires_at=None),
-        ]
-    )
-    await db_session.commit()
-
-    await seed_agent_bootstrap_token(db_session, "tok-123", ttl_hours=240)
-
-    creds = {c.token: c for c in await _tokens(db_session)}
-    assert set(creds) == {"tok-123", "tok-live", "tok-session"}
-    reseeded = creds["tok-123"].expires_at
-    assert reseeded is not None
-    assert reseeded.replace(tzinfo=None) > datetime.now().replace(tzinfo=None)
-
-
-@pytest.mark.asyncio
-async def test_no_token_seeds_nothing(db_session) -> None:
-    await seed_agent_bootstrap_token(db_session, None, ttl_hours=240)
-    await seed_agent_bootstrap_token(db_session, "", ttl_hours=240)
-
-    assert await _tokens(db_session) == []
-
-
-@pytest.mark.asyncio
-async def test_concurrent_insert_is_swallowed(db_session, monkeypatch) -> None:
-    """Two replicas booting at once can both pass the absence check and both
-    INSERT; the loser's unique-key collision must be swallowed, not crash
-    startup. Forcing the commit to raise IntegrityError exercises that path."""
-    from sqlalchemy.exc import IntegrityError
-
-    async def _raise() -> None:
-        raise IntegrityError("duplicate", None, Exception("duplicate"))
-
-    rolled_back = False
-    orig_rollback = db_session.rollback
-
-    async def _rollback() -> None:
-        nonlocal rolled_back
-        rolled_back = True
-        await orig_rollback()
-
-    monkeypatch.setattr(db_session, "commit", _raise)
-    monkeypatch.setattr(db_session, "rollback", _rollback)
-
-    # Must not raise — the token already existing is the desired end state.
-    await seed_agent_bootstrap_token(db_session, "race-tok", ttl_hours=240)
-    assert rolled_back is True
+from api.services.bootstrap import ensure_assistant_service_account
 
 
 async def _assistant_account(db) -> User | None:

@@ -91,6 +91,8 @@ def _clear_registry():
 async def _agent(db, monkeypatch) -> tuple[Agent, MockWebSocket]:
     """A connected agent that can attach the system catalog, picked for the preview."""
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name=f"agent-{uuid.uuid4().hex[:6]}",
         status="healthy",
         capabilities={

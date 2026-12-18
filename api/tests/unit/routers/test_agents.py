@@ -48,7 +48,7 @@ async def test_ws_bad_token_does_not_create_agent(ws_client, db_engine):
 
 
 async def test_list_agents_for_picker_marks_disconnected(admin_client: AsyncClient, db_session):
-    agent = Agent(name="offline-agent", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="offline-agent", status="healthy")
     db_session.add(agent)
     await db_session.commit()
     await db_session.refresh(agent)
@@ -63,6 +63,8 @@ async def test_list_agents_for_picker_marks_disconnected(admin_client: AsyncClie
 
 async def test_list_agents_with_capabilities(admin_client: AsyncClient, db_session):
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="capable-agent",
         status="healthy",
         capabilities={
@@ -98,6 +100,8 @@ async def test_list_agents_with_capabilities(admin_client: AsyncClient, db_sessi
 async def test_list_agents_exposes_cpu_capability_fields(admin_client: AsyncClient, db_session):
     """The new CPU capability fields round-trip through AgentCapabilitiesOut."""
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="cpu-agent",
         status="unavailable",
         capabilities={
@@ -123,28 +127,16 @@ async def test_list_agents_exposes_cpu_capability_fields(admin_client: AsyncClie
 async def test_ws_metrics_sample_buffered_not_persisted(ws_client, db_engine):
     """A METRICS_SAMPLE frame lands in the in-memory ring buffer and never the DB."""
     import asyncio
-    from datetime import datetime, timedelta
 
     from httpx import AsyncClient
     from httpx_ws import aconnect_ws
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
-    from api.models.user import Credential
     from api.services.agent_registry import registry
 
     factory = async_sessionmaker(db_engine, expire_on_commit=False)
     token = "dh_boot_metrics789"
-    async with factory() as db:
-        db.add(
-            Credential(
-                user_id=None,
-                agent_id=None,
-                kind="agent_bootstrap",
-                token=token,
-                expires_at=datetime.now(tz=UTC) + timedelta(hours=1),
-            )
-        )
-        await db.commit()
+    await _add_bootstrap(factory, token)
 
     sample = {"cpu_percent": 77.0, "memory_percent": 12.0, "sampled_at": "2026-06-05T00:00:00Z"}
     async with AsyncClient(transport=ws_client, base_url="http://test") as c:
@@ -174,13 +166,11 @@ async def test_ws_metrics_sample_refreshes_presence(ws_client, db_engine, monkey
     only echoes server ones), so without refreshing presence on the metrics frame
     last_ping_at went stale after the TTL and cross-replica dispatch broke."""
     import asyncio
-    from datetime import datetime, timedelta
 
     from httpx import AsyncClient
     from httpx_ws import aconnect_ws
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
-    from api.models.user import Credential
     from api.routers import agents_ws
 
     # Refresh on every metrics frame instead of throttling, so the test is fast.
@@ -188,17 +178,7 @@ async def test_ws_metrics_sample_refreshes_presence(ws_client, db_engine, monkey
 
     factory = async_sessionmaker(db_engine, expire_on_commit=False)
     token = "dh_boot_presence321"
-    async with factory() as db:
-        db.add(
-            Credential(
-                user_id=None,
-                agent_id=None,
-                kind="agent_bootstrap",
-                token=token,
-                expires_at=datetime.now(tz=UTC) + timedelta(hours=1),
-            )
-        )
-        await db.commit()
+    await _add_bootstrap(factory, token)
 
     sample = {"cpu_percent": 1.0, "memory_percent": 2.0, "sampled_at": "2026-06-05T00:00:00Z"}
     async with AsyncClient(transport=ws_client, base_url="http://test") as c:
@@ -225,27 +205,15 @@ async def test_ws_metrics_sample_refreshes_presence(ws_client, db_engine, monkey
 
 async def test_ws_valid_bootstrap_exchange(ws_client, db_engine):
     import asyncio
-    from datetime import datetime, timedelta
 
     from httpx import AsyncClient
     from httpx_ws import aconnect_ws
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
-    from api.models.user import Credential
-
     factory = async_sessionmaker(db_engine, expire_on_commit=False)
     token = "dh_boot_wstest456"
 
-    async with factory() as db:
-        cred = Credential(
-            user_id=None,
-            agent_id=None,
-            kind="agent_bootstrap",
-            token=token,
-            expires_at=datetime.now(tz=UTC) + timedelta(hours=1),
-        )
-        db.add(cred)
-        await db.commit()
+    await _add_bootstrap(factory, token)
 
     received: dict = {}
     async with AsyncClient(transport=ws_client, base_url="http://test") as c:
@@ -269,14 +237,14 @@ async def test_ws_valid_bootstrap_exchange(ws_client, db_engine):
     assert "agent_id" in received.get("payload", {})
     assert "session_token" in received.get("payload", {})
 
-    # The advertised result port and the socket peer host are persisted so the
-    # control plane can later fetch result Parquet from the agent.
+    # The advertised result port is persisted so the control plane can later fetch
+    # result Parquet from the agent; the host is the backend's (tested below).
     agent_id = uuid.UUID(received["payload"]["agent_id"])
     async with factory() as db:
         agent = await db.get(Agent, agent_id)
         assert agent is not None
+        assert agent.lifecycle == "running"
         assert agent.result_port == 8001
-        assert agent.result_host
 
 
 async def _connect_once(ws_client, payload: dict) -> dict:
@@ -311,7 +279,13 @@ async def test_ws_session_reauth_rebinds_existing_agent(ws_client, db_engine):
     # registered), with stale result-server coordinates.
     session_token = "dh_sess_reauth123"
     async with factory() as db:
-        agent = Agent(name="reauth-agent", status="unavailable", result_host="1.1.1.1")
+        agent = Agent(
+            provider="null",
+            lifecycle="running",
+            name="reauth-agent",
+            status="unavailable",
+            result_host="1.1.1.1",
+        )
         db.add(agent)
         await db.flush()
         agent_id = agent.id
@@ -346,24 +320,13 @@ async def test_ws_session_reauth_rebinds_existing_agent(ws_client, db_engine):
 
 async def test_ws_consumed_bootstrap_token_is_rejected(ws_client, db_engine):
     """A bootstrap token works once; a second use is rejected with no new row."""
-    from datetime import datetime, timedelta
 
     from sqlalchemy import func, select
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
-    from api.models.user import Credential
-
     factory = async_sessionmaker(db_engine, expire_on_commit=False)
     token = "dh_boot_singleuse"
-    async with factory() as db:
-        db.add(
-            Credential(
-                kind="agent_bootstrap",
-                token=token,
-                expires_at=datetime.now(tz=UTC) + timedelta(hours=1),
-            )
-        )
-        await db.commit()
+    await _add_bootstrap(factory, token)
 
     first = await _connect_once(ws_client, {"token": token, "result_port": 8001})
     assert first.get("type") == "auth_ok"
@@ -418,26 +381,59 @@ async def test_ws_expired_bootstrap_token_is_rejected(ws_client, db_engine):
         assert "agent_session" not in kinds
 
 
-async def test_ws_multiple_reconnects_keep_one_row(ws_client, db_engine):
-    """Bootstrap once, then reconnect repeatedly with the session token."""
+async def test_ws_bootstrap_token_bound_to_no_agent_is_rejected(ws_client, db_engine):
+    """Every agent is provisioned, with a token minted for its own row. A token bound
+    to no row is what an operator-run agent used to enroll with; it enrolls nothing."""
+    import asyncio
     from datetime import datetime, timedelta
 
+    from httpx_ws import WebSocketDisconnect, aconnect_ws
     from sqlalchemy import func, select
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     from api.models.user import Credential
 
     factory = async_sessionmaker(db_engine, expire_on_commit=False)
-    boot = "dh_boot_multi"
+    token = "dh_boot_unbound"
     async with factory() as db:
         db.add(
             Credential(
                 kind="agent_bootstrap",
-                token=boot,
+                token=token,
                 expires_at=datetime.now(tz=UTC) + timedelta(hours=1),
             )
         )
         await db.commit()
+
+    close_code = None
+    async with AsyncClient(transport=ws_client, base_url="http://test") as c:
+        async with aconnect_ws("http://test/agents/connect", c) as ws:
+            await ws.send_text(
+                json.dumps(
+                    {"type": "auth", "payload": {"token": token, "name": "mine", "result_port": 1}}
+                )
+            )
+            try:
+                await asyncio.wait_for(ws.receive_text(), timeout=5.0)
+            except WebSocketDisconnect as exc:
+                close_code = exc.code
+
+    assert close_code == 1008
+    async with factory() as db:
+        assert (await db.execute(select(func.count()).select_from(Agent))).scalar_one() == 0
+        kinds = (await db.execute(select(Credential.kind))).scalars().all()
+        assert kinds == ["agent_bootstrap"]
+
+
+async def test_ws_multiple_reconnects_keep_one_row(ws_client, db_engine):
+    """Bootstrap once, then reconnect repeatedly with the session token."""
+
+    from sqlalchemy import func, select
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+    boot = "dh_boot_multi"
+    await _add_bootstrap(factory, boot)
 
     first = await _connect_once(ws_client, {"token": boot, "result_port": 8001})
     session_token = first["payload"]["session_token"]
@@ -450,20 +446,9 @@ async def test_ws_multiple_reconnects_keep_one_row(ws_client, db_engine):
         assert (await db.execute(select(func.count()).select_from(Agent))).scalar_one() == 1
 
 
-async def _add_bootstrap(factory, token: str) -> None:
-    from datetime import datetime, timedelta
-
-    from api.models.user import Credential
-
-    async with factory() as db:
-        db.add(
-            Credential(
-                kind="agent_bootstrap",
-                token=token,
-                expires_at=datetime.now(tz=UTC) + timedelta(hours=1),
-            )
-        )
-        await db.commit()
+async def _add_bootstrap(factory, token: str) -> uuid.UUID:
+    """A provisioned row and the bootstrap token minted for it."""
+    return await _add_elastic_agent(factory, token, instance_id=f"dh-agent-{token[-12:]}")
 
 
 async def _registered_address(
@@ -507,13 +492,20 @@ async def test_ws_stores_an_advertised_bare_host(ws_client, db_engine):
         "agent example",
     ],
 )
-async def test_ws_ignores_an_advertised_host_that_is_not_bare(ws_client, db_engine, advertised):
-    """Anything but a bare host is ignored, so the socket peer is stored instead."""
-    peer, _ = await _registered_address(ws_client, db_engine, payload={"result_port": 8001})
+async def test_ws_ignores_an_advertised_host_that_is_not_bare(
+    ws_client, db_engine, advertised, monkeypatch
+):
+    """Anything but a bare host is ignored, so the backend's address is stored instead."""
+    from api.services.compute.backends import get_backend
+
+    async def _address(instance_id):
+        return "10.42.3.9"
+
+    monkeypatch.setattr(get_backend("null"), "address", _address)
     host, _ = await _registered_address(
         ws_client, db_engine, payload={"result_host": advertised, "result_port": 8001}
     )
-    assert host == peer
+    assert host == "10.42.3.9"
 
 
 @pytest.mark.parametrize("port", [0, 65536, "not-a-port", True])
@@ -522,18 +514,10 @@ async def test_ws_ignores_an_advertised_port_that_is_not_a_port(ws_client, db_en
     assert stored is None
 
 
-async def test_ws_ignores_forwarded_for_without_a_trusted_proxy(ws_client, db_engine):
-    peer, _ = await _registered_address(ws_client, db_engine, payload={"result_port": 8001})
-    host, _ = await _registered_address(
-        ws_client,
-        db_engine,
-        payload={"result_port": 8001},
-        headers={"X-Forwarded-For": "10.9.9.9"},
-    )
-    assert host == peer != "10.9.9.9"
-
-
-async def test_ws_takes_the_proxy_hop_behind_a_trusted_proxy(ws_client, db_engine, monkeypatch):
+async def test_ws_never_stores_the_socket_peer_or_a_proxy_hop(ws_client, db_engine, monkeypatch):
+    """The socket may arrive through a NAT gateway or a load balancer, so neither the
+    peer nor a trusted ``X-Forwarded-For`` hop is where the result server is. With no
+    backend address the host stays unset, and is resolved when first needed."""
     from api.config import settings
 
     monkeypatch.setattr(settings, "trusted_proxy_ingress", True)
@@ -543,7 +527,7 @@ async def test_ws_takes_the_proxy_hop_behind_a_trusted_proxy(ws_client, db_engin
         payload={"result_port": 8001},
         headers={"X-Forwarded-For": "10.1.1.1, 10.9.9.9"},
     )
-    assert host == "10.9.9.9"
+    assert host is None
 
 
 async def test_ws_frame_error_does_not_break_next_frame(ws_client, db_engine):
@@ -763,28 +747,15 @@ async def test_ws_bootstrap_rebinds_precreated_elastic_agent(ws_client, db_engin
         assert rebound.last_active_at is not None
 
 
-async def test_ws_agent_advertised_result_host_wins_over_peer(ws_client, db_engine):
+async def test_ws_agent_advertised_result_host_is_stored(ws_client, db_engine):
     """An agent that advertises result_host (e.g. an ACI public DNS label) has it
-    persisted verbatim, not overwritten by the socket peer address."""
-    from datetime import datetime, timedelta
+    persisted verbatim."""
 
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
-    from api.models.user import Credential
-
     factory = async_sessionmaker(db_engine, expire_on_commit=False)
     token = "dh_boot_advertise123"
-    async with factory() as db:
-        db.add(
-            Credential(
-                user_id=None,
-                agent_id=None,
-                kind="agent_bootstrap",
-                token=token,
-                expires_at=datetime.now(tz=UTC) + timedelta(hours=1),
-            )
-        )
-        await db.commit()
+    await _add_bootstrap(factory, token)
 
     received = await _connect_once(
         ws_client,
@@ -1189,7 +1160,7 @@ async def test_a_pool_agent_on_the_wrong_runtime_is_terminated(ws_client, db_eng
 
 
 async def test_a_reconnect_forgets_the_previous_report(ws_client, db_engine):
-    """A static agent can come back re-imaged; until it reports again nothing is
+    """An agent can come back on a new image; until it reports again nothing is
     routed on what it said last time."""
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -1197,7 +1168,13 @@ async def test_a_reconnect_forgets_the_previous_report(ws_client, db_engine):
 
     factory = async_sessionmaker(db_engine, expire_on_commit=False)
     async with factory() as db:
-        agent = Agent(name="static", status="unavailable", capabilities=_STATUS_1_5)
+        agent = Agent(
+            provider="null",
+            lifecycle="running",
+            name="reimaged",
+            status="unavailable",
+            capabilities=_STATUS_1_5,
+        )
         db.add(agent)
         await db.flush()
         agent_id = agent.id
@@ -1214,6 +1191,8 @@ async def test_a_reconnect_forgets_the_previous_report(ws_client, db_engine):
 async def _seed_session_agent(factory, token: str, **agent_kwargs) -> uuid.UUID:
     from api.models.user import Credential
 
+    agent_kwargs.setdefault("provider", "null")
+    agent_kwargs.setdefault("lifecycle", "running")
     async with factory() as db:
         agent = Agent(name="trail-agent", status="unavailable", **agent_kwargs)
         db.add(agent)
@@ -1380,7 +1359,7 @@ async def test_ws_query_done_for_another_agents_query_changes_nothing(ws_client,
     await _add_bootstrap(factory, token)
     async with factory() as db:
         ws_row = Workspace(slug="fq-ws", name="FQ WS")
-        other = Agent(name="other", status="healthy")
+        other = Agent(provider="null", lifecycle="running", name="other", status="healthy")
         db.add_all([ws_row, other])
         await db.flush()
         query = Query(workspace_id=ws_row.id, agent_id=other.id, sql="SELECT 1", status="running")

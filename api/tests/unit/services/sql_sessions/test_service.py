@@ -24,7 +24,9 @@ async def _open_session(db) -> SqlSession:
     db.add(u)
     await db.flush()
     ws, _ = await seed_workspace(db, user_id=u.id)
-    agent = Agent(name="svc-agent", status="healthy", capabilities={})
+    agent = Agent(
+        provider="null", lifecycle="running", name="svc-agent", status="healthy", capabilities={}
+    )
     db.add(agent)
     await db.flush()
     s = SqlSession(workspace_id=ws.id, agent_id=agent.id, status="open")
@@ -203,7 +205,13 @@ async def test_await_session_open_waits_through_pending(db_engine):
         db.add(u)
         await db.flush()
         ws, _ = await seed_workspace(db, user_id=u.id)
-        agent = Agent(name="wait-agent", status="healthy", capabilities={})
+        agent = Agent(
+            provider="null",
+            lifecycle="running",
+            name="wait-agent",
+            status="healthy",
+            capabilities={},
+        )
         db.add(agent)
         await db.flush()
         s = SqlSession(workspace_id=ws.id, agent_id=None, status="pending")

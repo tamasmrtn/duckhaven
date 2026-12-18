@@ -84,7 +84,7 @@ After a **202**, poll `GET /api/sql/sessions/{session_id}` until `status` is `op
 starting, and the retry lands on it.
 
 **Errors:** `compute_starting`, `compute_unavailable`, `compute_queue_full`, `session_open_failed`, `agent_forbidden`,
-`agent_required`, `unavailable`, `default_compute_unavailable`, `no_compute_available`, `grant_denied`,
+`unavailable`, `default_compute_unavailable`, `no_compute_available`, `grant_denied`,
 `upstream_timeout`, and when the agent cannot hold the session, `agent_sandbox_unverified`, `agent_incompatible`,
 `runtime_retired`, `runtime_unsupported` or `ducklake_format_unsupported`. See [Errors](errors.md).
 

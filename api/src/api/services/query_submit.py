@@ -24,7 +24,6 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.config import settings
 from api.models.agent import Agent
 from api.models.catalog import Catalog
 from api.models.query import Query, SavedQuery
@@ -183,11 +182,10 @@ async def _submit(
             },
         )
 
-    # No specific agent chosen. With elastic compute, dispatch to a compatible
-    # connected agent if one exists, else park the run queued and provision one.
-    # Without it, pick the connected agent the server would choose — default
-    # runtime first, never a beta one — so a caller that doesn't care which agent
-    # runs its SQL (the assistant, a script) needn't pick one itself.
+    # No specific agent chosen: dispatch to a compatible connected agent if one
+    # exists — default runtime first, never a beta one — else park the run queued
+    # and provision one, so a caller that doesn't care which agent runs its SQL (the
+    # assistant, a script) needn't pick one itself.
     if prepared is not None:
         catalogs = prepared.catalogs
     else:
@@ -224,7 +222,7 @@ async def _submit(
             body.agent_id = agent.id
         elif decision.placement is query_service.Placement.UNAVAILABLE:
             raise await _fail_unplaced(db, workspace, user, body, decision, origin=origin)
-        elif settings.elastic_compute_enabled:
+        else:
             return await _create_elastic_query(
                 db,
                 workspace,
@@ -236,9 +234,6 @@ async def _submit(
                 origin=origin,
                 dispatch=dispatch,
             )
-        else:
-            agent = decision.agent
-            body.agent_id = agent.id
     else:
         result = await db.execute(select(Agent).where(Agent.id == body.agent_id))
         agent = result.scalar_one_or_none()
@@ -258,19 +253,11 @@ async def _submit(
                 db, workspace, user, body, cache, catalogs, polaris, origin=origin
             )
     if not await is_agent_connected(db, body.agent_id):
-        if (
-            settings.elastic_compute_enabled
-            and agent.provider is not None
-            and agent.lifecycle in ("terminated", "failed")
-        ):
+        if agent.lifecycle in ("terminated", "failed"):
             return await _create_starting_query(
                 db, workspace, user.id, body, agent, cache, origin=origin
             )
-        if (
-            settings.elastic_compute_enabled
-            and agent.provider is not None
-            and agent.lifecycle == "provisioning"
-        ):
+        if agent.lifecycle == "provisioning":
             # Someone else just started it: join that start rather than failing, and
             # do not start it twice.
             return await _create_starting_query(
@@ -456,13 +443,9 @@ async def _fail_unplaced(
     """Record a run nothing could take as failed, and build the error for it.
 
     Committed before the error is raised so History shows the attempt, as for an
-    unreachable named agent. ``agent_required`` (elastic off, nothing connected, no
-    default) is the long-standing answer to a caller that named no agent and leaves
-    no row behind, so it is returned as it always was.
+    unreachable named agent.
     """
     error = query_service.compute_unavailable_error(decision)
-    if error.detail["error"] == "agent_required":
-        return error
     failed = Query(
         id=body.id,
         workspace_id=workspace.id,
@@ -545,7 +528,7 @@ async def _create_starting_query(
     origin: Origin,
     restart: bool = True,
 ) -> Query:
-    """Park a run for a named elastic agent and start that agent.
+    """Park a run for a named, stopped agent and start that agent.
 
     With ``restart=False`` the agent is already starting (another caller began it), so
     the run only parks and the same binder picks it up when the agent registers.

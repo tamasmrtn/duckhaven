@@ -43,6 +43,8 @@ def _clean_registry():
 
 async def _seed_agent(db, **kwargs) -> Agent:
     kwargs.setdefault("status", "unavailable")
+    kwargs.setdefault("provider", "null")
+    kwargs.setdefault("lifecycle", "running")
     agent = Agent(name="a", **kwargs)
     db.add(agent)
     await db.commit()

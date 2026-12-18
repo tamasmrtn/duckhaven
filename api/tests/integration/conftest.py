@@ -338,6 +338,8 @@ async def connected_agent(db_session: AsyncSession) -> AsyncIterator[tuple[Agent
     """A healthy agent row registered in the live registry with a stub socket,
     capable of the bundled object_store backend (httpfs)."""
     agent = Agent(
+        provider="null",
+        lifecycle="running",
         name="stub-agent",
         status="healthy",
         capabilities={

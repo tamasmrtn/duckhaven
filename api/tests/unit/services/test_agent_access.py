@@ -116,7 +116,13 @@ async def superuser(db_session):
 
 @pytest.fixture
 async def restricted_agent(db_session):
-    a = Agent(name="locked", status="healthy", access_mode="restricted")
+    a = Agent(
+        provider="null",
+        lifecycle="running",
+        name="locked",
+        status="healthy",
+        access_mode="restricted",
+    )
     db_session.add(a)
     await db_session.commit()
     await db_session.refresh(a)
@@ -182,7 +188,7 @@ async def test_ungranted_caller_sees_nothing_on_a_restricted_agent(
 
 
 async def test_visible_tiers_omits_invisible_agents(db_session, member, restricted_agent):
-    shared = Agent(name="shared", status="healthy")
+    shared = Agent(provider="null", lifecycle="running", name="shared", status="healthy")
     db_session.add(shared)
     await db_session.commit()
     await db_session.refresh(shared)
@@ -192,7 +198,7 @@ async def test_visible_tiers_omits_invisible_agents(db_session, member, restrict
 
 
 async def test_usable_agents_filters_and_preserves_order(db_session, member, restricted_agent):
-    shared = Agent(name="shared2", status="healthy")
+    shared = Agent(provider="null", lifecycle="running", name="shared2", status="healthy")
     db_session.add(shared)
     await db_session.commit()
     await db_session.refresh(shared)
@@ -243,7 +249,13 @@ async def test_a_non_member_gets_nothing_from_the_default(db_session, member, re
 
 
 async def test_the_grant_covers_only_the_default_agent(db_session, member, restricted_agent):
-    other = Agent(name="other-locked", status="healthy", access_mode="restricted")
+    other = Agent(
+        provider="null",
+        lifecycle="running",
+        name="other-locked",
+        status="healthy",
+        access_mode="restricted",
+    )
     db_session.add(other)
     await db_session.commit()
     await db_session.refresh(other)
@@ -330,7 +342,7 @@ async def test_binding_work_to_the_default_needs_no_grant(db_session, member, re
 
 
 async def test_use_is_enough_to_make_an_open_agent_the_default(db_session, member):
-    open_agent = Agent(name="open-one", status="healthy")
+    open_agent = Agent(provider="null", lifecycle="running", name="open-one", status="healthy")
     db_session.add(open_agent)
     await db_session.commit()
     await db_session.refresh(open_agent)

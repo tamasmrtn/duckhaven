@@ -328,8 +328,7 @@ def test_the_everything_arm_carries_the_workspace_it_claims_to():
     assert deps.semantic_summary
     assert deps.storage_kinds == ("s3", "adls_gen2")
     assert deps.catalog_kinds == ("iceberg_polaris", "ducklake")
-    assert deps.elastic_enabled is True
-    assert deps.default_compute == DefaultCompute("analytics", True)
+    assert deps.default_compute == DefaultCompute("analytics")
 
 
 # ── The harness plumbing ──────────────────────────────────────────────────────

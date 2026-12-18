@@ -161,7 +161,7 @@ resource "azurerm_container_app" "api" {
       }
 
       # The app is reachable only through its ingress, which sets X-Forwarded-For, so
-      # the API takes client and static-agent addresses from it.
+      # the API takes client addresses from it.
       env {
         name  = "TRUSTED_PROXY_INGRESS"
         value = "true"
@@ -249,12 +249,7 @@ resource "azurerm_container_app" "api" {
         value = azurerm_user_assigned_identity.api.client_id
       }
 
-      # ── Elastic compute ──
-      env {
-        name  = "ELASTIC_COMPUTE_ENABLED"
-        value = tostring(var.elastic_compute_enabled)
-      }
-
+      # ── Compute ──
       env {
         name  = "ELASTIC_PROVIDER"
         value = "azure_aci"

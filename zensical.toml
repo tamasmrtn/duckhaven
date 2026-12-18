@@ -100,7 +100,6 @@ nav = [
     { "Compute" = [
       "compute/index.md",
       { "Agents" = "compute/agents.md" },
-      { "Add an agent" = "compute/add-agent.md" },
       { "Runtimes" = "compute/runtimes.md" },
       { "Elastic compute" = "compute/elastic-compute.md" },
       { "Elastic compute on a single Docker host" = "compute/elastic-docker.md" },
@@ -289,7 +288,8 @@ strict = false
 "concepts/lineage.md" = "metadata/lineage.md"
 "concepts/semantic-layer.md" = "metadata/semantic-layer.md"
 "concepts/metadata.md" = "metadata/table-metadata.md"
-"deployment/add-agent.md" = "compute/add-agent.md"
+"deployment/add-agent.md" = "compute/elastic-compute.md"
+"compute/add-agent.md" = "compute/elastic-compute.md"
 "deployment/homelab-elastic-setup.md" = "compute/elastic-docker.md"
 "deployment/azure-elastic-setup.md" = "compute/elastic-azure.md"
 "deployment/storage.md" = "data/configure-storage.md"

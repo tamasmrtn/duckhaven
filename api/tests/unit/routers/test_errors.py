@@ -70,14 +70,12 @@ async def test_structured_detail_keeps_its_machine_code(
     workspace, _ = await seed_workspace(db_session, user_id=admin.id, slug="guard-ws")
     resp = await admin_client.post(
         f"/workspaces/{workspace.slug}/queries",
-        json={"sql": "DROP TABLE analytics.anything"},
+        json={"sql": "ATTACH 'elsewhere.db'"},
     )
     assert resp.status_code == 422
     body = resp.json()
     assert body.keys() == ENVELOPE
-    # No agent is connected in this fixture, so dispatch refuses before the SQL
-    # guard runs. Either way the router's own code is what reaches the client.
-    assert body["error"] in {"sql_not_allowed", "agent_required"}
+    assert body["error"] == "sql_not_allowed"
     assert body["error"] != "unprocessable_content", "the derived code overwrote the router's"
     assert body["message"]
 

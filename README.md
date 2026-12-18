@@ -145,15 +145,14 @@ governed SQL over DuckDB on infrastructure you control.
   recommendations (compact small files, expire snapshots, clean up orphans).
   It never changes an Iceberg table. A DuckLake recommendation can be applied
   by hand, by someone with the `maintenance:manage` permission.
-- **Agent management.** A registry of connected agents with capability
-  advertisement (DuckDB version, extensions, cores, memory), backend-compatibility
-  checks, one-time bootstrap tokens, and live CPU, memory and queue utilization.
-- **Elastic compute (opt-in).** Provision DuckDB agents on demand, as Docker
-  containers on the host or Azure Container Instances, and let them scale to
-  zero when idle. Start one from the Compute page (pick a size and see the
-  hourly cost before you commit), or let a query against an empty pool
-  cold-start one; concurrent requests share a single provisioned agent. Off by
-  default; static agents work the same either way.
+- **Agent management.** A registry of agents with capability advertisement
+  (DuckDB version, extensions, cores, memory), backend-compatibility checks, and
+  live CPU, memory and queue utilization.
+- **Elastic compute.** DuckDB agents start on demand, as Docker containers on
+  the host or Azure Container Instances, and scale to zero when idle. Start one
+  from the Compute page (pick a size, and on Azure see the hourly cost before
+  you commit), or let a query cold-start one; concurrent requests share a single
+  provisioned agent.
 - **SQL sessions (opt-in).** A persistent, connection-scoped DuckDB session
   (temp relations, `USE`, multi-statement transactions) for external tools that
   expect a warehouse-style connection, such as dbt, dlt and Python DB-API
@@ -206,8 +205,8 @@ Inspect table schemas and preview sample rows without writing a query.
 
 ### Compute
 
-Start elastic DuckDB compute on demand: pick a size and see its hourly cost, and
-it shuts itself down when idle. Or register a static agent.
+Start DuckDB compute on demand: pick a size, and it shuts itself down when
+idle. A query that finds no compute starts some.
 
 ![Compute](docs/images/compute-agents.png)
 
@@ -294,7 +293,7 @@ docker compose cp api:/var/duckhaven/setup_token ./setup_token && cat ./setup_to
 - [High availability](docs/deployment/high-availability.md)
 - [Monitoring (Prometheus)](docs/operations/monitoring.md)
 - [Backup & restore](docs/deployment/backup-restore.md)
-- [Add an agent](docs/compute/add-agent.md)
+- [Elastic compute](docs/compute/elastic-compute.md)
 
 For local development (running the API and Vite dev server against a
 compose-managed Postgres) see [docs/developer/development.md](docs/developer/development.md). For

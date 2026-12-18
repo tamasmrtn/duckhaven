@@ -85,14 +85,6 @@ after the server or the agent restarted.
 **What to do.** Wait until an agent shows **Running** under **Compute**, then retry. With
 [elastic compute](../compute/elastic-compute.md), DuckHaven starts an agent instead of answering this.
 
-## "agent_id is required" {#agent_id-is-required}
-
-**What it means.** No agent is connected, elastic compute is off, the workspace has no default compute, and the request
-named no agent.
-
-**What to do.** Start or connect an agent, or ask a workspace owner to set a
-[default compute](../access/workspaces.md#default-compute); see [Add an agent](../compute/add-agent.md).
-
 ## "Default compute '⟨name⟩' …" {#default-compute-name}
 
 **What it means.** The workspace's [default compute](../access/workspaces.md#default-compute) cannot take the work, and
@@ -105,13 +97,17 @@ a `Retry-After` header; one it cannot is **422**.
 default in **Settings**, or fix the agent. See
 [Elastic compute](../compute/elastic-compute.md#a-workspaces-default-compute) for every reason.
 
-## "No compute is running for this workspace" {#no-compute-is-running-for-this-workspace}
+## "No compute is running …" {#no-compute-is-running-for-this-workspace}
 
-**What it means.** The request may not start compute, no agent is connected, and the workspace has no default compute.
-The assistant and MCP never start compute, so this is what they report. The answer is **503** `no_compute_available`.
+**What it means.** The request may not start compute, and no agent is connected. The assistant and MCP never start
+compute, nor do a table's sample, a recount, a stats refresh, DuckLake DDL, a maintenance run or an export; see
+[Actions that need compute already running](../compute/elastic-compute.md#actions-that-need-compute-already-running).
+The answer is **503** `no_compute_available`.
 
-**What to do.** Ask a workspace owner to set a [default compute](../access/workspaces.md#default-compute) in
-**Settings**, or start an agent from **Compute**.
+**What to do.** In the web app, click **Start** in the **Start compute** dialog, then try again. Over the API, call
+[`POST /api/workspaces/{workspace}/compute/start`](../reference/rest-api/lineage-and-agents.md#starting-compute). For
+the assistant and MCP, ask a workspace owner to set a [default compute](../access/workspaces.md#default-compute) in
+**Settings**.
 
 ## "Too many queries are already waiting for compute" {#too-many-queries-waiting}
 

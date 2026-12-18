@@ -30,10 +30,9 @@ services:
 
   # Bundled S3-compatible object store (RustFS). Backs the object_store catalogs
   # (and is the storage Polaris vends credentials for). Its :9000 endpoint must
-  # be reachable by remote agents — that is the URL Polaris vends to DuckDB, set
-  # via S3_ENDPOINT (defaults to the in-network objectstore:9000; set to the
-  # host's address when running agents on other hosts). The warehouse bucket is
-  # created by the objectstore-bootstrap one-shot below.
+  # be reachable by agents — that is the URL Polaris vends to DuckDB, set via
+  # S3_ENDPOINT (defaults to the in-network objectstore:9000). The warehouse
+  # bucket is created by the objectstore-bootstrap one-shot below.
   objectstore:
     image: ${OBJECT_STORE_IMAGE:-rustfs/rustfs}:${OBJECT_STORE_IMAGE_TAG:-1.0.0-rc.6}
     restart: unless-stopped
@@ -196,10 +195,12 @@ services:
       - path: .env
         required: false
     # Joins the agent's isolated network in addition to `default`, so the
-    # agent can reach it while this service keeps its own outbound access.
+    # agent can reach it while this service keeps its own outbound access, and
+    # `compute_control`, the only network the docker-socket-proxy is on.
     networks:
       - default
       - duckhaven_internal
+      - compute_control
     ports:
       - "8000:8000"
     depends_on:
@@ -207,6 +208,8 @@ services:
         condition: service_healthy
       polaris:
         condition: service_healthy
+      docker-socket-proxy:
+        condition: service_started
     environment:
       # Captured to the secrets dir (inside api_data) on first boot by the
       # entrypoint and reused thereafter; the postgres password is shared with
@@ -218,9 +221,8 @@ services:
       POLARIS_CLIENT_ID: ${POLARIS_CLIENT_ID:-root}
       POLARIS_CLIENT_SECRET: ${POLARIS_CLIENT_SECRET:-s3cr3t}
       # Bundled object store backing object_store catalogs. S3_ENDPOINT is
-      # vended to agents; it defaults to the in-network objectstore:9000 so the
-      # bundled agent works out of the box. Set it to a host-reachable address
-      # when running agents on other hosts. S3_ENDPOINT_INTERNAL is what Polaris
+      # vended to agents; it defaults to the in-network objectstore:9000, which
+      # every provisioned agent reaches. S3_ENDPOINT_INTERNAL is what Polaris
       # uses inside the compose network.
       S3_ENDPOINT: ${S3_ENDPOINT:-http://objectstore:9000}
       S3_ENDPOINT_INTERNAL: ${S3_ENDPOINT_INTERNAL:-http://objectstore:9000}
@@ -240,15 +242,35 @@ services:
       AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
       AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
       AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
-      # Single-use token the API seeds on startup so the bundled agent can
-      # auto-register without an operator minting one in the admin UI (folds in
-      # the former agent-bootstrap one-shot; idempotent re-seed on restart).
-      AGENT_BOOTSTRAP_TOKEN: ${AGENT_BOOTSTRAP_TOKEN:-dh_boot_localdev_seed}
       # The runtime auto-provisioned compute runs, and the tag agent images are
-      # resolved at (`<tag>-duckdb<runtime>`): the add-agent snippet and elastic
-      # compute use the same images as the bundled agent below.
+      # resolved at (`<tag>-duckdb<runtime>`).
       DEFAULT_RUNTIME: ${DEFAULT_RUNTIME:-2.0}
       AGENT_IMAGE_TAG: ${DUCKHAVEN_IMAGE_TAG:-latest}
+      # Compute. The API provisions each agent as a container on this host
+      # through the docker-socket-proxy service below, and terminates it when it
+      # has been idle. Read the note on that service before deploying.
+      ELASTIC_PROVIDER: docker
+      ELASTIC_DOCKER_HOST: tcp://docker-socket-proxy:2375
+      ELASTIC_DOCKER_NETWORK: duckhaven_internal
+      # A deprecated override for the default runtime's image only -- a local or
+      # benchmark build. Empty means unset.
+      AGENT_IMAGE: ${AGENT_IMAGE:-}
+      # Where a provisioned agent dials home. Provisioning has no HTTP request
+      # to derive this from, so it must be stated.
+      ELASTIC_CONTROL_PLANE_URL: ws://api:8000/agents/connect
+      # Extra environment for every provisioned agent, as JSON.
+      ELASTIC_AGENT_ENV: ${ELASTIC_AGENT_ENV:-{}}
+      # Size used when nothing names one -- pool-triggered provisioning. The admin
+      # UI picks explicitly per agent, bounded by this host's real capacity.
+      ELASTIC_DEFAULT_CPU: ${ELASTIC_DEFAULT_CPU:-2}
+      ELASTIC_DEFAULT_MEMORY_GB: ${ELASTIC_DEFAULT_MEMORY_GB:-4}
+      # Held back from agent sizing for the rest of the stack: the API, Postgres,
+      # Polaris and the object store share this machine with every agent, so the
+      # largest size offered is the host minus this, not the whole host.
+      ELASTIC_DOCKER_RESERVE_CPU: ${ELASTIC_DOCKER_RESERVE_CPU:-1}
+      ELASTIC_DOCKER_RESERVE_MEMORY_GB: ${ELASTIC_DOCKER_RESERVE_MEMORY_GB:-2}
+      # No hourly rate is shown for this provider: nobody prices a container on a
+      # machine they already own, so the admin UI renders no cost at all.
       # Plain-HTTP deployment by default; the browser drops Secure cookies over
       # HTTP, which would break login. Set true only behind a TLS terminator.
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
@@ -328,85 +350,88 @@ services:
       retries: 5
       start_period: 30s
 
-  # Bundled DuckHaven compute agent. Dials the API control plane over WebSocket,
-  # exchanges the seeded bootstrap token for a session credential, advertises its
-  # DuckDB capabilities, and executes dispatched queries. The result server binds
-  # 0.0.0.0 (Bearer-gated) so the API can fetch result Parquet across the network.
-  # The API seeds the bootstrap token during its own startup, so a healthy api is
-  # sufficient — no separate bootstrap service to wait on.
-  agent:
-    # The default runtime's image (a DuckDB line plus its extensions), named
-    # explicitly so the bundled agent and the API's DEFAULT_RUNTIME change together,
-    # and only when .env says so.
-    image: ghcr.io/tamasmrtn/duckhaven-agent:${DUCKHAVEN_IMAGE_TAG:-latest}-duckdb${DEFAULT_RUNTIME:-2.0}
+  # Compute agents are not services in this file. The API provisions each one
+  # as a container on this host when a query needs compute, and terminates it
+  # once it has been idle (docs/compute/elastic-docker.md). Every Docker API call
+  # it makes goes through this proxy, so the API never holds the socket itself.
+  #
+  # ── Read this before deploying ───────────────────────────────────────────────
+  #
+  # The proxy filters Docker API *paths and methods*, not request bodies. A
+  # POST /containers/create carrying `Binds: ["/:/host"]` and `Privileged: true`
+  # looks exactly like a legitimate agent create, and the proxy cannot tell them
+  # apart. Granting POST+CONTAINERS to anything is therefore close to granting root
+  # on this host, and the proxy narrows *what the API can reach*, not what a
+  # compromised API could do with container creation.
+  #
+  # What it does buy: no /exec, no /secrets, no /configs, no /swarm, no /volumes —
+  # and the socket is off the API container's filesystem, so a file-read bug in the
+  # API no longer hands over the daemon.
+  #
+  # What it does NOT hide: with CONTAINERS, IMAGES, NETWORKS and INFO granted, the
+  # control plane can enumerate every container, image and network on this host and
+  # read its CPU, memory and kernel details. Those are reads it needs to do its job,
+  # but they are reads of the whole host, not just of what DuckHaven created.
+  #
+  # The real bound on blast radius is the daemon, not the proxy: run Docker
+  # rootless, or enable userns-remap, so a container created through this path
+  # cannot map to host root regardless of what it asks for.
+  #
+  # Reachable only from the API: it publishes no ports, and `compute_control` is a
+  # network only the API joins. Agents run user SQL, whose HTTP reads could
+  # otherwise reach it, so it stays off `duckhaven_internal`.
+  docker-socket-proxy:
+    # Tags carry a `v` prefix from 0.4.0 onward; 0.1.x-0.3.0 did not.
+    image: ghcr.io/tecnativa/docker-socket-proxy:3.4
     restart: unless-stopped
-    # Memory cap so the cgroup-aware detection has a concrete memory.max to read
-    # end to end. Remove or raise via AGENT_MEM_LIMIT= for an unconstrained agent
-    # that advertises full host RAM.
-    mem_limit: ${AGENT_MEM_LIMIT:-4g}
-    # Sandbox hardening. Because the API statement policy (not a hard SQL
-    # allowlist) now governs which statements reach DuckDB, the agent must be
-    # contained at the OS layer: a read-only root filesystem means any local
-    # write outside the results volume fails at the kernel, dropped Linux
-    # capabilities + no-new-privileges shrink the blast radius, and a pids cap
-    # bounds fork bombs. The agent runs non-root already (see agent/Dockerfile).
-    # DuckDB's extensions are baked into the image (read-only-safe: INSTALL is a
-    # no-op when present) and it writes temp/spill + result Parquet only under the
-    # writable results volume + /tmp tmpfs.
+    networks:
+      - compute_control
+    volumes:
+      # Read-only on the mount, which is defence in depth rather than a control:
+      # the daemon's API is fully writable through this socket regardless.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    # Read-only root with two writable tmpfs mounts. /tmp is not optional: the
+    # entrypoint renders haproxy.cfg there from the environment below on every
+    # start, and without it the container crash-loops on "can't create
+    # /tmp/haproxy.cfg: Read-only file system".
     read_only: true
     tmpfs:
+      - /run
       - /tmp
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    pids_limit: 512
-    # Egress restriction: the agent is on the isolated network ONLY, so it can
-    # reach api/polaris/objectstore/otel-collector and nothing else. See the
-    # networks block at the bottom of this file.
-    networks:
-      - duckhaven_internal
-    depends_on:
-      api:
-        condition: service_healthy
+    cap_add:
+      # haproxy binds its listener before dropping to an unprivileged user.
+      - NET_BIND_SERVICE
     environment:
-      CONTROL_PLANE_URL: ws://api:8000/agents/connect
-      BOOTSTRAP_TOKEN: ${AGENT_BOOTSTRAP_TOKEN:-dh_boot_localdev_seed}
-      AGENT_NAME: TestAgent-1
-      POLARIS_BASE_URL: http://polaris:8181
-      POLARIS_CLIENT_ID: ${POLARIS_CLIENT_ID:-root}
-      POLARIS_CLIENT_SECRET: ${POLARIS_CLIENT_SECRET:-s3cr3t}
-      # The control plane reaches the result server across the compose network,
-      # so bind all interfaces rather than loopback.
-      RESULTS_HTTP_HOST: 0.0.0.0
-      # DuckDB filesystem sandbox. Off by default because the agent reads
-      # presigned staging URLs over http(s) — disabling HTTPFileSystem breaks
-      # SQL-session staging. (It does NOT break the bundled Polaris/store: the
-      # iceberg REST client and S3FileSystem are independent of it.) Set to
-      # "HTTPFileSystem" on a deployment that does not use staging.
-      SANDBOX_DISABLED_FILESYSTEMS: ${SANDBOX_DISABLED_FILESYSTEMS:-}
-      # Lock DuckDB's configuration once the agent has set the connection up, so
-      # a session statement cannot re-widen its own sandbox with SET. On by
-      # default; set false only to diagnose a suspected interaction.
-      SANDBOX_LOCK_CONFIGURATION: ${SANDBOX_LOCK_CONFIGURATION:-true}
-      # OpenTelemetry tracing (empty = disabled), same collector as the api.
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
-      # The session token lives in its own volume, apart from the result files.
-      SESSION_TOKEN_PATH: /var/duckhaven-agent/state/session-token
-    volumes:
-      - agent_results:/var/duckhaven-agent/results
-      - agent_state:/var/duckhaven-agent/state
-    healthcheck:
-      # Result server up = agent process alive. Stdlib so the image stays curl-free.
-      test:
-        - CMD
-        - python
-        - -c
-        - "import socket,sys; s=socket.create_connection(('127.0.0.1',8001),2); s.close()"
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
+      # Everything not listed here stays at the image's default of denied —
+      # including AUTH, SECRETS, CONFIGS, EXEC, SWARM, NODES, TASKS, SERVICES,
+      # PLUGINS, VOLUMES, SYSTEM, BUILD and COMMIT. Add nothing without a reason:
+      # each one widens what a compromised control plane can reach.
+      #
+      # The master write switch. Without it every allowed section is read-only.
+      POST: 1
+      # Create, inspect and remove agent containers, and list them for the leak
+      # sweep that terminates containers with no live agent row.
+      CONTAINERS: 1
+      ALLOW_START: 1
+      ALLOW_STOP: 1
+      ALLOW_RESTARTS: 1
+      # Pull the agent image the first time it is provisioned on this host.
+      IMAGES: 1
+      # Resolve `duckhaven_internal` when attaching a new agent to it.
+      NETWORKS: 1
+      # GET /info, for the host's CPU and memory. It is what bounds the sizes the
+      # create-agent dialog offers to what this machine can actually run; without
+      # it the UI falls back to a conservative default that ignores your hardware.
+      #
+      # This is a read-only disclosure of host details -- kernel, OS, total CPU and
+      # memory, container counts, storage driver. It grants no write of any kind,
+      # and it tells the control plane strictly less than CONTAINERS already does:
+      # that grant lets it enumerate every container on this host by name.
+      INFO: 1
 
   # Trace storage. Single instance, local-disk blocks, 72h retention
   # (deploy/tempo/tempo.yaml). Queried via the bundled Grafana below.
@@ -465,8 +490,6 @@ volumes:
   postgres_data:
   api_data:
   objectstore_data:
-  agent_results:
-  agent_state:
   tempo_data:
 
 # Agent egress restriction. `duckhaven_internal` is an isolated bridge with no
@@ -477,10 +500,10 @@ volumes:
 # This is the control that contains `read_csv('http://attacker/…')` from a
 # session statement. The API statement policy rejects such a statement first;
 # this is the second layer the design called for, enforced by the kernel rather
-# than by a parser. The agent is the only service placed on this network alone;
-# api/polaris/objectstore/otel-collector join it *in addition to* `default`, so they
-# keep the outbound access they legitimately need (OIDC, external object stores,
-# image-side calls) and stay reachable from the agent.
+# than by a parser. Agents are the only containers placed on this network alone;
+# api/polaris/objectstore/postgres/otel-collector join it *in addition to*
+# `default`, so they keep the outbound access they legitimately need (OIDC,
+# external object stores, image-side calls) and stay reachable from agents.
 #
 # Cost: an agent whose catalogs use EXTERNAL storage (s3 / adls_gen2), or that
 # must reach an off-host Polaris, needs real internet — those deployments opt out
@@ -488,4 +511,14 @@ volumes:
 networks:
   default:
   duckhaven_internal:
+    # Pin the network's real name. Compose otherwise prefixes it with the project
+    # name -- `deploy_duckhaven_internal` -- and an agent is created through the
+    # Docker API, which knows nothing about compose projects: attaching it would
+    # fail with "network duckhaven_internal not found". Naming it explicitly is
+    # what makes ELASTIC_DOCKER_NETWORK mean the same thing to both.
+    name: duckhaven_internal
+    internal: true
+  # The API's private line to the docker-socket-proxy. Internal, and joined by
+  # nothing else, so no agent (and so no user statement) can reach the proxy.
+  compute_control:
     internal: true

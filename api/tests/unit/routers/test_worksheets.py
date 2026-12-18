@@ -234,7 +234,13 @@ async def test_last_query_must_belong_to_the_workspace(
 async def test_an_agent_the_caller_cannot_see_is_rejected(
     authed_client: AsyncClient, workspace: Workspace, db_session
 ):
-    hidden = Agent(name="private", status="healthy", access_mode="restricted")
+    hidden = Agent(
+        provider="null",
+        lifecycle="running",
+        name="private",
+        status="healthy",
+        access_mode="restricted",
+    )
     db_session.add(hidden)
     await db_session.commit()
     resp = await authed_client.post(_base(workspace), json={"agent_id": str(hidden.id)})
@@ -270,7 +276,7 @@ async def test_deleting_an_agent_clears_it_from_worksheets(
 ):
     from api.services.compute.service import delete_agent
 
-    agent = Agent(name="gone", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="gone", status="healthy")
     db_session.add(agent)
     await db_session.commit()
     sheet = await _create(authed_client, workspace, agent_id=str(agent.id))

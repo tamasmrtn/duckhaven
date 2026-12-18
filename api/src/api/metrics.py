@@ -867,20 +867,15 @@ async def _collect_maintenance(db: AsyncSession) -> dict:
 
 
 async def _collect_agent_lifecycles(db: AsyncSession) -> dict[tuple[str, str], int]:
-    """Count elastic agents by (provider, lifecycle), DB-wide.
-
-    Static agents are excluded: they have no lifecycle to report, and counting them
-    here would conflate "an operator's box is registered" with "we are paying for a
-    container right now" — which is the question this gauge exists to answer.
-    """
+    """Count agents by (provider, lifecycle), DB-wide."""
     rows = (
         await db.execute(
-            sa.select(Agent.provider, Agent.lifecycle, sa.func.count())
-            .where(Agent.provider.is_not(None))
-            .group_by(Agent.provider, Agent.lifecycle)
+            sa.select(Agent.provider, Agent.lifecycle, sa.func.count()).group_by(
+                Agent.provider, Agent.lifecycle
+            )
         )
     ).all()
-    return {(provider, lifecycle or "unknown"): count for provider, lifecycle, count in rows}
+    return {(provider, lifecycle): count for provider, lifecycle, count in rows}
 
 
 async def _collect_parked_queries(db: AsyncSession) -> dict[str, tuple[int, float]]:

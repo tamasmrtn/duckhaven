@@ -51,7 +51,14 @@ async def test_a_failed_result_stream_leaves_the_shared_client_open(monkeypatch)
 
     shared = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(404)))
     monkeypatch.setattr(agent_http, "client", lambda: shared)
-    agent = Agent(name="a", status="healthy", result_host="127.0.0.1", result_port=8001)
+    agent = Agent(
+        provider="null",
+        lifecycle="running",
+        name="a",
+        status="healthy",
+        result_host="127.0.0.1",
+        result_port=8001,
+    )
     query = Query(sql="SELECT 1", status="done")
     source = query_service.ResultSource(query=query, agent=agent, token="t")
 

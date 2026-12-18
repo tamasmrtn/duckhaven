@@ -35,18 +35,18 @@ class Agent(Base):
         String(20), nullable=False, server_default="open", default="open"
     )
 
-    # ── Elastic-agent lifecycle (all NULL for a static, operator-run agent) ──────
-    # Which compute backend provisioned this agent. NULL = static (unchanged
-    # behaviour); "null" = the no-op test backend; "azure_aci" = Azure Container
-    # Instances. Also the discriminator that routes terminate/status/list_managed.
-    provider: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # ── Lifecycle: every agent is provisioned by the control plane ───────────────
+    # Which compute backend provisioned this agent: "docker" = a container on one
+    # host; "azure_aci" = Azure Container Instances; "null" = the no-op test backend.
+    # Also the discriminator that routes terminate/status/list_managed.
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
     # The backend's own handle for the provisioned instance (e.g. an ACI container
     # group name). Set once provision returns; used for terminate + leak detection.
     instance_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # The cloud-instance lifecycle, orthogonal to `status`/`last_ping_at` (which
     # track socket presence): provisioning -> running -> terminating ->
     # terminated / failed. The idle reaper drives the scale-in transitions.
-    lifecycle: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    lifecycle: Mapped[str] = mapped_column(String(20), nullable=False)
     # Capability/backend scope this agent serves. Demand (a workspace's backend
     # kinds) is matched to supply by this key so one pool serves many workspaces.
     pool_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -55,7 +55,7 @@ class Agent(Base):
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The size this elastic agent was provisioned at (vCPU + GiB). Persisted so the
     # admin UI can show the agent's size and hourly cost immediately — before it
-    # dials home and advertises its real capabilities. NULL for static agents.
+    # dials home and advertises its real capabilities.
     requested_cpu: Mapped[float | None] = mapped_column(Float, nullable=True)
     requested_memory_gb: Mapped[float | None] = mapped_column(Float, nullable=True)
     # Per-agent idle timeout (seconds) before the reaper scales it in. NULL falls
@@ -69,15 +69,14 @@ class Agent(Base):
     requested_max_timeout_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     # The runtime (duckhaven_shared.runtimes) this elastic agent is provisioned and
     # restarted as: which DuckDB line and extensions its image carries. Persisted
-    # like requested_cpu so a restart keeps it. NULL for a static agent, whose
-    # runtime is whatever image its operator runs, reported in `capabilities`.
+    # like requested_cpu so a restart keeps it. NULL only on rows that predate
+    # runtimes, which run the default.
     requested_runtime_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     provisioned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     terminated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-# The transitions an agent can record. Presence events (connected/disconnected)
-# apply to every agent; the rest only to provisioned ones.
+# The transitions an agent can record.
 LIFECYCLE_EVENTS = (
     "provisioning",
     "connected",
@@ -96,10 +95,9 @@ class AgentLifecycleEvent(Base):
     when, across every run. It is the only source for the monitoring page's
     running/not-running timeline.
 
-    ``connected``/``disconnected`` are written for static agents too, so that
-    timeline means the same thing for both kinds: the agent's socket was up and it
-    could serve work. Elastic agents additionally record the provisioning and
-    teardown transitions around that.
+    ``connected``/``disconnected`` mean the agent's socket was up and it could
+    serve work. The provisioning and teardown transitions are recorded around
+    them.
 
     ``reason`` explains a transition that wasn't user-initiated, using the same
     vocabulary the reaper already counts by (``idle``, ``max_lifetime``,

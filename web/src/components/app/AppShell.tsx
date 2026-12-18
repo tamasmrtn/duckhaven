@@ -13,6 +13,7 @@ import { TopBar } from "./TopBar";
 import { MainNav, MobileNav, NavToggle } from "./MainNav";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { CommandPalette } from "./CommandPalette";
+import { StartComputeDialog } from "@/features/compute/StartComputeDialog";
 
 export function AppShell() {
   return (
@@ -157,6 +158,7 @@ function AppShellInner() {
         onClose={() => setPaletteOpen(false)}
         currentWs={ws}
       />
+      <StartComputeDialog ws={ws} />
     </div>
   );
 }

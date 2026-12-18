@@ -1,10 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  Link,
-  useParams,
-  useNavigate,
-  useSearch,
-} from "@tanstack/react-router";
+import { useParams, useNavigate, useSearch } from "@tanstack/react-router";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { ChevronLeft, Pencil, ExternalLink, Trash2, Clock } from "lucide-react";
 import { toast } from "sonner";
@@ -13,6 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError } from "@/api/client";
+import {
+  isComputeRequired,
+  requestCompute,
+} from "@/features/compute/computeRequest";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/utils";
 import { useTable, useTableSample } from "@/queries/schemas";
@@ -128,8 +127,7 @@ function TableDetail({
   // the server explaining itself; show that instead of an empty grid.
   const sampleErrorMessage =
     sampleError && !sampleDenied ? sampleError.message : null;
-  const sampleUnavailable =
-    sampleError instanceof ApiError && sampleError.code === "unavailable";
+  const sampleNeedsCompute = isComputeRequired(sampleError);
   const { data: workspace } = useWorkspace(ws);
   const navigate = useNavigate();
   const deleteTable = useDeleteTable(ws, catalog, schema);
@@ -332,14 +330,14 @@ function TableDetail({
                   error={sampleErrorMessage}
                   errorTitle="Can't preview this table"
                   errorActions={
-                    sampleUnavailable ? (
-                      <Link
-                        to="/$ws/compute"
-                        params={{ ws }}
-                        className="text-xs font-medium text-[var(--link)] hover:underline"
+                    sampleNeedsCompute ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => requestCompute(sampleError.message)}
                       >
-                        Manage compute
-                      </Link>
+                        Start compute
+                      </Button>
                     ) : undefined
                   }
                 />

@@ -615,7 +615,7 @@ async def test_table_detail_surfaces_iceberg_metadata(
     fake_polaris.tables[(slug, "main", "events")].format_version = 2
 
     ws = (await db_session.execute(select(Workspace).where(Workspace.slug == slug))).scalar_one()
-    agent = Agent(name="runner", status="healthy")
+    agent = Agent(provider="null", lifecycle="running", name="runner", status="healthy")
     db_session.add(agent)
     await db_session.flush()
     catalog = (await db_session.execute(select(Catalog).where(Catalog.slug == slug))).scalar_one()

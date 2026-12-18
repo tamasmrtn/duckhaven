@@ -85,6 +85,8 @@ async def workspace(db_session, user: User):
 
 def _agent(features: list[str]) -> Agent:
     return Agent(
+        provider="null",
+        lifecycle="running",
         name=f"agent-{uuid.uuid4().hex[:6]}",
         status="healthy",
         capabilities={

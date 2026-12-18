@@ -55,13 +55,11 @@ resource "azurerm_subnet" "aci" {
 # ── Outbound ──────────────────────────────────────────────────────────────────
 
 # Azure is retiring default outbound access, so the agent subnet needs an explicit
-# egress path. Attaching the same gateway to the Container Apps subnet gives the
-# whole deployment one predictable egress IP.
-# Both the gateway and its public IP bill hourly whether or not traffic flows, which is
-# why they can be switched off for an environment that is not exercising elastic agents.
+# egress path: every agent is a container group there that dials the API's public
+# ingress, and without this it could never register. Attaching the same gateway to the
+# Container Apps subnet gives the whole deployment one predictable egress IP. Both the
+# gateway and its public IP bill hourly whether or not traffic flows.
 resource "azurerm_public_ip" "natgw" {
-  count = var.nat_gateway_enabled ? 1 : 0
-
   name                = "pip-${var.environment}-ng-${local.name_tail}"
   location            = var.location
   resource_group_name = azurerm_resource_group.main.name
@@ -72,8 +70,6 @@ resource "azurerm_public_ip" "natgw" {
 }
 
 resource "azurerm_nat_gateway" "main" {
-  count = var.nat_gateway_enabled ? 1 : 0
-
   name                    = "ng-${local.name}"
   location                = var.location
   resource_group_name     = azurerm_resource_group.main.name
@@ -83,24 +79,45 @@ resource "azurerm_nat_gateway" "main" {
 }
 
 resource "azurerm_nat_gateway_public_ip_association" "main" {
-  count = var.nat_gateway_enabled ? 1 : 0
-
-  nat_gateway_id       = azurerm_nat_gateway.main[0].id
-  public_ip_address_id = azurerm_public_ip.natgw[0].id
+  nat_gateway_id       = azurerm_nat_gateway.main.id
+  public_ip_address_id = azurerm_public_ip.natgw.id
 }
 
 resource "azurerm_subnet_nat_gateway_association" "aci" {
-  count = var.nat_gateway_enabled ? 1 : 0
-
   subnet_id      = azurerm_subnet.aci.id
-  nat_gateway_id = azurerm_nat_gateway.main[0].id
+  nat_gateway_id = azurerm_nat_gateway.main.id
 }
 
 resource "azurerm_subnet_nat_gateway_association" "aca" {
-  count = var.nat_gateway_enabled ? 1 : 0
-
   subnet_id      = azurerm_subnet.aca.id
-  nat_gateway_id = azurerm_nat_gateway.main[0].id
+  nat_gateway_id = azurerm_nat_gateway.main.id
+}
+
+# The gateway used to be optional. These keep a deployment that had it from destroying
+# and recreating it, and its egress IP with it, now that it is not.
+moved {
+  from = azurerm_public_ip.natgw[0]
+  to   = azurerm_public_ip.natgw
+}
+
+moved {
+  from = azurerm_nat_gateway.main[0]
+  to   = azurerm_nat_gateway.main
+}
+
+moved {
+  from = azurerm_nat_gateway_public_ip_association.main[0]
+  to   = azurerm_nat_gateway_public_ip_association.main
+}
+
+moved {
+  from = azurerm_subnet_nat_gateway_association.aci[0]
+  to   = azurerm_subnet_nat_gateway_association.aci
+}
+
+moved {
+  from = azurerm_subnet_nat_gateway_association.aca[0]
+  to   = azurerm_subnet_nat_gateway_association.aca
 }
 
 # ── Agent subnet NSG ──────────────────────────────────────────────────────────

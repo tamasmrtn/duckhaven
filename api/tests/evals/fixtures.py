@@ -561,7 +561,7 @@ class EvalGateway:
 
     async def workspace_compute(self) -> dict:
         self._record("workspace_compute")
-        return {"name": None, "elastic": False}
+        return {"name": None}
 
     # ── SQL ───────────────────────────────────────────────────────────────────
     async def run_sql(self, sql: str, *, catalog, timeout_s, tags=None, approved=False) -> dict:

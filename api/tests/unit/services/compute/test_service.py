@@ -58,12 +58,6 @@ async def test_ensure_agent_coalesces_under_cap(session_factory, elastic_on):
         assert len(await _agents(db)) == 1
 
 
-async def test_ensure_agent_disabled_is_noop(session_factory, null_backend):
-    async with session_factory() as db:
-        assert await service.ensure_agent(db, "object_store") is None
-        assert await _agents(db) == []
-
-
 async def test_ensure_agent_provision_failure_marks_failed(
     session_factory, elastic_on, null_backend, monkeypatch
 ):
@@ -182,57 +176,73 @@ async def test_bind_queued_work_skips_other_pools(session_factory, elastic_on, m
     assert bound == 0
 
 
-async def test_record_activity_only_touches_elastic(db_session):
-    static = Agent(name="static", status="healthy")
-    elastic = Agent(name="e", status="healthy", provider="null", lifecycle="running")
-    db_session.add_all([static, elastic])
+async def test_record_activity_touches_only_the_agent_it_names(db_session):
+    used = Agent(name="used", status="healthy", provider="null", lifecycle="running")
+    idle = Agent(name="idle", status="healthy", provider="null", lifecycle="running")
+    db_session.add_all([used, idle])
     await db_session.commit()
 
-    await service.record_activity(db_session, static.id)
-    await service.record_activity(db_session, elastic.id)
+    await service.record_activity(db_session, used.id)
     await db_session.commit()
-    await db_session.refresh(static)
-    await db_session.refresh(elastic)
+    await db_session.refresh(used)
+    await db_session.refresh(idle)
 
-    assert static.last_active_at is None
-    assert elastic.last_active_at is not None
+    assert used.last_active_at is not None
+    assert idle.last_active_at is None
 
 
 async def test_null_backend_reports_no_address(null_backend):
-    """Nothing to report: a null instance is reached over the socket it dialed in on,
-    exactly like a static agent."""
+    """Nothing to report: a null instance is one the test harness started itself, and
+    it advertises its own result host."""
     assert await null_backend.address("dh-agent-whatever") is None
 
 
 async def test_resolve_result_host_asks_the_backend(monkeypatch, null_backend):
-    """For an elastic agent the control plane created the instance, so the cloud is the
-    authority on where it can be reached."""
+    """The control plane created the instance, so the backend is the authority on where
+    it can be reached."""
 
     async def _address(instance_id):
         assert instance_id == "dh-agent-1"
         return "10.42.3.7"
 
     monkeypatch.setattr(null_backend, "address", _address)
-    agent = Agent(name="e", status="unavailable", provider="null", instance_id="dh-agent-1")
+    agent = Agent(
+        lifecycle="running",
+        name="e",
+        status="unavailable",
+        provider="null",
+        instance_id="dh-agent-1",
+    )
 
     assert await service.resolve_result_host(agent) == "10.42.3.7"
 
 
-async def test_resolve_result_host_ignores_static_agents():
-    """A static agent's address is whatever it connected from; there is no backend to
-    ask, and asking one would be wrong."""
-    assert await service.resolve_result_host(Agent(name="s", status="healthy")) is None
+async def test_resolve_result_host_waits_for_an_instance(monkeypatch, null_backend):
+    """An agent with no instance yet has nothing to ask the backend about."""
+
+    async def _address(instance_id):
+        raise AssertionError("asked the backend about no instance")
+
+    monkeypatch.setattr(null_backend, "address", _address)
+    agent = Agent(provider="null", lifecycle="provisioning", name="s", status="unavailable")
+    assert await service.resolve_result_host(agent) is None
 
 
 async def test_resolve_result_host_survives_a_backend_failure(monkeypatch, null_backend):
-    """A transient cloud error must not fail the agent's registration; the caller falls
-    back to the connection's peer address."""
+    """A transient cloud error must not fail the agent's registration; the address is
+    resolved again when a result is first fetched (``ensure_result_host``)."""
 
     async def _boom(instance_id):
         raise RuntimeError("ARM unavailable")
 
     monkeypatch.setattr(null_backend, "address", _boom)
-    agent = Agent(name="e", status="unavailable", provider="null", instance_id="dh-agent-2")
+    agent = Agent(
+        lifecycle="running",
+        name="e",
+        status="unavailable",
+        provider="null",
+        instance_id="dh-agent-2",
+    )
 
     assert await service.resolve_result_host(agent) is None
 
@@ -248,7 +258,12 @@ async def test_ensure_result_host_resolves_and_persists(session_factory, monkeyp
 
     async with session_factory() as db:
         agent = Agent(
-            name="e", status="healthy", provider="null", instance_id="dh-agent-3", result_host=None
+            lifecycle="running",
+            name="e",
+            status="healthy",
+            provider="null",
+            instance_id="dh-agent-3",
+            result_host=None,
         )
         db.add(agent)
         await db.commit()
@@ -271,6 +286,7 @@ async def test_ensure_result_host_keeps_a_known_address(session_factory, monkeyp
 
     async with session_factory() as db:
         agent = Agent(
+            lifecycle="running",
             name="e",
             status="healthy",
             provider="null",

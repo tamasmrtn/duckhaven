@@ -77,7 +77,7 @@ describe('AgentsPage', () => {
     const user = userEvent.setup()
     renderWithProviders({ initialRoute: AGENTS_ROUTE })
     await screen.findByText('agent-a')
-    // agent-c is an offline static agent.
+    // agent-c lost its socket.
     expect(screen.queryByText('agent-c')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Stopped (1)' }))
@@ -110,7 +110,24 @@ describe('AgentsPage', () => {
     )
     renderWithProviders({ initialRoute: AGENTS_ROUTE })
 
-    expect(await screen.findByText(/no agents connected/i)).toBeInTheDocument()
+    expect(await screen.findByText(/no compute yet/i)).toBeInTheDocument()
+  })
+
+  it('offers new compute, and nothing to run by hand, from the empty state', async () => {
+    server.use(
+      http.get('/api/admin/agents', () => HttpResponse.json([])),
+    )
+    const user = userEvent.setup()
+    renderWithProviders({ initialRoute: AGENTS_ROUTE })
+    await screen.findByText(/no compute yet/i)
+
+    expect(screen.queryByRole('button', { name: /bootstrap/i })).not.toBeInTheDocument()
+    const actions = screen.getAllByRole('button', { name: /new compute/i })
+    await user.click(actions[actions.length - 1])
+
+    expect(
+      await screen.findByRole('heading', { name: /new compute/i }),
+    ).toBeInTheDocument()
   })
 
   it('navigates to the agent detail page when a row is clicked', async () => {
@@ -128,30 +145,6 @@ describe('AgentsPage', () => {
     expect(await screen.findByRole('tab', { name: /monitoring/i })).toBeInTheDocument()
   })
 
-  it('opens the bootstrap modal when the button is clicked', async () => {
-    const user = userEvent.setup()
-    renderWithProviders({ initialRoute: AGENTS_ROUTE })
-    const btn = await screen.findByRole('button', { name: /generate bootstrap/i })
-
-    await user.click(btn)
-
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /add an agent/i })).toBeInTheDocument()
-    })
-  })
-
-  it('names the chosen runtime\'s image in the snippet', async () => {
-    const user = userEvent.setup()
-    renderWithProviders({ initialRoute: AGENTS_ROUTE })
-    await user.click(await screen.findByRole('button', { name: /generate bootstrap/i }))
-    await user.click(await screen.findByRole('combobox', { name: /runtime/i }))
-    await user.click(await screen.findByRole('option', { name: /duckdb 1\.5/i }))
-    await user.click(screen.getByRole('button', { name: /generate snippet/i }))
-
-    const snippet = await screen.findByTestId('agent-compose-snippet')
-    expect(snippet.textContent).toContain('image: ghcr.io/tamasmrtn/duckhaven-agent:latest-duckdb1.5')
-  })
-
   it('shows each agent\'s runtime, and flags one no runtime covers', async () => {
     const user = userEvent.setup()
     renderWithProviders({ initialRoute: AGENTS_ROUTE })
@@ -160,89 +153,6 @@ describe('AgentsPage', () => {
     // agent-c runs DuckDB 1.4, which no curated runtime covers.
     await user.click(screen.getByRole('button', { name: 'Stopped (1)' }))
     expect(screen.getByText('Unsupported')).toBeInTheDocument()
-  })
-
-  it('renders a copy-pasteable compose snippet after generating', async () => {
-    const user = userEvent.setup()
-    renderWithProviders({ initialRoute: AGENTS_ROUTE })
-    await user.click(await screen.findByRole('button', { name: /generate bootstrap/i }))
-    await user.click(await screen.findByRole('button', { name: /generate snippet/i }))
-
-    const snippet = await screen.findByTestId('agent-compose-snippet')
-    expect(snippet.textContent).toMatch(/dh_boot_/)
-    expect(snippet.textContent).toContain('CONTROL_PLANE_URL: ws://localhost:8000/agents/connect')
-    expect(snippet.textContent).toContain('image: ghcr.io/tamasmrtn/duckhaven-agent:latest')
-    expect(snippet.textContent).toContain('restart: unless-stopped')
-    // The result-server bind host must be documented in the snippet so
-    // externally-added agents are reachable by the control plane out of the box.
-    expect(snippet.textContent).toContain('RESULTS_HTTP_HOST: 0.0.0.0')
-    // ...and the port the control plane reads results from must be published.
-    expect(snippet.textContent).toContain('"8001:8001"')
-    // Polaris comes from the control plane with each query: the snippet must
-    // never print its client secret.
-    expect(snippet.textContent).not.toContain('POLARIS_')
-    // The credential lives in its own volume, apart from the result files.
-    expect(snippet.textContent).toContain(
-      'SESSION_TOKEN_PATH: /var/duckhaven-agent/state/session-token',
-    )
-    expect(snippet.textContent).toContain('- agent_state:/var/duckhaven-agent/state')
-    expect(screen.getByLabelText('Copy compose snippet')).toBeInTheDocument()
-  })
-
-  it('bakes a typed display name into the snippet as AGENT_NAME', async () => {
-    const user = userEvent.setup()
-    renderWithProviders({ initialRoute: AGENTS_ROUTE })
-    await user.click(await screen.findByRole('button', { name: /generate bootstrap/i }))
-    await user.type(
-      screen.getByLabelText(/display name/i),
-      'analytics-prod-1',
-    )
-    await user.click(await screen.findByRole('button', { name: /generate snippet/i }))
-
-    const snippet = await screen.findByTestId('agent-compose-snippet')
-    expect(snippet.textContent).toContain('AGENT_NAME: analytics-prod-1')
-  })
-
-  it('omits AGENT_NAME when no display name is given', async () => {
-    const user = userEvent.setup()
-    renderWithProviders({ initialRoute: AGENTS_ROUTE })
-    await user.click(await screen.findByRole('button', { name: /generate bootstrap/i }))
-    await user.click(await screen.findByRole('button', { name: /generate snippet/i }))
-
-    const snippet = await screen.findByTestId('agent-compose-snippet')
-    expect(snippet.textContent).not.toContain('AGENT_NAME')
-  })
-
-  it('renders the snippet with a readable (theme-independent) code text color', async () => {
-    const user = userEvent.setup()
-    renderWithProviders({ initialRoute: AGENTS_ROUTE })
-    await user.click(await screen.findByRole('button', { name: /generate bootstrap/i }))
-    await user.click(await screen.findByRole('button', { name: /generate snippet/i }))
-
-    const snippet = await screen.findByTestId('agent-compose-snippet')
-    // The dark code background must pair with the light --text-code token,
-    // not --text-primary (which is dark in light mode).
-    expect(snippet.className).toContain('text-[var(--text-code)]')
-    expect(snippet.className).not.toContain('text-text-primary')
-  })
-
-  it('clears the snippet when the modal is closed and reopened', async () => {
-    const user = userEvent.setup()
-    renderWithProviders({ initialRoute: AGENTS_ROUTE })
-
-    // Open → generate → close
-    await user.click(await screen.findByRole('button', { name: /generate bootstrap/i }))
-    await user.click(await screen.findByRole('button', { name: /generate snippet/i }))
-    await screen.findByTestId('agent-compose-snippet')
-    await user.click(screen.getByRole('button', { name: /^done$/i }))
-
-    // Reopen — should show the generate button, not the snippet
-    await user.click(await screen.findByRole('button', { name: /generate bootstrap/i }))
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /generate snippet/i })).toBeInTheDocument()
-      expect(screen.queryByTestId('agent-compose-snippet')).not.toBeInTheDocument()
-    })
   })
 
   describe('elastic compute', () => {
@@ -417,7 +327,6 @@ describe('AgentsPage', () => {
     server.use(
       http.get('/api/admin/agents/compute-options', () =>
         HttpResponse.json({
-          enabled: true,
           provider: 'azure_aci',
           currency: 'EUR',
           cpu_min: 1,
@@ -463,7 +372,6 @@ describe('AgentsPage', () => {
     server.use(
       http.get('/api/admin/agents/compute-options', () =>
         HttpResponse.json({
-          enabled: true,
           provider: 'docker',
           currency: null,
           cpu_min: 1,

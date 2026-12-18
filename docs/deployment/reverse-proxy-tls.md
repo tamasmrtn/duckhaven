@@ -183,23 +183,15 @@ Same as the Caddy path: NPM terminates TLS, so have the api issue
 COOKIE_SECURE=true
 ```
 
-NPM forwards `X-Forwarded-Proto: https` and `X-Forwarded-Host: <your
-hostname>` by default; both are what DuckHaven reads to derive the agent
-`control_plane_url`, so the add-agent dialog will render `wss://...`
-snippets correctly with no extra config.
+## Client addresses
 
-## What the agent sees
+Set `TRUSTED_PROXY_INGRESS=true` in `.env` once the proxy is in front. Behind a proxy every request comes from the
+proxy's address, so sign-in rate limits and the [access audit log](../access/audit-log.md) would treat all users as one
+client; the setting makes the API take the client's address from the `X-Forwarded-For` header that Caddy and NPM set.
+Set it only while the proxy is the API's only ingress, as in both setups above: with port 8000 published, a client
+could name any address in the header.
 
-`POST /api/admin/agents/bootstrap` reads `X-Forwarded-Proto` / `X-Forwarded-Host`
-(set automatically by Caddy and most other proxies). The compose snippet
-generated in the admin UI uses `wss://duckhaven.example.com/agents/connect`
-when fronted by TLS, `ws://...` otherwise.
-
-Agents that dial in through the proxy also need `TRUSTED_PROXY_INGRESS=true` in `.env`. The control plane fetches
-query results from the address an agent connected from, and behind a proxy the connection comes from the proxy; the
-setting makes the API take the agent's address from the `X-Forwarded-For` header that Caddy and NPM set. Set it only
-while the proxy is the API's only ingress, as in both setups above: with port 8000 published, a client could name any
-address in the header.
+Agents do not go through the proxy: they start on the stack's internal network and dial the API there directly.
 
 ## Security headers
 
@@ -225,20 +217,14 @@ policy allows it. To have only the proxy's policy apply, set `CSP_ENABLED=false`
 
 ## Check that it worked
 
-Open `https://duckhaven.example.com`, sign in, and stay signed in after a reload. In **Compute → Generate bootstrap**,
-the snippet's `CONTROL_PLANE_URL` starts with `wss://`.
+Open `https://duckhaven.example.com`, sign in, and stay signed in after a reload.
 
 ## If it goes wrong
 
 - **Sign-in returns to the login page.** `COOKIE_SECURE` does not match how users reach DuckHaven; see [Troubleshoot
   sign-in and access](../access/troubleshooting.md#sign-in-seems-to-succeed-then-returns-to-the-login-page).
-- **Agents behind the proxy disconnect, or never connect.** The proxy must pass WebSocket upgrades on
-  `/agents/connect` and must not close idle connections quickly. Raise its read timeout.
-- **The bootstrap snippet shows `ws://` or the wrong host.** The proxy does not send `X-Forwarded-Proto` and
-  `X-Forwarded-Host`; configure it to.
-- **Query results from an agent behind the proxy fail to load.** `TRUSTED_PROXY_INGRESS` is not `true`, so the
-  control plane recorded the proxy's address for the agent. Set it, restart the API, then restart the agent so it
-  reconnects; see [What the agent sees](#what-the-agent-sees).
+- **Every user is rate-limited at sign-in at once.** `TRUSTED_PROXY_INGRESS` is not `true`, so they all share the
+  proxy's address; see [Client addresses](#client-addresses).
 
 - **The page is blank or partly missing, and the browser console says the page "violates the following Content
   Security Policy directive".** Something between the browser and DuckHaven added a script, style or font from another

@@ -478,22 +478,32 @@ describe("WorksheetPage run", () => {
     );
   });
 
-  it("disables Run and explains when there are no agents at all", async () => {
-    server.use(http.get("/api/agents", () => HttpResponse.json([])));
+  it("runs with no agent at all, leaving the server to start compute", async () => {
+    let body: Record<string, unknown> = {};
+    server.use(
+      http.get("/api/agents", () => HttpResponse.json([])),
+      http.post("/api/workspaces/:ws/queries", async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(
+          { id: "q-auto", status: "queued" },
+          { status: 202 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
     renderWithProviders({ initialRoute: WS_ROUTE });
 
-    const runBtn = await screen.findByRole("button", { name: /run query/i });
-    expect(runBtn).toBeDisabled();
-    expect(
-      await screen.findByText(/no compute agents yet/i),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /add an agent/i })).toHaveAttribute(
-      "href",
-      "/acme-analytics/compute",
-    );
+    const run = await screen.findByRole("button", {
+      name: /start agent and run query/i,
+    });
+    expect(run).toHaveTextContent("Start & run");
+    expect(run).toBeEnabled();
+    await user.click(run);
+    await waitFor(() => expect(body).toHaveProperty("sql"));
+    expect(body.agent_id).toBeNull();
   });
 
-  it("does not claim there are no agents while they are still loading", async () => {
+  it("holds Run until it knows which agents there are", async () => {
     server.use(
       http.get("/api/agents", async () => {
         await delay(400);
@@ -502,8 +512,10 @@ describe("WorksheetPage run", () => {
     );
     renderWithProviders({ initialRoute: WS_ROUTE });
     await screen.findByRole("tab", { name: /events\.sql/ });
-    expect(screen.queryByText(/no compute agents yet/i)).toBeNull();
-    expect(screen.queryByText(/no running agent/i)).toBeNull();
+    const run = screen.getByRole("button", { name: /run query/i });
+    expect(run).toBeDisabled();
+    expect(run).toHaveTextContent("Run");
+    expect(run).not.toHaveTextContent("Start & run");
   });
 
   it("never lands on an offline agent just because it is listed first", async () => {

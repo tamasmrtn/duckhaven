@@ -27,7 +27,7 @@ def _clean_rollup_state():
 
 @pytest.fixture
 async def agent(db_session):
-    a = Agent(name="telemetry-agent", status="healthy")
+    a = Agent(provider="null", lifecycle="running", name="telemetry-agent", status="healthy")
     db_session.add(a)
     await db_session.commit()
     await db_session.refresh(a)
@@ -232,7 +232,7 @@ async def test_lifecycle_purge_keeps_each_agents_newest_expired_event(
 async def test_lifecycle_purge_is_per_agent(db_session, agent, monkeypatch):
     """One agent's newer events never make another agent's only seed expendable."""
     monkeypatch.setattr(settings, "agent_metrics_retention_hours", 24.0)
-    other = Agent(name="other", status="healthy")
+    other = Agent(provider="null", lifecycle="running", name="other", status="healthy")
     db_session.add(other)
     await db_session.commit()
     now = datetime.now(tz=UTC)

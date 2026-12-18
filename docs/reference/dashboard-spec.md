@@ -171,8 +171,9 @@ A line's `x` axis follows its column's type:
 | Other text | Categories | As the SQL returns them, so give it an `ORDER BY` |
 
 A line's value axis runs from its lowest value to its highest, rounded out to whole steps, so lines far from zero keep
-their shape. A bar's value axis starts at zero, as a bar's length is its value. `y_axis` can fix either: see
-[Axes](#axes).
+their shape. A lowest value that falls on a step gets one more step below it, so no line lies on the axis. When the axis
+starts above zero, the widget says where, as "Axis starts at 80", above the plot beside the axis title. A bar's value
+axis starts at zero, as a bar's length is its value. `y_axis` can fix either: see [Axes](#axes).
 
 An SQL widget reads up to 5,000 rows for a line, 50 for a bar and 1,000 for a table. When the SQL returns more, a line
 or bar draws the first rows and says under the chart that it is incomplete. A query widget asks for no more than that
@@ -225,9 +226,11 @@ An SQL line can take each series' look from its rows instead:
 | `dash` | Each series' line style | `solid` or `dotted`. `dashed` is reserved for a period the window holds only in part. |
 
 A series draws in the first value its rows give. A series with its own colour takes no palette colour, so 22 stores in
-their region colours all draw in colour, and two stores sharing a colour stay apart when one is `dotted`. Colours are
-drawn as given, in both themes. While you preview a file or view its draft, the widget names any colour under 3:1
-contrast on either theme's background. It also names two series in nearly one colour and the same line style. A value
+their region colours all draw in colour, and two stores sharing a colour stay apart when one is `dotted`. A colour
+that reads at 3:1 on a theme's background draws as given. Where it does not, the widget draws the nearest lighter or
+darker shade of it, so a navy chosen on a white page is still seen in the dark theme; the legend and end labels take
+that shade too. While you preview a file or view its draft, the widget names any colour under 3:1 contrast on either
+theme's background. It also names two series in nearly one colour and the same line style. A value
 that is not a colour, a style other than `solid` or `dotted`, and a series whose value changes are named under the
 widget on every view.
 

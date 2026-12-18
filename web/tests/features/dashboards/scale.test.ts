@@ -36,6 +36,16 @@ describe("niceDomain", () => {
     expect(niceDomain(-3.2, 4.1)).toEqual({ domain: [-4, 6], step: 2 });
   });
 
+  it("gives a line that bottoms out on a step a step of room below it", () => {
+    // 50 is both the lowest value and a step, so a line there would lie on the axis.
+    expect(niceDomain(50, 200).domain).toEqual([0, 200]);
+    expect(niceDomain(80, 100).domain).toEqual([75, 100]);
+    // Never below the floor of values that are not negative.
+    expect(niceDomain(0, 40).domain[0]).toBe(0);
+    // A value off the step keeps the axis where it was.
+    expect(niceDomain(81.2, 99.7).domain).toEqual([80, 100]);
+  });
+
   it("gives a flat line room either side", () => {
     expect(niceDomain(100, 100).domain).toEqual([90, 110]);
     // A count that never goes negative gets no negative range.

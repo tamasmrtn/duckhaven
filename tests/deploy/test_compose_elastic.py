@@ -105,13 +105,26 @@ def test_proxy_grants_no_forbidden_section(compose):
 
 
 @pytest.mark.parametrize("compose", COMPOSE_FILES)
-def test_proxy_is_reachable_only_from_the_internal_network(compose):
-    """No published ports and no `default` network, so nothing on the host's
-    interfaces — and nothing with plain outbound access — can reach the daemon
-    through it."""
+def test_proxy_is_reachable_only_from_the_api(compose):
+    """No published ports, and a network only the API replicas share with it: not
+    `default`, where anything with plain outbound access sits, and not
+    `duckhaven_internal`, where agents run user SQL that can make HTTP reads."""
     proxy = _proxy(compose)
-    assert proxy["networks"] == ["duckhaven_internal"]
+    assert proxy["networks"] == ["compute_control"]
     assert "ports" not in proxy
+    assert compose["networks"]["compute_control"]["internal"] is True
+    on_it = {
+        name
+        for name, service in compose["services"].items()
+        if "compute_control" in (service.get("networks") or [])
+    }
+    assert on_it == {"docker-socket-proxy", "api", "api-1", "api-2"} & set(compose["services"])
+
+
+@pytest.mark.parametrize("compose", COMPOSE_FILES)
+def test_agents_are_not_attached_to_the_proxy_network(compose):
+    """The backend attaches agents to ELASTIC_DOCKER_NETWORK alone."""
+    assert _api_env(compose)["ELASTIC_DOCKER_NETWORK"] == "duckhaven_internal"
 
 
 @pytest.mark.parametrize("compose", COMPOSE_FILES)

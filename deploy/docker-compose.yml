@@ -195,10 +195,12 @@ services:
       - path: .env
         required: false
     # Joins the agent's isolated network in addition to `default`, so the
-    # agent can reach it while this service keeps its own outbound access.
+    # agent can reach it while this service keeps its own outbound access, and
+    # `compute_control`, the only network the docker-socket-proxy is on.
     networks:
       - default
       - duckhaven_internal
+      - compute_control
     ports:
       - "8000:8000"
     depends_on:
@@ -375,14 +377,15 @@ services:
   # rootless, or enable userns-remap, so a container created through this path
   # cannot map to host root regardless of what it asks for.
   #
-  # Reachable only from `duckhaven_internal`: it publishes no ports, so nothing on
-  # the host's interfaces can talk to it.
+  # Reachable only from the API: it publishes no ports, and `compute_control` is a
+  # network only the API joins. Agents run user SQL, whose HTTP reads could
+  # otherwise reach it, so it stays off `duckhaven_internal`.
   docker-socket-proxy:
     # Tags carry a `v` prefix from 0.4.0 onward; 0.1.x-0.3.0 did not.
     image: ghcr.io/tecnativa/docker-socket-proxy:3.4
     restart: unless-stopped
     networks:
-      - duckhaven_internal
+      - compute_control
     volumes:
       # Read-only on the mount, which is defence in depth rather than a control:
       # the daemon's API is fully writable through this socket regardless.
@@ -497,10 +500,10 @@ volumes:
 # This is the control that contains `read_csv('http://attacker/…')` from a
 # session statement. The API statement policy rejects such a statement first;
 # this is the second layer the design called for, enforced by the kernel rather
-# than by a parser. Agents (and the socket proxy) are the only containers placed
-# on this network alone; api/polaris/objectstore/otel-collector join it *in
-# addition to* `default`, so they keep the outbound access they legitimately need
-# (OIDC, external object stores, image-side calls) and stay reachable from agents.
+# than by a parser. Agents are the only containers placed on this network alone;
+# api/polaris/objectstore/postgres/otel-collector join it *in addition to*
+# `default`, so they keep the outbound access they legitimately need (OIDC,
+# external object stores, image-side calls) and stay reachable from agents.
 #
 # Cost: an agent whose catalogs use EXTERNAL storage (s3 / adls_gen2), or that
 # must reach an off-host Polaris, needs real internet — those deployments opt out
@@ -514,4 +517,8 @@ networks:
     # fail with "network duckhaven_internal not found". Naming it explicitly is
     # what makes ELASTIC_DOCKER_NETWORK mean the same thing to both.
     name: duckhaven_internal
+    internal: true
+  # The API's private line to the docker-socket-proxy. Internal, and joined by
+  # nothing else, so no agent (and so no user statement) can reach the proxy.
+  compute_control:
     internal: true

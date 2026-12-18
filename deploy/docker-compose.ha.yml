@@ -309,7 +309,7 @@ services:
   # ── API replicas behind Caddy ───────────────────────────────────────────────
   api-1:
     <<: *api-base
-    networks: [default, duckhaven_internal]
+    networks: [default, duckhaven_internal, compute_control]
     environment:
       <<: *api-env
       REPLICA_ID: api-1
@@ -319,7 +319,7 @@ services:
 
   api-2:
     <<: *api-base
-    networks: [default, duckhaven_internal]
+    networks: [default, duckhaven_internal, compute_control]
     environment:
       <<: *api-env
       REPLICA_ID: api-2
@@ -350,12 +350,13 @@ services:
   # Mediates every Docker API call the replicas make to provision agents.
   # Identical to the single-node stack: read the note on it in
   # deploy/docker-compose.yml before deploying. Agents land on this host's
-  # daemon whichever replica provisions them.
+  # daemon whichever replica provisions them. Only the replicas reach it, over
+  # `compute_control`; agents never do.
   docker-socket-proxy:
     image: ghcr.io/tecnativa/docker-socket-proxy:3.4
     restart: unless-stopped
     networks:
-      - duckhaven_internal
+      - compute_control
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     read_only: true
@@ -426,4 +427,7 @@ networks:
   duckhaven_internal:
     # Pinned so ELASTIC_DOCKER_NETWORK names it; see docker-compose.yml.
     name: duckhaven_internal
+    internal: true
+  # The replicas' private line to the docker-socket-proxy; see docker-compose.yml.
+  compute_control:
     internal: true

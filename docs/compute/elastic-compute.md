@@ -99,9 +99,11 @@ only on an agent that is already connected, and never start one:
 With nothing running they answer **503** `no_compute_available`, or `default_compute_unavailable` when the workspace's
 default compute is stopped. The web app then opens **Start compute**. It lists the workspace's default compute when it
 has one; otherwise **Automatic compute**, which starts what a query would, and every agent you hold `use` on. Click
-**Start** on one. The dialog closes once the agent is connected, a sample that failed loads again, and you repeat the
-action. Starting compute this way needs only `use`, the same tier a query that starts the agent needs. Over the API,
-call [`POST /api/workspaces/{workspace}/compute/start`](../reference/rest-api/lineage-and-agents.md#starting-compute).
+**Start** on one. The row reads **Starting…** while the agent comes up, and the dialog opens already watching
+compute that another request started. It closes once the agent is connected, a sample that failed loads again, and you
+repeat the action. Closing the dialog returns focus to the control that opened it. Starting compute this way needs only
+`use`, the same tier a query that starts the agent needs. Over the API, call
+[`POST /api/workspaces/{workspace}/compute/start`](../reference/rest-api/lineage-and-agents.md#starting-compute).
 
 A [SQL session](../querying/sql-sessions.md), which is how dbt, dlt and other Python DB-API clients connect, cannot be
 parked, because opening one is synchronous: it has to hand back something the caller can immediately run statements on.

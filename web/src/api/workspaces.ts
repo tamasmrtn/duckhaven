@@ -1,4 +1,5 @@
 import { get, post, patch, del } from "./client";
+import type { Agent } from "@/types/agent";
 import type { Workspace, WorkspaceMember } from "@/types/workspace";
 
 export const workspacesApi = {
@@ -25,4 +26,9 @@ export const workspacesApi = {
   ) => patch<Workspace>(`/workspaces/${ws}`, data),
 
   remove: (ws: string) => del(`/workspaces/${ws}`),
+
+  // Starts compute for the workspace without running anything on it: the named
+  // agent, or with null whatever a query naming none would start.
+  startCompute: (ws: string, agentId: string | null) =>
+    post<Agent>(`/workspaces/${ws}/compute/start`, { agent_id: agentId }),
 };

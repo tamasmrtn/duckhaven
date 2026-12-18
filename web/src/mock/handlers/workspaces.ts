@@ -66,11 +66,36 @@ export const workspaceHandlers = [
             provider: agent.provider ?? null,
             lifecycle: agent.lifecycle ?? null,
             status: agent.status,
+            ready:
+              agent.status !== "unavailable" && agent.capabilities !== null,
           }
         : null;
     }
     return HttpResponse.json(ws);
   }),
+
+  // Agents in the mock come up at once, so the dialog that calls this can finish.
+  http.post(
+    "/api/workspaces/:ws/compute/start",
+    async ({ params, request }) => {
+      const ws = findWorkspace(params.ws as string);
+      if (!ws) return httpError(404, "Workspace not found");
+      const body = (await request.json()) as { agent_id?: string | null };
+      const id = body.agent_id ?? ws.default_agent_id ?? AGENTS[0]?.id;
+      const agent = AGENTS.find((a) => a.id === id);
+      if (!agent) return httpError(404, "Agent not found");
+      agent.lifecycle = "running";
+      agent.status = "healthy";
+      if (ws.default_agent?.id === agent.id)
+        ws.default_agent = {
+          ...ws.default_agent,
+          lifecycle: "running",
+          status: "healthy",
+          ready: agent.capabilities !== null,
+        };
+      return HttpResponse.json(agent, { status: 202 });
+    },
+  ),
 
   http.delete("/api/workspaces/:ws", ({ params }) => {
     const ws = findWorkspace(params.ws as string);

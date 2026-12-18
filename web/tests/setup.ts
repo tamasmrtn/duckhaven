@@ -2,12 +2,15 @@ import '@testing-library/jest-dom/vitest'
 import { beforeAll, afterEach, afterAll, vi } from 'vitest'
 import { server } from './mock/server'
 import { resetMockState } from '@/mock/reset'
+import { dismissComputeRequest } from '@/features/compute/computeRequest'
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'warn' }))
 afterEach(() => {
   server.resetHandlers()
   resetMockState()
   window.localStorage.clear()
+  // The Start compute request is app-wide state; no test inherits one.
+  dismissComputeRequest()
 })
 afterAll(() => server.close())
 

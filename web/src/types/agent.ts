@@ -143,6 +143,8 @@ export interface Agent {
   access_tier?: AgentTier | null;
   access_mode?: AgentAccessMode;
   runtime?: AgentRuntime | null;
+  // Started by automatic compute (a workspace pool), not created by name.
+  automatic?: boolean;
 }
 
 /** One principal's tier on one agent. Exactly one of the id pairs is set. */

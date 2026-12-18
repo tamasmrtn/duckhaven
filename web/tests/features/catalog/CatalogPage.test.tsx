@@ -12,6 +12,7 @@ import { server } from "@tests/mock/server";
 import { renderWithProviders } from "@tests/utils";
 import { recordRecentlyViewed } from "@/utils/recentlyViewed";
 import { WORKSHEETS } from "@/mock/fixtures/worksheets";
+import { AGENTS } from "@/mock/fixtures/agents";
 
 const CATALOG_ROUTE = "/acme-analytics/catalog";
 
@@ -191,12 +192,12 @@ describe("CatalogPage", () => {
   });
 
   it("explains a failed sample instead of calling it 'No results yet'", async () => {
-    // No compute is connected: the API says so, and the page must pass that on.
-    const unavailable = () =>
+    // No compute is running: the API says so, and the page must pass that on.
+    const noCompute = () =>
       HttpResponse.json(
         {
-          error: "unavailable",
-          message: "No compatible agent is connected to preview this table.",
+          error: "no_compute_available",
+          message: "No compute is running to preview this table.",
           details: null,
         },
         { status: 503 },
@@ -204,11 +205,11 @@ describe("CatalogPage", () => {
     server.use(
       http.get(
         "/api/workspaces/:ws/catalogs/:catalog/schemas/:schema/tables/:table/sample",
-        unavailable,
+        noCompute,
       ),
       http.get(
         "/api/workspaces/:ws/schemas/:schema/tables/:table/sample",
-        unavailable,
+        noCompute,
       ),
     );
     renderWithProviders({
@@ -217,13 +218,100 @@ describe("CatalogPage", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
-      "No compatible agent is connected to preview this table.",
+      "No compute is running to preview this table.",
     );
     expect(screen.getByText("Can't preview this table")).toBeInTheDocument();
     expect(screen.queryByText("No results yet")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Manage compute" }),
-    ).toHaveAttribute("href", "/acme-analytics/compute");
+      screen.getByRole("button", { name: "Start compute" }),
+    ).toBeInTheDocument();
+  });
+
+  it("starts compute from a sample that needed it, then loads the sample", async () => {
+    let computeUp = false;
+    // Until compute starts, the sample is refused; after, the default mock serves it.
+    const noCompute = () =>
+      computeUp
+        ? undefined
+        : HttpResponse.json(
+            {
+              error: "no_compute_available",
+              message: "No compute is running to preview this table.",
+              details: null,
+            },
+            { status: 503 },
+          );
+    server.use(
+      http.get(
+        "/api/workspaces/:ws/catalogs/:catalog/schemas/:schema/tables/:table/sample",
+        noCompute,
+      ),
+      http.get(
+        "/api/workspaces/:ws/schemas/:schema/tables/:table/sample",
+        noCompute,
+      ),
+      http.post("/api/workspaces/:ws/compute/start", () => {
+        computeUp = true;
+        return HttpResponse.json(
+          { ...AGENTS[0], lifecycle: "running", status: "healthy" },
+          { status: 202 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders({
+      initialRoute: "/acme-analytics/catalog/acme_analytics/raw/events",
+    });
+
+    await user.click(
+      await screen.findByRole("button", { name: "Start compute" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Start compute" });
+    await user.click(
+      within(dialog).getByRole("button", { name: "Start Automatic compute" }),
+    );
+
+    await waitFor(
+      () => expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+      { timeout: 5000 },
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Can't preview this table"),
+      ).not.toBeInTheDocument(),
+    );
+  }, 15000);
+
+  it("offers to start compute when a recount finds none running", async () => {
+    server.use(
+      http.post(
+        "/api/workspaces/:ws/catalogs/:catalog/schemas/:schema/tables/:table/recount",
+        () =>
+          HttpResponse.json(
+            {
+              error: "no_compute_available",
+              message: "No compute is running to recount this table.",
+              details: null,
+            },
+            { status: 503 },
+          ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders({ initialRoute: CATALOG_ROUTE });
+
+    await screen.findByRole("button", { name: /raw/i });
+    const eventsRow = await screen.findByRole("button", { name: /events/i });
+    fireEvent.contextMenu(eventsRow);
+    await user.click(
+      await screen.findByRole("menuitem", { name: /recount rows/i }),
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Start compute" });
+    expect(dialog).toHaveTextContent(
+      "No compute is running to recount this table.",
+    );
+    expect(screen.queryByText(/Couldn't recount/)).not.toBeInTheDocument();
   });
 
   it("surfaces Iceberg-native metadata on the table detail view", async () => {

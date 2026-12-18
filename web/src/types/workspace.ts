@@ -9,6 +9,8 @@ export interface DefaultAgent {
   provider: string;
   lifecycle: string;
   status: string;
+  // Connected and reported, so work can run on it now.
+  ready?: boolean;
 }
 
 export interface Workspace {

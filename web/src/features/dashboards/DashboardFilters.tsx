@@ -859,7 +859,7 @@ export function DashboardFilters({
         <button
           type="button"
           onClick={() => onChange(withoutParameters(search))}
-          className="ml-auto inline-flex items-center gap-1 text-2xs text-text-tertiary hover:text-text-primary"
+          className="ml-auto inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-text-tertiary hover:bg-accent hover:text-text-primary"
         >
           <X className="size-3" aria-hidden />
           Reset filters

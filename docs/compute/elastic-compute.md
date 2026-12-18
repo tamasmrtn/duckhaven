@@ -82,8 +82,26 @@ If that runtime has since been retired, the run is refused (`runtime_retired`) i
 can never start again.
 
 This needs only the `use` tier, because sending work is not a lifecycle operation.
-Restarting an agent deliberately, with no work to justify it, still needs `operate`; see
+Restarting an agent from its page or the admin API still needs `operate`; see
 [Per-agent access](../access/agent-access.md).
+
+### Actions that need compute already running {#actions-that-need-compute-already-running}
+
+Queries, SQL sessions, saved queries, schedules and dashboards start compute when none runs. Some catalog actions run
+only on an agent that is already connected, and never start one:
+
+- a table's **Sample** tab
+- **Recount rows** and **Refresh** (row counts and sizes)
+- creating or dropping a schema or table in a [DuckLake](../data/ducklake.md) catalog
+- applying a [maintenance](../data/maintenance.md) recommendation
+- starting a DuckLake [export to Iceberg](../data/ducklake.md#exporting-to-iceberg)
+
+With nothing running they answer **503** `no_compute_available`, or `default_compute_unavailable` when the workspace's
+default compute is stopped. The web app then opens **Start compute**. It lists the workspace's default compute when it
+has one; otherwise **Automatic compute**, which starts what a query would, and every agent you hold `use` on. Click
+**Start** on one. The dialog closes once the agent is connected, a sample that failed loads again, and you repeat the
+action. Starting compute this way needs only `use`, the same tier a query that starts the agent needs. Over the API,
+call [`POST /api/workspaces/{workspace}/compute/start`](../reference/rest-api/lineage-and-agents.md#starting-compute).
 
 A [SQL session](../querying/sql-sessions.md), which is how dbt, dlt and other Python DB-API clients connect, cannot be
 parked, because opening one is synchronous: it has to hand back something the caller can immediately run statements on.
@@ -167,7 +185,7 @@ disconnect without being torn down):
 
 That column is updated in place (a restart reuses the same agent row), so it describes only the agent's current state.
 Every transition is also appended to a separate lifecycle trail, with the reason it happened (`idle`, `max_lifetime`,
-`provisioning_timeout`, `restart`, `orphan`, `dead_row`). The **Timeline** on the agent's
+`provisioning_timeout`, `restart`, `orphan`, `dead_row`, `manual`, `revoked`). The **Timeline** on the agent's
 [monitoring page](agent-monitoring.md#the-charts) is drawn from that trail, and it is the only record that survives a
 restart.
 

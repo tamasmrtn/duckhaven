@@ -27,7 +27,8 @@ Each principal's access to each agent resolves to one tier, each including every
 
 Sending work to an [elastic](../compute/elastic-compute.md) agent that the idle reaper stopped **starts it**, and that
 needs only `use`. It is dispatch, not a lifecycle operation: the caller chooses neither the agent's size nor when it
-stops. Restarting an agent deliberately, from the **Compute** page or the API, needs `operate`.
+stops. **Start compute**, which the web app offers when a catalog action needs a running agent, also needs only `use`:
+it starts the agent that work would. Restarting an agent from the **Compute** page or the admin API needs `operate`.
 
 Holding `agents:manage` gives `admin` on every agent. Agent access can add access for people without that permission,
 but never takes it away from someone who has it. Creating compute stays with

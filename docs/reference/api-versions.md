@@ -58,6 +58,8 @@ DuckHaven starts and stops every agent itself, so nothing outside it mints a tok
 | `POST /api/admin/agents/bootstrap` | **201** with a single-use bootstrap token | **405**; create compute with `POST /api/admin/agents/elastic` |
 | `GET /api/admin/agents/compute-options` | carries `enabled` | no `enabled`: compute can always be created |
 | A query, describe or SQL session with no agent named, none connected and no default compute | **422** `agent_required` when elastic compute was off | starts an agent; with `scale_out: false`, **503** `no_compute_available` |
+| A table sample, recount, stats refresh, maintenance apply or DuckLake DDL with no agent connected | **503** `unavailable`; DuckLake DDL **502** `upstream_error` | **503** `no_compute_available` |
+| `POST /api/catalogs/{catalog_id}/exports` with no agent connected | **202**; the export then fails | **503** `no_compute_available`, and no export starts |
 
 Every agent object's `provider` and `lifecycle` are always set. `dh admin agent bootstrap` calls the removed endpoint
 and fails with its 405. An agent registering with a bootstrap token that belongs to no agent record is

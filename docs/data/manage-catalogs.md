@@ -116,7 +116,8 @@ through the worksheet (rather than the create-table dialog) start out with no co
 same probe measures an Iceberg table's size (see above). Refresh probes
 every table that still lacks a count or a size and records the result, so the numbers appear after the next refresh.
 It covers every catalog bound to the workspace, not only the default one. Tables that already have both are skipped.
-The probe needs a connected agent; without one the tree still refreshes but the numbers stay blank.
+The probe needs a connected agent and never starts one: with none running, **Start compute** opens, and the
+numbers fill in when you refresh again after the agent is up.
 
 Because Refresh skips tables that already have a count, a count can go stale after a worksheet `INSERT`. To force a
 fresh measurement of one table, right-click it and choose **Recount rows**. This re-probes that table regardless of
@@ -161,7 +162,8 @@ catalog again.
 
 ### Row counts and sizes stay blank after Refresh
 
-Measuring them needs a connected agent. Connect one, or start one under **Compute**, then refresh again.
+Measuring them needs a connected agent. Start one from the **Start compute** dialog that **Refresh** opens, or under
+**Compute**, then refresh again.
 
 ### A new table does not appear in the tree
 

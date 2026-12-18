@@ -190,7 +190,8 @@ from the tunnel. Images are built for `linux/amd64,linux/arm64` and published to
 Agents are not compose services: the API starts each one as a container through the
 socket proxy, on the isolated `duckhaven_internal` network, handing it the control-plane
 WebSocket URL and a bootstrap token bound to its row. It writes results and mounts
-under `/var/duckhaven-agent/`.
+under `/var/duckhaven-agent/`. The proxy is on `compute_control`, a network it shares with the API alone, so agents
+cannot reach it.
 
 ```
 /var/duckhaven-agent/

@@ -156,7 +156,7 @@ on by default:
 - **The container** runs with a read-only root filesystem (only its results volume and `/tmp` are writable), dropped
   Linux capabilities, `no-new-privileges`, a process limit and a non-root user.
 - **Network egress.** The agent sits on an isolated Docker network with no route off the host. It reaches the API,
-  Polaris, the object store and the trace collector, and nothing else.
+  Polaris, the object store, Postgres and the trace collector, and nothing else.
 - **DuckDB configuration.** After setting up a connection, the agent locks DuckDB's configuration
   (`SANDBOX_LOCK_CONFIGURATION`), so a statement cannot change filesystem access, extension loading or secret storage.
   The agent reads the lock back and reports it as `verified`, `failed` or `disabled`; an agent whose lock `failed` is

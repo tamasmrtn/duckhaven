@@ -224,8 +224,9 @@ the scanner and migrations don't double-run across replicas.
 Agents the HA stack starts carry the same containment as on the single-node
 stack: a read-only root filesystem, dropped capabilities,
 `no-new-privileges`, a process cap, and attachment to the isolated
-`duckhaven_internal` network only, so they reach Caddy, Polaris, the object store, and the
-collector, and nothing else. They dial the API through Caddy, so their connections spread across the replicas.
+`duckhaven_internal` network only, so they reach the API replicas, Caddy, Polaris, the object store, the Postgres
+load balancer and the collector, and nothing else. The socket proxy shares a separate network with the replicas alone.
+Agents dial the API through Caddy, so their connections spread across the replicas.
 Opting out (for external cloud storage) works the same way as on the single-node stack; see
 [Install](install.md#agent-network-egress) and
 [Sandboxing](../querying/sql-sessions.md#sandboxing).

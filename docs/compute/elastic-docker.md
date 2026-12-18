@@ -33,6 +33,7 @@ protect:
 | | Denies `/secrets`, `/configs`, `/swarm`, `/nodes` |
 | | Denies `/volumes`, so it cannot enumerate storage the deployment does not own |
 | | Keeps the socket off the API container's filesystem, so a file-read bug in the API cannot hand over the daemon |
+| | Sits on `compute_control`, a network only the API joins, so an agent running a user's statement cannot reach it |
 | **Does not** | Inspect request bodies. It filters paths and methods only |
 | | Prevent a `POST /containers/create` carrying `Binds: ["/:/host"]` and `Privileged: true`: that request looks the same as a legitimate agent create |
 
@@ -81,8 +82,9 @@ so widening the proxy cannot land unnoticed.
 
 Provisioned agents join `duckhaven_internal`, the stack's isolated agent network. It is declared `internal: true`, so
 an agent has no route off the host: it reaches
-the API, Polaris, the object store and the OTLP collector, and nothing else. No ports are published, so an
-agent's result server is reachable from the control plane and from nowhere else.
+the API, Polaris, the object store, Postgres and the OTLP collector, and nothing else. The socket proxy is not on
+this network. No ports are published, so an agent's result server is reachable from the control plane and from
+nowhere else.
 
 That is the single-host equivalent of the Azure design's delegated subnet and its network security
 group, and it needs no configuration.
@@ -191,6 +193,23 @@ docker ps --filter label=duckhaven-managed=true --format 'table {{.Names}}\t{{.I
 ```text
 NAMES                                  IMAGE                                                       STATUS
 dh-agent-ac6ba96e396347709e91-814cd3   ghcr.io/tamasmrtn/duckhaven-agent:main-c9909ad5-duckdb2.0   Up 16 seconds
+```
+
+While it runs, check that the agent cannot reach the socket proxy:
+
+```bash
+docker exec "$(docker ps -q --filter label=duckhaven-managed=true | head -n1)" python -c "
+import socket
+try:
+    socket.getaddrinfo('docker-socket-proxy', 2375)
+    print('reachable')
+except OSError as x:
+    print('unreachable:', x)
+"
+```
+
+```text
+unreachable: [Errno -3] Temporary failure in name resolution
 ```
 
 Leave it idle past `ELASTIC_IDLE_TIMEOUT_S` and the reaper terminates it. A container carrying that

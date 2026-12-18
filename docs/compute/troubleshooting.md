@@ -13,15 +13,14 @@ with `docker logs ⟨container name⟩`; on Azure, read the container group's lo
 ## "Disconnected (received 1008 (policy violation) Invalid token …), reconnecting in …s" {#invalid-token}
 
 **What it means.** The control plane refused the agent's token. The bootstrap token DuckHaven gives a new agent works
-once and only for that agent's record; a revoked agent's credential stops working at once.
+once and only for that agent's record. Revoking an agent's credential also destroys its container.
 
 **What to do.** Terminate the agent and start it again from its page (**Terminate**, then **Restart**). A restart
 gives the container a fresh bootstrap token.
 
 ## The agent shows "unavailable" {#the-agent-shows-unavailable}
 
-**What it means.** The agent is not connected: its container stopped, it cannot reach the control plane, or its
-credential was revoked.
+**What it means.** The agent is not connected: its container stopped, or it cannot reach the control plane.
 
 **What to do.**
 

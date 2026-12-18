@@ -67,7 +67,8 @@ that allows only the calls it needs; read what that does and does not protect in
 ## Agent network egress
 
 Agents are attached to an **isolated Docker network with no route off the host**. They can reach the API,
-Polaris, the object store, and the trace collector, and nothing else. Because agents run a broad SQL surface governed
+Polaris, the object store, Postgres and the trace collector, and nothing else. The socket proxy is on a separate
+network that only the API joins, so no agent can reach it. Because agents run a broad SQL surface governed
 by a statement policy rather than a hard allowlist, this is the layer that contains a statement trying to read from or
 write to an arbitrary address. See [Sandboxing](../querying/sql-sessions.md#sandboxing).
 

@@ -164,6 +164,9 @@ Every endpoint under `/api/admin/agents/{agent_id}` checks your [tier](../../acc
 the `agents:manage` permission, because they concern the fleet, not one agent. `POST …/elastic` takes an optional
 `access_mode` (`open`, the default, or `restricted`), applied before the agent is provisioned.
 
+`DELETE …/{agent_id}/credential` also destroys a running agent's container and leaves the agent `terminated`, so
+the history of what it ran stays. `POST …/{agent_id}/restart` starts a fresh container with a new token.
+
 An agent you hold no tier on is invisible: it is left out of `GET /api/agents`, `GET /api/admin/agents` and
 `GET /api/admin/agents/metrics`, and its own routes answer **404**. A tier that is too low answers **403**
 `agent_forbidden`. The `use` check also applies wherever you name an agent for work: a query or SQL session with
@@ -179,6 +182,60 @@ Every agent object has `access_tier`, your tier on it, and `access_mode`, `open`
 | `PATCH /api/admin/agents/{agent_id}/access-mode` | Body `{"access_mode": "open"}` or `"restricted"`. Returns the full access payload |
 | `PUT /api/admin/agents/{agent_id}/grants` | Add or change a grant. Body: a `user_id` or a `workspace_id`, and a `tier`. **201** on create, **200** on change. **422** for neither or both principals, or `admin` for a workspace |
 | `DELETE /api/admin/agents/{agent_id}/grants/{grant_id}` | Revoke a grant. **204** |
+
+### `POST /api/workspaces/{workspace}/compute/start` {#starting-compute}
+
+Starts compute for a workspace and returns at once, before the agent has connected. The web app's **Start compute**
+dialog calls it.
+
+**Requires:** membership of the workspace. With `agent_id`, also the `use` tier on that agent.
+
+The body is optional. Without `agent_id`, the server picks what a query in the workspace would run on: the
+workspace's default compute when one is set, otherwise an automatic compute agent for the workspace, started only
+if none is running or starting. With `agent_id`, it starts that agent when it is stopped or failed. An agent that
+is already running or starting is returned as it is.
+
+```bash
+curl -s -X POST "$DH/api/workspaces/analytics/compute/start" \
+  -H "Authorization: Bearer $DH_TOKEN" -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+The response is **202** with the agent object:
+
+```json
+{
+  "id": "54549bb9-df90-40bf-9aa1-e48c254d6149",
+  "name": "elastic-0fd06e7a",
+  "status": "unavailable",
+  "capabilities": null,
+  "provider": "docker",
+  "lifecycle": "provisioning",
+  "requested_cpu": 2.0,
+  "requested_memory_gb": 4.0,
+  "access_tier": "use",
+  "access_mode": "open",
+  "automatic": true
+}
+```
+
+The object is shortened here; it has the same fields as in `GET /api/agents`. `automatic` is `true` for an agent
+that automatic compute started. Poll `GET /api/agents` until the agent's `status` is `healthy` and `capabilities`
+is not `null`: only then does it take work. For the workspace's default compute, `GET /api/workspaces/{workspace}`
+gives the same answer as `default_agent.ready`.
+
+**Errors:**
+
+| Status | Code | When |
+|---|---|---|
+| 403 | `forbidden` | You are not a member of the workspace |
+| 404 | `not_found` | `agent_id` names an agent you hold no tier on |
+| 409 | `not_startable` | The agent is shutting down. Retry shortly |
+| 409 | `runtime_retired` | The agent's runtime is retired |
+| 502 | `provision_failed` | The compute backend could not start the agent |
+| 503 | `default_compute_unavailable` | The workspace's default compute is shutting down, runs a retired runtime, or failed to start. `details.reason` says which |
+
+See [Errors](../errors.md).
 
 ### Agent monitoring
 

@@ -755,8 +755,8 @@ const Bubble = memo(function Bubble({
         </p>
       )}
       {role === "assistant" && !streaming && (
-        <div className="-mb-1 mt-1 flex justify-end">
-          <CopyButton text={text} label="Copy answer" />
+        <div className="-mb-1 mt-2 flex justify-end">
+          <CopyButton text={text} label="Copy answer" showLabel />
         </div>
       )}
     </div>

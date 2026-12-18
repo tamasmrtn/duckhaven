@@ -83,6 +83,7 @@ def _agent_out_fields(agent: Agent, status: str, access_tier: str | None) -> dic
         "access_tier": access_tier,
         "access_mode": agent.access_mode,
         "runtime": _runtime_fields(agent),
+        "automatic": agent.pool_key is not None,
     }
 
 

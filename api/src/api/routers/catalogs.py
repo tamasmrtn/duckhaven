@@ -48,6 +48,7 @@ from api.schemas.catalog_migration import (
 )
 from api.schemas.page import Page
 from api.services import catalog as catalog_service
+from api.services import query as query_service
 from api.services.audit import record
 from api.services.audit.events import (
     record_catalog_attached,
@@ -268,6 +269,12 @@ async def start_export(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="An export of this catalog is already running.",
+        )
+    # The copy runs moments from now on a connected agent, which the export engine
+    # never starts: refuse here, while the caller can still start compute and retry.
+    if await query_service.pick_agent_for(db, ws, principal_id=user.id) is None:
+        raise await query_service.no_agent_error(
+            db, ws, principal_id=user.id, fallback="No compute is running to export this catalog."
         )
 
     export = CatalogExport(

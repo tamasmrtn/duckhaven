@@ -1580,15 +1580,19 @@ async def no_agent_error(
     """The 503 for a caller that found no agent to run on.
 
     Names the workspace default when that is why (so an owner reads "Default compute
-    'x' is stopped", not "no compatible agent"), else ``fallback``. Re-resolves, so it
-    belongs on the failure path only.
+    'x' is stopped", not "no compatible agent"), else ``fallback`` under the
+    ``no_compute_available`` code, which the web app answers by offering to start
+    compute. Re-resolves, so it belongs on the failure path only.
     """
     decision = await resolve_compute(
         db, workspace, principal_id=principal_id, allow_scale_out=False, allow_start=False
     )
     if decision.via_default and decision.placement is Placement.UNAVAILABLE:
         return compute_unavailable_error(decision)
-    return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=fallback)
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail={"error": "no_compute_available", "detail": fallback},
+    )
 
 
 async def no_agent_message(

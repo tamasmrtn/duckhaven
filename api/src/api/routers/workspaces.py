@@ -1,5 +1,6 @@
 import logging
 import uuid
+from dataclasses import replace
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
@@ -11,19 +12,23 @@ from api.deps import get_current_user, get_db, get_polaris_client, require_permi
 from api.models.agent import Agent
 from api.models.user import User
 from api.models.workspace import Workspace, WorkspaceMember
+from api.schemas.agent import AgentOut
 from api.schemas.workspace import (
     AddMemberRequest,
+    ComputeStartRequest,
     DefaultAgentOut,
     MemberOut,
     WorkspaceCreate,
     WorkspaceOut,
     WorkspaceUpdate,
 )
-from api.services.agent_access import assert_can_set_default_agent
+from api.services import query as query_service
+from api.services.agent_access import agent_tier, assert_agent_use, assert_can_set_default_agent
 from api.services.agent_dispatch import connected_agent_ids
-from api.services.agent_view import effective_status
+from api.services.agent_view import build_agent_out, effective_status
 from api.services.audit import record
 from api.services.audit.events import record_membership
+from api.services.compute import service as compute_service
 from api.services.permissions import Permission
 from api.services.polaris import PolarisClient
 from api.services.runtimes import (
@@ -85,12 +90,14 @@ async def _default_agent_out(db: AsyncSession, workspace: Workspace) -> DefaultA
     agent = await db.get(Agent, workspace.default_agent_id)
     if agent is None:
         return None
+    status = effective_status(agent, await connected_agent_ids(db))
     return DefaultAgentOut(
         id=agent.id,
         name=agent.name,
         provider=agent.provider,
         lifecycle=agent.lifecycle,
-        status=effective_status(agent, await connected_agent_ids(db)),
+        status=status,
+        ready=status != "unavailable" and agent.capabilities is not None,
     )
 
 
@@ -324,4 +331,94 @@ def _already_a_member(email: str) -> HTTPException:
             f"{email} is already a member of this workspace. "
             "Changing a role takes the users:manage permission."
         ),
+    )
+
+
+@router.post(
+    "/{workspace}/compute/start", response_model=AgentOut, status_code=status.HTTP_202_ACCEPTED
+)
+async def start_compute(
+    ws: Annotated[str, Path(alias="workspace")],
+    body: ComputeStartRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> AgentOut:
+    """Start compute for this workspace without running anything on it.
+
+    For the actions that run on a connected agent but never start one (a table's
+    sample, a recount, DuckLake DDL, an export, maintenance): the caller starts
+    compute here, then retries. ``agent_id`` names the agent; without it, what a
+    query naming none would start: the workspace default, else an automatic pool
+    agent. Needs only ``use`` on the agent, the tier that already lets a query
+    start it. An agent already up or starting is returned as it is.
+    """
+    workspace = await lookup_workspace(db, ws)
+    if workspace is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found")
+    await assert_workspace_member(db, workspace.id, user.id)
+
+    if body.agent_id is not None:
+        agent = await db.get(Agent, body.agent_id)
+        if agent is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+        tier = await assert_agent_use(db, user, agent, workspace)
+        restart = agent.lifecycle in ("terminated", "failed")
+        if agent.lifecycle == "terminating":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error": "not_startable",
+                    "detail": f"Compute '{agent.name}' is shutting down; retry shortly.",
+                },
+            )
+    else:
+        decision = await query_service.resolve_compute(db, workspace, principal_id=user.id)
+        if decision.placement is query_service.Placement.UNAVAILABLE:
+            # A connected default that refuses work (it has not reported yet, or
+            # cannot read a catalog) is still up: there is nothing to start.
+            if decision.reason != "incompatible":
+                raise query_service.compute_unavailable_error(decision)
+            decision = replace(decision, placement=query_service.Placement.USE)
+        if decision.placement is query_service.Placement.SCALE_OUT:
+            pool_key = await compute_service.resolve_pool_key(db, workspace)
+            agent = await compute_service.ensure_agent(db, pool_key)
+            if agent is None:
+                # Another request started the pool's agent first: report that one.
+                agent = await compute_service.active_pool_agent(db, pool_key)
+            if agent is None:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail={
+                        "error": "provision_failed",
+                        "detail": "Could not start compute for this workspace.",
+                    },
+                )
+            return build_agent_out(
+                agent,
+                status=effective_status(agent, await connected_agent_ids(db)),
+                access_tier=await agent_tier(db, user, agent),
+            )
+        agent = decision.agent
+        assert agent is not None  # USE, WAIT and RESTART all name an agent
+        tier = await agent_tier(db, user, agent) or "use"  # the default's embedded grant
+        restart = decision.placement is query_service.Placement.RESTART
+
+    if restart:
+        try:
+            assert_restartable(agent)
+        except RuntimeRetired as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"error": "runtime_retired", "detail": str(exc)},
+            ) from None
+        started = await compute_service.restart_elastic_agent(db, agent)
+        if started is None:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={"error": "provision_failed", "detail": f"Could not start '{agent.name}'."},
+            )
+        agent = started
+    # The live status, so a caller polling this sees when the agent is connected.
+    return build_agent_out(
+        agent, status=effective_status(agent, await connected_agent_ids(db)), access_tier=tier
     )

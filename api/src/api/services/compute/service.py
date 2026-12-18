@@ -147,6 +147,18 @@ async def ensure_agent(db: AsyncSession, pool_key: str) -> Agent | None:
     )
 
 
+async def active_pool_agent(db: AsyncSession, pool_key: str) -> Agent | None:
+    """The pool's newest agent that is up or on its way, or None."""
+    return (
+        await db.execute(
+            sa.select(Agent)
+            .where(Agent.pool_key == pool_key, Agent.lifecycle.in_(_ACTIVE_LIFECYCLE))
+            .order_by(Agent.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
 async def provision_elastic_agent(
     db: AsyncSession,
     *,

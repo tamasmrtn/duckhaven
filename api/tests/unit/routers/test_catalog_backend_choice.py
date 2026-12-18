@@ -145,6 +145,22 @@ async def test_its_creator_cannot_export_a_catalog_to_a_named_backend(
     assert (await db_session.execute(select(CatalogExport))).scalars().all() == []
 
 
+async def test_an_export_is_refused_while_no_compute_runs(client, db_session, admin, prod):
+    """The export engine copies on a connected agent and never starts one, so the
+    request is refused up front with the code the web app offers to start compute on."""
+    lake = await _ducklake_catalog(db_session, admin)
+    await _login(client, admin)
+
+    resp = await client.post(
+        f"/catalogs/{lake.id}/exports?workspace=lake-ws",
+        json={"target_name": "berg", "target_storage_backend_id": str(prod.id)},
+    )
+
+    assert resp.status_code == 503, resp.text
+    assert resp.json()["error"] == "no_compute_available"
+    assert (await db_session.execute(select(CatalogExport))).scalars().all() == []
+
+
 async def test_its_creator_cannot_migrate_a_catalog_to_a_named_backend(
     client, db_session, owner, prod
 ):

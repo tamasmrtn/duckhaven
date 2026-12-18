@@ -301,7 +301,7 @@ async def test_no_agent_error_names_the_default_only_when_it_is_why(db_session, 
     plain = await query_service.no_agent_error(
         db_session, workspace, principal_id=workspace.user.id, fallback="nothing is up"
     )
-    assert plain.detail == "nothing is up"
+    assert plain.detail == {"error": "no_compute_available", "detail": "nothing is up"}
 
     default = await _agent(db_session, "gone")
     await _make_default(db_session, workspace, default)

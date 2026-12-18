@@ -111,6 +111,7 @@ EXEMPT: dict[tuple[str, str], str] = {
     ("POST", "/admin/agents/{agent_id}/disconnect"): "agent lifecycle",
     ("POST", "/admin/agents/{agent_id}/restart"): "agent lifecycle",
     ("POST", "/admin/agents/{agent_id}/terminate"): "agent lifecycle",
+    ("POST", "/workspaces/{workspace}/compute/start"): "agent lifecycle",
     ("PATCH", "/me"): "the caller's own display preferences",
     ("DELETE", "/queries/{query_id}"): "cancels a running query",
     ("POST", "/catalogs/{catalog_id}/exports/{export_id}/cancel"): (

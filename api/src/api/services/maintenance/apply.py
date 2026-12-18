@@ -93,7 +93,7 @@ async def start_apply(
             db,
             workspace,
             principal_id=user.id,
-            fallback="No compatible agent is connected to run maintenance.",
+            fallback="No compute is running to run maintenance.",
         )
 
     query = Query(

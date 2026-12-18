@@ -7,6 +7,7 @@ Anything needing a live catalog database lives in
 from __future__ import annotations
 
 import pytest
+from fastapi import HTTPException
 
 from api.config import settings
 from api.models.catalog import KIND_DUCKLAKE, Catalog
@@ -136,6 +137,11 @@ class _RecordingQueryService:
     async def pick_agent_for(self, db, workspace, *, principal_id=None):  # noqa: ANN001
         return self._agent
 
+    async def no_agent_error(self, db, workspace, *, principal_id, fallback):  # noqa: ANN001
+        return HTTPException(
+            status_code=503, detail={"error": "no_compute_available", "detail": fallback}
+        )
+
     async def run_sync_query(self, db, **kwargs):  # noqa: ANN001
         self.sql.append(kwargs["sql"])
         self.origin.append(kwargs.get("origin"))
@@ -217,9 +223,13 @@ async def test_cascade_drops_a_schema_in_one_statement(recording):
 
 @pytest.mark.asyncio
 async def test_no_agent_explains_why_one_is_needed(monkeypatch):
+    """With nothing running it answers the code the web app offers to start compute on."""
     _patch_query_service(monkeypatch, _RecordingQueryService(agent=None))
-    with pytest.raises(CatalogBackendUnavailable, match="runs on an agent"):
+    with pytest.raises(HTTPException) as exc:
         await DuckLakeCatalogBackend().create_schema(_catalog(), "staging", _ctx())
+    assert exc.value.status_code == 503
+    assert exc.value.detail["error"] == "no_compute_available"
+    assert "runs on an agent" in exc.value.detail["detail"]
 
 
 @pytest.mark.asyncio
@@ -453,11 +463,20 @@ async def test_ddl_with_no_agent_says_why_rather_than_timing_out(monkeypatch):
     async def _none(db, workspace, *, principal_id=None):  # noqa: ANN001
         return None
 
+    async def _nothing_runs(db, workspace, **kwargs):  # noqa: ANN001, ANN003
+        return query_service.ComputeDecision(
+            query_service.Placement.UNAVAILABLE, reason="no_compute"
+        )
+
     monkeypatch.setattr(query_service, "pick_agent_for", _none)
+    monkeypatch.setattr(query_service, "resolve_compute", _nothing_runs)
 
     ctx = SimpleNamespace(db=None, workspace=SimpleNamespace(id="ws"), user=SimpleNamespace(id="u"))
-    with pytest.raises(CatalogBackendUnavailable, match="only the DuckLake extension"):
+    with pytest.raises(HTTPException) as exc:
         await DuckLakeCatalogBackend()._run_ddl(_catalog(), "CREATE SCHEMA x", ctx, what="create")
+    assert exc.value.status_code == 503
+    assert exc.value.detail["error"] == "no_compute_available"
+    assert "only the DuckLake extension" in exc.value.detail["detail"]
 
 
 @pytest.mark.asyncio

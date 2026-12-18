@@ -95,6 +95,8 @@ class AgentOut(BaseModel):
     # authenticated caller may target it ("open").
     access_mode: str = "open"
     runtime: AgentRuntimeOut | None = None
+    # Started by automatic compute (a workspace pool) rather than created by name.
+    automatic: bool = False
 
 
 class ComputeOptionsOut(BaseModel):

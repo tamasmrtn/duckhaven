@@ -15,6 +15,12 @@ class WorkspaceCreate(BaseModel):
     name: str
 
 
+class ComputeStartRequest(BaseModel):
+    # The agent to start; omitted, whatever a query that named none would start:
+    # the workspace default, else an automatic pool agent.
+    agent_id: uuid.UUID | None = None
+
+
 class DefaultAgentOut(BaseModel):
     """The agent a workspace runs on when a caller names none.
 
@@ -27,6 +33,9 @@ class DefaultAgentOut(BaseModel):
     provider: str
     lifecycle: str
     status: str
+    # Connected and has reported what it is, so work can run on it. An agent is
+    # connected a moment before it reports, and until then nothing is sent to it.
+    ready: bool = False
 
 
 class WorkspaceOut(BaseModel):

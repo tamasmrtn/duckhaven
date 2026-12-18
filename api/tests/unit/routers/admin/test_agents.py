@@ -119,6 +119,53 @@ async def test_revoke_agent_marks_unavailable(admin_client: AsyncClient, db_sess
     assert agent.status == "unavailable"
 
 
+async def test_revoking_a_running_agent_destroys_it_and_frees_its_pool_slot(
+    admin_client: AsyncClient, db_session, monkeypatch
+):
+    """A revoked instance can never reconnect, so it must not keep counting as the
+    pool's running agent: the next automatic run would wait on it until it timed out."""
+    from api.services.compute import service as compute_service
+    from api.services.compute.backends import get_backend
+
+    monkeypatch.setattr(settings, "elastic_max_agents_per_pool", 1)
+    monkeypatch.setattr(settings, "elastic_provider", "null")
+    backend = get_backend("null")
+    instance_id = f"null-{uuid.uuid4().hex[:8]}"
+    backend._instances.add(instance_id)
+    agent = Agent(
+        provider="null",
+        lifecycle="running",
+        name="elastic-pool",
+        status="healthy",
+        pool_key="default",
+        requested_runtime_id=settings.default_runtime,
+        instance_id=instance_id,
+    )
+    db_session.add(agent)
+    await db_session.commit()
+
+    resp = await admin_client.delete(f"/admin/agents/{agent.id}/credential")
+    assert resp.status_code == 204
+
+    await db_session.refresh(agent)
+    assert (agent.lifecycle, agent.status) == ("terminated", "unavailable")
+    assert instance_id not in backend._instances
+    # The slot is free again: automatic compute provisions a fresh agent.
+    fresh = await compute_service.ensure_agent(db_session, "default")
+    assert fresh is not None and fresh.id != agent.id
+
+
+async def test_revoked_agent_restarts_as_a_fresh_instance(admin_client: AsyncClient, db_session):
+    agent = Agent(provider="null", lifecycle="running", name="manual", status="healthy")
+    db_session.add(agent)
+    await db_session.commit()
+
+    assert (await admin_client.delete(f"/admin/agents/{agent.id}/credential")).status_code == 204
+    resp = await admin_client.post(f"/admin/agents/{agent.id}/restart")
+    assert resp.status_code == 202
+    assert resp.json()["lifecycle"] == "provisioning"
+
+
 # --- elastic compute (create sized ACI agents) ---
 
 

@@ -434,19 +434,23 @@ async def revoke_agent(
     resolved: ResolvedAgent = Depends(require_agent_tier("operate")),
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    """Revoke an agent's credential and disconnect it.
+    """Revoke an agent's credential, disconnect it and destroy its instance.
 
-    The agent row survives, marked unavailable: this locks a compromised agent
-    out without losing the history of what it ran. Its instance can no longer
-    reconnect; terminating and restarting it provisions a fresh one with a new
-    bootstrap token."""
-    agent_id = resolved.agent.id
+    The agent row survives, terminated: this locks a compromised agent out
+    without losing the history of what it ran. Its instance could never reconnect,
+    so it is torn down rather than left holding a pool slot; restarting the agent
+    provisions a fresh one with a new bootstrap token."""
+    agent = resolved.agent
     await db.execute(
         sa.delete(Credential).where(
-            Credential.agent_id == agent_id,
+            Credential.agent_id == agent.id,
             Credential.kind == "agent_session",
         )
     )
-    await db.execute(sa.update(Agent).where(Agent.id == agent_id).values(status="unavailable"))
+    await db.execute(sa.update(Agent).where(Agent.id == agent.id).values(status="unavailable"))
     await db.commit()
-    await disconnect_agent(db, agent_id)
+    if agent.lifecycle in ("provisioning", "running"):
+        await db.refresh(agent)
+        await compute_service.terminate_agent(db, agent, reason="revoked")
+    else:
+        await disconnect_agent(db, agent.id)

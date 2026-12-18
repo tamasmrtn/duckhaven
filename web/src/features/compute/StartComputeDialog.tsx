@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -15,7 +15,11 @@ import {
 import { useAgents } from "@/queries/agents";
 import { useWorkspace } from "@/queries/workspaces";
 import { agentRestartable, agentTierAtLeast, type Agent } from "@/types/agent";
-import { dismissComputeRequest, useComputeRequest } from "./computeRequest";
+import {
+  dismissComputeRequest,
+  takeComputeOpener,
+  useComputeRequest,
+} from "./computeRequest";
 
 type ChoiceState = "running" | "starting" | "stopped" | "unavailable";
 
@@ -39,6 +43,12 @@ function stateOf(agent: Watched, restartable: boolean): ChoiceState {
   if (agent.lifecycle === "terminated" || agent.lifecycle === "failed")
     return restartable ? "stopped" : "unavailable";
   return "unavailable";
+}
+
+// The server's sentence arrives without a full stop; the dialog adds its own.
+function sentence(text: string): string {
+  const trimmed = text.trim();
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
 // An agent usually connects within seconds; give up watching after three minutes.
@@ -188,6 +198,19 @@ export function StartComputeDialog({ ws }: { ws: string }) {
           })),
       ];
 
+  // Compute that is already starting (another request began it) is watched like
+  // one started here, so its row reads Starting and the dialog closes when it is up.
+  const alreadyStarting = request
+    ? choices.find((c) => c.state === "starting")
+    : undefined;
+  useEffect(() => {
+    if (!alreadyStarting || pending !== null || failure !== null) return;
+    if (start.isPending) return;
+    // The API returns an agent that is already starting as it is.
+    start.mutate(alreadyStarting.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alreadyStarting?.id, pending, failure]);
+
   function close(open: boolean) {
     if (open) return;
     run.current++;
@@ -198,16 +221,31 @@ export function StartComputeDialog({ ws }: { ws: string }) {
 
   return (
     <Dialog open={request !== null} onOpenChange={close}>
-      <DialogContent className="max-w-md">
+      <DialogContent
+        // One shrinkable column, so a long name or detail truncates instead of
+        // widening the dialog past a phone's edge.
+        className="max-w-md grid-cols-[minmax(0,1fr)]"
+        onCloseAutoFocus={(event) => {
+          const el = takeComputeOpener();
+          if (el?.isConnected) {
+            event.preventDefault();
+            el.focus();
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Start compute</DialogTitle>
           <DialogDescription>
-            {request?.message} Start compute below, then try again.
+            {request ? sentence(request.message) : null} Start compute below,
+            then try again.
           </DialogDescription>
         </DialogHeader>
         <ul className="divide-y divide-[var(--border-subtle)] rounded-md border border-[var(--border-subtle)]">
           {choices.map((choice) => {
-            const waiting = pending !== null && pending.choice === choice.id;
+            const waiting =
+              (pending !== null && pending.choice === choice.id) ||
+              choice.state === "starting";
+            const state: ChoiceState = waiting ? "starting" : choice.state;
             return (
               <li
                 key={choice.id ?? "automatic"}
@@ -217,36 +255,43 @@ export function StartComputeDialog({ ws }: { ws: string }) {
                   <p className="truncate text-sm text-text-primary">
                     {choice.name}
                   </p>
-                  <p className="truncate text-xs text-text-tertiary">
+                  <p className="text-xs text-text-tertiary [overflow-wrap:anywhere]">
                     {choice.detail}
-                    {choice.id !== null && ` · ${STATE_LABEL[choice.state]}`}
+                    {choice.id !== null && ` · ${STATE_LABEL[state]}`}
                   </p>
                 </div>
-                {waiting ? (
-                  <span className="flex items-center gap-1.5 text-xs text-text-secondary">
-                    <Loader2 className="size-3.5 animate-spin" />
-                    Starting…
-                  </span>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    aria-label={`Start ${choice.name}`}
-                    disabled={
-                      start.isPending ||
-                      pending !== null ||
-                      choice.state === "unavailable" ||
-                      choice.state === "running"
-                    }
-                    onClick={() => start.mutate(choice.id)}
-                  >
-                    Start
-                  </Button>
-                )}
+                {/* "Start" and "Starting…" share one width, so the rows do not shift. */}
+                <div className="flex w-[5.5rem] shrink-0 justify-end">
+                  {waiting ? (
+                    <span className="flex items-center gap-1.5 text-xs text-text-secondary">
+                      <Loader2 className="size-3.5 animate-spin" />
+                      Starting…
+                    </span>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={`Start ${choice.name}`}
+                      disabled={
+                        start.isPending ||
+                        pending !== null ||
+                        alreadyStarting !== undefined ||
+                        choice.state === "unavailable" ||
+                        choice.state === "running"
+                      }
+                      onClick={() => start.mutate(choice.id)}
+                    >
+                      Start
+                    </Button>
+                  )}
+                </div>
               </li>
             );
           })}
         </ul>
+        <p role="status" className="sr-only">
+          {pending ? `Starting ${pending.name}…` : ""}
+        </p>
         {failure && (
           <p role="alert" className="text-xs text-[var(--status-failed)]">
             {failure}

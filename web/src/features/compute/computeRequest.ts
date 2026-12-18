@@ -18,14 +18,22 @@ export function isComputeRequired(err: unknown): err is ApiError {
 
 // One pending request app-wide: the dialog is mounted once, in the app shell.
 let current: { message: string } | null = null;
+// Kept past dismissal: the dialog hands focus back to it as it closes.
+let opener: HTMLElement | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
   for (const listener of listeners) listener();
 }
 
-/** Opens the Start compute dialog, explaining why with `message`. */
+/**
+ * Opens the Start compute dialog, explaining why with `message`. The control
+ * that had focus is remembered, so closing the dialog can hand focus back to it.
+ */
 export function requestCompute(message: string) {
+  const active = document.activeElement;
+  opener =
+    active instanceof HTMLElement && active !== document.body ? active : null;
   current = { message };
   emit();
 }
@@ -36,6 +44,13 @@ export function requestCompute(message: string) {
  */
 export function offerComputeOnError(err: unknown) {
   if (isComputeRequired(err)) requestCompute(err.message);
+}
+
+/** The control that had focus when the dialog opened, once. */
+export function takeComputeOpener(): HTMLElement | null {
+  const el = opener;
+  opener = null;
+  return el;
 }
 
 export function dismissComputeRequest() {

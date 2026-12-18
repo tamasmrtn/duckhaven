@@ -15,14 +15,38 @@ function agent(fields: Partial<Agent>): Agent {
   return { ...AGENTS[0], access_tier: "use", ...fields } as Agent;
 }
 
-function renderDialog() {
+function renderDialog(message = "No compute is running to preview this table.") {
   const { wrapper: Wrapper } = createWrapper();
   render(
     <Wrapper>
       <StartComputeDialog ws={WS} />
     </Wrapper>,
   );
-  act(() => requestCompute("No compute is running to preview this table."));
+  act(() => requestCompute(message));
+}
+
+function workspaceWithDefault(lifecycle: string, ready = false) {
+  return http.get("/api/workspaces/:ws", () =>
+    HttpResponse.json({
+      id: "w1",
+      slug: WS,
+      name: "Acme",
+      description: null,
+      default_catalog: null,
+      storage_backend_id: null,
+      storage_backend_kind: null,
+      created_at: "2026-01-01T00:00:00Z",
+      default_agent_id: "d1",
+      default_agent: {
+        id: "d1",
+        name: "team-default",
+        provider: "docker",
+        lifecycle,
+        status: lifecycle === "running" ? "healthy" : "unavailable",
+        ready,
+      },
+    }),
+  );
 }
 
 describe("StartComputeDialog", () => {
@@ -192,5 +216,127 @@ describe("StartComputeDialog", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "The runtime this agent runs is retired.",
     );
+  });
+
+  it("ends the server's message with a full stop before its own sentence", async () => {
+    renderDialog("Default compute 'team-default' is stopped, and this request cannot start it");
+    const dialog = await screen.findByRole("dialog", { name: "Start compute" });
+    expect(dialog).toHaveTextContent(
+      "cannot start it. Start compute below, then try again.",
+    );
+  });
+
+  it("does not double a full stop the message already has", async () => {
+    renderDialog("No compute is running to preview this table.");
+    const dialog = await screen.findByRole("dialog", { name: "Start compute" });
+    expect(dialog).not.toHaveTextContent("table..");
+    expect(dialog).toHaveTextContent("table. Start compute below");
+  });
+
+  it("keeps one shrinkable column and one width for the Start slot", async () => {
+    renderDialog();
+    const dialog = await screen.findByRole("dialog", { name: "Start compute" });
+    // Without the minmax(0, 1fr) track, a long name widens the dialog past a phone.
+    expect(dialog.className).toContain("grid-cols-[minmax(0,1fr)]");
+    // "Start" and "Starting…" share it, so a row does not shift when it starts.
+    const slot = within(dialog).getByRole("button", { name: "Start Automatic compute" })
+      .parentElement;
+    expect(slot?.className).toContain("w-[5.5rem]");
+  });
+
+  it("reads Starting in the row and announces it once a start is accepted", async () => {
+    server.use(
+      http.get("/api/agents", () =>
+        HttpResponse.json([
+          agent({ id: "a1", name: "team-small", lifecycle: "terminated", status: "unavailable" }),
+        ]),
+      ),
+      http.post("/api/workspaces/:ws/compute/start", () =>
+        HttpResponse.json(
+          agent({ id: "a1", name: "team-small", lifecycle: "provisioning", status: "unavailable" }),
+          { status: 202 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderDialog();
+
+    const dialog = await screen.findByRole("dialog", { name: "Start compute" });
+    await user.click(await within(dialog).findByRole("button", { name: "Start team-small" }));
+
+    expect(await within(dialog).findByText("Starting…")).toBeInTheDocument();
+    // The row no longer says Stopped beside the spinner.
+    const row = within(dialog).getByText("team-small").closest("li");
+    expect(row).toHaveTextContent("· Starting");
+    expect(row).not.toHaveTextContent("Stopped");
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Starting team-small…");
+  });
+
+  it("watches compute that is already starting instead of offering Start", async () => {
+    let polls = 0;
+    server.use(
+      http.post("/api/workspaces/:ws/compute/start", () =>
+        HttpResponse.json(
+          agent({ id: "d1", name: "team-default", lifecycle: "provisioning", status: "unavailable" }),
+          { status: 202 },
+        ),
+      ),
+    );
+    // The first read shows it starting; the next shows it up.
+    server.use(
+      http.get("/api/workspaces/:ws", () => {
+        polls++;
+        return HttpResponse.json({
+          id: "w1",
+          slug: WS,
+          name: "Acme",
+          description: null,
+          default_catalog: null,
+          storage_backend_id: null,
+          storage_backend_kind: null,
+          created_at: "2026-01-01T00:00:00Z",
+          default_agent_id: "d1",
+          default_agent: {
+            id: "d1",
+            name: "team-default",
+            provider: "docker",
+            lifecycle: polls > 1 ? "running" : "provisioning",
+            status: polls > 1 ? "healthy" : "unavailable",
+            ready: polls > 1,
+          },
+        });
+      }),
+    );
+    renderDialog("Default compute 'team-default' is still starting; retry shortly");
+
+    const dialog = await screen.findByRole("dialog", { name: "Start compute" });
+    expect(await within(dialog).findByText("Starting…")).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Start team-default" }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument(), {
+      timeout: 6000,
+    });
+  }, 15000);
+
+  it("hands focus back to the control that opened it", async () => {
+    server.use(workspaceWithDefault("terminated"));
+    const user = userEvent.setup();
+    const { wrapper: Wrapper } = createWrapper();
+    render(
+      <Wrapper>
+        <button>Open</button>
+        <StartComputeDialog ws={WS} />
+      </Wrapper>,
+    );
+    const opener = screen.getByRole("button", { name: "Open" });
+    opener.focus();
+    act(() => requestCompute("No compute is running to preview this table."));
+    await screen.findByRole("dialog", { name: "Start compute" });
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(opener).toHaveFocus();
   });
 });

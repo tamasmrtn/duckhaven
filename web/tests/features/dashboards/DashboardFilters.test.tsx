@@ -223,6 +223,13 @@ describe("DashboardFilters", () => {
     expect(screen.getByText("1–26")).toBeInTheDocument();
   });
 
+  it("offers Reset filters as a 28px control in 12px type, like the filters beside it", () => {
+    filters({ "p.weeks": [1, 27] });
+
+    const reset = screen.getByRole("button", { name: "Reset filters" });
+    expect(reset).toHaveClass("h-7", "text-xs");
+  });
+
   it("keeps a range from the address inside the file's ends", () => {
     filters({ "p.weeks": [0, 90] });
     expect(screen.getByText("1–52")).toBeInTheDocument();

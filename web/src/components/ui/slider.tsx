@@ -30,7 +30,9 @@ const Slider = React.forwardRef<
         <SliderPrimitive.Thumb
           key={i}
           aria-label={thumbLabels?.[i]}
-          className="block size-3.5 rounded-full border border-primary bg-background ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
+          // A 24px target (WCAG 2.5.8) around a 14px dot: the dot is what is
+          // seen, the ring that shows keyboard focus follows the target.
+          className="relative block size-6 rounded-full ring-offset-background after:absolute after:inset-[5px] after:rounded-full after:border after:border-primary after:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 disabled:pointer-events-none disabled:opacity-50"
         />
       ))}
     </SliderPrimitive.Root>

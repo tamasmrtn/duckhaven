@@ -89,7 +89,7 @@ export function contrast(a: string, b: string): number {
  * at a time, until it does. A pale series colour names its line in a deeper
  * shade of itself rather than in grey.
  */
-export function legible(color: string, dark: boolean): string {
+export function legible(color: string, dark: boolean, ratio = 4.5): string {
   if (!/^#[0-9a-f]{6}$/i.test(color)) return color;
   const surface = resolve(SURFACE, dark);
   const ink = channels(resolve(INK, dark));
@@ -103,7 +103,17 @@ export function legible(color: string, dark: boolean): string {
           .padStart(2, "0"),
       )
       .join("")}`;
-    if (contrast(mixed, surface) >= 4.5) return mixed;
+    if (contrast(mixed, surface) >= ratio) return mixed;
   }
   return resolve(INK, dark);
+}
+
+/**
+ * A colour a file chose, as a line or a bar can take it: kept where it reads
+ * at 3:1 on the chart surface (WCAG 1.4.11), otherwise drawn in the nearest
+ * shade of itself that does. A navy picked on a white page would be 1.7:1 on
+ * the dark surface; here it comes out a lighter blue, not a line that vanishes.
+ */
+export function visible(color: string, dark: boolean): string {
+  return legible(color, dark, 3);
 }

@@ -22,6 +22,7 @@ import {
   NEUTRAL,
   resolve,
   SERIES,
+  visible,
 } from "@/components/charts/chartColors";
 import {
   GRID_PROPS,
@@ -53,6 +54,7 @@ import { categoryValues } from "../crossFilter";
 import { formatValue, type ValueFormat } from "../format";
 import { niceDomain, pinnedAxis, stepTicks, ticksWithin } from "../scale";
 import { placeLabels } from "./endLabels";
+import { TICK_GUTTER, textWidth } from "./textWidth";
 
 /** The dimension parameter a click on a bar sets, and its value in this run. */
 export interface ChartSelection {
@@ -104,12 +106,6 @@ const CONTEXT_OPACITY = 0.4;
 
 /** Bars with this many or fewer carry their value at the tip. */
 const LABELLED_BARS = 12;
-/** Roughly how wide a character of 11px tick text is. */
-const CHAR_PX = 6.5;
-
-function textWidth(text: string): number {
-  return Math.ceil(text.length * CHAR_PX);
-}
 
 /** One measure's format when every series shares it, so the axis can say so. */
 function sharedFormat(series: ChartSeries[]): ValueFormat {
@@ -464,7 +460,7 @@ export function ChartWidget({
     () =>
       series.map(
         (s) =>
-          s.color ??
+          (s.color && visible(s.color, dark)) ||
           resolve(
             s.slot === null ? NEUTRAL : SERIES[s.slot % SERIES.length],
             dark,
@@ -601,7 +597,7 @@ export function ChartWidget({
   const valueTicks = valueAxis ? valueAxis.ticks : [extreme];
   const valueWidth = Math.min(
     80,
-    Math.max(32, ...valueTicks.map((v) => textWidth(tick(v)) + 8)),
+    Math.max(32, ...valueTicks.map((v) => textWidth(tick(v)) + TICK_GUTTER)),
   );
   const grain = chart.x?.kind === "time" ? (chart.x.grain ?? null) : null;
   const numeric = chart.x?.kind === "number";
@@ -878,18 +874,14 @@ export function ChartWidget({
     // axis has nothing left to say and is dropped, unless the file pins it.
     const labelled =
       series.length === 1 && data.length <= LABELLED_BARS && !pinned;
-    const longest = data.reduce(
-      (n, d) => Math.max(n, (d.x || "(none)").length),
-      0,
-    );
-    const categoryWidth = Math.min(
-      120,
-      Math.max(32, Math.min(longest, 18) * CHAR_PX + 8),
-    );
     const category = (x: string) => {
       const text = x || "(none)";
       return text.length > 18 ? `${text.slice(0, 17)}…` : text;
     };
+    const categoryWidth = Math.min(
+      120,
+      Math.max(32, ...data.map((d) => textWidth(category(d.x)) + TICK_GUTTER)),
+    );
     const last = series.length - 1;
     plot = (
       <BarChart
@@ -1023,13 +1015,20 @@ export function ChartWidget({
   const xTitle = chart.x?.title ?? null;
   const yTitle = pin.title ?? null;
   const [sideTitle, baseTitle] = sideways ? [xTitle, yTitle] : [yTitle, xTitle];
+  // A line's value axis fits its data, so it may start well above zero. Say
+  // where, beside the axis title, so a small difference is not read as a big one.
+  const startsAt =
+    chart.type === "line" && valueAxis && valueAxis.domain[0] > 0
+      ? `axis starts at ${tick(valueAxis.domain[0])}`
+      : null;
+  const axisTitle = sideways ? null : sideTitle;
   const span =
     zoom &&
     `${chart.x?.title ?? chart.x?.field ?? ""} ${xLabel(data[zoom[0]].x)}–${xLabel(data[zoom[1]].x)}`.trim();
 
   return (
     <div className="flex flex-col gap-2">
-      {(legend || sideTitle || span) && (
+      {(legend || sideTitle || startsAt || span) && (
         // As tall as Reset zoom, so the plot stays put when it shows.
         <div
           className={cn(
@@ -1037,8 +1036,26 @@ export function ChartWidget({
             zoomable && "min-h-6",
           )}
         >
-          {sideTitle ? (
-            <p className="shrink-0 text-2xs text-text-tertiary">{sideTitle}</p>
+          {sideways ? (
+            sideTitle ? (
+              <p className="shrink-0 text-2xs text-text-tertiary">
+                {sideTitle}
+              </p>
+            ) : (
+              <span />
+            )
+          ) : axisTitle || startsAt ? (
+            <p className="flex min-w-0 gap-1 text-2xs text-text-tertiary">
+              {axisTitle && <span>{axisTitle}</span>}
+              {axisTitle && startsAt && <span aria-hidden>·</span>}
+              {startsAt && (
+                <span
+                  className={axisTitle ? undefined : "first-letter:uppercase"}
+                >
+                  {startsAt}
+                </span>
+              )}
+            </p>
           ) : (
             <span />
           )}

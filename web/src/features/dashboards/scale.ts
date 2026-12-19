@@ -47,8 +47,9 @@ function clean(value: number, step: number): number {
 
 /**
  * The range an axis draws to fit values from `min` to `max`, widened to the
- * nearest steps. A flat line gets room either side, and values that are never
- * negative get no negative range.
+ * nearest steps. A flat line gets room either side, a line that would lie on
+ * the axis gets a step below it, and values that are never negative get no
+ * negative range.
  */
 export function niceDomain(
   min: number,
@@ -56,13 +57,17 @@ export function niceDomain(
   { target = 4, clock = false }: { target?: number; clock?: boolean } = {},
 ): { domain: [number, number]; step: number } {
   const floor = min >= 0 ? 0 : -Infinity;
+  const lowest = min;
   if (min === max) {
     const pad = min === 0 ? 1 : Math.abs(min) / 10;
     min -= pad;
     max += pad;
   }
   const step = (clock ? clockStep : niceStep)(max - min, target);
-  const lo = Math.max(floor, Math.floor(min / step) * step);
+  let lo = Math.max(floor, Math.floor(min / step) * step);
+  // A line that bottoms out exactly on the axis would be drawn over it and
+  // lose its lowest stretch; give it a step of room below, down to the floor.
+  if (lo === lowest && lo > floor) lo = Math.max(floor, lo - step);
   const hi = Math.ceil(max / step) * step;
   return { domain: [clean(lo, step), clean(hi, step)], step };
 }

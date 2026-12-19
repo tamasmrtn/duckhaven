@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { NEUTRAL, SERIES, contrast, legible, resolve } from '@/components/charts/chartColors'
+import { NEUTRAL, SERIES, contrast, legible, resolve, visible } from '@/components/charts/chartColors'
 
 // These lock in properties that were established by running the palette
 // validator (CVD separation, lightness bands, contrast against DuckHaven's own
@@ -69,5 +69,34 @@ describe('chart colors', () => {
     expect(contrast(legible('#1e1e5a', true), '#111827')).toBeGreaterThanOrEqual(4.5)
     // Anything that is not a hex colour is left as it came.
     expect(legible('var(--x)', false)).toBe('var(--x)')
+  })
+})
+
+describe('a colour a file chose', () => {
+  const SURFACE = { light: '#f8fafc', dark: '#111827' }
+
+  it('is kept where it already reads at 3:1 on the surface', () => {
+    expect(visible('#2a78d6', false)).toBe('#2a78d6')
+    expect(visible('#ea580c', true)).toBe('#ea580c')
+  })
+
+  it.each([
+    ['navy on the dark surface', '#1e3a8a', true],
+    ['pale yellow on the light surface', '#facc15', false],
+  ])('reads at 3:1 once lifted, for %s', (_, color, dark) => {
+    const lifted = visible(color, dark)
+    expect(lifted).not.toBe(color)
+    expect(contrast(lifted, dark ? SURFACE.dark : SURFACE.light)).toBeGreaterThanOrEqual(3)
+  })
+
+  it('is lifted less than text is, so a line keeps more of its own colour', () => {
+    const color = '#facc15'
+    expect(contrast(visible(color, false), SURFACE.light)).toBeLessThanOrEqual(
+      contrast(legible(color, false), SURFACE.light),
+    )
+  })
+
+  it('is left alone when it is not a #rrggbb colour', () => {
+    expect(visible('rebeccapurple', true)).toBe('rebeccapurple')
   })
 })

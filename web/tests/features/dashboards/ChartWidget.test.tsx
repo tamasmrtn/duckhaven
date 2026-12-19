@@ -6,7 +6,7 @@ import {
 } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@tests/utils";
-import { legible } from "@/components/charts/chartColors";
+import { contrast, legible } from "@/components/charts/chartColors";
 import { ChartWidget } from "@/features/dashboards/widgets/ChartWidget";
 import type { Cell, RunWidget } from "@/types/dashboard";
 
@@ -250,8 +250,16 @@ describe("ChartWidget", () => {
     expect(screen.getByText("Zoomed to week 5–12")).toBeVisible();
     expect(container.querySelector(".recharts-reference-area")).toBeNull();
     expect(xTicks(container)[0]).toBe("5");
-    // The value axis fits the weeks in view, 84 to 91 seconds.
-    expect(ticks(container, "left")).toEqual(["84", "86", "88", "90", "92"]);
+    // The value axis fits the weeks in view, 84 to 91 seconds, with a step
+    // below the lowest so that point does not lie on the axis.
+    expect(ticks(container, "left")).toEqual([
+      "82",
+      "84",
+      "86",
+      "88",
+      "90",
+      "92",
+    ]);
 
     // A second drag zooms further, counting from the weeks in view.
     drag("Wait times", 0, 3);
@@ -370,6 +378,101 @@ describe("ChartWidget", () => {
     );
 
     expect(ticks(container, "left")).toEqual(["80", "85", "90", "95", "100"]);
+  });
+
+  it("keeps a line that bottoms out on a step off the axis", () => {
+    const { container } = render(
+      <ChartWidget
+        event={numbered("BIGINT", [
+          ["1", 80],
+          ["2", 100],
+        ])}
+        label="Wait times"
+      />,
+    );
+
+    // 80 is the lowest value and falls on a step; the axis starts a step lower.
+    expect(ticks(container, "left")).toEqual([
+      "75",
+      "80",
+      "85",
+      "90",
+      "95",
+      "100",
+    ]);
+  });
+
+  it("says where a fitted value axis starts, and says nothing of one that starts at zero", () => {
+    const fitted = render(
+      <ChartWidget
+        event={numbered("BIGINT", [
+          ["1", 81.2],
+          ["2", 99.7],
+        ])}
+        label="Wait times"
+      />,
+    );
+    expect(fitted.getByText("axis starts at 80")).toBeInTheDocument();
+    fitted.unmount();
+
+    const zero = render(
+      <ChartWidget
+        event={numbered("BIGINT", [
+          ["1", 5],
+          ["2", 95],
+        ])}
+        label="Wait times"
+      />,
+    );
+    expect(zero.queryByText(/axis starts at/i)).toBeNull();
+  });
+
+  it("puts where the axis starts beside its title", () => {
+    const event = numbered("BIGINT", [
+      ["1", 81.2],
+      ["2", 99.7],
+    ]);
+    event.chart = { ...event.chart!, y_axis: { title: "Wait time (s)" } };
+    render(<ChartWidget event={event} label="Wait times" />);
+
+    expect(screen.getByText("Wait time (s)")).toBeInTheDocument();
+    expect(screen.getByText("axis starts at 80")).toBeInTheDocument();
+  });
+
+  it("lifts a colour the file chose to 3:1 on the dark surface, and leaves one that already reads", () => {
+    const event = numbered("BIGINT", [
+      ["1", "ROM", 80.1],
+      ["1", "MAD", 80.9],
+      ["2", "ROM", 79.8],
+      ["2", "MAD", 80.4],
+    ]);
+    event.rows!.columns.splice(1, 0, {
+      name: "store",
+      type: "VARCHAR",
+      role: "dimension",
+    });
+    event.chart = {
+      ...event.chart!,
+      series: { field: "store", keys: ["MAD", "ROM"] },
+      colors: {},
+      // Navy is 1.7:1 on the dark surface; the orange reads there already.
+      styles: { MAD: { color: "#1e3a8a" }, ROM: { color: "#ea580c" } },
+    };
+    document.documentElement.classList.add("dark");
+    try {
+      const { container } = render(
+        <ChartWidget event={event} label="Wait times" />,
+      );
+      const [mad, rom] = [
+        ...container.querySelectorAll("path.recharts-line-curve"),
+      ].map((path) => path.getAttribute("stroke")!);
+
+      expect(mad).not.toBe("#1e3a8a");
+      expect(contrast(mad, "#111827")).toBeGreaterThanOrEqual(3);
+      expect(rom).toBe("#ea580c");
+    } finally {
+      document.documentElement.classList.remove("dark");
+    }
   });
 
   it("draws a series in the colour its rows gave, in either theme", () => {

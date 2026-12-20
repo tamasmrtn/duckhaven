@@ -206,16 +206,16 @@ wheels = [
 
 [[package]]
 name = "azure-mgmt-containerinstance"
-version = "11.0.0"
+version = "12.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "azure-mgmt-core" },
     { name = "isodate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7a/f9/b111240dea5f42b0fc46ba64e00d247abf9acd3e611384460628ed35fc61/azure_mgmt_containerinstance-11.0.0.tar.gz", hash = "sha256:9b3ccb0e4b4a2bbd05bbc333dce3a8295f46a46ed65b1637649b7fbaaf44bc86", size = 139792, upload-time = "2026-11-12T09:36:50.714Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f2/29/a6cda37df4f37f618217029f4f65c0b1f9a53b067e356ce8da908b24056b/azure_mgmt_containerinstance-12.0.0.tar.gz", hash = "sha256:95d2bc2de6919b23d4fbc33fa5665759b010ea0bb550eb95d08b1eeb80d9591e", size = 142917, upload-time = "2026-12-10T18:14:08.318Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2f/a3/97b71b72eb1fe830dc6999d4e33858403a87a21f83350e04e71acb72934c/azure_mgmt_containerinstance-11.0.0-py3-none-any.whl", hash = "sha256:ed809ad0b691f71550a126e295973be4f0f9e588d79838a5c8420b6af025fd34", size = 129170, upload-time = "2026-11-12T09:36:52.258Z" },
+    { url = "https://files.pythonhosted.org/packages/74/62/f8f76f8a46d327bc09785d8fd21ee87f98bcb35d3d11bff2ecae81fb9ce5/azure_mgmt_containerinstance-12.0.0-py3-none-any.whl", hash = "sha256:20969a21f117f15bb3fd5139addf22e8a282228a70614669ade8eeabbc7ef54a", size = 129721, upload-time = "2026-12-10T18:14:10.045Z" },
 ]
 
 [[package]]
@@ -775,7 +775,7 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.29" },
     { name = "authlib", specifier = ">=1.9.10" },
     { name = "azure-identity", specifier = ">=1.16" },
-    { name = "azure-mgmt-containerinstance", specifier = ">=11.0.0" },
+    { name = "azure-mgmt-containerinstance", specifier = ">=12.0.0" },
     { name = "azure-storage-blob", specifier = ">=12.19" },
     { name = "bcrypt", specifier = ">=4.0" },
     { name = "boto3", specifier = ">=1.43.126" },

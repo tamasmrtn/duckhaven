@@ -9,6 +9,8 @@ It now comes from the backend, which is the only thing that knows what its platf
 will run.
 """
 
+import logging
+
 import pytest
 
 from api.config import settings
@@ -126,9 +128,21 @@ async def test_a_provider_that_bills_nothing_has_no_currency(monkeypatch):
     is no currency to render a cost in — and inventing one would put a cloud
     price symbol on a homelab."""
     monkeypatch.setattr(settings, "elastic_provider", "docker")
-    monkeypatch.setattr(pricing, "get_backend", lambda _p: _Backend(None))
+    monkeypatch.setattr(pricing, "get_backend", lambda _p: _PricedBackend(None, None))
 
     assert await pricing.currency() is None
+
+
+async def test_the_docker_backend_has_no_currency_and_logs_nothing(monkeypatch, caplog):
+    """The real backend, not a stub: a stub without the method also yields ``None``
+    (the AttributeError is swallowed), which is how a missing ``pricing_currency``
+    went unnoticed while every New compute dialog logged a traceback."""
+    monkeypatch.setattr(settings, "elastic_provider", "docker")
+
+    with caplog.at_level(logging.WARNING):
+        assert await pricing.currency() is None
+
+    assert caplog.records == []
 
 
 async def test_unknown_provider_has_no_currency(monkeypatch):

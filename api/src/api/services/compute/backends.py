@@ -2,8 +2,8 @@
 
 A backend knows how to create, destroy, enumerate and locate the *instances* that run
 an agent container. It knows nothing about DuckHaven's Agent rows or lifecycle — that
-is the service/reaper's job. Keeping the surface this narrow is what lets a second
-cloud be added later as one module without a premature Protocol/registry.
+is the service/reaper's job. Keeping the surface this narrow is what lets another
+cloud be added as one module that satisfies ``ComputeBackend``.
 
 ``address`` exists because an instance on a private network cannot report its own
 reachable address: it is assigned after the container's configuration is fixed, and the
@@ -30,6 +30,7 @@ shows no cost at all rather than inventing a symbol for it.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Protocol, runtime_checkable
 
 
 @dataclass
@@ -55,6 +56,36 @@ class ProvisionRequest:
     # Free-form tags the backend stamps on the instance so the leak sweep can tell
     # DuckHaven-managed instances apart from anything else in the subscription.
     tags: dict[str, str] = field(default_factory=dict)
+
+
+@runtime_checkable
+class ComputeBackend(Protocol):
+    """What the service, reaper and pricing code call on a backend.
+
+    ``get_backend`` used to return ``object``, so a backend missing a method was only
+    found when the call raised at runtime -- and ``pricing`` swallows exceptions, so
+    for ``pricing_currency`` it was found by a traceback in the log. Every backend is
+    checked against this by ``isinstance`` in the unit tests, which is what makes a
+    missing method fail there instead.
+    """
+
+    provider: str
+
+    async def provision(self, req: ProvisionRequest) -> str: ...
+
+    async def terminate(self, instance_id: str) -> None: ...
+
+    async def address(self, instance_id: str) -> str | None: ...
+
+    async def status(self, instance_id: str) -> str: ...
+
+    async def list_managed(self) -> set[str]: ...
+
+    async def list_stopped(self) -> set[str]: ...
+
+    async def capacity(self) -> tuple[float, float] | None: ...
+
+    async def pricing_currency(self) -> str | None: ...
 
 
 class NullBackend:
@@ -107,10 +138,10 @@ class NullBackend:
 # singleton so its in-process set is shared across a test's ensure/reap calls; the
 # azure_aci backend is constructed lazily so its SDK import only happens when it is
 # actually the configured provider.
-_BACKENDS: dict[str, object] = {"null": NullBackend()}
+_BACKENDS: dict[str, ComputeBackend] = {"null": NullBackend()}
 
 
-def get_backend(provider: str) -> object:
+def get_backend(provider: str) -> ComputeBackend:
     """Return the backend for a ``provider`` string.
 
     Raises ``KeyError`` for an unknown provider — a misconfiguration we want to

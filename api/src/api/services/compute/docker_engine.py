@@ -253,6 +253,11 @@ class DockerEngineBackend:
         )
         return self._capacity
 
+    async def pricing_currency(self) -> None:
+        """Nothing prices a container on a machine the operator already owns, so
+        there is no currency and the UI shows no cost."""
+        return None
+
     async def list_managed(self) -> set[str]:
         client = self._client()
 

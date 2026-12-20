@@ -77,16 +77,27 @@ reconnect to another replica, and queries keep working.
 
 4. **Expected:** the agent's WebSocket drops and it reconnects through Caddy,
    landing on `api-2`, which becomes the new owner (`owner_url` updates). Caddy
-   stops routing browser traffic to `api-1` because `/api/readyz` does not
-   answer. Submit a new query; it dispatches via `api-2` and completes.
+   retries any request that cannot reach `api-1` on `api-2`, and stops sending
+   requests to `api-1` once its health check fails. Submit a new query; it
+   dispatches via `api-2` and completes.
 5. A query that was *running* on the agent at the instant of the kill may lose its
    final status frame (it is reaped by its timeout); its result Parquet still
    exists on the agent. New work is unaffected.
 6. Recover: `docker compose -f deploy/docker-compose.ha.yml start api-1`.
 
-For a **graceful** drain instead of a kill, use `stop` (sends SIGTERM): the
-replica marks itself not-ready, hands its agents to the peer, and lets in-flight
-requests finish before exiting.
+For a **graceful** stop instead of a kill, use `stop` (sends SIGTERM): the
+replica stops accepting connections, lets in-flight requests finish, and hands
+its agents to the peer.
+
+To confirm clients do not notice, run a request loop through Caddy in a second
+terminal while you stop the replica:
+
+```bash
+while true; do curl -s -o /dev/null -w '%{http_code}\n' localhost:8000/api/readyz; sleep 0.1; done
+```
+
+Every line stays `200`. A request may take a few seconds longer if the Docker
+network is slow to drop the stopped replica's name.
 
 ## Drill 3: two replicas don't double-run background work
 
@@ -158,6 +169,9 @@ a running standby, and `/api/readyz` should return `200`.
 
 - **No new Postgres leader after Drill 1.** Check `patronictl list` on a surviving node, and etcd's health; Patroni
   needs etcd to elect a leader.
+- **Requests return `502` or `503` in Drill 2.** Caddy runs without the retry settings. Check that
+  `deploy/ha/Caddyfile` sets `lb_try_duration`, `lb_try_interval` and `fail_duration`, then restart Caddy. A `503` that
+  lasts 5 seconds means both replicas were unreachable.
 - **The agent does not reconnect after Drill 2.** Check that Caddy passes WebSocket upgrades and that `api-2` is
   healthy; the agent retries every 2 to 6 seconds.
 - **Both replicas log a scan or a scheduled run for the same tick in Drill 3.** Leader election failed. Check that

@@ -143,8 +143,12 @@ services:
       # Superuser + replication passwords for the cluster's internal users.
       PGPASSWORD_SUPERUSER: ${POSTGRES_SUPERUSER_PASSWORD:-superuser}
       PGPASSWORD_STANDBY: ${POSTGRES_REPLICATION_PASSWORD:-standby}
+      # Not read by post_init (see `configs` below); kept so `docker compose exec
+      # patroni-1 sh -c 'PGPASSWORD=$DUCKHAVEN_DB_PASSWORD psql ...'` works.
       DUCKHAVEN_DB_PASSWORD: ${DUCKHAVEN_DB_PASSWORD:-duckhaven}
       # Create the duckhaven role/db + polaris db on the primary after bootstrap.
+      # Spilo strips the container environment before it starts Patroni, so the
+      # script cannot read DUCKHAVEN_DB_PASSWORD; it reads the mounted config.
       SPILO_CONFIGURATION: |
         bootstrap:
           post_init: /post-init.sh
@@ -163,6 +167,9 @@ services:
       # minutes; give it room before dependents declare the cluster down.
       retries: 60
       start_period: 30s
+    configs:
+      - source: duckhaven_db_password
+        target: /run/duckhaven-db-password
     volumes:
       - patroni1_data:/home/postgres/pgdata
       - ./ha/patroni-post-init.sh:/post-init.sh:ro
@@ -405,6 +412,13 @@ services:
         condition: service_started
     volumes:
       - ./otel/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+
+# The app database password, as a file for ha/patroni-post-init.sh. post_init runs
+# once, on the first boot of a new cluster; later changes need ALTER ROLE (see
+# docs/deployment/high-availability.md).
+configs:
+  duckhaven_db_password:
+    content: ${DUCKHAVEN_DB_PASSWORD:-duckhaven}
 
 volumes:
   patroni1_data:

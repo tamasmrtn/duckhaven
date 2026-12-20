@@ -73,6 +73,9 @@ POSTGRES_SUPERUSER_PASSWORD=<superuser-password>
 POSTGRES_REPLICATION_PASSWORD=<replication-password>
 ```
 
+`DUCKHAVEN_DB_PASSWORD` becomes the `duckhaven` database role's password when the cluster first initializes, so set it
+before the first `up`. To change it later, see [Change the app database password](#change-the-app-database-password).
+
 Then bring up the HA stack:
 
 ```bash
@@ -184,6 +187,23 @@ Because the API connects to `pg-haproxy`, its `database_url` never changes when
 the primary moves. The API's connection pool uses `pool_pre_ping`, so a pooled
 connection to a demoted primary is discarded and re-opened against the new
 primary on the next checkout, so failover is transparent to application code.
+
+The Patroni nodes accept connections from other hosts only over TLS. A client that sets `sslmode=disable` is rejected.
+
+#### Change the app database password
+
+Editing `DUCKHAVEN_DB_PASSWORD` in `deploy/.env` after the cluster has started does not change the role. Set the new
+password on the primary first, then update `.env` and restart what connects with it:
+
+```bash
+docker compose -f deploy/docker-compose.ha.yml exec patroni-1 \
+  sh -c 'PGPASSWORD=$PGPASSWORD_SUPERUSER psql -h pg-haproxy -U postgres -c "\password duckhaven"'
+# Edit DUCKHAVEN_DB_PASSWORD in deploy/.env to the same value, then:
+docker compose -f deploy/docker-compose.ha.yml --env-file deploy/.env up -d
+```
+
+`psql` prompts twice for the new password. Until the restart, `polaris` and both API replicas keep their open
+connections and fail on the next new one.
 
 !!! warning "Quorum in production"
     The bundled HA file uses a single `etcd` and two Patroni nodes to stay light

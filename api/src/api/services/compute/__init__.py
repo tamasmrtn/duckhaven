@@ -8,8 +8,8 @@ tears it down when it goes idle.
 Structure mirrors the repo's existing seams rather than introducing new ones:
 
 * Backends are selected by the ``provider`` string (like ``Schedule.job_type``),
-  not a class hierarchy. ``backends.get_backend`` returns the one concrete backend;
-  a Protocol is extracted only once a second cloud is real.
+  not a class hierarchy. ``backends.get_backend`` returns the one concrete backend,
+  typed as the ``ComputeBackend`` Protocol that each backend is tested against.
 * The idle/leak reaper is a leader-elected loop (Postgres advisory lock) exactly
   like ``sql_sessions.reaper`` and the scheduler/scanner.
 * Elastic lifecycle lives on ``Agent`` rows in Postgres (I9); the cloud is

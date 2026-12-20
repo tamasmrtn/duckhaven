@@ -2,8 +2,15 @@
 #
 # - Terminates TLS (auto Let's Encrypt for a real domain; see the commented
 #   block) and forwards browser + agent traffic to the API replicas.
-# - Active health checks hit /api/readyz, so a replica that is draining for
-#   shutdown or has lost a dependency is taken out of rotation automatically.
+# - Active health checks hit /api/readyz, so a replica that has lost a dependency
+#   or stopped answering is taken out of rotation automatically.
+# - A request that cannot reach a replica (it stopped, or its address no longer
+#   resolves) is retried on the other one for up to lb_try_duration. Caddy retries
+#   only when no connection was made, so a request a replica already received is
+#   never repeated. fail_duration takes a replica out of rotation after its first
+#   failed attempt, instead of leaving every second request to find it until the
+#   next health check. If every replica is down, a request waits lb_try_duration
+#   and then fails with 503.
 # - WebSocket upgrades (agents dial /agents/connect) are proxied transparently.
 # - /internal/* is the private inter-replica dispatch API and must never be
 #   reachable from outside; it is refused here and only used replica-to-replica
@@ -18,6 +25,9 @@
 
 	reverse_proxy api-1:8000 api-2:8000 {
 		lb_policy round_robin
+		lb_try_duration 5s
+		lb_try_interval 250ms
+		fail_duration 10s
 		health_uri /api/readyz
 		health_interval 5s
 		health_timeout 2s

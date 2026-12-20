@@ -8,7 +8,8 @@
 #     points at the current primary — so a primary failure fails over without
 #     changing the API's database_url;
 #   * runs TWO API replicas (api-1, api-2) behind Caddy, which load-balances
-#     browser + agent traffic and health-checks /api/readyz for graceful drain;
+#     browser + agent traffic, health-checks /api/readyz and retries a request on
+#     the other replica when one stops;
 #   * provisions compute agents on demand through a docker-socket-proxy, like the
 #     single-node stack; the reaper that terminates idle agents is leader-elected
 #     by a Postgres advisory lock, so exactly one replica runs it;

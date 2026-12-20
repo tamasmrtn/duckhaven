@@ -52,9 +52,9 @@ takes a lock so concurrent replicas migrate one-at-a-time (the rest find the
 database already at head). This is why you can leave
 `MAINTENANCE_SCANNER_ENABLED=true` on every replica.
 
-**Draining.** On shutdown a replica marks itself not-ready (so the load balancer
-stops routing to it), closes its agent sockets so those agents reconnect to a
-live replica immediately, and lets in-flight requests finish before exiting.
+**Draining.** On shutdown a replica stops accepting connections, lets in-flight requests finish, and closes its
+agent sockets so those agents reconnect to a live replica immediately. The load balancer retries a request that
+cannot reach the stopped replica on another one (see [API replicas behind Caddy](#api-replicas-behind-caddy)).
 A query those agents were running or holding fails, because an agent answers a
 query only on the connection it arrived on. Run it again.
 
@@ -111,8 +111,8 @@ on any replica.
 ### API replicas behind Caddy
 
 Caddy is the single entrypoint and load balancer. It round-robins across the API
-replicas and actively health-checks `/api/readyz`, so a replica that is draining
-or has lost a dependency is pulled out of rotation:
+replicas and actively health-checks `/api/readyz`, so a replica that has lost a dependency or stopped answering is
+pulled out of rotation:
 
 ```caddyfile
 :80 {
@@ -121,11 +121,21 @@ or has lost a dependency is pulled out of rotation:
 
     reverse_proxy api-1:8000 api-2:8000 {
         lb_policy round_robin
+        lb_try_duration 5s           # retry a request that cannot reach a replica
+        lb_try_interval 250ms
+        fail_duration 10s            # skip a replica right after a failed attempt
         health_uri /api/readyz
         health_interval 5s
+        health_timeout 2s
     }
 }
 ```
+
+Stopping or restarting one replica, for example during a rolling upgrade, does not fail client requests. A request
+that cannot connect to the stopped replica is retried on the other one, and Caddy stops sending requests to the
+stopped replica after the first failed attempt. A request the replica had already received is never repeated, so
+a request that was running on a replica when it was killed fails. If every replica is down, a request waits
+5 seconds and then fails with `503`.
 
 No session affinity is needed: browser sessions are validated against Postgres on
 every request, and agent dispatch is routed by ownership rather than stickiness.

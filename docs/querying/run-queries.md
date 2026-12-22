@@ -121,6 +121,10 @@ from the selected agent's DuckDB version, so a newer runtime's functions appear 
 `CREATE`, `ALTER` or `DROP` refreshes the catalog, so a new object completes at once. The editor does not underline SQL
 errors.
 
+Loading function and type suggestions needs running compute. Until then the editor offers a short built-in list of
+keywords. Once compute is running, the full functions, keywords and types appear within about 10 seconds, without a
+reload. Opening a worksheet does not start compute.
+
 ### Browse the catalog while you write
 
 The catalog tree beside the editor only browses; clicking a table never changes your SQL. Hover a table for its row

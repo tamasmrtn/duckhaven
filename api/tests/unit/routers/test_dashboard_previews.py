@@ -14,6 +14,9 @@ import sqlalchemy as sa
 
 from api.models.dashboard import DashboardPreview
 from api.models.query import Query
+from api.models.user import Credential, User
+from api.models.workspace import Workspace, WorkspaceMember
+from api.services.auth import generate_pat, hash_token
 
 from . import test_dashboard_run as runs
 from .test_dashboard_run import _kpi, _widgets, spec
@@ -83,7 +86,7 @@ async def test_a_preview_runs_a_file_nobody_has_saved(as_owner, ws, agent):
     # The widget's query, and the one listing the country filter's values.
     assert sorted(q.tags.get("dashboard.parameter", "") for q in queries) == ["", "country"]
     assert {q.origin for q in queries} == {"dashboard"}
-    assert {q.tags["dashboard.preview"] for q in queries} == {preview["id"]}
+    assert {q.tags["dashboard.preview"] for q in queries} == {"true"}
 
 
 async def test_replacing_the_file_changes_what_the_preview_runs(as_owner, ws, agent):
@@ -149,6 +152,48 @@ async def test_only_its_writer_can_see_a_preview(as_owner, ws, agent, client, db
 
     assert [r.status_code for r in other] == [404, 404, 404]
     assert [r.status_code for r in reader] == [403, 403]
+
+
+async def test_a_preview_made_for_someone_is_theirs_alone(
+    as_owner, ws, agent, client, db_session, owner
+):
+    """The assistant makes previews for many people with one account, so the account
+    does not say whose a preview is."""
+    workspace = await db_session.scalar(sa.select(Workspace).where(Workspace.slug == ws))
+    account, editor = (User(email=f"{n}@d.local", name=n, role="user") for n in ("bot", "ed"))
+    db_session.add_all([account, editor])
+    await db_session.flush()
+    db_session.add_all(
+        WorkspaceMember(workspace_id=workspace.id, user_id=u.id, role="writer")
+        for u in (account, editor)
+    )
+    await db_session.commit()
+
+    async def acting_for(person: User) -> dict[str, str]:
+        token = generate_pat()
+        db_session.add(
+            Credential(
+                user_id=account.id,
+                on_behalf_of_id=person.id,
+                kind="pat",
+                token_hash=hash_token(token),
+                expires_at=datetime.now(UTC) + timedelta(minutes=5),
+            )
+        )
+        await db_session.commit()
+        return {"Authorization": f"Bearer {token}"}
+
+    client.cookies.clear()
+    for_editor = await acting_for(editor)
+    body = {"spec": spec(_kpi("revenue"))}
+    made = await client.post(_previews(ws), json=body, headers=for_editor)
+    url = f"{_previews(ws)}/{made.json()['id']}"
+
+    assert (await client.get(url, headers=for_editor)).status_code == 200
+    for_owner = await acting_for(owner)
+    assert (await client.get(url, headers=for_owner)).status_code == 404
+    assert (await client.put(url, json=body, headers=for_owner)).status_code == 404
+    assert (await client.post(f"{url}/run", json={}, headers=for_owner)).status_code == 404
 
 
 def _naive(at: str) -> datetime:

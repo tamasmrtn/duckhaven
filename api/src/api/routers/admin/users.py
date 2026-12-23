@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import get_db, require_permission
 from api.models.rbac import Role
+from api.models.sql_session import SqlSession
 from api.models.user import Credential, User
 from api.models.workspace import Workspace, WorkspaceMember
 from api.schemas.auth import CreateUserRequest, UpdateUserRequest, UserOut
@@ -17,6 +18,7 @@ from api.services.audit.events import record_account_update, record_membership
 from api.services.auth import get_user_by_email, hash_password
 from api.services.paging import paginate
 from api.services.permissions import Permission
+from api.services.sql_sessions.service import close_revoked_sessions, used_by
 from api.services.workspace import ROLE_ORDER, get_workspace
 
 router = APIRouter()
@@ -256,3 +258,4 @@ async def remove_user_from_workspace(
         )
         await db.delete(member)
     await db.commit()
+    await close_revoked_sessions(db, used_by(user_id), SqlSession.workspace_id == workspace.id)

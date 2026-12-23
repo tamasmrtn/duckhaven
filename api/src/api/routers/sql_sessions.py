@@ -49,7 +49,7 @@ from api.schemas.sql_session import (
 from api.services import query as query_service
 from api.services import result_stream, session_credentials, sql_params, staging_presign
 from api.services import statement_policy as policy
-from api.services.agent_access import assert_agent_use
+from api.services.agent_access import assert_agent_use, may_run_on
 from api.services.agent_dispatch import is_agent_connected
 from api.services.agent_registry import registry
 from api.services.compute import service as compute_service
@@ -331,6 +331,9 @@ async def open_session(
                 headers={"Retry-After": "5"},
             )
     else:
+        # Read again now that the row is committed: a detach before this commit could
+        # not see this session to close it, and one after it can.
+        catalogs = await resolve_workspace_catalogs(db, workspace.id)
         try:
             opened = await session_service.dispatch_open_session(db, session, catalogs)
         except AgentNotDispatchable as exc:
@@ -596,6 +599,23 @@ async def run_statement(
     body.sql = sql_params.render_for_request(body.sql, body.parameters)
 
     catalogs = await resolve_workspace_catalogs(db, session.workspace_id)
+    if session.active_catalog and session.active_catalog not in {c.slug for c in catalogs}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error": "session_not_open",
+                "detail": f"catalog '{session.active_catalog}' is no longer attached",
+            },
+        )
+    agent = await db.get(Agent, session.agent_id)
+    if agent is not None and not await may_run_on(db, user.id, agent, session.workspace_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": "agent_forbidden",
+                "detail": f"You no longer have access to agent '{agent.name}'.",
+            },
+        )
     managed = session_service.attach_names(catalogs)
     prefixes = session_service.staging_prefixes(session, catalogs)
 

@@ -59,7 +59,8 @@ class SqlSession(Base):
     # free-text `error`. Null while the session lives, and on rows that ended
     # before this column existed.
     # ... plus compute_timeout (the open call gave up while compute was still
-    # starting) and provisioning_timeout (compute never arrived at all).
+    # starting), provisioning_timeout (compute never arrived at all) and
+    # access_revoked (its owner lost access it was opened with).
     close_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # Which tool opened the session, parsed from the leading `product/version` token
     # of the request's `User-Agent` (`dbt-duckhaven/0.1.0`) — the calling application

@@ -35,6 +35,7 @@ const CLOSE_REASONS: Record<SessionCloseReason, string> = {
   provisioning_timeout: "no compute became available",
   agent_disconnect: "agent disconnected",
   agent_lease: "reaped by agent",
+  access_revoked: "access revoked",
   failed: "failed to open",
 };
 

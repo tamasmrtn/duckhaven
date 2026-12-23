@@ -62,7 +62,7 @@ statements are in `query.history`, with this `session_id`.
 | `agent_id`, `agent_name` | `UUID`, `VARCHAR` | The agent holding it; empty while compute starts |
 | `runtime_id` | `VARCHAR` | The agent's [runtime](../compute/runtimes.md) |
 | `status` | `VARCHAR` | `pending`, `opening`, `open` or `closing` while it lives; `closed`, `expired` or `failed` once it ends |
-| `close_reason` | `VARCHAR` | Why it ended: `client`, `idle`, `max_lifetime`, `open_timeout`, `agent_disconnect`, `agent_lease`, `failed`, `compute_timeout` or `provisioning_timeout`; see [Find out why a session ended](../querying/session-audit.md#find-out-why-a-session-ended) |
+| `close_reason` | `VARCHAR` | Why it ended: `client`, `idle`, `max_lifetime`, `open_timeout`, `agent_disconnect`, `agent_lease`, `failed`, `compute_timeout`, `provisioning_timeout` or `access_revoked`; see [Find out why a session ended](../querying/session-audit.md#find-out-why-a-session-ended) |
 | `error` | `VARCHAR` | What went wrong, for a session that failed |
 | `client_name`, `client_version` | `VARCHAR` | The tool that opened it, from its `User-Agent` |
 | `active_catalog` | `VARCHAR` | The catalog it opened in |

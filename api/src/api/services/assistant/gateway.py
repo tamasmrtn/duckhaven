@@ -21,15 +21,19 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+from urllib.parse import quote
 
 import httpx
 
 from api.config import settings
+from api.services.dashboards import loader
 from api.services.statement_policy import path_reads
 
 # Query statuses that mean the run has stopped (mirrors the scheduler's terminal set).
 _TERMINAL = {"done", "failed", "cancelled"}
 _POLL_INTERVAL_S = 0.25
+# Characters that end a path segment, or that a proxy may read as ending one.
+_NOT_IN_A_SEGMENT = "/\\?#\0"
 # A query that sat queued at least this long gets its wait reported to the model.
 _WAITED_NOTE_AFTER_S = 10.0
 # Dashboards listed per call: enough to choose from, never a whole large workspace.
@@ -237,6 +241,18 @@ def _describe(exc: httpx.HTTPStatusError) -> GatewayError:
     return GatewayError(f"Request failed ({code}): {detail}", terminal=code >= 500)
 
 
+def _path(*segments: str) -> str:
+    """The API path made of ``segments``, or :class:`GatewayError`.
+
+    A model or an MCP client chooses some of them. Left as it is, a name with a slash
+    or ``..`` in it would address another route than the one the tool is for.
+    """
+    for text in segments:
+        if text in ("", ".", "..") or any(c in _NOT_IN_A_SEGMENT for c in text):
+            raise GatewayError(f"Not found: {text!r} is not a name this can look up.")
+    return "/" + "/".join(quote(text, safe="") for text in segments)
+
+
 def refuse_path_reads(sql: str) -> None:
     """Raise :class:`GatewayError` if ``sql`` reads a file or URL by path.
 
@@ -254,6 +270,16 @@ def refuse_path_reads(sql: str) -> None:
             kind="denied",
             terminal=True,
         )
+
+
+def _refuse_path_reads_in(file: dict | str, widgets: list[str] | None = None) -> None:
+    """:func:`refuse_path_reads` for the SQL a dashboard file, or some of its widgets, runs."""
+    try:
+        spec = (loader.load(file) if isinstance(file, str) else loader.parse(file)).spec
+    except loader.DashboardInvalid:
+        return  # the API refuses it, naming each problem
+    for sql in spec.written_sql(widgets):
+        refuse_path_reads(sql)
 
 
 class Gateway:
@@ -290,6 +316,10 @@ class Gateway:
         self._queue_wait_s = (
             queue_wait_s if queue_wait_s is not None else settings.compute_queue_wait_s
         )
+
+    def _path(self, *segments: str) -> str:
+        """:func:`_path` under this gateway's workspace."""
+        return _path("workspaces", self._ws, *segments)
 
     @property
     def row_cap(self) -> int:
@@ -328,7 +358,7 @@ class Gateway:
         ]
 
     async def list_catalogs(self) -> list[dict]:
-        resp = await self._get(f"/workspaces/{self._ws}/catalogs")
+        resp = await self._get(self._path("catalogs"))
         return [{"slug": c["slug"], "name": c.get("name")} for c in resp.json()]
 
     async def storage_kinds(self) -> tuple[str, ...]:
@@ -338,13 +368,13 @@ class Gateway:
         result the model reads on most turns, and the backend kind is prompt
         context, not something worth spending tokens on every time it browses.
         """
-        resp = await self._get(f"/workspaces/{self._ws}/catalogs")
+        resp = await self._get(self._path("catalogs"))
         kinds = {c.get("storage_backend_kind") for c in resp.json()}
         return tuple(sorted(k for k in kinds if k))
 
     async def catalog_kinds(self) -> tuple[str, ...]:
         """Distinct catalog kinds attached to this workspace, for prompt context."""
-        resp = await self._get(f"/workspaces/{self._ws}/catalogs")
+        resp = await self._get(self._path("catalogs"))
         kinds = {c.get("kind") for c in resp.json()}
         return tuple(sorted(k for k in kinds if k))
 
@@ -356,22 +386,20 @@ class Gateway:
         filtered by the service account's own agent grants and says nothing about
         which agent a query will actually be sent to.
         """
-        resp = await self._get(f"/workspaces/{self._ws}")
+        resp = await self._get(self._path())
         agent = resp.json().get("default_agent")
         return {"name": agent["name"] if agent else None}
 
     async def list_schemas(self, catalog: str) -> list[str]:
-        resp = await self._get(f"/workspaces/{self._ws}/catalogs/{catalog}/schemas")
+        resp = await self._get(self._path("catalogs", catalog, "schemas"))
         return [s["name"] for s in resp.json()]
 
     async def list_tables(self, catalog: str, schema: str) -> list[str]:
-        resp = await self._get(f"/workspaces/{self._ws}/catalogs/{catalog}/schemas/{schema}/tables")
+        resp = await self._get(self._path("catalogs", catalog, "schemas", schema, "tables"))
         return [t["name"] for t in resp.json()]
 
     async def describe_table(self, catalog: str, schema: str, table: str) -> dict:
-        resp = await self._get(
-            f"/workspaces/{self._ws}/catalogs/{catalog}/schemas/{schema}/tables/{table}"
-        )
+        resp = await self._get(self._path("catalogs", catalog, "schemas", schema, "tables", table))
         t = resp.json()
         described: dict = {
             "name": t.get("name"),
@@ -423,7 +451,7 @@ class Gateway:
         if columns_for:
             params["columns_for"] = columns_for
         resp = await self._get(
-            f"/workspaces/{self._ws}/catalogs/{catalog}/schemas/{schema}/tables/{table}/lineage",
+            self._path("catalogs", catalog, "schemas", schema, "tables", table, "lineage"),
             params=params,
         )
         graph = resp.json()
@@ -472,15 +500,13 @@ class Gateway:
     # ── Semantic layer ────────────────────────────────────────────────────────
     async def search_semantic(self, query: str, *, limit: int = 10) -> dict:
         resp = await self._get(
-            f"/workspaces/{self._ws}/semantic/search", params={"q": query, "limit": limit}
+            self._path("semantic", "search"), params={"q": query, "limit": limit}
         )
         return resp.json()
 
     async def list_semantic_models(self) -> list[dict]:
         """Published models only, and only the summary — this runs every turn."""
-        resp = await self._get(
-            f"/workspaces/{self._ws}/semantic/models", params={"status": "published"}
-        )
+        resp = await self._get(self._path("semantic", "models"), params={"status": "published"})
         return [
             {
                 "model": m["slug"],
@@ -498,7 +524,7 @@ class Gateway:
         timestamps and validation detail that cost context and answer no question
         the assistant is asking.
         """
-        resp = await self._get(f"/workspaces/{self._ws}/semantic/models/{model}")
+        resp = await self._get(self._path("semantic", "models", model))
         body = resp.json()
         payload = {
             "model": body["slug"],
@@ -570,7 +596,7 @@ class Gateway:
         return payload
 
     async def compile_metric_query(self, body: dict) -> dict:
-        resp = await self._client.post(f"/workspaces/{self._ws}/semantic/compile", json=body)
+        resp = await self._client.post(self._path("semantic", "compile"), json=body)
         try:
             resp.raise_for_status()
         except httpx.HTTPStatusError as exc:
@@ -579,7 +605,7 @@ class Gateway:
 
     async def metric_definition(self, model: str, metric: str) -> dict:
         """One metric's full definition, for explaining rather than querying."""
-        body = (await self._get(f"/workspaces/{self._ws}/semantic/models/{model}")).json()
+        body = (await self._get(self._path("semantic", "models", model))).json()
         for m in body.get("metrics", []):
             if m["name"] == metric:
                 dataset = next(
@@ -622,10 +648,9 @@ class Gateway:
                 # The canonical path when the query named a catalog; the legacy
                 # shim, which resolves the workspace default, when it did not.
                 path = (
-                    f"/workspaces/{self._ws}/catalogs/{catalog}/schemas/{schema}"
-                    f"/tables/{table}/semantic"
+                    self._path("catalogs", catalog, "schemas", schema, "tables", table, "semantic")
                     if catalog
-                    else f"/workspaces/{self._ws}/schemas/{schema}/tables/{table}/semantic"
+                    else self._path("schemas", schema, "tables", table, "semantic")
                 )
                 resp = await self._client.get(path)
                 if resp.status_code != 200:
@@ -654,7 +679,7 @@ class Gateway:
             params["q"] = query
         if uses:
             params["uses"] = uses
-        body = (await self._get(f"/workspaces/{self._ws}/dashboards", params=params)).json()
+        body = (await self._get(self._path("dashboards"), params=params)).json()
         return {
             "dashboards": [
                 {key: d.get(key) for key in _DASHBOARD_SUMMARY_KEYS} for d in body.get("items", [])
@@ -665,7 +690,7 @@ class Gateway:
     async def get_dashboard(self, name: str, *, draft: bool = False) -> dict:
         """One dashboard's file, what it reads, and where it stands."""
         params = {"draft": "true"} if draft else None
-        body = (await self._get(f"/workspaces/{self._ws}/dashboards/{name}", params=params)).json()
+        body = (await self._get(self._path("dashboards", name), params=params)).json()
         out = {key: body.get(key) for key in _DASHBOARD_SUMMARY_KEYS}
         out.update(
             version=body.get("version"),
@@ -711,22 +736,21 @@ class Gateway:
         timeout_s: float,
     ) -> list[dict]:
         """Run a stored dashboard, or some of its widgets, and return its events."""
+        if draft and (current := await self.dashboard_draft(name)) is not None:
+            # A published file was put there by a person; anyone's draft was not.
+            _refuse_path_reads_in(current["spec"], widgets)
         body: dict[str, object] = {"params": params or {}, "widgets": widgets, "draft": draft}
         if compare:
             body["compare"] = compare
-        return await self._events(
-            f"/workspaces/{self._ws}/dashboards/{name}/run", body, timeout_s=timeout_s
-        )
+        return await self._events(self._path("dashboards", name, "run"), body, timeout_s=timeout_s)
 
     async def dashboard_source(self, name: str) -> str:
         """A dashboard's file as YAML: as written, or as canonical YAML if it was sent as JSON."""
-        return (await self._get(f"/workspaces/{self._ws}/dashboards/{name}/source")).text
+        return (await self._get(self._path("dashboards", name, "source"))).text
 
     async def validate_dashboard(self, spec: dict | str) -> dict:
         """Check a dashboard file the way publishing does, as this principal, storing nothing."""
-        resp = await self._client.post(
-            f"/workspaces/{self._ws}/dashboard-validations", json=_file(spec)
-        )
+        resp = await self._client.post(self._path("dashboard-validations"), json=_file(spec))
         self._raise_for(resp)
         return resp.json()
 
@@ -739,7 +763,7 @@ class Gateway:
         model can fix them all at once.
         """
         resp = await self._client.post(
-            f"/workspaces/{self._ws}/dashboard-proposals",
+            self._path("dashboard-proposals"),
             json={"dashboard": name, "summary": summary, "operations": operations},
         )
         if resp.status_code == 422:
@@ -752,9 +776,7 @@ class Gateway:
 
         For changing the file, where :meth:`get_dashboard` cuts long SQL to fit
         a model's context."""
-        resp = await self._client.get(
-            f"/workspaces/{self._ws}/dashboards/{name}", params={"draft": "true"}
-        )
+        resp = await self._client.get(self._path("dashboards", name), params={"draft": "true"})
         if resp.status_code == 404:
             return None
         self._raise_for(resp)
@@ -768,10 +790,10 @@ class Gateway:
         Saving over a dashboard takes the ``base_version`` it was read at, so a
         newer edit is a conflict rather than overwritten."""
         if name is None:
-            resp = await self._client.post(f"/workspaces/{self._ws}/dashboards", json=_file(spec))
+            resp = await self._client.post(self._path("dashboards"), json=_file(spec))
         else:
             resp = await self._client.patch(
-                f"/workspaces/{self._ws}/dashboards/{name}",
+                self._path("dashboards", name),
                 json={**_file(spec), "base_version": base_version},
             )
         if resp.status_code == 422:
@@ -781,16 +803,15 @@ class Gateway:
 
     async def hold_preview(self, spec: dict | str, *, preview_id: str | None) -> str:
         """Hold ``spec`` in a dashboard preview, reusing ``preview_id`` while it lasts."""
+        _refuse_path_reads_in(spec)
         if preview_id is not None:
             resp = await self._client.put(
-                f"/workspaces/{self._ws}/dashboard-previews/{preview_id}", json=_file(spec)
+                self._path("dashboard-previews", preview_id), json=_file(spec)
             )
             if resp.status_code != 404:
                 self._raise_for(resp)
                 return preview_id
-        resp = await self._client.post(
-            f"/workspaces/{self._ws}/dashboard-previews", json=_file(spec)
-        )
+        resp = await self._client.post(self._path("dashboard-previews"), json=_file(spec))
         self._raise_for(resp)
         return resp.json()["id"]
 
@@ -807,7 +828,7 @@ class Gateway:
         if widgets is not None:
             body["widgets"] = widgets
         return await self._events(
-            f"/workspaces/{self._ws}/dashboard-previews/{preview_id}/run",
+            self._path("dashboard-previews", preview_id, "run"),
             body,
             timeout_s=timeout_s,
         )
@@ -850,7 +871,7 @@ class Gateway:
         For drawing, not for reading: the rows are not cut to the byte cap. Refused
         for a query run by anyone else, as paging one is.
         """
-        record = (await self._get(f"/queries/{query_id}")).json()
+        record = (await self._get(_path("queries", query_id))).json()
         if (
             str(record.get("user_id")) != self._service_account_id
             or record.get("on_behalf_of_id") != self._on_behalf_of_id
@@ -860,7 +881,7 @@ class Gateway:
             )
         if record.get("status") != "done":
             raise GatewayError(f"That query is {record.get('status')}, so it has no rows to draw.")
-        page = (await self._get(f"/queries/{query_id}/rows", params={"limit": limit})).json()
+        page = (await self._get(_path("queries", query_id, "rows"), params={"limit": limit})).json()
         return {
             "query_id": query_id,
             "sql": record["sql"],
@@ -914,7 +935,7 @@ class Gateway:
         deadline = submitted_at + timeout_s + self._queue_wait_s
         # A turn cancelled during this call cannot cancel the query, whose id is
         # not known yet: it runs on to its timeout_s, and its result goes unread.
-        resp = await self._client.post(f"/workspaces/{self._ws}/queries", json=body)
+        resp = await self._client.post(self._path("queries"), json=body)
         try:
             resp.raise_for_status()
         except httpx.HTTPStatusError as exc:
@@ -933,7 +954,7 @@ class Gateway:
                         f"Query timed out after {loop.time() - submitted_at:.0f}s.", terminal=True
                     )
                 await asyncio.sleep(_POLL_INTERVAL_S)
-                query = (await self._get(f"/queries/{query_id}")).json()
+                query = (await self._get(_path("queries", query_id))).json()
                 status = query["status"]
         except asyncio.CancelledError:
             # The turn was cancelled while polling — best-effort cancel, detached
@@ -978,14 +999,14 @@ class Gateway:
     async def _cancel_query(self, query_id: str) -> None:
         """Best-effort cancel of a running query; never raises."""
         with contextlib.suppress(Exception):
-            await self._client.delete(f"/queries/{query_id}")
+            await self._client.delete(_path("queries", query_id))
 
     async def get_query_result(self, query_id: str, *, cursor: str | None, limit: int) -> dict:
         # The rows endpoint re-checks the reader's grants, but paging stays limited
         # to queries this principal ran for this person: a query id from a
         # colleague's History, or from the assistant's runs for a colleague, is
         # not something a conversation should be able to pull results from.
-        record = (await self._get(f"/queries/{query_id}")).json()
+        record = (await self._get(_path("queries", query_id))).json()
         if (
             str(record.get("user_id")) != self._service_account_id
             or record.get("on_behalf_of_id") != self._on_behalf_of_id
@@ -1001,7 +1022,7 @@ class Gateway:
         params: dict[str, object] = {"limit": limit}
         if cursor is not None:
             params["cursor"] = cursor
-        resp = await self._get(f"/queries/{query_id}/rows", params=params)
+        resp = await self._get(_path("queries", query_id, "rows"), params=params)
         data = resp.json()
         rows, truncated = self._cap_bytes(data.get("rows", []))
         page: dict[str, object] = {

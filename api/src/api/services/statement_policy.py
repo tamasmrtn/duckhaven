@@ -27,7 +27,12 @@ from collections.abc import Set as AbstractSet
 import sqlglot
 from sqlglot import exp
 
-from api.services.sql_denylist import ForeignAccessDenied, check_schema_ddl, function_name
+from api.services.sql_denylist import (
+    ForeignAccessDenied,
+    check_schema_ddl,
+    function_name,
+    tokens,
+)
 from api.services.sql_denylist import check_statement as check_denylist
 from api.services.sql_parse import parse_duckdb
 
@@ -40,6 +45,8 @@ ManagedCatalogs = Mapping[str, str | None] | AbstractSet[str]
 # enable_external_access, allowed_directories/allowed_paths, disabled_filesystems,
 # home_directory, secret_directory, extension_directory).
 _ALLOWED_SET_NAMES = {"timezone", "time zone", "search_path", "schema"}
+# Those of them that decide what an unqualified name means.
+_NAME_SETTINGS = {"search_path", "schema"}
 
 # Table functions that read a file/URL path; their first positional argument is a
 # path we must confine to the staging prefix (closes the read_parquet('s3://…')
@@ -85,6 +92,29 @@ _FILE_FUNCTION_NAMES = {
     "iceberg_scan",
     "delta_scan",
 }
+
+# Functions that report on an Iceberg table named either as a relation of an attached
+# catalog or by its location. Only a location is a file read.
+ICEBERG_METADATA_FUNCTIONS = frozenset(
+    {
+        "iceberg_column_stats",
+        "iceberg_files",
+        "iceberg_history",
+        "iceberg_manifests",
+        "iceberg_metadata",
+        "iceberg_partition_specs",
+        "iceberg_partition_stats",
+        "iceberg_partitions",
+        "iceberg_refs",
+        "iceberg_scan_plan",
+        "iceberg_scan_tasks",
+        "iceberg_schema_properties",
+        "iceberg_schemas",
+        "iceberg_snapshots",
+        "iceberg_table_properties",
+        "iceberg_view_metadata",
+    }
+)
 
 # Suffixes DuckDB's replacement scan reads as a file, so a relation name ending in
 # one is a path whatever its quoting.
@@ -248,12 +278,31 @@ def _table_path(table: exp.Table) -> str | None:
     ident = table.this
     if not isinstance(ident, exp.Identifier):
         return None
+    # sqlglot reads `(TABLE '<file>')` as a table called TABLE under that alias.
+    if ident.name.lower() == "table" and not ident.quoted and _looks_like_a_path(table.alias):
+        return table.alias
     if ident.quoted:
         return ident.name if _looks_like_a_path(ident.name) else None
     parts = [part for part in (table.catalog, table.db, table.name) if part]
     if len(parts) > 1 and table.name.lower() in _FILE_LIKE_EXTENSIONS:
         return ".".join(parts)
     return None
+
+
+def _iceberg_location(node: exp.Expression) -> tuple[bool, str | None]:
+    """Whether an Iceberg metadata function reads by location, and which.
+
+    The table is a string or, equally, a dotted name. Any other argument cannot be
+    checked, so it counts as a location that is not known.
+    """
+    arg = _positional_path_arg(node)
+    if isinstance(arg, exp.Literal) and arg.is_string:
+        name = arg.this
+    elif isinstance(arg, exp.Column | exp.Dot):
+        name = ".".join(part.name for part in arg.parts)
+    else:
+        return True, None
+    return _looks_like_a_path(name), name
 
 
 def _write_targets(stmt: exp.Expression) -> list[exp.Expression]:
@@ -283,8 +332,13 @@ def _file_read_sites(stmt: exp.Expression) -> Iterator[tuple[str, str | None]]:
         name: str | None = None
         if isinstance(node, exp.ReadParquet | exp.ReadCSV):
             name = "read_parquet" if isinstance(node, exp.ReadParquet) else "read_csv"
-        elif function_name(node) in _FILE_FUNCTION_NAMES:
-            name = function_name(node)
+        elif (called := function_name(node)) in _FILE_FUNCTION_NAMES:
+            name = called
+        elif called in ICEBERG_METADATA_FUNCTIONS:
+            by_location, path = _iceberg_location(node)
+            if by_location:
+                yield f"{called}()", path
+            continue
         if name is not None:
             paths = _paths_from_arg(_positional_path_arg(node))
             if paths is None:
@@ -310,19 +364,20 @@ def path_reads(sql: str) -> list[tuple[str, str | None]]:
     Empty when it reads only tables in catalogs. ``path`` is None where the argument
     is not a literal and so cannot be seen. For a caller that refuses a statement
     outright for reading by path, as an assistant must when nobody has seen the
-    statement: an outside address in a query is a way for data to leave. SQL that does
-    not parse reads nothing here, because the query path's own gate rejects it.
+    statement: an outside address in a query is a way for data to leave. SQL that
+    sqlglot cannot model is read from its tokens.
     """
     try:
         statements = parse_duckdb(sql)
-    except Exception:  # noqa: BLE001 — unparseable SQL is refused by the gate that runs it
-        return []
-    return [
-        read
-        for stmt in statements
-        if stmt is not None and not isinstance(stmt, exp.Command)
-        for read in _file_read_sites(stmt)
-    ]
+    except Exception:  # noqa: BLE001 — DuckDB may still run what sqlglot cannot parse
+        return list(_lexical_read_sites(sql))
+    reads: list[tuple[str, str | None]] = []
+    for stmt in statements:
+        if isinstance(stmt, exp.Command):
+            reads.extend(_lexical_read_sites(stmt.sql(dialect="duckdb")))
+        elif stmt is not None:
+            reads.extend(_file_read_sites(stmt))
+    return reads
 
 
 def check_file_reads(stmt: exp.Expression, staging_prefixes: list[str]) -> None:
@@ -377,34 +432,158 @@ def check_query_path_reads(stmt: exp.Expression) -> None:
             raise _query_path_denial(path)
 
 
-_QUOTED_RELATION = re.compile(
-    r"""\b(?:from|join|summarize|describe)\s+(['"])(.*?)\1""", re.IGNORECASE | re.DOTALL
+# Words a relation follows.
+_RELATION_WORDS = frozenset(
+    {
+        "from",
+        "join",
+        "using",
+        "table",
+        "describe",
+        "desc",
+        "summarize",
+        "pivot",
+        "pivot_wider",
+        "unpivot",
+    }
 )
-_DOTTED_RELATION = re.compile(r"\b(?:from|join)\s+([\w.]+)", re.I)
+# Words that start a comma-separated list of relations, and words that end one.
+_LIST_WORDS = frozenset({"from", "using"})
+_LIST_ENDS = frozenset(
+    {
+        "select",
+        "where",
+        "group",
+        "having",
+        "window",
+        "qualify",
+        "order",
+        "limit",
+        "offset",
+        "union",
+        "intersect",
+        "except",
+        "on",
+        "set",
+        "when",
+        "returning",
+        ";",
+    }
+)
+# After one of these, `TABLE` introduces the name of an object, not a query.
+_DDL_WORDS = frozenset(
+    {"create", "replace", "temp", "temporary", "unlogged", "drop", "alter", "truncate", "on"}
+)
+
+
+# `TABLE` with a quote or a comment after it, not a bare name.
+_TABLE_BEFORE_A_FILE = re.compile(r"\btable\b(?!\s+\w)", re.IGNORECASE)
+
+
+def _relation_path(words: list[str]) -> str | None:
+    """The file a relation read from the head of ``words`` names, else ``None``."""
+    if words and words[0].startswith("'"):
+        path = words[0][1:-1].replace("''", "'")
+        return path if _looks_like_a_path(path) else None
+    parts: list[str] = []
+    for i in range(0, len(words), 2):
+        parts.append(words[i])
+        if i + 1 >= len(words) or words[i + 1] != ".":
+            break
+    if not parts:
+        return None
+    last = parts[-1]
+    if last.startswith('"'):
+        name = last[1:-1].replace('""', '"')
+        return name if _looks_like_a_path(name) else None
+    if len(parts) > 1 and last.lower() in _FILE_LIKE_EXTENSIONS:
+        return ".".join(parts)
+    return None
+
+
+def _relation_paths(sql: str, after: AbstractSet[str]) -> Iterator[str]:
+    """Each file named as a relation after one of the words ``after``.
+
+    Read from DuckDB's own tokens, so a comment, or a form sqlglot does not know,
+    cannot hide one.
+    """
+    words = tokens(sql, strings=True)
+    lowered = [word.lower() for word in words]
+    lists: set[int] = set()  # the depths at which a comma separates relations
+    depth, expected = 0, False
+    for i, word in enumerate(lowered):
+        if word == "(":
+            depth += 1  # and a relation expected here may still follow
+            continue
+        if expected and (path := _relation_path(words[i:])) is not None:
+            yield path
+        expected = False
+        if word == ")":
+            lists.discard(depth)
+            depth -= 1
+        elif word in after:
+            expected = word != "table" or i == 0 or lowered[i - 1] not in _DDL_WORDS
+            if word in _LIST_WORDS:
+                lists.add(depth)
+        elif word in _LIST_ENDS:
+            lists.discard(depth)
+        elif word == ",":
+            expected = depth in lists
+
+
+def check_table_commands(sql: str, staging_prefixes: list[str] | None = None) -> None:
+    """Refuse a ``TABLE '<file>'`` the caller's rule for reading files refuses:
+    anything outside ``staging_prefixes``, or without them anything but a network URL.
+
+    sqlglot misreads some of these, so this reads the tokens of any statement where
+    the word is followed by something other than a bare name.
+    """
+    if _TABLE_BEFORE_A_FILE.search(sql) is None:
+        return
+    for path in _relation_paths(sql, {"table"}):
+        if staging_prefixes is None:
+            if not _has_allowed_scheme(path):
+                raise _query_path_denial(path)
+        elif not _is_under_staging(path, staging_prefixes):
+            raise StatementNotAllowed(_staging_detail("FROM", path), "read_path")
+
+
+def _lexical_read_sites(sql: str) -> Iterator[tuple[str, str | None]]:
+    """:func:`_file_read_sites` for SQL sqlglot cannot model.
+
+    Over-matches on purpose, like ``sql_denylist``'s lexical fallback: the argument
+    of a file reader is never resolved.
+    """
+    words = tokens(sql, strings=True)
+    for i, word in enumerate(words[:-1]):
+        name = word.strip('"').lower()
+        if words[i + 1] != "(":
+            continue
+        if name in _FILE_FUNCTION_NAMES:
+            yield f"{name}()", None
+        elif name in ICEBERG_METADATA_FUNCTIONS:
+            argument = words[i + 2 : i + 9]
+            end = next((j for j, w in enumerate(argument) if w in (",", ")")), None)
+            named = end is not None and (
+                end == 1 or all(w == "." for w in argument[1:end:2]) and end % 2 == 1
+            )
+            if not named or _relation_path(argument) is not None:
+                yield f"{name}()", None
+    for path in _relation_paths(sql, _RELATION_WORDS):
+        yield "FROM", path
 
 
 def check_query_path_reads_lexically(sql: str) -> None:
-    """The query-path file-read rule for SQL sqlglot cannot model.
-
-    Over-matches on purpose, like ``sql_denylist``'s lexical fallback: any file
-    reader call is refused, because its argument cannot be verified.
-    """
-    lowered = sql.lower()
-    for name in sorted(_FILE_FUNCTION_NAMES):
-        if re.search(rf'\b{name}\b"?\s*\(', lowered):
+    """The query-path file-read rule for SQL sqlglot cannot model."""
+    for reader, path in _lexical_read_sites(sql):
+        if path is None:
             raise StatementNotAllowed(
-                f"{name}() cannot be checked in a statement that does not parse here; "
+                f"{reader} cannot be checked in a statement that does not parse here; "
                 "rewrite it so its path can be verified",
                 "read_path",
             )
-    for match in _QUOTED_RELATION.finditer(sql):
-        path = match.group(2)
-        if _looks_like_a_path(path) and not _has_allowed_scheme(path):
+        if not _has_allowed_scheme(path):
             raise _query_path_denial(path)
-    for match in _DOTTED_RELATION.finditer(sql):
-        parts = match.group(1).split(".")
-        if len(parts) > 1 and parts[-1].lower() in _FILE_LIKE_EXTENSIONS:
-            raise _query_path_denial(match.group(1))
 
 
 def _check_set(stmt: exp.Set) -> None:
@@ -417,6 +596,19 @@ def _check_set(stmt: exp.Set) -> None:
                 f"{', '.join(sorted(_ALLOWED_SET_NAMES))})",
                 "set_name",
             )
+        if name in _NAME_SETTINGS and not _names_a_schema(item):
+            raise StatementNotAllowed(
+                f"SET {name} takes a name or a string, not an expression", "set_value"
+            )
+
+
+def _names_a_schema(item: exp.Expression) -> bool:
+    """Whether a ``SET`` gives its value as text, which the checks can read. The
+    engine evaluates an expression, so what one names is not known here."""
+    value = item.this.expression if isinstance(item.this, exp.EQ) else None
+    return isinstance(value, exp.Var | exp.Column | exp.Identifier) or (
+        isinstance(value, exp.Literal) and value.is_string
+    )
 
 
 def _check_copy(stmt: exp.Copy, staging_prefixes: list[str]) -> None:
@@ -507,6 +699,16 @@ def _check_attach(stmt: exp.Attach, managed_catalogs: ManagedCatalogs) -> None:
             f"ATTACH of {name!r} must name it {slug!r}: ATTACH {name!r} AS {slug}",
             "attach_alias",
         )
+    # Any other option points the attachment elsewhere (an endpoint, a secret) or
+    # changes how it behaves; the agent sets those itself.
+    for option in stmt.expressions:
+        if option.name.upper() != "TYPE":
+            raise StatementNotAllowed(
+                f"ATTACH option {option.name.upper()} is not permitted", "attach_option"
+            )
+        kind = option.args.get("expression")
+        if kind is None or kind.name.upper() != "ICEBERG":
+            raise StatementNotAllowed("ATTACH may only name TYPE ICEBERG", "attach_type")
 
 
 def _check_statement(
@@ -578,4 +780,5 @@ def assert_statement_allowed(
         raise StatementNotAllowed(str(exc), exc.rule) from exc
     for stmt in parsed:
         _check_statement(stmt, staging_prefixes, managed_catalogs)
+    check_table_commands(sql, staging_prefixes)
     return parsed

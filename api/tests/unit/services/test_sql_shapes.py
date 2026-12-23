@@ -14,7 +14,12 @@ from api.services.grants import extract_table_refs, unmodeled_statement_reason
 from api.services.result_cache import eligibility
 from api.services.sql_denylist import ForeignAccessDenied, check_sql, has_nested_write
 from api.services.sql_guard import SQLNotAllowed, assert_allowed, is_read_only, is_write
-from api.services.statement_policy import StatementNotAllowed, assert_statement_allowed
+from api.services.statement_policy import (
+    ICEBERG_METADATA_FUNCTIONS,
+    StatementNotAllowed,
+    assert_statement_allowed,
+    path_reads,
+)
 from api.services.system_catalog import authorize
 
 
@@ -214,3 +219,131 @@ def test_a_longer_name_is_not_one_of_the_system_catalogs_tables() -> None:
 )
 def test_calls_in_a_statement_sqlglot_keeps_as_text_are_checked(call: str, rule: str) -> None:
     _assert_refused(f"CREATE TYPE e AS ENUM (SELECT x FROM {call})", rule)
+
+
+# --- Reads the engine sees and a second parser may not ----------------------
+
+_LOCAL = "r.parquet"
+_TABLE_READS = [
+    f"TABLE '{_LOCAL}'",
+    f'TABLE "{_LOCAL}"',
+    "TABLE r.parquet",
+    f"TABLE/* note */'{_LOCAL}'",
+    f"TABLE -- note\n'{_LOCAL}'",
+    f"SELECT * FROM (TABLE '{_LOCAL}')",
+    f"SELECT * FROM (TABLE '{_LOCAL}') AS q",
+    f"SELECT * FROM (TABLE '{_LOCAL}' ORDER BY a)",
+    f"SELECT * FROM t JOIN (TABLE '{_LOCAL}') q USING (a)",
+    f"WITH x AS (TABLE '{_LOCAL}') SELECT * FROM x",
+    f"SELECT 1 UNION ALL TABLE '{_LOCAL}'",
+    f"SELECT EXISTS(TABLE '{_LOCAL}')",
+    f"SELECT * FROM t WHERE a IN (TABLE '{_LOCAL}')",
+    f"INSERT INTO t TABLE '{_LOCAL}'",
+    f"INSERT INTO t (TABLE '{_LOCAL}')",
+    f"CREATE TABLE x AS TABLE '{_LOCAL}'",
+    f"CREATE TABLE x AS SELECT * FROM (TABLE '{_LOCAL}')",
+    f"CREATE VIEW v AS TABLE '{_LOCAL}'",
+    f"MERGE INTO t USING (TABLE '{_LOCAL}') s ON t.a = s.a WHEN MATCHED THEN DO NOTHING",
+    # sqlglot cannot model these, so the names are read from the tokens.
+    f"CREATE TABLE x AS SELECT (TABLE t) FROM/**/'{_LOCAL}'",
+    f"CREATE TABLE x AS SELECT (TABLE t) FROM t, '{_LOCAL}'",
+]
+
+
+@pytest.mark.parametrize("sql", _TABLE_READS)
+def test_table_command_reads_follow_the_file_rule(sql):
+    with pytest.raises(SQLNotAllowed):
+        assert_allowed(sql)
+    with pytest.raises(StatementNotAllowed):
+        assert_statement_allowed(sql, staging_prefixes=["s3://w/s/"], managed_catalogs=set())
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "TABLE t",
+        "TABLE cat.s.t",
+        'TABLE "Order Lines"',
+        "SELECT * FROM (TABLE cat.s.t)",
+        "WITH x AS (TABLE t) SELECT * FROM x",
+        'CREATE TABLE "daily.csv" (a INTEGER)',
+        'CREATE OR REPLACE TEMP TABLE "daily.csv" (a INTEGER)',
+        'DROP TABLE "daily.csv"',
+        'ALTER TABLE "daily.csv" ADD COLUMN b INTEGER',
+        "SELECT 'a/b' AS \"table\", 'c/d' AS x",
+    ],
+)
+def test_the_table_rule_leaves_catalog_names_alone(sql):
+    assert_allowed(sql)
+    assert_statement_allowed(sql, staging_prefixes=[], managed_catalogs=set())
+
+
+def test_a_table_command_may_read_what_a_from_may():
+    assert_allowed("SELECT * FROM (TABLE 's3://bucket/x.parquet')")
+    assert_statement_allowed(
+        "SELECT * FROM (TABLE 's3://w/s/x.parquet')",
+        staging_prefixes=["s3://w/s/"],
+        managed_catalogs=set(),
+    )
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "TABLE 'https://host/x.parquet'",
+        "SELECT * FROM (TABLE 'https://host/x.parquet')",
+        "CREATE TABLE x AS TABLE 'https://host/x.parquet'",
+    ],
+)
+def test_path_reads_reports_a_table_command(sql):
+    assert ("FROM", "https://host/x.parquet") in path_reads(sql)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "CREATE SECRET s (TYPE s3)",
+        "CREATE/**/SECRET s (TYPE s3)",
+        "CREATE /* note */ SECRET s (TYPE s3)",
+        "CREATE -- note\nSECRET s (TYPE s3)",
+        "CREATE OR /**/ REPLACE SECRET s (TYPE s3)",
+        "CREATE TEMPORARY/**/SECRET s (TYPE s3)",
+        "/* a */ CREATE PERSISTENT /* b */ SECRET s (TYPE s3)",
+        "DROP /**/ SECRET s",
+        "SELECT 1; CREATE/**/SECRET s (TYPE s3)",
+    ],
+)
+def test_secret_ddl_is_refused_however_it_is_spaced(sql):
+    with pytest.raises(SQLNotAllowed, match="SECRET"):
+        assert_allowed(sql)
+    with pytest.raises(StatementNotAllowed):
+        assert_statement_allowed(sql, staging_prefixes=[], managed_catalogs=set())
+
+
+def test_a_column_named_secret_can_be_dropped():
+    assert_allowed("ALTER TABLE t DROP secret")
+    assert_allowed("CREATE TABLE secret (a INTEGER)")
+
+
+@pytest.mark.parametrize("name", sorted(ICEBERG_METADATA_FUNCTIONS))
+def test_iceberg_metadata_functions_follow_the_file_rule(name):
+    for arg in ("'/data/t'", "'../t'", "'/data' || '/t'", '"/data/t"'):
+        with pytest.raises(SQLNotAllowed):
+            assert_allowed(f"SELECT * FROM {name}({arg})")
+    with pytest.raises(StatementNotAllowed):
+        assert_statement_allowed(
+            f"SELECT * FROM {name}('s3://elsewhere/t')",
+            staging_prefixes=["s3://w/s/"],
+            managed_catalogs=set(),
+        )
+    for arg in ("'cat.s.t'", "cat.s.t"):
+        assert_allowed(f"SELECT * FROM {name}({arg})")
+        assert_statement_allowed(
+            f"SELECT * FROM {name}({arg})", staging_prefixes=[], managed_catalogs=set()
+        )
+
+
+def test_iceberg_metadata_functions_are_checked_in_unmodeled_sql():
+    with pytest.raises(SQLNotAllowed):
+        assert_allowed("CREATE TABLE x AS SELECT (TABLE t) FROM iceberg_metadata('/data/t')")
+    assert_allowed("CREATE TABLE x AS SELECT (TABLE t) FROM iceberg_metadata('cat.s.t')")

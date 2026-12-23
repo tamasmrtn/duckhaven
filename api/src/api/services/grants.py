@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlglot import exp
 
@@ -270,6 +270,48 @@ async def visible_tables(
         role = await _member_role(db, workspace_id, principal)
         visible = {n for n in visible if access_tier(grants, role, schema, n) is not None}
     return visible
+
+
+def discoverable(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    workspace_id: Any,
+    catalog_id: Any,
+    schema: Any,
+    table: Any,
+) -> ColumnElement[bool]:
+    """A filter for rows about tables, given the columns naming each one: the tables a
+    member of the workspace may discover (metadata+).
+
+    :func:`visible_tables` for rows that span catalogs and workspaces, or that are
+    paged, where filtering after the page is cut would leave short pages. A catalog the
+    workspace no longer attaches is not discoverable. Callers check membership.
+    """
+    attached = (
+        select(WorkspaceCatalog.catalog_id)
+        .where(
+            WorkspaceCatalog.workspace_id == workspace_id,
+            WorkspaceCatalog.catalog_id == catalog_id,
+        )
+        .correlate_except(WorkspaceCatalog)
+    )
+    granted = [
+        select(CatalogGrant.id)
+        .where(
+            CatalogGrant.user_id == principal,
+            CatalogGrant.catalog_id == catalog_id,
+            or_(CatalogGrant.schema_name.is_(None), CatalogGrant.schema_name == schema),
+            or_(CatalogGrant.table_name.is_(None), CatalogGrant.table_name == table),
+        )
+        .correlate_except(CatalogGrant)
+        .exists()
+        for principal in principals_for(db, user_id)
+    ]
+    return or_(
+        attached.where(WorkspaceCatalog.access_mode != "scoped").exists(),
+        and_(attached.exists(), *granted),
+    )
 
 
 async def is_scoped(db: AsyncSession, workspace_id: uuid.UUID, catalog: Catalog) -> bool:

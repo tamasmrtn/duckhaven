@@ -548,6 +548,8 @@ PER_USER_LOOKUPS = {
     "services/grants.py::_member_role",
     "services/grants.py::load_grants",
     "services/agent_access.py::load_caller_grants",
+    # Loops over `principals_for` too.
+    "services/grants.py::discoverable",
     # The assistant's write hint, which the runner asks for the account and the
     # person in turn.
     "services/assistant/access.py::_workspace_member",

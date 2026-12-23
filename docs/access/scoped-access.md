@@ -175,6 +175,16 @@ Results of a session's staged-file reads are readable only by the session's auth
 current context was unknown can be read only if its SQL names its tables fully qualified. In a workspace with no scoped
 catalog, any member can open any result.
 
+A failed run's error can quote the value it failed on, so it follows the same rule for everyone but the person who ran
+the query, or whom the assistant ran it for. Lists such as **History** show "Open the run to see its error." for a
+colleague's run, and the run's own page shows the error if your grants cover what the query read. Holders of
+`queries:admin` see every error.
+
+## Maintenance covers the tables you can discover
+
+**Lakehouse Health**, its scores and the recommendations cover the tables you hold a grant on, at any tier. Dismissing
+or applying a recommendation needs `writer` on its table.
+
 ## Lineage is filtered the same way
 
 A [lineage](../metadata/lineage.md) graph names tables, and a name can reveal more than the rows do. A table you hold no

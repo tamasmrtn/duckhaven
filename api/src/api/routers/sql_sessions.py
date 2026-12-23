@@ -59,6 +59,7 @@ from api.services.paging import paginate
 from api.services.permissions import Permission
 from api.services.polaris import PolarisClient
 from api.services.query import Placement, compute_unavailable_error, resolve_compute
+from api.services.query_errors import queries_out
 from api.services.rbac import has_permission
 from api.services.result_cache import service as result_cache
 from api.services.result_cache import session as session_cache
@@ -536,7 +537,7 @@ async def list_session_statements(
         cursor=cursor,
     )
     return Page[QueryOut](
-        items=[QueryOut.model_validate(r[0], from_attributes=True) for r in rows],
+        items=await queries_out(db, [r[0] for r in rows], user),
         cursor=next_cursor,
         has_more=has_more,
     )

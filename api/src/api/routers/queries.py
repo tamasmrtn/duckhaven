@@ -45,6 +45,7 @@ from api.services.grants import GrantDenied
 from api.services.paging import paginate
 from api.services.permissions import Permission
 from api.services.polaris import PolarisClient
+from api.services.query_errors import queries_out, query_out
 from api.services.rbac import has_permission
 from api.services.runtimes import (
     AgentNotDispatchable,
@@ -474,7 +475,9 @@ async def list_workspace_queries(
     next_cursor = (
         query_history.encode_cursor(rows[-1][0].id, rows[-1][3]) if has_more and rows else None
     )
-    return Page[QueryOut](items=queries, cursor=next_cursor, has_more=has_more)
+    return Page[QueryOut](
+        items=await queries_out(db, queries, user), cursor=next_cursor, has_more=has_more
+    )
 
 
 @router.get("/queries/{query_id}", response_model=QueryOut)
@@ -483,12 +486,14 @@ async def get_query(
     wait_timeout_s: float = QueryParam(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-) -> Query:
+) -> QueryOut:
     """One query's status, timings and error, by its global id.
 
     Addressed globally rather than under its workspace: the id is unique, and the
     submitter already holds it. Any member of the query's workspace may read it,
-    which is what makes the history an audit trail.
+    which is what makes the history an audit trail. In a workspace with a scoped
+    catalog, a run's error is shown to whoever ran it and to anyone whose grants
+    cover the data it read.
 
     Pass `wait_timeout_s` to hold the response until the query reaches a terminal
     state, for a client following a statement that outlived the wait on submit.
@@ -509,7 +514,7 @@ async def get_query(
                 ),
             )
         await sql_session_service.await_query_done(db, query, wait_timeout_s)
-    return query
+    return await query_out(db, query, user)
 
 
 @router.get("/queries/{query_id}/profile")

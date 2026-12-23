@@ -755,6 +755,32 @@ async def test_stuck_terminating_row_is_finished(session_factory, lazy_backend):
     assert await _lifecycle(session_factory, aid) == "terminated"
 
 
+@pytest.mark.parametrize(
+    ("lifecycle", "ends_as"), [("running", "failed"), ("terminating", "terminated")]
+)
+async def test_an_agent_whose_instance_is_gone_keeps_no_token(
+    session_factory, null_backend, lifecycle, ends_as
+):
+    """The instance can be missing from a listing and still be up, so its session token,
+    which never expires, has to go with the row."""
+    from api.models.user import Credential
+
+    async with session_factory() as db:
+        agent = await _add_running_agent(
+            db, instance_id="dh-gone", last_active_s=10, provisioned_s=20
+        )
+        agent.lifecycle = lifecycle
+        db.add(Credential(agent_id=agent.id, kind="agent_session", token="dh_sess_gone"))
+        await db.commit()
+        aid = agent.id
+
+    await reaper.run_cycle(session_factory)
+
+    assert await _lifecycle(session_factory, aid) == ends_as
+    async with session_factory() as db:
+        assert (await db.execute(sa.select(Credential))).scalars().all() == []
+
+
 async def test_stranded_pending_session_is_failed(session_factory, elastic_on, monkeypatch):
     """A session parked waiting on compute that never arrives must not sit pending
     forever: nothing else touches it (the client's open call gave up long ago

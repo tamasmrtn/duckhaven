@@ -113,8 +113,14 @@ A schedule has no one behind it when it runs, so:
 - **Data access**, in a [scoped catalog](../access/scoped-access.md), is checked against the person who **last changed
   the saved query's SQL** or its default agent. That way, editing a colleague's saved query does not let your SQL run
   with their grants.
+- **Both people** must still be members of the workspace.
 
 ## If it goes wrong
+
+### "The schedule's creator or the saved query's last editor is no longer in the workspace"
+
+One of the two people a run depends on was removed. The schedule stays enabled. Have a member save the query again to
+become its last editor, and create the schedule again if its creator is the one who left, or add the person back.
 
 ### "Schedule owner no longer has access to the configured agent"
 

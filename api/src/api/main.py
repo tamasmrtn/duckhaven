@@ -104,6 +104,15 @@ def _stale_setting(name: str) -> bool:
     return False
 
 
+def _warn_of_default_store_login() -> None:
+    # Only the compose files put the bundled store's login in the environment.
+    if os.environ.get("S3_SECRET_KEY") == "duckhaven":
+        logging.getLogger(__name__).warning(
+            "The bundled object store uses its published default login. Set "
+            "OBJECT_STORE_SECRET_KEY before anything but this host can reach it."
+        )
+
+
 def _configure_logging() -> None:
     """Give the root logger one handler with LOG_FORMAT, at LOG_LEVEL.
 
@@ -156,6 +165,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 name,
                 settings.elastic_provider,
             )
+
+    _warn_of_default_store_login()
 
     register_oidc()
 

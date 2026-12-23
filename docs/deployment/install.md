@@ -34,6 +34,11 @@ required.
     Set it in the environment before the first boot on any deployment that is
     not a private box you trust.
 
+    The bundled object store's login, `OBJECT_STORE_SECRET_KEY`, has the same published
+    default. Its ports are open on the host's loopback only; set your own value before
+    you change that with
+    [`OBJECT_STORE_BIND`](../reference/configuration/core.md).
+
 ## Create the first admin
 
 Read the setup token on the host:

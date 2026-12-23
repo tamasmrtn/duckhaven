@@ -17,7 +17,7 @@ API, and every statement is checked and recorded like any query.
 - **Enabled by:** `SQL_SESSIONS_ENABLED=true` on the DuckHaven server.
 - **Network:** the machine that runs dlt must reach the object store to upload files. On the bundled stack that is
   the address in `S3_ENDPOINT_PUBLIC`, `http://localhost:9000` by default, which works only on the DuckHaven host
-  itself. From another machine, set `S3_ENDPOINT_PUBLIC` to an address it can reach and run `docker compose up -d`.
+  itself. [Load from another machine](#load-from-another-machine) says what to change.
 
 This page loads a `customers` table into the schema `crm` of the catalog `sales`, in the workspace `analytics`.
 
@@ -119,6 +119,21 @@ still has three rows.
 New columns in later loads are added to the table. The destination's README lists every option and type mapping:
 [`dlt-duckhaven`](https://github.com/tamasmrtn/duckhaven-clients/tree/main/packages/dlt-duckhaven).
 
+## Load from another machine
+
+dlt uploads its files to the object store directly, and the bundled store listens on the DuckHaven host's loopback
+only. To load from another machine, set three variables in the server's `.env`:
+
+```bash
+# An address of the DuckHaven host that the dlt machine can reach.
+OBJECT_STORE_BIND=⟨address⟩
+S3_ENDPOINT_PUBLIC=http://⟨address⟩:9000
+# The store's login opens every table, and its default is published.
+OBJECT_STORE_SECRET_KEY=⟨a long random value⟩
+```
+
+Then run `docker compose up -d`. Use an address on a private network: the store's port has no TLS.
+
 ## If it goes wrong
 
 ### `You must install additional dependencies to run dlt pyarrow helpers`
@@ -132,8 +147,8 @@ The server has sessions off. An operator sets `SQL_SESSIONS_ENABLED=true` in `.e
 ### `ConnectionRefusedError` or `Failed to establish a new connection` while loading a job
 
 dlt could not upload a file to the object store: the address in the presigned URL is not reachable from this machine.
-Set `S3_ENDPOINT_PUBLIC` on the server to an address the dlt machine can reach, run `docker compose up -d`, and run
-the pipeline again. dlt keeps the failed package and retries it on the next run.
+Set up the server as in [Load from another machine](#load-from-another-machine), and run the pipeline again. dlt keeps
+the failed package and retries it on the next run.
 
 ### `[503] No connected agent available`
 

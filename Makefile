@@ -133,7 +133,7 @@ polaris-dev-down:
 	docker rm -f dh-polaris-dev dh-objectstore-dev >/dev/null 2>&1 || true
 
 # ── LocalStack (S3 + STS) for the external assume-role health/vending tests ───
-# The bundled store has no STS, so the external `s3` path (Polaris assumes an
+# The bundled store does not check roles, so the external `s3` path (Polaris assumes an
 # IAM role to vend creds) can only be exercised against LocalStack or real AWS.
 # This brings up LocalStack and seeds a role + bucket; point `make polaris-dev` at it by
 # setting POLARIS_S3_ENDPOINT(_INTERNAL) to the LocalStack URL, then run the

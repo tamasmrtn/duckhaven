@@ -139,7 +139,7 @@ Define what business terms mean, and compile questions into SQL from those defin
 | `GET …/semantic/models/{model}/metrics/{metric}/dimensions` | Any member | The dimensions this metric can be sliced by |
 | `GET …/semantic/search?q=` | Any member | Rank metrics and dimensions against a question. Returns `items`, `ambiguous` (equally good metrics) and `broken` (matches whose bindings fail to resolve) |
 | `POST …/semantic/compile` | Any member | Compile a metric request to SQL; see [below](#compiling-a-metric-request) |
-| `POST …/semantic/imports/{provider}` | `writer`, plus the `metadata` tier on every table it touches | Publish definitions from a producer; see [below](#importing-definitions) |
+| `POST …/semantic/imports/{provider}` | `writer`, plus the `metadata` tier on every table it touches; `owner` to change a published model | Publish definitions from a producer; see [below](#importing-definitions) |
 | `DELETE …/semantic/imports?provider=⟨name⟩` | `owner` | Remove everything a provider published |
 | `GET …/catalogs/{catalog}/schemas/{schema}/tables/{table}/semantic` | Any member, with the `metadata` tier on the table | The definitions that depend on this table. Optional `column` |
 
@@ -169,16 +169,18 @@ Publishes definitions from a producer, sent as `text/plain`: a YAML document for
 `dbt`. `?reconcile=provider_run` (the default) retires models missing from the payload. `?dry_run=true` reports what
 it would do and changes nothing.
 
-**Requires:** `writer` in the workspace, plus the `metadata` tier on every table it touches.
+**Requires:** `writer` in the workspace, plus the `metadata` tier on every table it touches. An import that changes or
+retires a published or deprecated model needs `owner`; importing the same definitions again does not.
 
 A file the provider cannot read, such as YAML sent to `dbt` or an empty body, answers **422** naming the format that
 provider expects. It is not a 5xx, because resending the same file will never work.
 
-An import answers with what it did: `created`, `updated` and `removed` models, then what it took away by name, in
-`removed_models`, `removed_metrics` and `removed_dimensions` (`model.name`), and `affected_dashboards`.
+An import answers with what it did: `created`, `updated` and `removed` models, the published ones it changed in
+`changed_published_models`, then what it took away by name, in `removed_models`, `removed_metrics` and
+`removed_dimensions` (`model.name`), and `affected_dashboards`.
 
 **Errors:** `unprocessable_content` for an unknown provider, an unknown `reconcile` mode or a file the provider cannot
-read; `breaking_dashboards`. See [Errors](../errors.md).
+read; `published_model`; `breaking_dashboards`. See [Errors](../errors.md).
 
 ### Changes that break dashboards
 

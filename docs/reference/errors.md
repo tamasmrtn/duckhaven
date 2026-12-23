@@ -130,7 +130,7 @@ Each message has an entry in [Troubleshoot sign-in and access](../access/trouble
 | `semantic_error` | 422 | Varies; names the legal alternatives | A definition or compile request is invalid. | Use one of the alternatives the message names. |
 | `validation_failed` | 422 | `This model cannot be published until its definitions resolve.` | Definitions in the model do not resolve; `details.errors` lists them. | Validate the model and fix what is broken. |
 | `imported_model` | 409 | `'⟨model⟩' was imported from '⟨provider⟩' and is edited there, not here. …` | The model came from an import. | Change it at the source and import again. |
-| `published_model` | 403 | `'⟨model⟩' is ⟨status⟩; only a workspace owner can change it.` | A published or deprecated model is changed by a workspace `owner`. | Ask one, or work in a draft model. |
+| `published_model` | 403 | `'⟨model⟩' is ⟨status⟩; only a workspace owner can change it.`, or `This import changes published models: ⟨models⟩. …` | A published or deprecated model is changed by a workspace `owner`, by an import as well. | Ask one, or work in a draft model. |
 | `dataset_in_use`, `dimension_in_use` | 409 | Varies; names the dependents | Other definitions depend on it; `details.dependents` lists them. | Remove or rebind those first. |
 | `breaking_dashboards` | 409 | `⟨change⟩ breaks ⟨n⟩: ⟨dashboards⟩. …` | The change removes a model, metric or dimension that published [dashboards](../querying/dashboards.md) read. `details.affected_dashboards` lists each and what it reads. | Change those dashboards first, or repeat with `allow_breaking=true`. |
 

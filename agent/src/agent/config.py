@@ -25,8 +25,8 @@ class Settings(BaseSettings):
     # Address the control plane should use to reach this agent's result server.
     # Normally the API asks the compute backend that provisioned the agent. Set
     # this when the agent knows better, e.g. an Azure Container Instances agent
-    # whose result server is reached via a public DNS label. Empty => the backend's
-    # address.
+    # whose result server is reached via a public DNS label, and list the host in
+    # the API's AGENT_RESULT_HOST_ALLOWLIST. Empty => the backend's address.
     result_advertise_host: str = ""
     # Operator-set, non-overridable ceiling: per-query timeout overrides clamp to this.
     max_timeout_s: float = 600.0

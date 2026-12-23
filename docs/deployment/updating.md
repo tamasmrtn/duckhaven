@@ -60,6 +60,12 @@ called, and the `enabled` field of `GET /api/admin/agents/compute-options`. A qu
 with **503** `no_compute_available`. Scripts that minted bootstrap tokens create compute instead; see
 [Creating compute manually](../compute/elastic-compute.md#creating-compute-manually).
 
+## List the hosts agents advertise
+
+This applies only if you set `RESULT_ADVERTISE_HOST` on agents, through `ELASTIC_AGENT_ENV`. Add each of those hosts to
+`AGENT_RESULT_HOST_ALLOWLIST` on the API before updating, or the API ignores them and reads results from the address the
+compute backend reports. See [Compute settings](../reference/configuration/compute.md#elastic-compute).
+
 ## Move to DuckDB 2.0
 
 From v0.12.0 (and `:latest`), agents run DuckDB 2.0 unless told otherwise. DuckDB 1.5 stays

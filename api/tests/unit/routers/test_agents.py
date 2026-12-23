@@ -318,6 +318,32 @@ async def test_ws_session_reauth_rebinds_existing_agent(ws_client, db_engine):
         assert rebound.result_host
 
 
+@pytest.mark.parametrize("lifecycle", ["terminating", "terminated", "failed"])
+async def test_ws_a_stopped_agent_cannot_reconnect(ws_client, db_engine, lifecycle):
+    """Its instance can outlive the stop, and reconnecting would offer it to queries
+    again."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from api.models.user import Credential
+
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+    async with factory() as db:
+        agent = Agent(provider="null", lifecycle=lifecycle, name="stopped", status="unavailable")
+        db.add(agent)
+        await db.flush()
+        agent_id = agent.id
+        db.add(Credential(agent_id=agent_id, kind="agent_session", token="dh_sess_stopped"))
+        await db.commit()
+
+    received = await _connect_once(ws_client, {"token": "dh_sess_stopped", "result_port": 8001})
+
+    assert received.get("type") != "auth_ok"
+    async with factory() as db:
+        agent = await db.get(Agent, agent_id)
+        assert (agent.lifecycle, agent.status) == (lifecycle, "unavailable")
+        assert agent.result_port is None
+
+
 async def test_ws_consumed_bootstrap_token_is_rejected(ws_client, db_engine):
     """A bootstrap token works once; a second use is rejected with no new row."""
 
@@ -473,11 +499,14 @@ async def _registered_address(
         return agent.result_host, agent.result_port
 
 
-async def test_ws_stores_an_advertised_bare_host(ws_client, db_engine):
+async def test_ws_stores_an_allowed_advertised_host(ws_client, db_engine, monkeypatch):
+    from api.config import settings
+
+    monkeypatch.setattr(settings, "agent_result_host_allowlist", ["agent-7.internal"])
     host, port = await _registered_address(
-        ws_client, db_engine, payload={"result_host": "agent-7.internal", "result_port": 8001}
+        ws_client, db_engine, payload={"result_host": "Agent-7.internal", "result_port": 8001}
     )
-    assert (host, port) == ("agent-7.internal", 8001)
+    assert (host, port) == ("Agent-7.internal", 8001)
 
 
 @pytest.mark.parametrize(
@@ -490,12 +519,14 @@ async def test_ws_stores_an_advertised_bare_host(ws_client, db_engine):
         "agent.example:9000",
         "http://agent.example",
         "agent example",
+        "agent.example",
     ],
 )
-async def test_ws_ignores_an_advertised_host_that_is_not_bare(
+async def test_ws_ignores_an_advertised_host_that_is_not_allowed(
     ws_client, db_engine, advertised, monkeypatch
 ):
-    """Anything but a bare host is ignored, so the backend's address is stored instead."""
+    """The API sends requests to the address it stores, so a host the operator has not
+    listed is ignored, and the backend's address is stored instead."""
     from api.services.compute.backends import get_backend
 
     async def _address(instance_id):
@@ -747,33 +778,6 @@ async def test_ws_bootstrap_rebinds_precreated_elastic_agent(ws_client, db_engin
         assert rebound.last_active_at is not None
 
 
-async def test_ws_agent_advertised_result_host_is_stored(ws_client, db_engine):
-    """An agent that advertises result_host (e.g. an ACI public DNS label) has it
-    persisted verbatim."""
-
-    from sqlalchemy.ext.asyncio import async_sessionmaker
-
-    factory = async_sessionmaker(db_engine, expire_on_commit=False)
-    token = "dh_boot_advertise123"
-    await _add_bootstrap(factory, token)
-
-    received = await _connect_once(
-        ws_client,
-        {
-            "token": token,
-            "name": "aci",
-            "result_port": 8001,
-            "result_host": "dh-agent-abc.eastus.azurecontainer.io",
-        },
-    )
-
-    agent_id = uuid.UUID(received["payload"]["agent_id"])
-    async with factory() as db:
-        agent = await db.get(Agent, agent_id)
-        assert agent.result_host == "dh-agent-abc.eastus.azurecontainer.io"
-        assert agent.result_port == 8001
-
-
 async def _add_elastic_agent(factory, token: str, *, instance_id: str):
     """A pre-created elastic row plus the bootstrap credential bound to it, as
     compute.service leaves things after provisioning."""
@@ -861,11 +865,14 @@ async def test_ws_elastic_result_host_left_unset_when_backend_cannot_answer(
 
 
 async def test_ws_advertised_result_host_wins_over_the_backend(ws_client, db_engine, monkeypatch):
-    """An agent that states its own address is taken at its word: the setting exists for
-    deployments where the operator knows better than the cloud metadata."""
+    """An address the operator allowed is preferred: the setting exists for deployments
+    where the operator knows better than the cloud metadata."""
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
+    from api.config import settings
     from api.services.compute.backends import get_backend
+
+    monkeypatch.setattr(settings, "agent_result_host_allowlist", ["agent.example.internal"])
 
     async def _address(instance_id):
         return "10.42.3.9"

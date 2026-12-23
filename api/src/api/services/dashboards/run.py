@@ -92,6 +92,7 @@ from api.services.dashboards.spec import (
     SqlSource,
     TextWidget,
 )
+from api.services.dashboards.validate import sql_problem
 from api.services.grants import GrantDenied
 from api.services.runtimes import BATCH_DISPATCH
 from api.services.semantic import store as semantic_store
@@ -217,6 +218,11 @@ class Plan:
     #: The required selects still waiting for their first option, and what each took.
     pending: set[str] = field(default_factory=set)
     chosen: dict[str, object] = field(default_factory=dict)
+
+    @property
+    def unpublished_file(self) -> bool:
+        """Whether it runs a preview or a draft, which publishing has not checked."""
+        return bool(self.dashboard.get("preview") or self.dashboard.get("draft"))
 
 
 async def plan(
@@ -615,6 +621,12 @@ class _Runner:
                 group.create_task(self._await_parked(statement))
 
     async def _submit(self, statement: _Statement) -> None:
+        # Publishing checks a file's SQL. A preview or a draft is run before that. SQL
+        # compiled from a model carries no parameters and needs no check.
+        if self.plan.unpublished_file and statement.parameters is not None:
+            if problem := sql_problem(statement.sql):
+                self._fail(statement, problem)
+                return
         tags = {"dashboard": str(self.plan.dashboard["name"])}
         if statement.widgets:
             tags["widget"] = ",".join(statement.widgets)[:256]
@@ -993,7 +1005,7 @@ def _widget_event(w: _Widget, run: Plan) -> dict:
     if len(page.rows) > limit:
         # A statement shared with a widget that reads more, a table with a line.
         page = page.model_copy(update={"rows": page.rows[:limit]})
-    authoring = bool(run.dashboard.get("preview") or run.dashboard.get("draft"))
+    authoring = run.unpublished_file
     columns, data, chart, left_out = drawn(w.widget, w.chart, page, authoring=authoring)
     names = [c["name"] for c in columns]
     warnings = list(w.compiled.warnings) if w.compiled else []

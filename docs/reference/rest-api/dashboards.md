@@ -201,7 +201,8 @@ keeps the file it had.
 dashboard](dashboard-runs.md#running-a-dashboard). It takes the same body, except `draft`. The `start` event's
 `dashboard` has the file's `name`, a `version` of `null`, and the preview's id as `preview`; for a stored dashboard
 `preview` is `null`. Each query is recorded in History with origin `dashboard`, tagged `dashboard.preview` with the
-preview's id.
+preview's id. SQL that could not be published, such as a statement that writes, is not run: its widget or parameter
+event has the state `error`.
 
 To anyone but its maker a preview is a **404**, as is a preview that does not exist. A preview expires two hours after
 it was last changed or run, and is then a **404** too.

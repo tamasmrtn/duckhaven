@@ -153,8 +153,9 @@ A writer can run a dashboard file without saving it, as a
 [preview](../reference/rest-api/dashboards.md#previewing-a-dashboard-file); the editor's preview is one. A preview runs
 as the person who made it, exactly as a dashboard would, so it shows the numbers that person would see, not what its
 eventual viewers will. Only they can see it. They replace its file as they edit it, and it expires two hours after it
-was last changed or run. An AI agent connected over [MCP](../ai/mcp-server.md#dashboards) can preview a file the same
-way.
+was last changed or run. Each SQL widget and filter must be one `SELECT` statement, as for publishing; one that is not
+shows an error in its place and does not run. A draft runs under the same rule. An AI agent connected over
+[MCP](../ai/mcp-server.md#dashboards) can preview a file the same way.
 
 The web app shows a preview on a page of its own, at `/{workspace}/dashboard-previews/{id}`, for a tool that sends the
 file from where it is edited. The page runs the file as you and follows it: a couple of seconds after the preview's

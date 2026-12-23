@@ -609,7 +609,7 @@ async def test_a_draft_says_what_it_cannot_read_widget_by_widget(as_owner, ws, a
     assert widgets["typo"]["state"] == "error"
     assert "revenu" in widgets["typo"]["error"]
     assert widgets["attach"]["state"] == "error"
-    assert "ATTACH" in widgets["attach"]["error"]
+    assert "one SELECT statement" in widgets["attach"]["error"]
     assert events[-1]["statements"] == 2
 
 
@@ -885,6 +885,55 @@ async def test_a_writer_can_run_the_draft(as_owner, ws, agent):
     assert set(_widgets(published)) == {"revenue", "by_country", "orders"}
     assert list(_widgets(draft)) == ["orders"]
     assert draft[0]["dashboard"]["draft"] is True
+
+
+def _written(sql: str) -> dict:
+    return {"id": "written", "type": "table", "title": "Written", "sql": sql}
+
+
+async def _runs(db_session) -> list[str]:
+    return list((await db_session.scalars(sa.select(Query.sql))).all())
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "CREATE TABLE warehouse.analytics.copy AS SELECT 1 AS n",
+        "DELETE FROM warehouse.analytics.orders",
+        "SELECT 1 AS n; SELECT 2 AS n",
+    ],
+)
+async def test_a_draft_runs_only_what_could_be_published(as_owner, ws, agent, db_session, sql):
+    await _publish(as_owner, ws, spec(_kpi("orders", "orders")))
+    patched = await as_owner.patch(
+        f"/workspaces/{ws}/dashboards/sales-overview",
+        json={"base_version": 2, "spec": spec(_kpi("orders", "orders"), _written(sql))},
+    )
+    assert patched.status_code == 200, patched.text
+
+    shown = _widgets(await _view(as_owner, ws, {"draft": True}))
+
+    assert shown["orders"]["state"] == "ok"
+    assert shown["written"]["state"] == "error"
+    assert shown["written"]["error"] == "This SQL runs one SELECT statement."
+    assert sql not in await _runs(db_session)
+
+
+async def test_a_drafts_filter_runs_only_what_could_be_published(as_owner, ws, agent, db_session):
+    sql = "DELETE FROM warehouse.analytics.orders"
+    shop = {"type": "select", "options": {"sql": sql}, "required": True}
+    body = spec(
+        {**_written("SELECT $shop AS shop"), "params": {"shop": "$shop"}}, parameters={"shop": shop}
+    )
+    created = await as_owner.post(f"/workspaces/{ws}/dashboards", json={"spec": body})
+    assert created.status_code == 201, created.text
+
+    events = await _view(as_owner, ws, {"draft": True})
+
+    [parameter] = [e for e in events if e["type"] == "parameter"]
+    assert parameter["state"] == "error"
+    assert events[-1]["type"] == "done"
+    assert sql not in await _runs(db_session)
 
 
 async def test_colours_hard_to_see_are_named_while_authoring_only(as_owner, ws, agent):

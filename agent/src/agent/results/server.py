@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import os
 import re
 import tempfile
@@ -76,7 +77,7 @@ def make_results_app(results_dir: Path, token_holder: TokenHolder) -> Starlette:
     async def get_result(request: Request) -> Response:
         expected = token_holder.value
         auth = request.headers.get("Authorization", "")
-        if not expected or auth != f"Bearer {expected}":
+        if not expected or not hmac.compare_digest(auth.encode(), f"Bearer {expected}".encode()):
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)
 
         filename = request.path_params["filename"]

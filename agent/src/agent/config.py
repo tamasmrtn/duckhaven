@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     polaris_base_url: str = "http://localhost:8181"
     polaris_client_id: str = "root"
     polaris_client_secret: str = "s3cr3t"
-    # Also holds `.session-token`, where the agent persists its long-lived session
+    # Also holds `.agent/session-token`, where the agent persists its long-lived session
     # token so it can re-authenticate across restarts instead of re-consuming the
     # single-use bootstrap token (the retention sweep only touches `*.parquet`).
     results_dir: str = "/var/duckhaven-agent/results"

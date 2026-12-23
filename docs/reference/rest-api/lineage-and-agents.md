@@ -16,7 +16,7 @@ Read the [lineage](../../metadata/lineage.md) graph around a table, and import l
 | `GET …/catalogs/{catalog}/schemas/{schema}/tables/{table}/lineage` | Any member, with the `metadata` tier on the table | [The graph around a table](#lineage-graph) |
 | `POST …/lineage/imports` | `writer`, plus the `writer` tier on each target table | [Import edges](#importing-lineage) from any producer |
 | `POST …/lineage/imports/{provider}` | `writer`, plus the `writer` tier on each target table | Import a producer's own file: `dbt` takes a `manifest.json`, or `{"manifest": …, "catalog": …}` for column detail |
-| `DELETE …/lineage/imports?provider=⟨name⟩` | `owner` | Remove every edge a producer asserted |
+| `DELETE …/lineage/imports?provider=⟨name⟩` | `owner` | Remove every edge a producer asserted for tables in the workspace's catalogs |
 
 `…` stands for `/api/workspaces/{workspace}`.
 
@@ -96,7 +96,8 @@ limit cut it short; the graph's shape is still complete. Each entry has `source_
 Imports lineage edges from any producer; `POST …/lineage/imports/{provider}` takes a producer's own file instead.
 
 **Requires:** `writer` in the workspace, plus the `writer` tier on each target table. A target you may not write
-answers **404**, and nothing is imported.
+answers **404**, and nothing is imported. A producer's own file also needs `writer` on every table it builds, unless
+`reconcile=none`, because an import removes the edges missing from the file.
 
 This records that `amount` in `sales.analytics.orders` comes from `total` in an outside system's `orders` table:
 

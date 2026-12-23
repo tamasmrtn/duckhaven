@@ -256,6 +256,28 @@ async def test_purge_removes_only_the_named_provider(auth_client, ws, db_session
     assert [e.provider for e in await _stored(db_session)] == ["b"]
 
 
+async def test_purge_leaves_another_workspaces_catalogs_alone(auth_client, ws, db_session, owner):
+    """Two workspaces can run unrelated projects under one producer name."""
+    other = await seed_owned_workspace(db_session, user_id=owner.id, slug="oth", name="Oth")
+    await auth_client.post("/workspaces/oth/catalogs", json={"name": "elsewhere"})
+    theirs = _edge()
+    theirs["source"] = {"system": "shop", "schema": "public", "table": "orders"}
+    theirs["target"]["catalog"] = "elsewhere"
+    for slug, edge in ((ws, _edge()), (other.slug, theirs)):
+        resp = await auth_client.post(
+            f"/workspaces/{slug}/lineage/imports", json={"provider": "dbt-ci", "edges": [edge]}
+        )
+        assert resp.json()["created"] == 1, resp.text
+
+    resp = await auth_client.request(
+        "DELETE", f"/workspaces/{ws}/lineage/imports", params={"provider": "dbt-ci"}
+    )
+
+    assert resp.json()["removed"] == 1
+    [left] = await _stored(db_session)
+    assert left.source_system == "shop"
+
+
 async def test_purge_refuses_execution_lineage(auth_client, ws):
     resp = await auth_client.request(
         "DELETE", f"/workspaces/{ws}/lineage/imports", params={"provider": "execution"}
@@ -290,6 +312,40 @@ async def test_dbt_reimport_prunes_a_model_that_lost_every_dependency(auth_clien
 
     assert resp.json()["removed"] >= 1
     assert not any(e.target_table == "dim_orders_v2" for e in await _stored(db_session))
+
+
+@pytest.mark.parametrize(("reconcile", "status"), [("provider_run", 404), ("none", 200)])
+async def test_pruning_a_tables_edges_needs_write_on_it(
+    client, auth_client, ws, db_session, reconcile, status
+):
+    """A manifest that says a table has no parents would remove the edges it has."""
+    manifest = json.loads(MANIFEST.read_text())
+    await auth_client.post(f"/workspaces/{ws}/lineage/imports/dbt", json=manifest)
+    before = len(await _stored(db_session))
+
+    writer = User(email="w@l.local", password_hash=hash_password("pw"), name="W", role="user")
+    db_session.add(writer)
+    await db_session.commit()
+    workspace = (
+        await db_session.execute(sa.select(Workspace).where(Workspace.slug == ws))
+    ).scalar_one()
+    db_session.add(WorkspaceMember(workspace_id=workspace.id, user_id=writer.id, role="writer"))
+    await db_session.commit()
+    await auth_client.patch(
+        f"/workspaces/{ws}/catalogs/warehouse/access-mode", json={"access_mode": "scoped"}
+    )
+
+    manifest["metadata"]["invocation_id"] = "b1a7c0de-0000-4000-8000-000000000010"
+    manifest["parent_map"] = {name: [] for name in manifest["parent_map"]}
+    for node in manifest["nodes"].values():
+        node.get("depends_on", {})["nodes"] = []
+    await client.post("/auth/login", json={"email": "w@l.local", "password": "pw"})
+    resp = await client.post(
+        f"/workspaces/{ws}/lineage/imports/dbt", params={"reconcile": reconcile}, json=manifest
+    )
+
+    assert resp.status_code == status, resp.text
+    assert len(await _stored(db_session)) == before
 
 
 # --- graph response shape ---------------------------------------------------

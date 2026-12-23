@@ -16,6 +16,7 @@ objects they cannot see and then read the names out of it.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, status
@@ -98,19 +99,13 @@ async def _assert_can_write_targets(
     workspace_id: uuid.UUID,
     principal_id: uuid.UUID,
     catalogs: list[Catalog],
-    edges: list[CanonicalEdge],
+    targets: Iterable[AssetRef],
 ) -> None:
-    """Require ``writer`` on every internal target the payload writes lineage for."""
+    """Require ``writer`` on every internal target the payload writes, or prunes, lineage for."""
     by_id = {c.id: c for c in catalogs}
-    checked: set[tuple[uuid.UUID, str, str]] = set()
-    for edge in edges:
-        target: AssetRef = edge.target
+    for target in set(targets):
         if target.catalog_id is None:
             continue  # external targets are not DuckHaven objects to guard
-        node = (target.catalog_id, target.schema, target.table)
-        if node in checked:
-            continue
-        checked.add(node)
         catalog = by_id.get(target.catalog_id)
         if catalog is None:
             continue
@@ -229,7 +224,7 @@ async def import_lineage(
         workspace_id=workspace.id,
         principal_id=user.id,
         catalogs=catalogs,
-        edges=edges,
+        targets=(e.target for e in edges),
     )
     return await _persist(
         db,
@@ -284,23 +279,30 @@ async def import_provider_artifact(
         from api.services.lineage.providers.dbt import run_id as dbt_run_id
 
         run_id = dbt_run_id(artifact)
+    if not run_id:
+        reconcile = "none"
 
+    # Reconciling prunes the edges of everything the artifact describes, tables with
+    # no edge left in it included.
+    targets = {e.target for e in edges}
+    if reconcile == "provider_run":
+        targets |= produced.targets
     await _assert_can_write_targets(
         db,
         workspace_id=workspace.id,
         principal_id=user.id,
         catalogs=catalogs,
-        edges=edges,
+        targets=targets,
     )
     return await _persist(
         db,
         provider=provider,
         run_id=run_id,
-        reconcile=reconcile if run_id else "none",
+        reconcile=reconcile,
         edges=edges,
         skipped=skipped,
         workspace_id=workspace.id,
-        reconcile_targets=produced.targets,
+        reconcile_targets={t.key for t in produced.targets},
     )
 
 
@@ -327,16 +329,20 @@ async def purge_provider_lineage(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> LineageImportOut:
-    """Remove every edge a retired producer asserted.
+    """Remove every edge a retired producer asserted for this workspace's tables.
 
-    Workspace-addressed for consistency with the import endpoints, but edges are
-    catalog-scoped facts, so this removes the provider's edges wherever they are.
-    Requires workspace ``owner``: it is a destructive, cross-catalog operation.
+    Edges are catalog-scoped facts, so this covers the catalogs the workspace
+    attaches, including one it shares with another workspace, and no others: two
+    workspaces may use the same producer name for unrelated projects. Requires
+    workspace ``owner``: it is a destructive, cross-catalog operation.
     """
     workspace = await get_workspace(db, ws)
     await assert_workspace_member(db, workspace.id, user.id, min_role="owner")
+    catalogs = await resolve_workspace_catalogs(db, workspace.id)
     try:
-        removed = await lineage_ingest.purge_provider(db, provider=provider)
+        removed = await lineage_ingest.purge_provider(
+            db, provider=provider, catalog_ids=[c.id for c in catalogs]
+        )
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)

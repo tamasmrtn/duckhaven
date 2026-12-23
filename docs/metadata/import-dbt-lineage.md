@@ -133,7 +133,8 @@ If you stop running dbt, remove its edges so the graph stops claiming relationsh
 dh lineage purge --provider dbt
 ```
 
-This requires the workspace `owner` role.
+This requires the workspace `owner` role. It covers the tables of the catalogs this workspace attaches, so another
+workspace's dbt project keeps its lineage.
 
 ## Column-level lineage
 

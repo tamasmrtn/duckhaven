@@ -52,4 +52,29 @@ def test_an_attempt_from_an_earlier_window_hands_nothing_back(clock):
     clock[0] += login_limiter.WINDOW_S
     login_limiter.check_attempt(None, "a@test.local")
     earlier.succeeded()
-    assert login_limiter._counts == {("account", "a@test.local"): 1}
+    assert list(login_limiter._counts.values()) == [1]
+
+
+def test_an_account_is_counted_whatever_its_case_or_length(clock):
+    _exhaust("A@test.local" + "x" * 5_000)
+    [(_, key)] = login_limiter._counts
+    assert len(key) == 64
+    with pytest.raises(HTTPException):
+        login_limiter.check_attempt(None, " a@TEST.local" + "x" * 5_000)
+
+
+def test_a_source_over_its_limit_counts_no_more_accounts(clock):
+    for n in range(login_limiter.PER_SOURCE):
+        login_limiter.check_attempt("10.0.0.1", f"{n}@test.local")
+    before = len(login_limiter._counts)
+    for n in range(100):
+        with pytest.raises(HTTPException):
+            login_limiter.check_attempt("10.0.0.1", f"later-{n}@test.local")
+    assert len(login_limiter._counts) == before
+
+
+def test_the_oldest_count_is_dropped_when_the_table_is_full(clock, monkeypatch):
+    monkeypatch.setattr(login_limiter, "MAX_KEYS", 3)
+    for n in range(5):
+        login_limiter.check_attempt(f"10.0.0.{n}")
+    assert [source for _, source in login_limiter._counts] == ["10.0.0.2", "10.0.0.3", "10.0.0.4"]

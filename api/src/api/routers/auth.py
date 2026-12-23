@@ -7,6 +7,7 @@ from api.config import settings
 from api.deps import get_current_user, get_db, get_session_only_user
 from api.models.user import SERVICE_ACCOUNT_PROVIDER, User
 from api.schemas.auth import (
+    SIGN_IN_BODY_BYTES,
     AuthMethods,
     LoginRequest,
     OidcProviderInfo,
@@ -52,7 +53,7 @@ async def methods() -> AuthMethods:
     )
 
 
-@router.post("/login", response_model=UserOut)
+@router.post("/login", response_model=UserOut, max_body_size=SIGN_IN_BODY_BYTES)
 async def login(
     body: LoginRequest,
     request: Request,

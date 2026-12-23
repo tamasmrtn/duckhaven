@@ -43,7 +43,7 @@ A request that fails validation answers **422** `validation_error`, with each pr
 
 When an endpoint has nothing more specific to say, the code follows the status, and the message is the endpoint's own.
 Unexpected server failures also arrive in the envelope, as `internal_error` with a fixed message; the details are in
-the API's logs.
+the API's logs. A sign-in or setup body over 16 KB is refused with **413**, which can arrive as plain text.
 
 | Code | Status | Message | Cause | What to do |
 |---|---|---|---|---|

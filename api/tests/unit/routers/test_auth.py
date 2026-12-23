@@ -633,3 +633,44 @@ async def test_the_bearer_scheme_is_matched_case_insensitively(
     client.cookies.clear()
     me = await client.get("/me", headers={"Authorization": f"{scheme} {token}"})
     assert me.status_code == 200
+
+
+# --- what a sign-in may send ----------------------------------------------------
+
+
+@pytest.mark.parametrize("field", [{"email": "a" * 321}, {"password": "p" * 1025}])
+async def test_an_overlong_sign_in_field_is_refused(client: AsyncClient, field):
+    body = {"email": "admin@test.local", "password": "secret"} | field
+    resp = await client.post("/auth/login", json=body)
+    assert resp.status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/auth/login", "/setup/admin"])
+async def test_an_oversized_sign_in_body_is_refused(client: AsyncClient, path):
+    async def chunks():
+        for _ in range(5):
+            yield b" " * 4096
+
+    for content in (b" " * (16 * 1024 + 1), chunks()):
+        resp = await client.post(path, content=content)
+        assert resp.status_code == 413, resp.text
+
+
+async def test_a_long_password_is_wrong_rather_than_an_error(client: AsyncClient, admin_user: User):
+    resp = await client.post(
+        "/auth/login", json={"email": "admin@test.local", "password": "é" * 37}
+    )
+    assert resp.status_code == 401
+
+
+async def test_a_local_password_has_to_fit_its_hash(client: AsyncClient, admin_user: User):
+    await client.post("/auth/login", json={"email": "admin@test.local", "password": "secret"})
+    new = {"email": "long@test.local", "name": "Long"}
+    refused = await client.post("/admin/users", json=new | {"password": "é" * 37})
+    assert refused.status_code == 422
+    assert "at most 72 bytes" in refused.text
+
+    created = await client.post("/admin/users", json=new | {"password": "é" * 36})
+    assert created.status_code == 201, created.text
+    resp = await client.post("/auth/login", json={"email": "long@test.local", "password": "é" * 36})
+    assert resp.status_code == 200

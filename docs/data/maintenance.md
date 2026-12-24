@@ -13,7 +13,9 @@ control plane that scans every table in every catalog of both [kinds](catalogs.m
 
 !!! info "Availability"
     Every deployment. Any member sees a workspace's **Lakehouse Health**; changing the policy needs
-    `maintenance:manage`, and applying a recommendation also needs workspace `writer`.
+    `maintenance:manage`, and applying a recommendation also needs workspace `writer`. In a
+    [scoped catalog](../access/scoped-access.md#maintenance-covers-the-tables-you-can-discover), members see the tables
+    they hold a grant on.
 
 !!! note "What it can run depends on the catalog kind"
     The advisor detects, scores, and recommends for both kinds. DuckDB's `ducklake` extension performs compaction,

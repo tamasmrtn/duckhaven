@@ -516,6 +516,13 @@ class SemanticImportOut(BaseModel):
     created: int = 0
     updated: int = 0
     removed: int = 0
+    changed_published_models: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Published or deprecated models the import changes or removes, by slug. A real "
+            "import with any needs the workspace `owner` role."
+        ),
+    )
     removed_models: list[str] = Field(default_factory=list, description="By slug.")
     removed_metrics: list[str] = Field(
         default_factory=list,

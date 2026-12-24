@@ -374,6 +374,10 @@ class Settings(BaseSettings):
     # Falls back to polaris_base_url.
     # The agent authenticates with polaris_client_id / polaris_client_secret.
     elastic_agent_polaris_base_url: str | None = None
+    # Hosts an agent may name as its own result server address (RESULT_ADVERTISE_HOST),
+    # comma-separated. The API sends requests there, so by default it uses only the
+    # address the compute backend reports.
+    agent_result_host_allowlist: Annotated[list[str], NoDecode] = []
     elastic_idle_timeout_s: float = 900.0
     elastic_max_lifetime_s: float = 14400.0
     elastic_provisioning_deadline_s: float = 300.0
@@ -703,6 +707,13 @@ class Settings(BaseSettings):
             raise ValueError(f"unknown runtime {v!r}; known: {', '.join(RUNTIMES)}")
         if runtime.status in ("beta", "retired"):
             raise ValueError(f"runtime {v!r} is {runtime.status} and cannot be the default")
+        return v
+
+    @field_validator("agent_result_host_allowlist", mode="before")
+    @classmethod
+    def _parse_result_host_allowlist(cls, v: object) -> object:
+        if isinstance(v, str):
+            return [host.strip().lower() for host in v.split(",") if host.strip()]
         return v
 
     @field_validator("oidc_providers", mode="before")

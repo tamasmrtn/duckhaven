@@ -11,18 +11,23 @@ plus the ``catalog_grants`` ACL, not on the Polaris token's identity.
 DuckLake has no credential vendor, so its catalog-database login and
 object-store credential are minted here and travel only in the dispatch payload.
 
+An agent never gets a store's own key: what it is sent is limited, by the store, to
+one catalog's location (see ``_agent_storage_block``).
+
 Deferred (env-gated integration tests): minting a distinct Polaris principal per
-DuckHaven principal, and true short-lived STS credentials for the staging prefix
-(the bundled backend has no STS — staging scoping there is the unique prefix
-plus the statement policy that a ``COPY`` may only touch it).
+DuckHaven principal, and STS credentials for the staging prefix (staging scoping is
+the unique prefix plus the statement policy that a ``COPY`` may only touch it).
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import threading
 import time
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
@@ -36,6 +41,10 @@ from duckhaven_shared.runtimes import DUCKLAKE_CREATE_FORMAT
 logger = logging.getLogger(__name__)
 
 DUCKLAKE_CREDENTIAL_TTL = timedelta(hours=1)
+# The longest the bundled store lets a scoped credential live.
+MAX_BUNDLED_CREDENTIAL_TTL = timedelta(hours=12)
+# The bundled store checks a role's form, not that it exists.
+_BUNDLED_ROLE_ARN = "arn:aws:iam::000000000000:role/duckhaven-agent"
 
 
 def build_polaris_block() -> dict[str, str]:
@@ -118,15 +127,98 @@ def build_ducklake_options() -> dict[str, str]:
 
 
 def build_storage_block(backend: StorageBackend, data_path: str) -> dict[str, object]:
-    """Storage credentials for a DuckLake catalog's data path.
+    """Storage credentials for ``data_path``, for the control plane's own use.
 
-    ``s3`` mints an STS ``AssumeRole`` and ``adls_gen2`` a user-delegation SAS.
-    ``object_store`` sends the bundled store's static key, bounded only by
-    ``SCOPE``, because the bundled store has no STS.
+    ``s3`` mints an STS ``AssumeRole`` limited to the path and ``adls_gen2`` a
+    user-delegation SAS. ``object_store`` is the bundled store's own key, which a
+    migration's server-side copy between two catalogs needs. An agent gets
+    ``_agent_storage_block`` instead.
     """
     if backend.kind == "adls_gen2":
         return _adls_storage_block(data_path)
     return _s3_storage_block(backend, data_path)
+
+
+def _agent_storage_block(backend: StorageBackend, data_path: str) -> dict[str, object]:
+    """Storage credentials for ``data_path``, for an agent: never a store's own key."""
+    block = build_storage_block(backend, data_path)
+    if backend.kind != "object_store":
+        return block
+
+    from botocore.config import Config
+
+    creds = _sts_client(
+        endpoint_url=f"{'https' if block['use_ssl'] else 'http'}://{block['endpoint']}",
+        region_name=settings.s3_region,
+        aws_access_key_id=settings.s3_access_key,
+        aws_secret_access_key=settings.s3_secret_key,
+        # A first use waits for this, so a store that is down has to fail quickly.
+        config=Config(connect_timeout=3, read_timeout=5, retries={"total_max_attempts": 2}),
+    ).assume_role(
+        RoleArn=_BUNDLED_ROLE_ARN,
+        RoleSessionName="duckhaven-agent",
+        DurationSeconds=int(_lifetime(backend.kind).total_seconds()),
+        Policy=_session_policy(data_path),
+    )["Credentials"]
+    block.update(
+        {
+            "key_id": creds["AccessKeyId"],
+            "secret": creds["SecretAccessKey"],
+            "session_token": creds["SessionToken"],
+        }
+    )
+    return block
+
+
+def _session_policy(data_path: str, *, partition: str = "aws", kms: bool = False) -> str:
+    """What a credential for ``data_path`` may do: work with the objects under it.
+
+    A session policy only narrows what the role allows. ``kms`` keeps the role's own
+    access to an encrypted bucket's key.
+    """
+    parsed = urlparse(data_path)
+    bucket = f"arn:{partition}:s3:::{parsed.netloc}"
+    prefix = parsed.path.lstrip("/")
+    statements: list[dict[str, object]] = [
+        {
+            "Effect": "Allow",
+            "Action": [
+                "s3:GetObject",
+                "s3:PutObject",
+                "s3:DeleteObject",
+                "s3:AbortMultipartUpload",
+                "s3:ListMultipartUploadParts",
+            ],
+            "Resource": f"{bucket}/{prefix}*",
+        },
+        {
+            "Effect": "Allow",
+            "Action": "s3:ListBucket",
+            "Resource": bucket,
+            "Condition": {"StringLike": {"s3:prefix": f"{prefix}*"}},
+        },
+    ]
+    if kms:
+        statements.append(
+            {
+                "Effect": "Allow",
+                "Action": ["kms:Decrypt", "kms:GenerateDataKey*"],
+                "Resource": "*",
+            }
+        )
+    # Compact: AWS counts the characters, and the bundled store puts them in the token.
+    return json.dumps({"Version": "2012-10-17", "Statement": statements}, separators=(",", ":"))
+
+
+_client_lock = threading.Lock()
+
+
+def _sts_client(**kwargs):  # noqa: ANN003, ANN202 - boto3 untyped
+    import boto3
+
+    # boto3's shared session is not safe to create clients from in several threads.
+    with _client_lock:
+        return boto3.client("sts", **kwargs)
 
 
 def _duckdb_endpoint(url: str) -> tuple[str, bool]:
@@ -163,17 +255,23 @@ def _s3_storage_block(backend: StorageBackend, data_path: str) -> dict[str, obje
         )
         return block
 
-    # External S3: assume the backend's role for scoped credentials.
-    import boto3
-
+    # External S3: assume the backend's role, for this path alone.
+    role_arn = str(config["role_arn"])
+    host = urlparse(config.get("endpoint") or "").hostname or ""
     assume_kwargs: dict[str, object] = {
-        "RoleArn": config["role_arn"],
+        "RoleArn": role_arn,
         "RoleSessionName": f"dh-ducklake-{datetime.now(tz=UTC):%Y%m%d%H%M%S}",
         "DurationSeconds": int(DUCKLAKE_CREDENTIAL_TTL.total_seconds()),
+        "Policy": _session_policy(
+            data_path,
+            partition=role_arn.partition(":")[2].partition(":")[0] or "aws",
+            # Another store may refuse a policy that names an action it does not have.
+            kms=not host or ".amazonaws.com" in host,
+        ),
     }
     if config.get("external_id"):
         assume_kwargs["ExternalId"] = config["external_id"]
-    creds = boto3.client("sts").assume_role(**assume_kwargs)["Credentials"]
+    creds = _sts_client().assume_role(**assume_kwargs)["Credentials"]
     endpoint, use_ssl = _duckdb_endpoint(config.get("endpoint") or "")
     block.update(
         {
@@ -231,29 +329,104 @@ def _adls_storage_block(data_path: str) -> dict[str, object]:
     }
 
 
-# Re-minted 10 minutes before the credential expires, so a query cannot lose it mid-scan.
-_storage_cache: dict[uuid.UUID, tuple[float, dict[str, object]]] = {}
-_STORAGE_CACHE_TTL_S = DUCKLAKE_CREDENTIAL_TTL.total_seconds() - 600
+@dataclass(frozen=True)
+class _Vended:
+    block: dict[str, object]
+    #: Wall-clock, as the credential's own expiry is: a monotonic clock stops while
+    #: a host sleeps.
+    refresh_at: float
+    good_until: float
+
+
+# By catalog and location, which a migration changes.
+_vended: dict[tuple[uuid.UUID, str], _Vended] = {}
+_mints: dict[tuple[uuid.UUID, str], asyncio.Task[dict[str, object]]] = {}
+# How long before a credential stops being handed out its successor is minted.
+_REFRESH_AHEAD_S = 600.0
+
+
+def _lifetime(kind: str) -> timedelta:
+    """How long an agent's credential for a store of this kind lives.
+
+    A session keeps the one it was opened with, so the bundled store's covers the
+    longest session. An external role or SAS is held to an hour.
+    """
+    if kind != "object_store":
+        return DUCKLAKE_CREDENTIAL_TTL
+    session = timedelta(seconds=settings.sql_session_max_lifetime_s)
+    return min(session + timedelta(hours=1), MAX_BUNDLED_CREDENTIAL_TTL)
+
+
+def _handed_out_for(kind: str) -> float:
+    """How long after minting a credential may still be handed out, in seconds."""
+    lifetime = _lifetime(kind).total_seconds()
+    if kind != "object_store":
+        return lifetime - 600  # so a query cannot lose it mid-scan
+    # Until it would no longer outlast a session opened with it.
+    return max(lifetime - settings.sql_session_max_lifetime_s, 2 * _REFRESH_AHEAD_S)
 
 
 def reset_storage_cache() -> None:
     """Drop every cached credential."""
-    _storage_cache.clear()
+    _vended.clear()
+    _mints.clear()
 
 
-async def _storage_block(catalog: Catalog, data_path: str) -> dict[str, object]:
-    """The catalog's storage credential, minted off-thread at most once per TTL."""
-    backend = catalog.storage_backend
-    if backend.kind == "object_store":
-        return build_storage_block(backend, data_path)
+async def _storage_block(
+    catalog: Catalog, location: str, *, wait: bool
+) -> dict[str, object] | None:
+    """The agents' credential for a catalog's location.
 
-    now = time.monotonic()
-    cached = _storage_cache.get(catalog.id)
-    if cached is not None and now < cached[0]:
-        return cached[1]
-    block = await asyncio.to_thread(build_storage_block, backend, data_path)
-    _storage_cache[catalog.id] = (now + _STORAGE_CACHE_TTL_S, block)
-    return block
+    One at hand is returned at once, and renewed in the background near its end, so a
+    dispatch waits for a mint only on a catalog's first use after a while. Without
+    ``wait`` it does not wait then either, and gets None.
+    """
+    vended = _vended.get((catalog.id, location))
+    now = time.time()
+    if vended is not None and now < vended.good_until:
+        if now >= vended.refresh_at:
+            _start_mint(catalog, location)
+        return vended.block
+    mint = _start_mint(catalog, location)
+    if not wait:
+        return None
+    try:
+        # Shielded: others may be waiting for the same mint.
+        return await asyncio.shield(mint)
+    except Exception as exc:
+        from api.services.catalog_backends import CatalogBackendUnavailable
+
+        raise CatalogBackendUnavailable(
+            f"Could not get storage credentials for catalog {catalog.slug}: {exc}"
+        ) from exc
+
+
+def _start_mint(catalog: Catalog, location: str) -> asyncio.Task[dict[str, object]]:
+    """Mint a credential, or join the mint already under way."""
+    key = (catalog.id, location)
+    if (running := _mints.get(key)) is not None:
+        return running
+    # A detached copy: the ORM row may be expired by the time the thread reads it.
+    source = catalog.storage_backend
+    backend = StorageBackend(kind=source.kind, config=dict(source.config or {}))
+
+    async def mint() -> dict[str, object]:
+        try:
+            started = time.time()
+            block = await asyncio.to_thread(_agent_storage_block, backend, location)
+            good_until = started + _handed_out_for(backend.kind)
+            _vended[key] = _Vended(block, good_until - _REFRESH_AHEAD_S, good_until)
+            return block
+        finally:
+            _mints.pop(key, None)
+
+    def report(task: asyncio.Task[dict[str, object]]) -> None:
+        if not task.cancelled() and (exc := task.exception()) is not None:
+            logger.warning("Could not mint storage credentials for catalog %s: %s", key[0], exc)
+
+    task = _mints[key] = asyncio.get_running_loop().create_task(mint())
+    task.add_done_callback(report)
+    return task
 
 
 def iceberg_location(catalog: Catalog) -> str:
@@ -267,31 +440,7 @@ def iceberg_location(catalog: Catalog) -> str:
     return f"{base}/{catalog.polaris_name}/"
 
 
-# Background mints of Iceberg fallback credentials, one per catalog at a time.
-_fallback_mints: dict[uuid.UUID, asyncio.Task] = {}
-
-
-def _start_fallback_mint(catalog: Catalog, location: str) -> None:
-    if catalog.id in _fallback_mints:
-        return
-    # A detached copy: the ORM row may be expired by the time the thread reads it.
-    source = catalog.storage_backend
-    backend = StorageBackend(kind=source.kind, config=dict(source.config or {}))
-    catalog_id = catalog.id
-
-    async def mint() -> None:
-        try:
-            block = await asyncio.to_thread(build_storage_block, backend, location)
-            _storage_cache[catalog_id] = (time.monotonic() + _STORAGE_CACHE_TTL_S, block)
-        except Exception as exc:  # noqa: BLE001 - the fallback is best-effort
-            logger.warning("Could not mint fallback storage for catalog %s: %s", catalog_id, exc)
-        finally:
-            _fallback_mints.pop(catalog_id, None)
-
-    _fallback_mints[catalog_id] = asyncio.get_running_loop().create_task(mint())
-
-
-def _iceberg_fallback_storage(catalog: Catalog) -> dict[str, object] | None:
+async def _iceberg_fallback_storage(catalog: Catalog) -> dict[str, object] | None:
     """A storage credential for an Iceberg catalog's whole location, or None.
 
     The agent reads Iceberg tables with credentials Polaris vends per table, which
@@ -305,22 +454,18 @@ def _iceberg_fallback_storage(catalog: Catalog) -> dict[str, object] | None:
     read finds instead. The agent can already obtain any table's credentials
     through Polaris, so it grants nothing new.
 
-    Never waits on a mint: the bundled store's key is at hand, and an external
-    store's credential comes from the cache or is minted in the background,
-    leaving this dispatch without a fallback rather than slower.
+    A first use waits for the bundled store, which mints in milliseconds. It never
+    waits for an external store, leaving that dispatch without a fallback rather
+    than slower.
     """
     try:
-        location = iceberg_location(catalog)
+        return await _storage_block(
+            catalog,
+            iceberg_location(catalog),
+            wait=catalog.storage_backend.kind == "object_store",
+        )
     except Exception:  # noqa: BLE001 - the fallback must never fail a dispatch
         return None
-    backend = catalog.storage_backend
-    if backend.kind == "object_store":
-        return build_storage_block(backend, location)
-    cached = _storage_cache.get(catalog.id)
-    if cached is not None and time.monotonic() < cached[0]:
-        return cached[1]
-    _start_fallback_mint(catalog, location)
-    return None
 
 
 async def build_catalog_attach(catalog: Catalog) -> dict[str, object]:
@@ -341,7 +486,7 @@ async def build_catalog_attach(catalog: Catalog) -> dict[str, object]:
         "default_schema": DEFAULT_SCHEMA,
     }
     if catalog.kind != KIND_DUCKLAKE:
-        if (fallback := _iceberg_fallback_storage(catalog)) is not None:
+        if (fallback := await _iceberg_fallback_storage(catalog)) is not None:
             entry["storage"] = fallback
         return entry
 
@@ -354,7 +499,7 @@ async def build_catalog_attach(catalog: Catalog) -> dict[str, object]:
             "metadata_schema": catalog.metadata_schema,
             "meta": build_ducklake_meta_block(catalog),
             "options": build_ducklake_options(),
-            "storage": await _storage_block(catalog, data_path),
+            "storage": await _storage_block(catalog, data_path, wait=True),
         }
     )
     # What to create it in, should this be its first attach. Left out only for a

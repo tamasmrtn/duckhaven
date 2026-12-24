@@ -127,7 +127,9 @@ instant.
 
 The bootstrap token is exchanged exactly once for a long-lived
 `agent_session` token. That session token is what the control plane later
-presents as a Bearer credential when reading result rows.
+presents as a Bearer credential when reading result rows. Terminating or
+restarting the agent deletes it, and so does the reaper when it gives an agent
+up, so a container that outlives its agent cannot connect again.
 
 ### Trace propagation into Polaris
 
@@ -158,7 +160,7 @@ services that make up the core stack:
 
 ```
 postgres               postgres:18-alpine
-objectstore            rustfs/rustfs  (object store; publishes :9000 API, :9001 console)
+objectstore            rustfs/rustfs  (object store; publishes :9000 on the host's loopback)
 objectstore-bootstrap  rustfs/rc      (one-shot; creates the warehouse bucket)
 polaris-bootstrap      apache/polaris-admin-tool  (one-shot realm/principal; storage: S3)
 polaris                apache/polaris             (pinned via POLARIS_IMAGE_TAG)

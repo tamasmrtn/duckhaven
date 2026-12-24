@@ -246,6 +246,7 @@ with `session is closed`.
 | `provisioning_timeout` | Compute never arrived |
 | `agent_disconnect` | The agent holding it disconnected; everything in flight failed |
 | `agent_lease` | The agent expired a session the API had lost track of |
+| `access_revoked` | A catalog was detached or scoped, a grant was lowered or removed, or the member was removed. See [Pinning, lifetime, and failure](../querying/sql-sessions.md#pinning-lifetime-and-failure) |
 | `failed` | The agent could not open the connection |
 
 ## Related

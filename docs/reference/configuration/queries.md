@@ -34,7 +34,7 @@ advisory lock, like the scheduler, so leave it enabled everywhere.
 |---|---|---|---|
 | `SQL_SESSIONS_ENABLED` | `false` | `true`, `false` | Master switch for the session endpoints and the reaper. When `false`, the `/sql/sessions` routes return 404. |
 | `SQL_SESSION_IDLE_TIMEOUT_S` | `900` | A number of seconds | Close a session after this many seconds without a statement. Reset on each statement. |
-| `SQL_SESSION_MAX_LIFETIME_S` | `14400` | A number of seconds | Hard cap on a session's total lifetime, regardless of activity. Must exceed your longest single session's run. |
+| `SQL_SESSION_MAX_LIFETIME_S` | `14400` | A number of seconds | Hard cap on a session's total lifetime, regardless of activity. Must exceed your longest single session's run. Storage credentials for the bundled object store last at most 12 hours, so a longer session loses its DuckLake data then. |
 | `SQL_SESSION_REAPER_TICK_S` | `30` | A number of seconds | How often (seconds) the reaper wakes to close idle/expired sessions. |
 | `SQL_SESSION_OPEN_TIMEOUT_S` | `30` | A number of seconds | How long the open endpoint waits for the agent to acknowledge the new session before returning a timeout. |
 | `SQL_SESSION_WAIT_TIMEOUT_S` | `45` | A number of seconds | How long the open endpoint blocks when compute has to start first, cold start included. One number for every compute backend, so nothing a client sees depends on whether the deployment provisions Docker containers or Azure container groups. Tune it for your clients' patience, not for a provider. See [Cold start](../../querying/sql-sessions.md#cold-start). |

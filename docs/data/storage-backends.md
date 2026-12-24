@@ -39,9 +39,9 @@ set up in your cloud account:
 
 When an agent attaches a catalog for a query, it receives short-lived credentials scoped to that catalog, which live
 only as long as the query's connection. Polaris vends them for an Iceberg catalog; the API mints them for a DuckLake
-catalog. No long-lived storage key is written to an agent, with one exception: a DuckLake catalog on the bundled
-object store receives the store's key, limited to the catalog's prefix (see
-[Enable DuckLake](../deployment/ducklake.md)).
+catalog. No agent receives a store's own key. On S3 and the bundled object store, the store itself refuses the
+credential outside the catalog's location; on ADLS Gen2, a DuckLake catalog's credential reaches its whole container
+(see [Enable DuckLake](../deployment/ducklake.md)).
 
 Nothing needs rotating by hand. To revoke DuckHaven's access, remove the role's trust (S3) or the role assignment or
 consent (ADLS) in your cloud account: the next vend fails, and the backend's **Test access** check turns red.

@@ -156,7 +156,8 @@ Every grant and access-mode change is recorded in the [access audit log](audit-l
 
 Remove the grant from the **Permissions…** list, run `dh grant remove ⟨grant id⟩ --catalog finance` with an id from
 `dh grant list`, or send `DELETE …/catalogs/finance/grants/⟨grant id⟩`. The next query the person runs is checked
-without it.
+without it. Their open [SQL sessions](../querying/sql-sessions.md#pinning-lifetime-and-failure) end, along with any dbt
+or dlt job running in one. Lowering a grant's tier does the same. A one-shot query that is already running finishes.
 
 ## If it goes wrong
 

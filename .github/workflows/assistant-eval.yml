@@ -18,9 +18,13 @@ on:
         default: pairwise
       arm_a:
         description: 'Arm to score, or the first arm of a comparison'
+        type: choice
+        options: [baseline, with-docs, everything, cheaper-model]
         default: with-docs
       arm_b:
         description: 'Second arm, pairwise only'
+        type: choice
+        options: [baseline, with-docs, everything, cheaper-model]
         default: baseline
       # The judge is an input rather than a constant because it is the one thing
       # you change to check a verdict you doubt — and it must not silently differ
@@ -28,9 +32,6 @@ on:
       judge_model:
         description: 'Judge model'
         default: deepseek-v4.1-flash:cloud
-      judge_base_url:
-        description: 'Judge endpoint (blank for a hosted provider)'
-        default: https://ollama.com/v1
 
   # A weekly run gives a trend line rather than isolated readings. Left commented
   # because the cost is a decision, not a default — price 90 assistant runs plus
@@ -77,7 +78,10 @@ jobs:
       # returns the empty string rather than its default, which would hand the
       # judge an empty model name.
       ASSISTANT_EVAL_JUDGE_MODEL: ${{ inputs.judge_model || 'deepseek-v4.1-flash:cloud' }}
-      ASSISTANT_EVAL_JUDGE_BASE_URL: ${{ inputs.judge_base_url || 'https://ollama.com/v1' }}
+      # Not an input: the provider key goes to this address.
+      ASSISTANT_EVAL_JUDGE_BASE_URL: https://ollama.com/v1
+      ARM_A: ${{ inputs.arm_a || 'with-docs' }}
+      ARM_B: ${{ inputs.arm_b || 'baseline' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -109,11 +113,11 @@ jobs:
 
       - name: Score one arm
         if: steps.key.outputs.run == 'true' && inputs.mode != 'pairwise'
-        run: make eval-judged ARM=${{ inputs.arm_a }}
+        run: make eval-judged ARM="$ARM_A"
 
       - name: Compare two arms
         if: steps.key.outputs.run == 'true' && inputs.mode == 'pairwise'
-        run: make eval-compare ARM_A=${{ inputs.arm_a }} ARM_B=${{ inputs.arm_b }}
+        run: make eval-compare ARM_A="$ARM_A" ARM_B="$ARM_B"
 
       # Kept whatever the outcome: a failing run is the one whose report is worth
       # reading.

@@ -39,6 +39,7 @@ from api.services.delegation import principals_for
 from api.services.duckdb_parser import connect, extract_statements, statement_type
 from api.services.grants import GrantDenied
 from api.services.rbac import principal_permissions
+from api.services.sql_denylist import tokens
 from api.services.system_catalog import store
 from duckhaven_shared.system_catalog import SYSTEM_CATALOG_ALIAS
 
@@ -58,6 +59,8 @@ UNPARSEABLE = "The statement names the duckhaven system catalog and could not be
 
 # An identifier at the start of a token: quoted, with `""` for a quote, or bare.
 _IDENTIFIER = re.compile(r'"((?:[^"]|"")*)"|(\w+)')
+
+_NAME = re.compile(rf"\b{SYSTEM_CATALOG_ALIAS}\b", re.IGNORECASE)
 
 
 class _Parser:
@@ -112,6 +115,13 @@ def _mentions(text: str) -> tuple[int, bool]:
     return identifiers, in_string
 
 
+def _names_it_anywhere(text: str) -> bool:
+    """Whether any token of ``text`` holds the name as a whole word. ``SET search_path``
+    takes ``duckhaven.access`` as one string or one quoted identifier, while
+    ``duckhaven_concurrency`` is a setting of its own."""
+    return any(_NAME.search(token) for token in tokens(text, strings=True))
+
+
 def _base_tables(node: Any, found: list[tuple[str, str, str]]) -> None:
     if isinstance(node, list):
         for item in node:
@@ -151,11 +161,10 @@ def _tables_read(sql: str) -> frozenset[tuple[str, str]]:
     if sum(identifiers for identifiers, _ in mentions) != script[0]:
         raise GrantDenied(UNPARSEABLE)
     read: set[tuple[str, str]] = set()
-    for statement, (identifiers, in_string) in zip(statements, mentions, strict=True):
+    for statement, (identifiers, _) in zip(statements, mentions, strict=True):
         text = statement.query
         kind = statement_type(statement)
-        # `SET search_path = 'duckhaven.access'` names it in a string.
-        if kind == duckdb.StatementType.SET and (identifiers or in_string):
+        if kind == duckdb.StatementType.SET and _names_it_anywhere(text):
             raise GrantDenied(NOT_CURRENT)
         if not identifiers:
             continue

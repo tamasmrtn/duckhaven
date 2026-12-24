@@ -428,6 +428,52 @@ async def fail_sessions_for_agent(db: AsyncSession, agent_id: uuid.UUID) -> None
         record_sql_session_closed("agent_disconnect")
 
 
+def used_by(user_id: uuid.UUID) -> sa.ColumnElement[bool]:
+    """A filter for the sessions ``user_id`` opened, or that ran something for them
+    (``services.delegation``)."""
+    return sa.or_(
+        SqlSession.user_id == user_id,
+        sa.exists().where(Query.session_id == SqlSession.id, Query.on_behalf_of_id == user_id),
+    )
+
+
+async def close_revoked_sessions(db: AsyncSession, *where: sa.ColumnElement[bool]) -> int:
+    """Close the live sessions matching ``where``, because access they were opened
+    with was withdrawn. Commits, and returns how many.
+
+    A session keeps what it built while it had that access (attached catalogs, temp
+    tables, views), which no check on a later statement can see into.
+
+    Call it after committing the withdrawal. A statement holds its session's row from
+    its access check until it commits, so one checked before the withdrawal is waited
+    for here and failed with the session, and one checked after it is refused.
+    """
+    result = await db.execute(
+        sa.update(SqlSession)
+        .where(*where, SqlSession.status.in_(("pending", "opening", "open")))
+        .values(
+            status="closed",
+            error="access revoked",
+            close_reason="access_revoked",
+            closed_at=datetime.now(tz=UTC),
+        )
+        .returning(SqlSession.id, SqlSession.agent_id)
+    )
+    closed = [(row.id, row.agent_id) for row in result]
+    await fail_inflight_statements(
+        db, [session_id for session_id, _ in closed], "session closed: access revoked"
+    )
+    await db.commit()
+    for session_id, agent_id in closed:
+        record_sql_session_closed("access_revoked")
+        if agent_id is not None:
+            # Best effort: the row already refuses statements, and the agent's own
+            # timeouts drop a connection it was never told to close.
+            with contextlib.suppress(Exception):
+                await dispatch_close_session(db, agent_id, session_id)
+    return len(closed)
+
+
 async def await_session_open(
     db: AsyncSession,
     session: SqlSession,

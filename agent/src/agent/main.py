@@ -5,7 +5,7 @@ from pathlib import Path
 
 import uvicorn
 
-from agent.auth import TokenHolder, load_session_token
+from agent.auth import TokenHolder, load_session_token, token_path_in
 from agent.config import settings
 from agent.control.channel import run_control_channel
 from agent.results.retention import sweep_loop
@@ -20,18 +20,21 @@ logger = logging.getLogger(__name__)
 
 
 def _use_writable_workdir(results_dir: Path) -> None:
-    """Run from a working directory the runtime user can write to.
+    """Run from an empty working directory the runtime user can write to.
 
     DuckDB creates some files relative to the process working directory — most
     notably the transient ``data`` staging directory an Iceberg write uses (e.g.
     ``CREATE TABLE … AS SELECT``). The container's default cwd (``/app``) is
     root-owned while the agent runs as a non-root user, so such writes fail with
     ``IO Error: Failed to create directory "data": Permission denied``.
-    results_dir is owned by the runtime user, so use it as the working dir.
+    results_dir is owned by the runtime user, so work in a directory under it; not
+    in results_dir itself, whose files a relative name would reach.
     Queries run concurrently in a thread pool, so cwd is set once here at
     startup rather than per query (cwd is process-global).
     """
-    os.chdir(results_dir)
+    workdir = results_dir / "work"
+    workdir.mkdir(exist_ok=True)
+    os.chdir(workdir)
 
 
 async def _run_result_server(results_dir: Path, token_holder: TokenHolder) -> None:
@@ -51,7 +54,7 @@ async def main() -> None:
     results_dir = Path(settings.results_dir)
     results_dir.mkdir(parents=True, exist_ok=True)
     _use_writable_workdir(results_dir)
-    session_token_path = results_dir / ".session-token"
+    session_token_path = token_path_in(results_dir)
     # Seed the holder from any persisted token so the result server can authorize
     # range reads immediately on restart, before the control channel reconnects.
     token_holder = TokenHolder(load_session_token(session_token_path))

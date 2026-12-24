@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -318,15 +319,20 @@ async def reconcile_provider_run(
     )
 
 
-async def purge_provider(db: AsyncSession, *, provider: str) -> int:
-    """Remove every edge a provider ever asserted.
+async def purge_provider(
+    db: AsyncSession, *, provider: str, catalog_ids: Collection[uuid.UUID]
+) -> int:
+    """Remove every edge a provider asserted for the tables of ``catalog_ids``.
 
     For retiring a producer wholesale — the graph should not keep claiming
     relationships that nothing will ever refresh again.
     """
     if provider == EXECUTION_PROVIDER:
         raise ValueError("Execution-derived lineage cannot be purged by provider")
-    return await _delete_edges(db, LineageEdge.provider == provider)
+    return await _delete_edges(
+        db,
+        sa.and_(LineageEdge.provider == provider, LineageEdge.target_catalog_id.in_(catalog_ids)),
+    )
 
 
 async def delete_table_lineage(

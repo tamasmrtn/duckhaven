@@ -43,7 +43,7 @@ A request that fails validation answers **422** `validation_error`, with each pr
 
 When an endpoint has nothing more specific to say, the code follows the status, and the message is the endpoint's own.
 Unexpected server failures also arrive in the envelope, as `internal_error` with a fixed message; the details are in
-the API's logs.
+the API's logs. A sign-in or setup body over 16 KB is refused with **413**, which can arrive as plain text.
 
 | Code | Status | Message | Cause | What to do |
 |---|---|---|---|---|
@@ -76,7 +76,7 @@ See [Troubleshoot sign-in and access](../access/troubleshooting.md) for sign-in 
 | Code | Status | Message | Cause | What to do |
 |---|---|---|---|---|
 | `grant_denied` | 403 | Varies, such as `Not authorized (⟨tier⟩) on ⟨catalog⟩.⟨schema⟩.⟨table⟩` | A [scoped catalog](../access/scoped-access.md) refused the query, result, metadata listing or direct file read. Or the query uses the [system catalog](../querying/system-catalog.md#limits) without its permissions, or other than to read its tables. | Ask for a grant on what the message names. |
-| `agent_forbidden` | 403 | `This action on agent '⟨name⟩' requires the '⟨tier⟩' tier.` | Your [agent tier](../access/agent-access.md) is too low for the action. | Ask for a higher tier. |
+| `agent_forbidden` | 403 | `This action on agent '⟨name⟩' requires the '⟨tier⟩' tier.`, or `You no longer have access to agent '⟨name⟩'.` | Your [agent tier](../access/agent-access.md) is too low for the action, or you lost access to the agent your SQL session runs on. | Ask for a higher tier, or open a session on another agent. |
 
 Each message has an entry in [Troubleshoot sign-in and access](../access/troubleshooting.md).
 
@@ -110,7 +110,7 @@ Each message has an entry in [Troubleshoot sign-in and access](../access/trouble
 | `runtime_unsupported` | 422 | `Agent '⟨name⟩' is not running a supported runtime (⟨runtime⟩).` | The agent reports a runtime the control plane does not support. | Run the agent on a supported runtime. |
 | `ducklake_format_unsupported` | 422 | `Agent '⟨name⟩' runs ⟨runtime⟩ and …` | The agent's [runtime](../compute/runtimes.md#mixing-runtimes-on-the-same-data) cannot open the DuckLake catalog's format, or the agent is too old to create one in the format every runtime opens. | Send the work to an agent whose runtime opens the catalog, or update the agent. |
 | `agent_sandbox_unverified` | 422 | `Agent '⟨name⟩' could not lock its DuckDB configuration, so it cannot hold a SQL session.` | The agent's sandbox did not lock. It still runs queries. | Read the agent's logs for why the lock failed. |
-| `session_not_open` | 409 | `session is ⟨status⟩` | The SQL session is still starting, or closed. | Wait for `open`, or open a new session. |
+| `session_not_open` | 409 | `session is ⟨status⟩`, or `catalog '⟨slug⟩' is no longer attached` | The SQL session is still starting, or closed, or the catalog it was opened on was detached. | Wait for `open`, or open a new session. |
 | `session_open_failed` | 503 | The agent's reason | The agent failed to open the SQL session. | Fix what the reason names, then open a new session. |
 | `staging_unavailable` | 422 | `session backend has no staging location` | The session's catalog has no storage that can stage uploaded files. | Use a catalog whose storage can stage files. |
 
@@ -130,7 +130,7 @@ Each message has an entry in [Troubleshoot sign-in and access](../access/trouble
 | `semantic_error` | 422 | Varies; names the legal alternatives | A definition or compile request is invalid. | Use one of the alternatives the message names. |
 | `validation_failed` | 422 | `This model cannot be published until its definitions resolve.` | Definitions in the model do not resolve; `details.errors` lists them. | Validate the model and fix what is broken. |
 | `imported_model` | 409 | `'⟨model⟩' was imported from '⟨provider⟩' and is edited there, not here. …` | The model came from an import. | Change it at the source and import again. |
-| `published_model` | 403 | `'⟨model⟩' is ⟨status⟩; only a workspace owner can change it.` | A published or deprecated model is changed by a workspace `owner`. | Ask one, or work in a draft model. |
+| `published_model` | 403 | `'⟨model⟩' is ⟨status⟩; only a workspace owner can change it.`, or `This import changes published models: ⟨models⟩. …` | A published or deprecated model is changed by a workspace `owner`, by an import as well. | Ask one, or work in a draft model. |
 | `dataset_in_use`, `dimension_in_use` | 409 | Varies; names the dependents | Other definitions depend on it; `details.dependents` lists them. | Remove or rebind those first. |
 | `breaking_dashboards` | 409 | `⟨change⟩ breaks ⟨n⟩: ⟨dashboards⟩. …` | The change removes a model, metric or dimension that published [dashboards](../querying/dashboards.md) read. `details.affected_dashboards` lists each and what it reads. | Change those dashboards first, or repeat with `allow_breaking=true`. |
 

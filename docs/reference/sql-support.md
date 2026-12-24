@@ -54,13 +54,16 @@ Notes on the rows above:
   size. To discard a large table, drop and recreate it.
 - **Introspection** (`DESCRIBE`, `SHOW`, `SUMMARIZE`, the listed `PRAGMA`s) returns a result grid like a `SELECT`
   and changes nothing. `SUMMARIZE` scans the table, so it needs read access to the rows, not just the schema.
-- **Session statements.** `SET` accepts only `timezone`, `search_path` and `schema`. `COPY` and file reads in a
-  session are confined to the session's own staging prefix, in every spelling of a path: a function argument, a quoted
-  name in `FROM` or a `SUMMARIZE` argument, absolute or relative. A name with a file extension, such as
+- **Session statements.** `SET` accepts only `timezone`, `search_path` and `schema`, and the last two take a name or a
+  string, not an expression. `COPY` and file reads in a session are confined to the session's own staging prefix, in
+  every spelling of a path: a function argument, a quoted name after `FROM` or `TABLE`, or a `SUMMARIZE` argument,
+  absolute or relative. A name with a file extension, such as
   `'orders.parquet'`, counts as a path. See [Staging files](../querying/sql-sessions.md#staging-files).
 - **`ATTACH` in a session** names a catalog the workspace binds, by its name or its Polaris name, and attaches it under
   its own name: `ATTACH 'sales' AS sales` or `ATTACH 'sales'`. Any other alias, such as `ATTACH 'sales' AS reports`, is
-  refused, so a catalog is always checked against its own grants.
+  refused, so a catalog is always checked against its own grants. The only option it takes is `TYPE ICEBERG`.
+- **Iceberg metadata functions**, such as `iceberg_snapshots('sales.analytics.orders')`, take a table's name. Given a
+  location instead, they follow the same rules as reading a file by path.
 - **Reading files by path** on the query path works only over a network URL: `s3://`, `s3a://`, `s3n://`, `gs://`,
   `gcs://`, `r2://`, `http://`, `https://`, `az://`, `azure://`, `abfs://`, `abfss://` or `hf://`. Any other path names
   the agent's own disk and is refused with `sql_not_allowed` in every workspace, whatever the spelling, and so is a path

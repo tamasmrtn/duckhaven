@@ -14,8 +14,8 @@ object store, and one DuckDB agent. [How DuckHaven works](how-duckhaven-works.md
 
 - A Linux host with Docker Engine 24 or later, Docker Compose v2, and 8 GB of RAM.
 - Network access to GitHub and the GitHub Container Registry, to download the stack and its images.
-- Ports 8000 (web app and API), 9000 and 9001 (bundled object store) and 3000 (Grafana, on the host's loopback only)
-  free on the host.
+- Port 8000 (web app and API) free on the host, and ports 9000 and 9001 (bundled object store) and 3000 (Grafana) free
+  on its loopback.
 
 DuckHaven is built to run on a private network, such as Tailscale, rather than on the public internet.
 

@@ -634,7 +634,8 @@ class _Runner:
             tags["dashboard.parameter"] = ",".join(statement.sources)[:256]
         tags["dashboard.run"] = str(self.plan.run_id)
         if self.plan.dashboard.get("preview"):
-            tags["dashboard.preview"] = str(self.plan.dashboard["preview"])
+            # Not which one: a preview is its maker's, and History is the workspace's.
+            tags["dashboard.preview"] = "true"
         body = QueryCreate(
             id=statement.id,
             sql=statement.sql,

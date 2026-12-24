@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     polaris_base_url: str = "http://localhost:8181"
     polaris_client_id: str = "root"
     polaris_client_secret: str = "s3cr3t"
-    # Also holds `.session-token`, where the agent persists its long-lived session
+    # Also holds `.agent/session-token`, where the agent persists its long-lived session
     # token so it can re-authenticate across restarts instead of re-consuming the
     # single-use bootstrap token (the retention sweep only touches `*.parquet`).
     results_dir: str = "/var/duckhaven-agent/results"
@@ -25,8 +25,8 @@ class Settings(BaseSettings):
     # Address the control plane should use to reach this agent's result server.
     # Normally the API asks the compute backend that provisioned the agent. Set
     # this when the agent knows better, e.g. an Azure Container Instances agent
-    # whose result server is reached via a public DNS label. Empty => the backend's
-    # address.
+    # whose result server is reached via a public DNS label, and list the host in
+    # the API's AGENT_RESULT_HOST_ALLOWLIST. Empty => the backend's address.
     result_advertise_host: str = ""
     # Operator-set, non-overridable ceiling: per-query timeout overrides clamp to this.
     max_timeout_s: float = 600.0

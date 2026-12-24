@@ -50,12 +50,18 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+# What bcrypt hashes. It refuses more, rather than ignoring the rest.
+MAX_PASSWORD_BYTES = 72
+
+
 def hash_password(plain: str) -> str:
     return bcrypt.hashpw(plain.encode(), bcrypt.gensalt(rounds=12)).decode()
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    return bcrypt.checkpw(plain.encode(), hashed.encode())
+    password = plain.encode()
+    # Nothing longer was ever stored, so nothing longer can match.
+    return len(password) <= MAX_PASSWORD_BYTES and bcrypt.checkpw(password, hashed.encode())
 
 
 async def get_user_by_email(db: AsyncSession, email: str) -> User | None:

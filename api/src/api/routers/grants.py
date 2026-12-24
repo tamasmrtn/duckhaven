@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.deps import get_current_user, get_db
 from api.models.catalog import Catalog, WorkspaceCatalog
 from api.models.catalog_grant import CatalogGrant
+from api.models.sql_session import SqlSession
 from api.models.user import User
 from api.models.workspace import WorkspaceMember
 from api.routers.admin.service_accounts import SERVICE_ACCOUNT_PROVIDER
@@ -30,6 +31,8 @@ from api.schemas.grant import (
 )
 from api.services.audit import record
 from api.services.audit.events import record_catalog_grant
+from api.services.grants import tier_rank
+from api.services.sql_sessions.service import close_revoked_sessions, used_by
 from api.services.workspace import assert_workspace_member, get_workspace, resolve_catalog
 
 router = APIRouter()
@@ -76,6 +79,22 @@ async def _payload(db: AsyncSession, workspace_id: uuid.UUID, catalog: Catalog) 
         for role, u in member_rows
     ]
     return CatalogGrantsOut(access_mode=mode, grants=grants, principals=principals)
+
+
+async def _close_sessions_under_grants(
+    db: AsyncSession, catalog_id: uuid.UUID, user_id: uuid.UUID
+) -> None:
+    """Close the principal's sessions wherever their grants on this catalog govern."""
+    await close_revoked_sessions(
+        db,
+        used_by(user_id),
+        SqlSession.workspace_id.in_(
+            select(WorkspaceCatalog.workspace_id).where(
+                WorkspaceCatalog.catalog_id == catalog_id,
+                WorkspaceCatalog.access_mode == "scoped",
+            )
+        ),
+    )
 
 
 @router.get("/workspaces/{workspace}/catalogs/{catalog}/grants", response_model=CatalogGrantsOut)
@@ -139,6 +158,8 @@ async def set_access_mode(
             after={"access_mode": body.access_mode},
         )
     await db.commit()
+    if previous != body.access_mode and body.access_mode == "scoped":
+        await close_revoked_sessions(db, SqlSession.workspace_id == workspace.id)
     return await _payload(db, workspace.id, cat)
 
 
@@ -224,6 +245,8 @@ async def upsert_grant(
             after=grant.tier,
         )
     await db.commit()
+    if tier_rank(body.tier) < tier_rank(previous):
+        await _close_sessions_under_grants(db, cat.id, body.user_id)
     await db.refresh(grant)
     name = (
         await db.execute(select(User.name).where(User.id == grant.user_id))
@@ -273,5 +296,7 @@ async def delete_grant(
         before=grant.tier,
         reason="revoked",
     )
+    user_id = grant.user_id
     await db.delete(grant)
     await db.commit()
+    await _close_sessions_under_grants(db, cat.id, user_id)

@@ -19,7 +19,7 @@ from pydantic import ValidationError
 from websockets.exceptions import ConnectionClosed
 
 from agent import runtime
-from agent.auth import TokenHolder, load_session_token, save_session_token
+from agent.auth import TokenHolder, load_session_token, save_session_token, token_path_in
 from agent.config import settings
 from agent.control import session
 from agent.executor.admission import (
@@ -51,6 +51,7 @@ from agent.metrics.system import (
     effective_memory_bytes,
 )
 from agent.results import retention
+from agent.telemetry import mark_failed
 from duckhaven_shared import runtimes
 from duckhaven_shared.concurrency import BUCKET_FRACTIONS
 from duckhaven_shared.protocol import Frame, FrameType
@@ -1191,7 +1192,7 @@ async def _handle_exec_statement(
         _in_flight.pop(statement_id, None)
         raise
     except Exception as exc:  # noqa: BLE001 - surface any DuckDB error to the client
-        trace.get_current_span().set_status(Status(StatusCode.ERROR, str(exc)))
+        mark_failed(exc)
         await _send_failed(ws, statement_id, str(exc))
     finally:
         _in_flight.pop(statement_id, None)
@@ -1277,7 +1278,7 @@ async def _run_batched(
         await _send_failed(ws, query_id, str(exc))
         return False
     except Exception as exc:  # noqa: BLE001 - a query's own error fails only that query
-        trace.get_current_span().set_status(Status(StatusCode.ERROR, str(exc)))
+        mark_failed(exc)
         await _send_failed(ws, query_id, str(exc))
         return True
     finally:
@@ -1591,9 +1592,7 @@ async def _handle_dispatch(ws, payload: dict, results_dir: Path, admission: Admi
             payload={"query_id": query_id, "status": "failed", "error": "timeout"},
         )
     except Exception as exc:
-        span = trace.get_current_span()
-        span.record_exception(exc)
-        span.set_status(Status(StatusCode.ERROR, str(exc)))
+        mark_failed(exc)
         done = Frame(
             type=FrameType.QUERY_DONE,
             payload={"query_id": query_id, "status": "failed", "error": str(exc)},
@@ -1683,7 +1682,7 @@ async def run_control_channel(
         results_dir = Path(settings.results_dir)
     results_dir.mkdir(parents=True, exist_ok=True)
     if session_token_path is None:
-        session_token_path = results_dir / ".session-token"
+        session_token_path = token_path_in(results_dir)
 
     # One sampler for the agent's lifetime, so its memory-peak poll is started once
     # rather than per connection; rebased on every reconnect.

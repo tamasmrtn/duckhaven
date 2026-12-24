@@ -77,6 +77,7 @@ from api.services.semantic.impact import dependents_for_table
 from api.services.semantic.ingest import (
     purge_provider,
     reconcile_provider_run,
+    reviewed_definitions,
     upsert_models,
 )
 from api.services.semantic.model import load_model, presentation_problem
@@ -1335,6 +1336,11 @@ async def import_semantics(
     complete set and retires models it no longer declares. Pass ``none`` when
     publishing a subset, or the models left out will be removed.
 
+    Changing or retiring a model that was published takes the workspace `owner`
+    role, as editing one does: anyone else gets a 403 `published_model` and nothing
+    is imported. Importing the same definitions again changes nothing, so it does
+    not.
+
     An import that removes a model, metric or dimension a published dashboard
     reads is a 409 `breaking_dashboards` unless `allow_breaking`. The answer
     lists what it removed and, with `allow_breaking`, the dashboards it broke.
@@ -1413,6 +1419,7 @@ async def import_semantics(
     # write would do, skipped definitions included, and then roll it back.
     workspace_id = ctx.workspace.id
     before = await impact.members(db, workspace_id, provider=provider)
+    reviewed = await reviewed_definitions(db, provider=provider, workspace_id=workspace_id)
     result = await upsert_models(
         db,
         parsed.models,
@@ -1430,8 +1437,22 @@ async def import_semantics(
         )
     removal = impact.removed(before, await impact.members(db, workspace_id, provider=provider))
     breaks = await impact.affected(db, workspace_id, removal)
+    now = await reviewed_definitions(db, provider=provider, workspace_id=workspace_id)
+    published = sorted(slug for slug, content in reviewed.items() if now.get(slug) != content)
     if dry_run:
         await db.rollback()
+    elif published and ROLE_ORDER.get(ctx.role, -1) < ROLE_ORDER["owner"]:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": "published_model",
+                "detail": (
+                    f"This import changes published models: {', '.join(published)}. Only a "
+                    "workspace owner can change them."
+                ),
+            },
+        )
     elif breaks and not allow_breaking:
         await db.rollback()
         raise impact.refusal("This import", breaks)
@@ -1449,6 +1470,7 @@ async def import_semantics(
         created=result.created,
         updated=result.updated,
         removed=result.removed,
+        changed_published_models=published,
         removed_models=sorted(removal.models),
         removed_metrics=sorted(f"{model}.{name}" for model, name in removal.metrics),
         removed_dimensions=sorted(f"{model}.{name}" for model, name in removal.dimensions),

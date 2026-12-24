@@ -1110,12 +1110,12 @@ def _hold(row: DashboardPreview, body: DashboardIn) -> None:
 
 
 async def _preview(db: AsyncSession, ctx: _Context, preview_id: uuid.UUID) -> DashboardPreview:
-    """The caller's own live preview. Anyone else's is a 404, as is one that expired."""
+    """The live preview of the person asking. Anyone else's is a 404, as is one that expired."""
     row = await db.scalar(
         select(DashboardPreview).where(
             DashboardPreview.id == preview_id,
             DashboardPreview.workspace_id == ctx.workspace.id,
-            DashboardPreview.created_by == ctx.user.id,
+            DashboardPreview.created_by == delegation.person_for(db, ctx.user.id),
             DashboardPreview.expires_at > datetime.now(UTC),
         )
     )
@@ -1142,7 +1142,9 @@ async def create_dashboard_preview(
     Only you can read or run a preview, and it runs as you. Replace its file
     with `PUT` as you edit it. It expires two hours after it was last changed
     or run. An invalid file is a 422 `invalid_dashboard`, as when saving one."""
-    row = DashboardPreview(workspace_id=ctx.workspace.id, created_by=ctx.user.id)
+    row = DashboardPreview(
+        workspace_id=ctx.workspace.id, created_by=delegation.person_for(db, ctx.user.id)
+    )
     _hold(row, body)
     row.created_at = row.updated_at
     await db.execute(delete(DashboardPreview).where(DashboardPreview.expires_at <= row.updated_at))

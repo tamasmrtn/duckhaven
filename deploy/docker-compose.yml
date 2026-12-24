@@ -41,15 +41,18 @@ services:
     networks:
       - default
       - duckhaven_internal
+    # On the host's loopback only: whoever reaches this port with the store's login
+    # can read and change every table. A client on another machine that uploads
+    # staged files needs OBJECT_STORE_BIND, and then a login of your own.
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "${OBJECT_STORE_BIND:-127.0.0.1}:9000:9000"
+      - "${OBJECT_STORE_BIND:-127.0.0.1}:9001:9001"
     environment:
       RUSTFS_ACCESS_KEY: ${OBJECT_STORE_ACCESS_KEY:-duckhaven}
       RUSTFS_SECRET_KEY: ${OBJECT_STORE_SECRET_KEY:-duckhaven}
       RUSTFS_VOLUMES: /data
       RUSTFS_ADDRESS: ":9000"
-      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ENABLE: ${OBJECT_STORE_CONSOLE:-false}
       RUSTFS_CONSOLE_ADDRESS: ":9001"
       RUSTFS_REGION: ${S3_REGION:-us-east-1}
       # RustFS defaults NEWLY created buckets to `relaxed`, which skips the

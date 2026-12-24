@@ -112,6 +112,63 @@ class IngestResult:
     skipped: list = field(default_factory=list)
 
 
+#: What an import rewrites without changing the definition anyone reviewed.
+_BOOKKEEPING = frozenset(
+    {
+        "id",
+        "model_id",
+        "owner_id",
+        "created_at",
+        "updated_at",
+        "last_validated_at",
+        "validation_state",
+        "validation_detail",
+    }
+)
+
+
+async def reviewed_definitions(
+    db: AsyncSession, *, provider: str, workspace_id: uuid.UUID
+) -> dict[str, list]:
+    """What each of ``provider``'s published or deprecated models defines, by slug.
+
+    Read before and after an import, as ``dashboards.impact.members`` is, the
+    difference is which reviewed models it changes. Ids are replaced by names, since
+    an import rewrites the rows whether or not they changed.
+    """
+    models = (
+        await db.execute(
+            select(
+                SemanticModel.id, SemanticModel.slug, SemanticModel.name, SemanticModel.description
+            ).where(
+                SemanticModel.workspace_id == workspace_id,
+                SemanticModel.provider == provider,
+                SemanticModel.status != "draft",
+            )
+        )
+    ).all()
+    if not models:
+        return {}
+    found: dict[uuid.UUID, list] = {m.id: [m.name, m.description] for m in models}
+    names: dict[uuid.UUID, str] = {}
+    # In the order they refer to each other, so every id has a name by then.
+    for table in (SemanticDataset, SemanticDimension, SemanticMetric, SemanticRelationship):
+        columns = table.__table__.c
+        rows = await db.execute(
+            select(columns).where(columns.model_id.in_(found)).order_by(columns.name)
+        )
+        for row in rows.mappings():
+            names[row["id"]] = row["name"]
+            found[row["model_id"]].append(
+                {
+                    key: names.get(value, value) if isinstance(value, uuid.UUID) else value
+                    for key, value in row.items()
+                    if key not in _BOOKKEEPING
+                }
+            )
+    return {m.slug: found[m.id] for m in models}
+
+
 async def _clear_children(db: AsyncSession, model_id: uuid.UUID) -> None:
     # Metrics before dimensions: a metric points at its time dimension, and on
     # SQLite the FK is not enforced anyway, so ordering here is about being

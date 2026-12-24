@@ -204,3 +204,33 @@ async def test_a_cancelled_statement_whose_worker_will_not_stop_is_abandoned(
     task.cancel()
     with pytest.raises(StatementAbandoned):
         await task
+
+
+@pytest.mark.parametrize("run", ["query", "statement"])
+async def test_an_engine_errors_text_stays_out_of_the_span(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, span_exporter, run
+):
+    """It can quote the data it failed on; the span names the kind of error."""
+
+    def fail(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        raise duckdb.ConversionException("Could not convert string 'jane@example.com'")
+
+    monkeypatch.setattr(supervisor_module, "run_query_sync", fail)
+    monkeypatch.setattr(supervisor_module, "run_statement_sync", fail)
+    out = tmp_path / "out.parquet"
+    with pytest.raises(duckdb.ConversionException):
+        if run == "query":
+            await supervisor_module.run_query(
+                "SELECT 1", out, timeout_s=5, memory_bytes=1024**3, threads=1
+            )
+        else:
+            await supervisor_module.run_statement(
+                "SELECT 1", out, timeout_s=5, conn=object(), memory_bytes=1024**3, threads=1
+            )
+
+    [span] = span_exporter.get_finished_spans()
+    assert (span.status.status_code, span.status.description) == (
+        trace.StatusCode.ERROR,
+        "ConversionException",
+    )
+    assert span.events == ()

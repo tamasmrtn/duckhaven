@@ -168,13 +168,18 @@ async def test_purge_provider_removes_only_that_provider(graph_env):
     await upsert_edges(db, [edge], provider="execution")
     await upsert_edges(db, [edge], provider="dbt", provider_run_id="run-1")
 
-    assert await purge_provider(db, provider="dbt") == 1
+    assert (
+        await purge_provider(
+            db, provider="dbt", catalog_ids=[graph_env["catalogs"]["warehouse"].id]
+        )
+        == 1
+    )
     assert [e.provider for e in await _edges(db)] == ["execution"]
 
 
 async def test_execution_lineage_cannot_be_purged_by_provider(graph_env):
     with pytest.raises(ValueError):
-        await purge_provider(graph_env["db"], provider="execution")
+        await purge_provider(graph_env["db"], provider="execution", catalog_ids=[])
 
 
 # --- drop cleanup -----------------------------------------------------------
@@ -608,7 +613,7 @@ async def test_dropping_a_schema_takes_its_column_detail_with_it(graph_env):
 async def test_purging_a_provider_takes_its_column_detail_with_it(graph_env):
     db = graph_env["db"]
     await upsert_edges(db, [_with_columns(graph_env, ("a", "x"))], provider="dbt")
-    await purge_provider(db, provider="dbt")
+    await purge_provider(db, provider="dbt", catalog_ids=[graph_env["catalogs"]["warehouse"].id])
 
     assert await _edges(db) == []
     assert await _columns(db) == []

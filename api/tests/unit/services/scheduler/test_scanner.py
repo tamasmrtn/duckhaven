@@ -8,14 +8,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import pytest_asyncio
 from conftest import seed_workspace
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from api.models.agent import Agent
 from api.models.agent_grant import AgentGrant
 from api.models.query import Query, SavedQuery, Schedule
 from api.models.user import User
-from api.models.workspace import Workspace
+from api.models.workspace import Workspace, WorkspaceMember
 from api.services.agent_registry import registry
 from api.services.auth import hash_password
 from api.services.scheduler import scanner as scheduler_mod
@@ -231,6 +231,7 @@ async def _hand_saved_query_to(db, ws, *, email: str):
     editor = User(email=email, password_hash=hash_password("pw"), name="Ed", role="user")
     db.add(editor)
     await db.flush()
+    db.add(WorkspaceMember(workspace_id=ws.id, user_id=editor.id, role="writer"))
     saved = (
         await db.execute(select(SavedQuery).where(SavedQuery.workspace_id == ws.id))
     ).scalar_one()
@@ -850,6 +851,9 @@ async def test_bound_run_executes_as_the_last_editor(session_factory, elastic_en
         )
         db.add(editor)
         await db.flush()
+        db.add(
+            WorkspaceMember(workspace_id=schedule.workspace_id, user_id=editor.id, role="writer")
+        )
         saved = await db.get(SavedQuery, schedule.saved_query_id)
         saved.updated_by = editor.id
         await db.commit()
@@ -918,3 +922,82 @@ async def test_restarting_an_agent_on_a_retired_runtime_fails_the_run(
     run = await _only_run(session_factory)
     assert run.status == "failed"
     assert "retired" in run.error
+
+
+async def _leave(db, schedule, who: str) -> None:
+    """Take one of the people a schedule runs for out of its workspace."""
+    saved = await db.get(SavedQuery, schedule.saved_query_id)
+    editor = User(
+        email=f"left-{uuid.uuid4().hex[:8]}@test.local",
+        password_hash=hash_password("pw"),
+        name="Left",
+        role="user",
+    )
+    db.add(editor)
+    await db.flush()
+    if who == "last editor":
+        saved.updated_by = editor.id
+    else:
+        db.add(WorkspaceMember(workspace_id=schedule.workspace_id, user_id=editor.id))
+        saved.updated_by = editor.id
+        await db.execute(
+            delete(WorkspaceMember).where(
+                WorkspaceMember.workspace_id == schedule.workspace_id,
+                WorkspaceMember.user_id == schedule.created_by,
+            )
+        )
+    await db.commit()
+
+
+@pytest.mark.parametrize("who", ["creator", "last editor"])
+async def test_a_schedule_stops_when_someone_it_runs_for_leaves(session_factory, who):
+    """Refused before the result cache and compute are asked, and still scheduled, so
+    it resumes when they come back or someone takes the query over."""
+    async with session_factory() as db:
+        schedule, _agent, socket = await _seed(db, next_run_at=_PAST)
+        await _leave(db, schedule, who)
+        schedule_id = schedule.id
+
+    await run_cycle(session_factory, now=_NOW)
+
+    assert "no longer in the workspace" in (await _fail_reason(session_factory))
+    assert socket.sent == []
+    async with session_factory() as db:
+        after = await db.get(Schedule, schedule_id)
+        assert after.enabled is True
+        assert after.last_run_query_id == (await _only_run(session_factory)).id
+
+
+@pytest.mark.parametrize(
+    ("lost", "reason"),
+    [("workspace", "no longer in the workspace"), ("agent", "no longer has access")],
+)
+async def test_a_parked_run_is_refused_if_access_went_while_it_waited(
+    session_factory, elastic_enabled, lost, reason
+):
+    from api.services.compute.service import bind_scheduled_work
+
+    async with session_factory() as db:
+        schedule, agent = await _seed_with_agent(
+            db, provider="null", lifecycle="terminated", connected=False
+        )
+        schedule_id, agent_id = schedule.id, agent.id
+
+    await run_cycle(session_factory, now=_NOW)
+    assert (await _only_run(session_factory)).status == "queued"
+
+    async with session_factory() as db:
+        agent = await db.get(Agent, agent_id)
+        socket = FakeWS()
+        registry.register(agent.id, socket)  # type: ignore[arg-type]
+        if lost == "agent":
+            agent.access_mode = "restricted"
+            await db.commit()
+        else:
+            await _leave(db, await db.get(Schedule, schedule_id), "creator")
+        assert await bind_scheduled_work(db, agent) == 0
+
+    run = await _only_run(session_factory)
+    assert (run.status, run.agent_id) == ("failed", None)
+    assert reason in run.error
+    assert socket.sent == []

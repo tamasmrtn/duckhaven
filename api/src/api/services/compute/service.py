@@ -37,19 +37,27 @@ from api.models.table_metadata import TableMetadata
 from api.models.user import Credential
 from api.models.worksheet import Worksheet
 from api.models.workspace import Workspace
+from api.services.agent_access import may_run_on
 from api.services.agent_dispatch import disconnect_agent
 from api.services.agent_telemetry import record_lifecycle_event
 from api.services.compute.backends import ProvisionRequest, get_backend
+from api.services.delegation import acting_for, principals_for
 from api.services.runtimes import (
     AgentNotDispatchable,
     assert_restartable,
     check_dispatchable,
     image_for,
 )
-from api.services.workspace import resolve_workspace_catalogs
+from api.services.workspace import are_members, resolve_workspace_catalogs
 
 logger = logging.getLogger(__name__)
 tracer = trace.get_tracer("duckhaven.api")
+
+# Why a scheduled run is refused when someone it depends on lost access.
+SCHEDULE_PRINCIPAL_LEFT = (
+    "The schedule's creator or the saved query's last editor is no longer in the workspace"
+)
+SCHEDULE_OWNER_LOST_AGENT = "Schedule owner no longer has access to the configured agent"
 
 # Elastic lifecycle states that count as "supply already exists / on its way" so
 # ensure_agent doesn't provision a duplicate.
@@ -227,8 +235,7 @@ async def terminate_agent(db: AsyncSession, agent: Agent, *, reason: str) -> Non
     agent.owner_id = None
     agent.owner_url = None
     agent.terminated_at = datetime.now(tz=UTC)
-    # An agent terminated while still provisioning never consumed its token.
-    await revoke_bootstrap_credentials(db, agent.id)
+    await revoke_agent_credentials(db, agent.id)
     record_lifecycle_event(db, agent.id, "terminated", reason=reason)
     await db.commit()
     logger.info("Terminated elastic agent %s (%s)", agent.id, reason)
@@ -330,6 +337,8 @@ async def restart_elastic_agent(db: AsyncSession, agent: Agent) -> Agent | None:
         # run it just parked), and its next attribute read would fail in async code.
         await db.refresh(agent)
         return agent if agent.lifecycle in ("provisioning", "running") else None
+    # With the claim, so nothing the last instance held is good for the new one.
+    await revoke_agent_credentials(db, agent.id)
     record_lifecycle_event(db, agent.id, "provisioning", reason="restart")
     await db.commit()
     await db.refresh(agent)
@@ -386,21 +395,21 @@ async def _create_and_provision(
     )
 
 
-async def revoke_bootstrap_credentials(db: AsyncSession, agent_id: uuid.UUID) -> None:
-    """Delete any unused enrollment tokens for ``agent_id``. The caller commits.
+async def revoke_agent_credentials(db: AsyncSession, agent_id: uuid.UUID) -> None:
+    """Delete every token ``agent_id``'s instance could connect with: an unused
+    bootstrap token and the session token a registered one keeps. The caller commits.
 
-    A bootstrap token is single-use and is consumed by successful registration, so
-    one that still exists belongs to an attempt that never registered. Nothing else
-    collects them: without this, a row that failed to provision leaves a token valid
-    for BOOTSTRAP_TTL_HOURS, and every restart mints another alongside it.
+    Nothing else collects them. A session token does not expire, and a row that failed
+    to provision leaves a bootstrap token valid for BOOTSTRAP_TTL_HOURS.
 
-    Revoking is also what keeps a failed row dead. A slow instance that dials home
-    after the reaper gave up cannot register without a token, so the lifecycle guard
-    in agents_ws is the second line rather than the only one.
+    Revoking is what keeps a stopped agent stopped. An instance that dials home after
+    its row was given up cannot connect without a token, so the lifecycle guard in
+    agents_ws is the second line rather than the only one.
     """
     await db.execute(
         sa.delete(Credential).where(
-            Credential.agent_id == agent_id, Credential.kind == "agent_bootstrap"
+            Credential.agent_id == agent_id,
+            Credential.kind.in_(("agent_bootstrap", "agent_session")),
         )
     )
 
@@ -420,7 +429,7 @@ async def _mint_and_provision(
     token = f"dh_boot_{secrets.token_urlsafe(16)}"
     # Clear any token left by an earlier attempt on this row before minting the
     # replacement, so a restarted agent carries exactly one live credential.
-    await revoke_bootstrap_credentials(db, agent.id)
+    await revoke_agent_credentials(db, agent.id)
     db.add(
         Credential(
             user_id=None,
@@ -462,7 +471,7 @@ async def _mint_and_provision(
             logger.exception("Elastic provision failed for agent %s", agent.id)
             agent.lifecycle = "failed"
             agent.terminated_at = datetime.now(tz=UTC)
-            await revoke_bootstrap_credentials(db, agent.id)
+            await revoke_agent_credentials(db, agent.id)
             record_lifecycle_event(db, agent.id, "failed", reason="provision_failed")
             await db.commit()
             return None
@@ -586,6 +595,25 @@ async def assert_parked_capacity(db: AsyncSession, workspace_id: uuid.UUID) -> N
             raise ComputeQueueFull("global")
 
 
+async def _assert_still_allowed(
+    db: AsyncSession, agent: Agent, work: Query | SqlSession, delegator_id: uuid.UUID | None = None
+) -> None:
+    """Raise ``AgentNotDispatchable`` if whoever parked ``work`` has since lost the
+    workspace or the agent. It was checked when they asked, and may have waited for
+    minutes since."""
+    if work.user_id is None:
+        return
+    with acting_for(db, work.user_id, delegator_id):
+        if not await are_members(db, work.workspace_id, principals_for(db, work.user_id)):
+            raise AgentNotDispatchable(
+                "forbidden", "The person this was run for is no longer in the workspace."
+            )
+        if not await may_run_on(db, work.user_id, agent, work.workspace_id):
+            raise AgentNotDispatchable(
+                "agent_forbidden", "The person this was run for no longer has access to the agent."
+            )
+
+
 async def bind_queued_work(db: AsyncSession, agent: Agent) -> int:
     """Dispatch queued, agent-less queries this agent can now serve.
 
@@ -649,6 +677,7 @@ async def bind_queued_work(db: AsyncSession, agent: Agent) -> int:
         await db.refresh(query)
 
         try:
+            await _assert_still_allowed(db, agent, query, query.on_behalf_of_id)
             # Replay what the requester actually asked for. These were recorded on the
             # row when the run was parked precisely because this dispatch happens
             # outside that request; passing neither meant a parked run silently used the
@@ -744,6 +773,7 @@ async def bind_pending_sessions(db: AsyncSession, agent: Agent) -> int:
         # capabilities. This runs once the agent has reported them, so check now,
         # before claiming, and fail the session with the reason.
         try:
+            await _assert_still_allowed(db, agent, session)
             await check_dispatchable(agent, catalogs, for_session=True)
         except AgentNotDispatchable as exc:
             session.status = "failed"
@@ -821,6 +851,7 @@ async def bind_targeted_work(db: AsyncSession, agent: Agent) -> int:
         await db.refresh(query)
 
         try:
+            await _assert_still_allowed(db, agent, query, query.on_behalf_of_id)
             # Replay what the requester asked for, recorded on the row when the run
             # was parked precisely because this dispatch happens outside that request.
             await dispatch_query(
@@ -915,11 +946,26 @@ async def bind_scheduled_work(db: AsyncSession, agent: Agent) -> int:
             await db.get(SavedQuery, schedule.saved_query_id) if schedule.saved_query_id else None
         )
         try:
+            if saved is not None and not await are_members(
+                db, schedule.workspace_id, (saved.updated_by, schedule.created_by)
+            ):
+                raise AgentNotDispatchable("forbidden", SCHEDULE_PRINCIPAL_LEFT)
+            if not await may_run_on(db, schedule.created_by, agent, schedule.workspace_id):
+                raise AgentNotDispatchable("agent_forbidden", SCHEDULE_OWNER_LOST_AGENT)
             # Grants are evaluated against the saved query's last editor, matching
             # the scheduler's own dispatch path.
             await dispatch_query(db, query, principal_id=saved.updated_by if saved else None)
             bound += 1
             record_compute_wait(query.origin, "bound", query.started_at)
+        except AgentNotDispatchable as exc:
+            logger.warning(
+                "Scheduled query %s refused by agent %s: %s", query.id, agent.id, exc.detail
+            )
+            record_compute_wait(query.origin, "failed", query.started_at)
+            query.status = "failed"
+            query.error = exc.detail
+            query.finished_at = datetime.now(tz=UTC)
+            query.agent_id = None
         except Exception:
             logger.exception("Failed to bind scheduled query %s to agent %s", query.id, agent.id)
             record_compute_wait(query.origin, "failed", query.started_at)

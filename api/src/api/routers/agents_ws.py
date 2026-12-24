@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from api.config import settings
 from api.deps import get_session_factory
 from api.models.agent import Agent
 from api.models.user import Credential
@@ -33,6 +34,9 @@ router = APIRouter()
 # How often a heartbeat refreshes the DB ``last_ping_at`` that proves cluster-wide
 # presence. Heartbeats arrive far more often; throttling avoids a write per beat.
 _PRESENCE_REFRESH_S = 30.0
+
+# The lifecycles an instance may still connect for.
+_CONNECTABLE_LIFECYCLE = ("provisioning", "running")
 
 
 async def _result_host(db: AsyncSession, agent_id: uuid.UUID) -> str | None:
@@ -149,12 +153,21 @@ async def agent_connect(
         # Where the agent's result server is reachable, so services/query.proxy_rows
         # can fetch result Parquet. The agent advertises its result port in the auth
         # frame; the host comes from the compute backend (see _result_host), unless
-        # the agent advertises a bare host explicitly. Anything else it advertises is
-        # ignored.
+        # the agent advertises a bare host the operator has allowed. The API sends
+        # requests to this address, so an agent cannot choose one for it.
         advertised = frame.payload.get("result_host")
         advertised_host = clean_host(advertised)
+        if (
+            advertised_host is not None
+            and advertised_host.lower() not in settings.agent_result_host_allowlist
+        ):
+            advertised_host = None
         if advertised and advertised_host is None:
-            logger.warning("Ignoring advertised result_host %r: not a bare host", advertised)
+            logger.warning(
+                "Ignoring advertised result_host %r: not a bare host listed in "
+                "AGENT_RESULT_HOST_ALLOWLIST",
+                advertised,
+            )
         result_port = frame.payload.get("result_port")
         result_port_int = clean_port(result_port)
         if result_port is not None and result_port_int is None:
@@ -212,9 +225,19 @@ async def agent_connect(
                 # break result fetches until something resolved it again.
                 if result_host is not None:
                     values["result_host"] = result_host
-                await db.execute(sa.update(Agent).where(Agent.id == agent_id).values(**values))
-                session_token = token
+                # Only an agent that has not been stopped: its instance may outlive
+                # the stop, and must not make the row look alive again.
+                rebound = await db.execute(
+                    sa.update(Agent)
+                    .where(Agent.id == agent_id, Agent.lifecycle.in_(_CONNECTABLE_LIFECYCLE))
+                    .values(**values)
+                )
                 await db.commit()
+                if rebound.rowcount == 0:
+                    logger.warning("Refusing reconnect for agent %s: it was stopped", agent_id)
+                    await ws.close(code=1008)
+                    return
+                session_token = token
             else:
                 # First registration: the bootstrap token is single-use. It was minted
                 # for a pre-created row (see compute.service._mint_and_provision), so
@@ -236,7 +259,7 @@ async def agent_connect(
                     sa.update(Agent)
                     .where(
                         Agent.id == agent_id,
-                        Agent.lifecycle.in_(("provisioning", "running")),
+                        Agent.lifecycle.in_(_CONNECTABLE_LIFECYCLE),
                     )
                     .values(
                         status="healthy",

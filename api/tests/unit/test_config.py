@@ -151,3 +151,10 @@ def test_db_auth_mode_entra_is_accepted(monkeypatch):
     settings = Settings()
     assert settings.db_auth_mode == "entra"
     assert settings.db_entra_scope == "https://ossrdbms-aad.database.windows.net/.default"
+
+
+def test_the_result_host_allowlist_is_comma_separated(monkeypatch):
+    monkeypatch.setenv("AGENT_RESULT_HOST_ALLOWLIST", " A.example.com, 10.0.0.4 ,")
+    assert Settings().agent_result_host_allowlist == ["a.example.com", "10.0.0.4"]
+    monkeypatch.setenv("AGENT_RESULT_HOST_ALLOWLIST", "")
+    assert Settings().agent_result_host_allowlist == []

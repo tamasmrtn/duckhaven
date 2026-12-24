@@ -5,6 +5,7 @@ Keeps the query and session paths from describing a catalog differently.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 import pytest
@@ -83,7 +84,7 @@ async def test_an_external_fallback_never_holds_up_dispatch(monkeypatch):
 
     first = await build_catalog_attach(cat)
     assert "storage" not in first
-    await sc._fallback_mints[cat.id]
+    await asyncio.gather(*sc._mints.values())
 
     second = await build_catalog_attach(cat)
     assert second["storage"] == {"type": "s3", "scope": "s3://ext-bucket/lake/raw/"}
@@ -109,7 +110,7 @@ async def test_a_failed_fallback_mint_leaves_the_fallback_out(monkeypatch):
     monkeypatch.setattr(sc, "build_storage_block", broken)
     cat = _external_iceberg()
     await build_catalog_attach(cat)
-    await sc._fallback_mints.get(cat.id) or None
+    await asyncio.gather(*sc._mints.values(), return_exceptions=True)
     assert "storage" not in await build_catalog_attach(cat)
 
 
@@ -209,16 +210,76 @@ async def test_external_credentials_are_minted_once_per_catalog(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_the_bundled_store_is_not_cached_because_it_mints_nothing():
-    """It reads settings, so caching could only serve a stale endpoint."""
+@pytest.mark.parametrize("kind", [KIND_ICEBERG_POLARIS, KIND_DUCKLAKE])
+async def test_a_bundled_credential_is_minted_once_and_renewed_while_it_is_good(
+    bundled_sts, monkeypatch, kind
+):
+    """No dispatch waits for a renewal: the one at hand is still good."""
+    import api.services.session_credentials as sc
+
+    now = [1_000_000.0]
+    monkeypatch.setattr(sc.time, "time", lambda: now[0])
+    cat = _catalog(kind)
+
+    async def key() -> str:
+        return (await build_catalog_attach(cat))["storage"]["key_id"]
+
+    assert [await key() for _ in range(3)] == ["scoped-1"] * 3
+    now[0] += 49 * 60
+    assert await key() == "scoped-1"
+    assert len(bundled_sts.requests) == 1
+
+    now[0] += 2 * 60
+    assert await key() == "scoped-1"
+    await asyncio.gather(*sc._mints.values())
+    assert await key() == "scoped-2"
+
+    now[0] += 24 * 3600  # a catalog nobody used for a day
+    assert await key() == "scoped-3"
+
+
+@pytest.mark.asyncio
+async def test_a_credential_handed_out_always_outlasts_the_longest_session(monkeypatch):
+    import api.services.session_credentials as sc
+
+    now = [1_000_000.0]
+    monkeypatch.setattr(sc.time, "time", lambda: now[0])
+    await build_catalog_attach(_catalog(KIND_DUCKLAKE))
+    [vended] = sc._vended.values()
+    expires = now[0] + sc._lifetime("object_store").total_seconds()
+    assert vended.good_until + settings.sql_session_max_lifetime_s <= expires
+
+
+@pytest.mark.asyncio
+async def test_dispatches_that_need_a_new_credential_share_one_mint(bundled_sts):
+    cat = _catalog(KIND_DUCKLAKE)
+    entries = await asyncio.gather(*(build_catalog_attach(cat) for _ in range(5)))
+    assert {e["storage"]["key_id"] for e in entries} == {"scoped-1"}
+
+
+@pytest.mark.asyncio
+async def test_a_moved_catalog_gets_a_credential_for_where_it_is_now(bundled_sts):
     cat = _catalog(KIND_DUCKLAKE)
     await build_catalog_attach(cat)
-    assert (
-        cat.id
-        not in __import__(
-            "api.services.session_credentials", fromlist=["_storage_cache"]
-        )._storage_cache
-    )
+    cat.storage_backend = StorageBackend(kind="object_store", name="new", root_uri="moved")
+    entry = await build_catalog_attach(cat)
+    assert entry["storage"]["key_id"] == "scoped-2"
+    assert "/moved/raw/*" in bundled_sts.requests[1]["Policy"]
+
+
+@pytest.mark.asyncio
+async def test_a_bundled_store_that_is_down_is_named(monkeypatch):
+    """A DuckLake catalog cannot be read without it; an Iceberg one can."""
+    import api.services.session_credentials as sc
+    from api.services.catalog_backends import CatalogBackendUnavailable
+
+    def down(**kwargs):
+        raise ConnectionError("refused")
+
+    monkeypatch.setattr(sc, "_sts_client", down)
+    with pytest.raises(CatalogBackendUnavailable, match="storage credentials for catalog raw"):
+        await build_catalog_attach(_catalog(KIND_DUCKLAKE))
+    assert "storage" not in await build_catalog_attach(_catalog(KIND_ICEBERG_POLARIS))
 
 
 @pytest.mark.asyncio

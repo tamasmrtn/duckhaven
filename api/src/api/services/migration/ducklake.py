@@ -76,12 +76,18 @@ def _context(backend: StorageBackend, data_path: str) -> StorageContext:
     )
 
 
-def _data_path_for(backend: StorageBackend, slug: str) -> str:
+def data_path_for(backend: StorageBackend, slug: str) -> str:
     """Where this catalog's data would live on ``backend``."""
     from api.services.workspace import polaris_storage
 
     _, base, _ = polaris_storage(backend.kind, backend.root_uri or "", backend.config)
     return f"{base.rstrip('/')}/{slug}/"
+
+
+def overlaps(a: str, b: str) -> bool:
+    """Whether deleting everything under one path could delete from the other."""
+    a, b = f"{a.rstrip('/')}/", f"{b.rstrip('/')}/"
+    return a.startswith(b) or b.startswith(a)
 
 
 async def in_flight_statements(db: AsyncSession, catalog_id: uuid.UUID) -> int:
@@ -138,8 +144,8 @@ async def provision(db: AsyncSession, migration: CatalogMigration, log) -> None:
 
     if migration.started_at is None:
         migration.started_at = datetime.now(tz=UTC)
-        migration.source_data_path = _data_path_for(source, catalog.slug)
-        migration.target_data_path = _data_path_for(target, catalog.slug)
+        migration.source_data_path = data_path_for(source, catalog.slug)
+        migration.target_data_path = data_path_for(target, catalog.slug)
         await db.commit()
 
     # Stay in `pending` while anything is running; the runner retries next tick.

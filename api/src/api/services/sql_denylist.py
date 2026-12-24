@@ -234,6 +234,14 @@ def _deny_nested_name(name: str) -> ForeignAccessDenied:
     )
 
 
+def _deny_secret() -> ForeignAccessDenied:
+    return ForeignAccessDenied(
+        "CREATE SECRET and DROP SECRET are not permitted: storage credentials are "
+        "managed by DuckHaven.",
+        "secret_ddl",
+    )
+
+
 def _deny_trigger() -> ForeignAccessDenied:
     return ForeignAccessDenied("Triggers are not supported.", "trigger")
 
@@ -257,23 +265,42 @@ def nested_writes(stmt: exp.Expression) -> list[exp.Expression]:
     ]
 
 
-# A token's text: a quoted identifier, a word, or one other character.
-_TOKEN = re.compile(r'"(?:[^"]|"")*"|\w+|.', re.DOTALL)
+# A token's text: a string, a quoted identifier, a word, or one other character.
+_TOKEN = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|\w+|.""", re.DOTALL)
 
 
-def tokens(sql: str) -> list[str]:
-    """``sql`` as DuckDB tokenizes it, without comments or string contents."""
+def tokens(sql: str, *, strings: bool = False) -> list[str]:
+    """``sql`` as DuckDB tokenizes it, without comments, and with each string as
+    ``''`` unless ``strings`` asks for its text."""
     data = sql.encode()  # offsets are in bytes
     tokens = duckdb.tokenize(sql)
     words = []
     for i, (start, kind) in enumerate(tokens):
-        if kind == duckdb.token_type.string_const:
+        if kind == duckdb.token_type.string_const and not strings:
             words.append("''")
         elif kind != duckdb.token_type.comment:
             end = tokens[i + 1][0] if i + 1 < len(tokens) else len(data)
             match = _TOKEN.match(data[start:end].decode(errors="replace"))
             words.append(match.group() if match else "")
     return words
+
+
+_SECRET_MODIFIERS = frozenset({"or", "replace", "persistent", "temp", "temporary"})
+
+
+def has_secret_ddl(sql: str) -> bool:
+    """Whether a statement in ``sql`` is ``CREATE SECRET`` or ``DROP SECRET``, which
+    DuckDB types as an ordinary ``CREATE`` or ``DROP``.
+
+    Read from the tokens, where a comment between two words is not a word.
+    """
+    words = [word.lower() for word in tokens(sql)]
+    for i, word in enumerate(words):
+        if word in ("create", "drop") and (i == 0 or words[i - 1] == ";"):
+            rest = (w for w in words[i + 1 :] if w not in _SECRET_MODIFIERS)
+            if next(rest, "") == "secret":
+                return True
+    return False
 
 
 def _has_nested_write_lexically(sql: str) -> bool:
@@ -424,6 +451,8 @@ def _check_lexically(sql: str) -> None:
     lowered = sql.lower()
     if _TRIGGER_DDL.search(lowered):
         raise _deny_trigger()
+    if has_secret_ddl(sql):
+        raise _deny_secret()
     if _has_nested_write_lexically(sql):
         raise _deny_nested_write()
     for name in DENIED_FUNCTIONS:

@@ -160,7 +160,7 @@ services that make up the core stack:
 
 ```
 postgres               postgres:18-alpine
-objectstore            rustfs/rustfs  (object store; publishes :9000 API, :9001 console)
+objectstore            rustfs/rustfs  (object store; publishes :9000 on the host's loopback)
 objectstore-bootstrap  rustfs/rc      (one-shot; creates the warehouse bucket)
 polaris-bootstrap      apache/polaris-admin-tool  (one-shot realm/principal; storage: S3)
 polaris                apache/polaris             (pinned via POLARIS_IMAGE_TAG)

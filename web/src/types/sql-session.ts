@@ -14,6 +14,7 @@ export type SessionCloseReason =
   | "provisioning_timeout"
   | "agent_disconnect"
   | "agent_lease"
+  | "access_revoked"
   | "failed";
 
 export interface SqlSession {

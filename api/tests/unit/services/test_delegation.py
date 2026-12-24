@@ -544,6 +544,7 @@ PER_USER_LOOKUPS = {
     "services/workspace.py::assert_workspace_member",
     "services/workspace.py::member_of",
     "services/agent_access.py::is_workspace_default_for",
+    "services/agent_access.py::may_run_on",
     # One principal's rows, read only by the choke points (see the next test).
     "services/grants.py::_member_role",
     "services/grants.py::load_grants",

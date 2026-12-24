@@ -29,6 +29,7 @@ from api.models.catalog import (
 from api.models.catalog_export import CatalogExport
 from api.models.catalog_grant import CatalogGrant
 from api.models.catalog_migration import CatalogMigration
+from api.models.sql_session import SqlSession
 from api.models.storage_backend import StorageBackend
 from api.models.user import User
 from api.schemas.catalog_export import CatalogExportOut, ExportStartRequest
@@ -64,6 +65,7 @@ from api.services.paging import paginate
 from api.services.permissions import Permission
 from api.services.polaris import PolarisClient
 from api.services.rbac import has_permission
+from api.services.sql_sessions.service import close_revoked_sessions
 from api.services.workspace import (
     assert_workspace_member,
     default_object_store_backend,
@@ -722,6 +724,7 @@ async def detach_workspace_catalog(
         before={"access_mode": mode},
     )
     await db.commit()
+    await close_revoked_sessions(db, SqlSession.workspace_id == workspace.id)
 
 
 @router.delete("/catalogs/{catalog_id}", status_code=status.HTTP_204_NO_CONTENT)

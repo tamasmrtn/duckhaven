@@ -5,6 +5,12 @@ Disabled unless OTEL_EXPORTER_OTLP_ENDPOINT is set. The agent creates manual spa
 server (see instrument_asgi_app) — no other auto-instrumentation.
 """
 
+import contextlib
+from collections.abc import Iterator
+
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
+
 from agent.config import settings
 
 _configured = False
@@ -16,7 +22,6 @@ def setup_telemetry() -> bool:
     if _configured or not settings.otel_exporter_otlp_endpoint:
         return False
 
-    from opentelemetry import trace
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
     from opentelemetry.sdk.resources import SERVICE_NAME, Resource
     from opentelemetry.sdk.trace import TracerProvider
@@ -29,6 +34,26 @@ def setup_telemetry() -> bool:
     trace.set_tracer_provider(provider)
     _configured = True
     return True
+
+
+def mark_failed(exc: Exception) -> None:
+    """Mark the current span failed, with the kind of error and not its text: an engine
+    error can quote the data it failed on, and more people read traces than may read
+    that data."""
+    trace.get_current_span().set_status(Status(StatusCode.ERROR, type(exc).__name__))
+
+
+@contextlib.contextmanager
+def engine_span(tracer: trace.Tracer, name: str, attributes: dict[str, str]) -> Iterator[None]:
+    """A span around engine work, which by default would record an error's text."""
+    with tracer.start_as_current_span(
+        name, attributes=attributes, record_exception=False, set_status_on_exception=False
+    ):
+        try:
+            yield
+        except Exception as exc:
+            mark_failed(exc)
+            raise
 
 
 def instrument_asgi_app(app):

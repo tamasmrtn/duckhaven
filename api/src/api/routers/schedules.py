@@ -22,6 +22,7 @@ from api.schemas.page import Page
 from api.schemas.query import QueryOut, ScheduleCreate, ScheduleOut, ScheduleUpdate
 from api.services.agent_access import assert_can_assign_agent
 from api.services.paging import paginate
+from api.services.query_errors import queries_out
 from api.services.scheduler.cron import next_run, validate_cron
 from api.services.sql_guard import SQLNotAllowed, assert_allowed
 from api.services.workspace import assert_workspace_member, get_workspace
@@ -117,7 +118,7 @@ async def list_workspace_schedule_runs(
         cursor=cursor,
     )
     return Page[QueryOut](
-        items=[QueryOut.model_validate(r[0], from_attributes=True) for r in rows],
+        items=await queries_out(db, [r[0] for r in rows], user),
         cursor=next_cursor,
         has_more=has_more,
     )
@@ -252,7 +253,7 @@ async def list_schedule_runs(
         cursor=cursor,
     )
     return Page[QueryOut](
-        items=[QueryOut.model_validate(r[0], from_attributes=True) for r in rows],
+        items=await queries_out(db, [r[0] for r in rows], user),
         cursor=next_cursor,
         has_more=has_more,
     )

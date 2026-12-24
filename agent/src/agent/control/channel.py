@@ -51,6 +51,7 @@ from agent.metrics.system import (
     effective_memory_bytes,
 )
 from agent.results import retention
+from agent.telemetry import mark_failed
 from duckhaven_shared import runtimes
 from duckhaven_shared.concurrency import BUCKET_FRACTIONS
 from duckhaven_shared.protocol import Frame, FrameType
@@ -1191,7 +1192,7 @@ async def _handle_exec_statement(
         _in_flight.pop(statement_id, None)
         raise
     except Exception as exc:  # noqa: BLE001 - surface any DuckDB error to the client
-        trace.get_current_span().set_status(Status(StatusCode.ERROR, str(exc)))
+        mark_failed(exc)
         await _send_failed(ws, statement_id, str(exc))
     finally:
         _in_flight.pop(statement_id, None)
@@ -1277,7 +1278,7 @@ async def _run_batched(
         await _send_failed(ws, query_id, str(exc))
         return False
     except Exception as exc:  # noqa: BLE001 - a query's own error fails only that query
-        trace.get_current_span().set_status(Status(StatusCode.ERROR, str(exc)))
+        mark_failed(exc)
         await _send_failed(ws, query_id, str(exc))
         return True
     finally:
@@ -1591,9 +1592,7 @@ async def _handle_dispatch(ws, payload: dict, results_dir: Path, admission: Admi
             payload={"query_id": query_id, "status": "failed", "error": "timeout"},
         )
     except Exception as exc:
-        span = trace.get_current_span()
-        span.record_exception(exc)
-        span.set_status(Status(StatusCode.ERROR, str(exc)))
+        mark_failed(exc)
         done = Frame(
             type=FrameType.QUERY_DONE,
             payload={"query_id": query_id, "status": "failed", "error": str(exc)},

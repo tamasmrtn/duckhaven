@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.models.agent import Agent
 from api.models.query import Query, SavedQuery, Schedule
+from api.services.delegation import acting_for
 from api.services.grants import TIER_SCALE, is_scoped, node_tier, tier_rank
 from api.services.runtimes import AgentNotDispatchable, check_ducklake_formats
 from api.services.session_credentials import build_catalog_attach
@@ -70,11 +71,13 @@ async def answer_catalog_request(
         return refuse("not a catalog of this workspace")
     if await is_scoped(db, query.workspace_id, catalog):
         principal = await _grant_principal(db, query)
-        tier = (
-            await node_tier(db, query.workspace_id, catalog, principal, None, None)
-            if principal is not None
-            else None
-        )
+        # A run made for someone is held to what they may read too, as at dispatch.
+        with acting_for(db, query.user_id, query.on_behalf_of_id):
+            tier = (
+                await node_tier(db, query.workspace_id, catalog, principal, None, None)
+                if principal is not None
+                else None
+            )
         if tier_rank(tier) < TIER_SCALE["reader"]:
             return refuse(
                 f"catalog {catalog.slug} is scoped: reach it only by naming its tables, "

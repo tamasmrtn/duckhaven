@@ -27,7 +27,7 @@ sequenceDiagram
     API->>PG: status=running
     API-->>UI: 202 {id, status}
 
-    AG->>AG: SET memory_limit, CREATE iceberg SECRET (from config), ATTACH Polaris catalog
+    AG->>AG: SET memory_limit, CREATE iceberg SECRET (from the frame), ATTACH Polaris catalog
     AG->>Polaris: load table metadata + vended storage creds (cloud) on attach
     AG->>ST: COPY (sql) TO results/{id}.parquet
     AG->>API: query_done frame {row_count, duration_ms, result_path}

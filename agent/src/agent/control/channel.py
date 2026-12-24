@@ -645,15 +645,11 @@ async def _send_session_opened(ws, session_id: str, status: str, error: str | No
 def _polaris_for(payload: dict) -> dict:
     """The Polaris connection a frame's connection attaches Iceberg catalogs with.
 
-    The control plane vends it in the frame (the session credential seam), so an
-    agent needs no Polaris settings of its own. An older control plane sends none,
-    and the agent's own config is the fallback. DuckDB does the OAuth2
-    exchange itself, and Polaris vends storage credentials on attach."""
-    return payload.get("polaris") or {
-        "endpoint": settings.polaris_base_url,
-        "client_id": settings.polaris_client_id,
-        "client_secret": settings.polaris_client_secret,
-    }
+    The control plane sends it: the address, and a login of the workspace's own
+    unless the workspace has no Iceberg catalogs. The agent has no Polaris settings.
+    DuckDB does the OAuth2 exchange itself, and Polaris vends storage credentials on
+    attach."""
+    return payload.get("polaris") or {}
 
 
 async def _handle_open_session(ws, payload: dict, admission: Admission) -> None:
@@ -1171,6 +1167,8 @@ async def _handle_exec_statement(
         _in_flight.pop(statement_id, None)
         return
     state.touch()
+    # The workspace can have got its first Iceberg catalog since the open.
+    state.polaris = _polaris_for(payload) or state.polaris
 
     try:
         done_payload = await _run_on_state(

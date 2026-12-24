@@ -397,9 +397,9 @@ async def _serve_cached(
 
 
 def not_dispatchable(exc: AgentNotDispatchable) -> HTTPException:
-    """The 422 for an agent the dispatch checks refuse (extensions or runtime)."""
+    """The refusal for work the dispatch checks do not let through to its agent."""
     return HTTPException(
-        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        status_code=exc.status,
         detail={"error": exc.code, "detail": exc.detail},
     )
 

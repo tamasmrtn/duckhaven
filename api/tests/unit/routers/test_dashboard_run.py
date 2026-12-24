@@ -673,17 +673,18 @@ async def test_a_views_misses_go_to_the_agent_as_one_batch(as_owner, ws, agent, 
     assert events[-1]["widgets"] == {"ok": 8}
 
 
-async def test_a_batch_vends_the_polaris_block(as_owner, ws, agent, monkeypatch):
+async def test_a_batch_vends_the_polaris_block(as_owner, ws, agent, monkeypatch, fake_polaris):
     monkeypatch.setattr(settings, "dashboard_max_inflight", 4)
     await _publish(as_owner, ws, _no_filters(*_many()))
 
     await _view(as_owner, ws)
 
     [batch] = agent.of(FrameType.DISPATCH_BATCH)
+    [(client_id, client_secret)] = fake_polaris.principals.values()
     assert batch["payload"]["polaris"] == {
         "endpoint": settings.agent_polaris_base_url,
-        "client_id": settings.polaris_client_id,
-        "client_secret": settings.polaris_client_secret,
+        "client_id": client_id,
+        "client_secret": client_secret,
     }
 
 

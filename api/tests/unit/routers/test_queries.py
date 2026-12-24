@@ -232,7 +232,7 @@ async def test_create_query_dispatches(
 
 
 async def test_dispatch_vends_the_polaris_block(
-    authed_client: AsyncClient, workspace: Workspace, connected_agent, monkeypatch
+    authed_client: AsyncClient, workspace: Workspace, connected_agent, monkeypatch, fake_polaris
 ):
     """Every dispatch carries the Polaris connection, at the address agents reach
     rather than the control plane's, so an agent needs no Polaris settings of its own."""
@@ -249,14 +249,29 @@ async def test_dispatch_vends_the_polaris_block(
     )
     assert resp.status_code == 202, resp.text
 
+    [(client_id, client_secret)] = fake_polaris.principals.values()
     payload = json.loads(mock_ws.sent[-1])["payload"]
     assert payload["polaris"] == {
         "endpoint": "https://polaris.example.com",
-        "client_id": settings.polaris_client_id,
-        "client_secret": settings.polaris_client_secret,
+        "client_id": client_id,
+        "client_secret": client_secret,
     }
     # Last, so a debug log that truncates the frame stops short of the secret.
     assert list(payload)[-1] == "polaris"
+
+
+async def test_a_query_that_cannot_get_a_polaris_login_is_a_503(
+    authed_client: AsyncClient, workspace: Workspace, connected_agent, fake_polaris
+):
+    from api.services.polaris import PolarisError
+
+    fake_polaris.raise_on_principals = PolarisError("down")
+    agent, _ = connected_agent
+    resp = await authed_client.post(
+        f"/workspaces/{workspace.slug}/queries", json={"sql": "SELECT 1", "agent_id": str(agent.id)}
+    )
+    assert resp.status_code == 503, resp.text
+    assert "polaris_unavailable" in resp.text
 
 
 async def test_dispatch_payload_carries_backend_and_no_credentials(

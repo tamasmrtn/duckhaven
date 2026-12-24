@@ -162,6 +162,14 @@ def fake_polaris() -> FakePolaris:
     return FakePolaris()
 
 
+@pytest.fixture(autouse=True)
+def polaris_logins(fake_polaris: FakePolaris):
+    """Dispatches create workspace logins in the test's own Polaris, from none."""
+    from api.services import polaris_access
+
+    polaris_access.use_client(fake_polaris)
+
+
 @pytest.fixture(scope="session")
 def tracer_provider():
     """Session-wide in-memory tracer provider for span-asserting tests.

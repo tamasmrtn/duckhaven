@@ -72,17 +72,12 @@ class DockerEngineBackend:
         Split out so the spec can be asserted in tests without a daemon: a wrong
         payload here is the failure mode a fake client cannot otherwise catch.
         """
-        polaris_url = settings.agent_polaris_base_url
         memory_gb = req.memory_gb or settings.elastic_default_memory_gb
         cpu = req.cpu or settings.elastic_default_cpu
 
         environment = {
             "CONTROL_PLANE_URL": req.control_plane_url,
             "BOOTSTRAP_TOKEN": req.bootstrap_token,
-            # The agent attaches workspace catalogs against Polaris directly.
-            "POLARIS_BASE_URL": polaris_url,
-            "POLARIS_CLIENT_ID": settings.polaris_client_id,
-            "POLARIS_CLIENT_SECRET": settings.polaris_client_secret,
             # Bind all interfaces: the control plane reaches the result server
             # across the network by container address, not loopback.
             "RESULTS_HTTP_HOST": "0.0.0.0",

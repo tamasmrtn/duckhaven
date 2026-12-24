@@ -100,9 +100,8 @@ resource "random_password" "internal_api_secret" {
   special = false
 }
 
-# Replaces the "s3cr3t" default that ships in api/src/api/config.py. It is injected
-# into every provisioned agent as POLARIS_CLIENT_SECRET, so it also travels through
-# ACI environment variables.
+# Replaces the "s3cr3t" default that ships in api/src/api/config.py. Only the API and
+# Polaris' bootstrap job hold it; agents get a login per workspace.
 resource "random_password" "polaris_client_secret" {
   length  = 48
   special = false

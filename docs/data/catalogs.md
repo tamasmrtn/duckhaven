@@ -108,6 +108,26 @@ An Iceberg catalog also carries a fallback credential, minted the DuckLake way a
 location, for the moments when a table's vended credential is being replaced. The vended credential always takes
 precedence while it exists, because it is scoped to the one table.
 
+## Agents and Polaris
+
+Each workspace has its own login in Polaris, which its agents use for its Iceberg catalogs. It can read and change
+schemas, tables and views in the catalogs attached to that workspace. Polaris refuses it everywhere else, and it cannot
+change who has access. The control plane's own login never leaves the control plane.
+
+DuckHaven creates the login when the workspace first sends work to an agent, and keeps it in step from then on:
+
+| When | What happens in Polaris |
+|---|---|
+| You attach an Iceberg catalog | The login reaches it |
+| You detach one | The login loses it at once, including for work already running |
+| You delete the workspace | The login is deleted |
+
+A detach or a workspace deletion that Polaris cannot apply fails with **502**, and nothing changes. Try again once
+Polaris answers.
+
+The login covers the whole workspace. Grants on a schema or a table are checked by DuckHaven before a statement reaches
+an agent; Polaris does not know about them.
+
 ## Related
 
 - [Tables & Iceberg](tables.md): what lives inside an Iceberg catalog.

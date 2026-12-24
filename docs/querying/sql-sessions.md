@@ -149,8 +149,9 @@ This works the same on S3, Azure and the bundled object store. The upload goes f
 storage, so the client must reach the address in the URL; on the bundled stack that address is
 `S3_ENDPOINT_PUBLIC`. The steps are in the [SQL sessions API](../reference/sql-sessions-api.md#staging-files).
 
-The agent's storage access for the catalog itself comes from the API too: DuckHaven's shared Polaris principal, with
-every statement checked by the API against the caller's own access.
+The agent's access to the catalog itself comes from the API too: the workspace's own
+[Polaris login](../data/catalogs.md#agents-and-polaris), with every statement checked by the API against the caller's
+own access.
 
 ## Sandboxing
 

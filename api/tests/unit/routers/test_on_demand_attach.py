@@ -233,6 +233,29 @@ async def test_a_session_statement_carries_the_catalogs_it_names(
     assert sorted(c["slug"] for c in frame.payload["catalogs"]) == ["hr", "test_ws"]
 
 
+async def test_a_session_opened_before_an_iceberg_catalog_gets_the_login_later(
+    db_session, workspace, on_demand_agent, user, captured_frames, fake_polaris
+):
+    from api.services.workspace import resolve_workspace_catalogs
+
+    ws, _default, _extra = workspace
+    agent, _sock = on_demand_agent
+    session = await _session(db_session, ws, agent, user)
+    query = Query(workspace_id=ws.id, agent_id=agent.id, sql="SELECT 1")
+    db_session.add(query)
+    await db_session.commit()
+
+    await session_service.dispatch_open_session(db_session, session, [])
+    await session_service.dispatch_exec_statement(
+        db_session, session, query, 30.0, await resolve_workspace_catalogs(db_session, ws.id)
+    )
+
+    opened, statement = (f.payload["polaris"] for f in captured_frames)
+    [(client_id, client_secret)] = fake_polaris.principals.values()
+    assert "client_id" not in opened
+    assert (statement["client_id"], statement["client_secret"]) == (client_id, client_secret)
+
+
 # --- a DuckLake catalog with no metadata yet -------------------------------------
 
 

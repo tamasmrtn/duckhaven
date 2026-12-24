@@ -1,4 +1,4 @@
-"""The session credential-vending seam: API-vended Polaris block + scoped staging."""
+"""The session credential-vending seam: scoped staging."""
 
 import uuid
 from types import SimpleNamespace
@@ -11,23 +11,6 @@ def _catalog(root_uri, kind="s3", config=None):
     return SimpleNamespace(
         storage_backend=SimpleNamespace(root_uri=root_uri, kind=kind, config=config)
     )
-
-
-def test_polaris_block_comes_from_api_config(monkeypatch):
-    monkeypatch.setattr(settings, "elastic_agent_polaris_base_url", None)
-    block = sc.build_polaris_block()
-    assert block == {
-        "endpoint": settings.polaris_base_url,
-        "client_id": settings.polaris_client_id,
-        "client_secret": settings.polaris_client_secret,
-    }
-
-
-def test_polaris_block_vends_the_address_agents_reach(monkeypatch):
-    """The control plane's own address is usually in-cluster, and a remote agent
-    cannot use it; ELASTIC_AGENT_POLARIS_BASE_URL is the one it can."""
-    monkeypatch.setattr(settings, "elastic_agent_polaris_base_url", "https://polaris.example.com")
-    assert sc.build_polaris_block()["endpoint"] == "https://polaris.example.com"
 
 
 def test_staging_uri_scopes_under_catalog_root_and_session():

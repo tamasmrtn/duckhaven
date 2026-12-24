@@ -37,6 +37,7 @@ from api.deps import get_db, get_polaris_client
 from api.main import api_app
 from api.models.agent import Agent
 from api.models.user import User
+from api.services import polaris_access
 from api.services.agent_registry import registry
 from api.services.auth import hash_password
 from api.services.polaris import PolarisClient
@@ -206,6 +207,7 @@ async def app_client(
 
     api_app.dependency_overrides[get_db] = override_get_db
     api_app.dependency_overrides[get_polaris_client] = override_get_polaris_client
+    polaris_access.use_client(polaris)
     async with AsyncClient(transport=ASGITransport(app=api_app), base_url="http://test") as c:
         yield c
     api_app.dependency_overrides.clear()

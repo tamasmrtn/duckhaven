@@ -65,6 +65,13 @@ def test_agent_is_not_told_its_own_address(with_subnet, req):
     assert {"CONTROL_PLANE_URL", "BOOTSTRAP_TOKEN", "RESULTS_HTTP_HOST"} <= names
 
 
+def test_agent_gets_no_polaris_login(with_subnet, req):
+    """The API's login opens every catalog. An agent gets its workspace's with the work."""
+    group = AzureAciBackend()._build_group(req)
+    names = [e.name for e in group.containers[0].environment_variables]
+    assert [name for name in names if name.startswith("POLARIS")] == []
+
+
 def test_bootstrap_token_is_not_readable_back(with_subnet, req):
     """Secrets go in secure_value, which ARM never returns on a GET."""
     group = AzureAciBackend()._build_group(req)

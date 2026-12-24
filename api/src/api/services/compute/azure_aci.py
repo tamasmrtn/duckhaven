@@ -74,17 +74,10 @@ class AzureAciBackend:
             raise RuntimeError("azure_aci backend requires elastic_azure_subnet_id")
 
         result_port = self._result_port()
-        polaris_url = settings.agent_polaris_base_url
         env = [
             EnvironmentVariable(name="CONTROL_PLANE_URL", value=req.control_plane_url),
             # Secrets go in secure_value so they are never returned by a GET.
             EnvironmentVariable(name="BOOTSTRAP_TOKEN", secure_value=req.bootstrap_token),
-            # The agent attaches workspace catalogs against Polaris directly.
-            EnvironmentVariable(name="POLARIS_BASE_URL", value=polaris_url),
-            EnvironmentVariable(name="POLARIS_CLIENT_ID", value=settings.polaris_client_id),
-            EnvironmentVariable(
-                name="POLARIS_CLIENT_SECRET", secure_value=settings.polaris_client_secret
-            ),
             # Bind all interfaces. The agent is not told its own address: a
             # subnet-injected group is assigned its private IP *after* creation, and
             # environment variables are fixed at creation, so there is nothing to put

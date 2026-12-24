@@ -51,6 +51,12 @@ def test_agent_joins_one_network_and_publishes_no_ports(req):
     assert "ports" not in spec
 
 
+def test_agent_gets_no_polaris_login(req):
+    """The API's login opens every catalog. An agent gets its workspace's with the work."""
+    environment = DockerEngineBackend()._container_spec(req)["environment"]
+    assert [name for name in environment if name.startswith("POLARIS")] == []
+
+
 def test_agent_is_hardened(req):
     spec = DockerEngineBackend()._container_spec(req)
 

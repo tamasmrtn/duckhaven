@@ -28,8 +28,8 @@ boot, so every variable below is optional.
 | `POLARIS_IMAGE_TAG` | `1.7.0` | A Polaris image tag, `1.7.0` or later | Apache Polaris image tag, for both the server and the admin tool that bootstraps it. Already pinned; override only to test a different Polaris release, `1.7.0` or later: earlier admin tools fail every bootstrap after the first. |
 | `POLARIS_BASE_URL` | `http://polaris:8181` | A URL | Where the API reaches Polaris. The bundled Compose file fixes it to the in-stack service; it matters when the API runs outside Compose. |
 | `POLARIS_REALM` | `POLARIS` | Any string | Polaris realm name. |
-| `POLARIS_CLIENT_ID` | `root` | Any string | Polaris OAuth2 client id used by the API. |
-| `POLARIS_CLIENT_SECRET` | `s3cr3t` | Any string | Polaris OAuth2 client secret. Override in production. |
+| `POLARIS_CLIENT_ID` | `root` | Any string | Polaris OAuth2 client id used by the API. Agents never receive it; they use [a login per workspace](../../data/catalogs.md#agents-and-polaris). |
+| `POLARIS_CLIENT_SECRET` | `s3cr3t` | Any string | Polaris OAuth2 client secret. Override in production. Read when Polaris is first set up; to change it later, [reset it in Polaris](../../deployment/updating.md#one-time-replace-the-polaris-secret) too. |
 | `POLARIS_PRINCIPAL` | `root` | Any string | The Polaris principal the client credentials above belong to. The API grants it access to each catalog's data, so change it together with `POLARIS_CLIENT_ID`. |
 | `POLARIS_HTTP_TIMEOUT_S` | `10` | A number of seconds | How many seconds the API waits for one Polaris request before failing it. |
 | `OBJECT_STORE_IMAGE` | `rustfs/rustfs` | An image repository | Registry and repository for the bundled object store. Point this at your own mirror if you keep one. |

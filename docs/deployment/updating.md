@@ -129,6 +129,39 @@ docker compose up -d
 (Any image still holding a shell works for the `chown` step; the old `api` image is the simplest choice since it's
 already pulled.) Fresh installs are unaffected: the new images pre-create these directories owned by `65532` already.
 
+## One-time: replace the Polaris secret
+
+Agents sign in to Polaris with [a login per workspace](../data/catalogs.md#agents-and-polaris). Agents of v0.11 and
+earlier received the control plane's own login, which reaches every catalog. If your deployment ran any, replace that
+secret after updating, in case one kept it:
+
+1. **Update the control plane**, then stop any agents that are still running from before. They start again on demand,
+   without the old login.
+2. **Choose a new secret** and reset the principal to it. From the directory with your `.env`, with the current secret
+   in `OLD` (`s3cr3t` if you never set one):
+
+    ```bash
+    OLD=s3cr3t
+    NEW=$(openssl rand -hex 24)
+    docker compose exec -T -e OLD="$OLD" -e NEW="$NEW" polaris bash -s <<'EOF'
+    api=http://localhost:8181/api
+    token=$(curl -sf "$api/catalog/v1/oauth/tokens" -d grant_type=client_credentials -d client_id=root \
+      -d client_secret="$OLD" -d scope=PRINCIPAL_ROLE:ALL | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
+    curl -sf -o /dev/null -w '%{http_code}\n' -X POST "$api/management/v1/principals/root/reset" \
+      -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d "{\"clientId\":\"root\",\"clientSecret\":\"$NEW\"}"
+    EOF
+    echo "POLARIS_CLIENT_SECRET=$NEW"
+    ```
+
+    It prints `200` and the line to save. Use `reset`, not `rotate`: Polaris keeps accepting the old secret after a
+    rotation.
+
+3. **Put that line in `.env`**, replacing any earlier `POLARIS_CLIENT_SECRET`, and run `docker compose up -d`.
+
+To check, open an Iceberg catalog in the browser: its schemas are listed. Until step 3, the API cannot sign in to
+Polaris once its current token expires, so do the steps together.
+
 ## One-time: updating a stack that ran its own agent
 
 Compose stacks from before `api_version` 5 ran an always-on `agent` service. The control plane starts every agent

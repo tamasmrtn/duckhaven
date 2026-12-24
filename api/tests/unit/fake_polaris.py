@@ -50,6 +50,12 @@ class FakePolaris:
         self.created_catalog_args: list[dict[str, Any]] = []
         self.granted_catalogs: list[str] = []
         self.storage_updates: list[tuple[str, dict[str, Any]]] = []
+        # Workspace logins: name -> (client id, secret), and who reaches what.
+        self.principals: dict[str, tuple[str, str]] = {}
+        self.agent_access: set[tuple[str, str]] = set()
+        # When set, every principal call raises it, as an unreachable Polaris does.
+        self.raise_on_principals: Exception | None = None
+        self.principal_calls: list[str] = []
 
     # --- Catalogs ---
 
@@ -129,6 +135,38 @@ class FakePolaris:
     async def delete_catalog_access(self, catalog: str) -> None:
         # Mirrors the real client: roles are a Polaris concern. No-op here.
         return None
+
+    # --- Workspace principals ---
+
+    def _principal_call(self, name: str) -> None:
+        self.principal_calls.append(name)
+        if self.raise_on_principals is not None:
+            raise self.raise_on_principals
+
+    async def create_principal(self, name: str) -> tuple[str, str]:
+        self._principal_call("create")
+        await self.delete_principal(name)
+        self.principals[name] = (uuid4().hex[:16], uuid4().hex)
+        return self.principals[name]
+
+    async def principal_client_id(self, name: str) -> str | None:
+        self._principal_call("get")
+        return self.principals[name][0] if name in self.principals else None
+
+    async def delete_principal(self, name: str) -> None:
+        self._principal_call("delete")
+        self.principals.pop(name, None)
+        self.agent_access = {(p, c) for p, c in self.agent_access if p != name}
+
+    async def grant_agent_access(self, principal: str, catalog: str) -> None:
+        self._principal_call("grant")
+        if catalog not in self.catalogs:
+            raise PolarisNotFoundError(catalog)
+        self.agent_access.add((principal, catalog))
+
+    async def revoke_agent_access(self, principal: str, catalog: str) -> None:
+        self._principal_call("revoke")
+        self.agent_access.discard((principal, catalog))
 
     # --- Namespaces ---
 

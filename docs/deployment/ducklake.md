@@ -108,11 +108,18 @@ New dispatches use the new password immediately. An open SQL session keeps worki
 re-authenticate an established connection, and the response reports how many sessions are still holding the old one.
 They pick it up when they close.
 
-Storage credentials are minted by the API per query and never written to agent disk. For external S3 they are STS
-credentials expiring within the hour; for ADLS Gen 2, a user-delegation SAS that grants the catalog's whole container.
-For the bundled object store they are the store's static key, which is weaker than what Polaris
-vends. Whatever the backend, the agent scopes each credential to its catalog's own prefix, so a query
-that attaches several catalogs reads each catalog's data only with that catalog's credential.
+Storage credentials are minted by the API and never written to agent disk. The API keeps each one for up to an hour
+and renews it in the background, so queries do not wait for it:
+
+| Storage | Credential | What the store lets it reach | Lifetime |
+|---|---|---|---|
+| Bundled object store | STS `AssumeRole` with a session policy | The catalog's own prefix | `SQL_SESSION_MAX_LIFETIME_S` plus an hour, at most 12 hours |
+| S3 | STS `AssumeRole` with a session policy | The catalog's own prefix | 1 hour |
+| ADLS Gen 2 | User-delegation SAS | The catalog's whole container | 1 hour |
+
+Whatever the backend, the agent also scopes each credential to its catalog's own prefix, so a query that attaches
+several catalogs reads each catalog's data only with that catalog's credential. To isolate DuckLake catalogs on ADLS
+Gen 2 from each other, give each its own container.
 
 !!! warning "ADLS Gen 2 is implemented but unexercised"
     The bundled object store and external S3 are verified end to end, external S3 against a real STS `AssumeRole`,

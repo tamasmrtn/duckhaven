@@ -10,13 +10,11 @@ config), so both client and agent stay backend-agnostic and speak opaque HTTPS.
 Per backend kind:
 
 - ``object_store`` (the bundled store): SigV4 presigned URLs with the static
-  credentials the API is configured with. It has no STS, so a presigned URL
-  (single key, time-boxed) is the only genuinely *scoped* access available — and
-  narrower than the broad static creds Polaris otherwise vends there. Because
-  SigV4 signs the host+port, the ``put_url`` is signed for the client-facing
-  endpoint (``s3_endpoint_public``, falling back to ``s3_endpoint``) and the
-  ``get_url`` for the agent-facing internal endpoint (the agent is the sole GET
-  consumer).
+  credentials the API is configured with, which never leave it: a presigned URL
+  opens a single key for a limited time. Because SigV4 signs the host+port, the
+  ``put_url`` is signed for the client-facing endpoint (``s3_endpoint_public``,
+  falling back to ``s3_endpoint``) and the ``get_url`` for the agent-facing
+  internal endpoint (the agent is the sole GET consumer).
 - ``s3`` (external): the API assumes the backend's role (boto3 STS) and presigns
   with the returned short-lived credentials. One endpoint, so no put/get split.
 - ``adls_gen2`` (external): a user-delegation SAS (AAD identity) per blob — the

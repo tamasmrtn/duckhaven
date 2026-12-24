@@ -5,14 +5,19 @@ DuckLake has no credential vendor; these pin what DuckHaven mints and its scope.
 
 from __future__ import annotations
 
+import json
+
 import pytest
+from conftest import FakeSts
 
 from api.config import settings
 from api.models.catalog import KIND_DUCKLAKE, Catalog
 from api.models.storage_backend import StorageBackend
 from api.models.user import Credential
 from api.services.session_credentials import (
+    _agent_storage_block,
     _duckdb_endpoint,
+    _session_policy,
     build_ducklake_meta_block,
     build_storage_block,
     ducklake_data_path,
@@ -77,6 +82,66 @@ def test_bundled_storage_block_is_scoped_to_the_catalog_prefix():
     assert block["key_id"] == settings.s3_access_key
 
 
+def test_an_agents_bundled_block_is_a_credential_limited_to_the_catalog(bundled_sts):
+    """An agent never holds the store's own key, which opens every catalog."""
+    path = ducklake_data_path(_catalog("raw", _bundled()))
+
+    block = _agent_storage_block(_bundled(), path)
+
+    assert (block["key_id"], block["secret"]) == ("scoped-1", "secret-1")
+    assert block["session_token"] == "token-1"
+    assert block["scope"] == path
+    [request] = bundled_sts.requests
+    objects, listing = json.loads(request["Policy"])["Statement"]
+    assert objects["Resource"] == f"arn:aws:s3:::{settings.s3_bucket}/raw/*"
+    assert listing["Resource"] == f"arn:aws:s3:::{settings.s3_bucket}"
+    assert listing["Condition"] == {"StringLike": {"s3:prefix": "raw/*"}}
+
+
+@pytest.mark.parametrize(
+    ("session_s", "credential_s"), [(14400, 18000), (39600, 43200), (86400, 43200)]
+)
+def test_a_bundled_credential_outlives_the_longest_session(
+    bundled_sts, monkeypatch, session_s, credential_s
+):
+    """Up to 12 hours, the most the store allows."""
+    monkeypatch.setattr(settings, "sql_session_max_lifetime_s", float(session_s))
+    _agent_storage_block(_bundled(), "s3://warehouse/raw/")
+    assert bundled_sts.requests[0]["DurationSeconds"] == credential_s
+
+
+@pytest.mark.parametrize(
+    ("config", "partition", "kms"),
+    [
+        ({"role_arn": "arn:aws-cn:iam::1:role/dh"}, "aws-cn", True),
+        ({"role_arn": "arn:aws:iam::1:role/dh", "endpoint": "https://minio.example"}, "aws", False),
+        (
+            {
+                "role_arn": "arn:aws:iam::1:role/dh",
+                "endpoint": "https://bucket.vpce-1.s3.eu-west-1.vpce.amazonaws.com",
+            },
+            "aws",
+            True,
+        ),
+    ],
+)
+def test_a_session_policy_fits_the_store_it_is_for(monkeypatch, config, partition, kms):
+    import boto3
+
+    sts = FakeSts()
+    monkeypatch.setattr(boto3, "client", lambda *a, **k: sts)
+    backend = StorageBackend(kind="s3", name="corp", root_uri="s3://corp/lake", config=config)
+    build_storage_block(backend, "s3://corp/lake/raw/")
+    policy = sts.requests[0]["Policy"]
+    assert f"arn:{partition}:s3:::corp/lake/raw/*" in policy
+    assert ("kms:Decrypt" in policy) is kms
+
+
+def test_a_session_policy_stays_under_the_size_aws_takes():
+    policy = _session_policy(f"s3://{'b' * 63}/{'p' * 500}/", kms=True)
+    assert len(policy) < 2048
+
+
 def test_bundled_endpoint_is_stripped_of_its_scheme():
     """DuckDB wants host[:port]; a URL is unreachable."""
     original = settings.s3_endpoint
@@ -129,6 +194,12 @@ def test_external_s3_assumes_the_backends_role(monkeypatch):
     assert captured["RoleArn"] == "arn:aws:iam::1:role/dh"
     assert captured["ExternalId"] == "xid"
     assert captured["DurationSeconds"] == 3600
+    policy = json.loads(captured["Policy"])
+    objects, listing, kms = policy["Statement"]
+    assert objects["Resource"] == "arn:aws:s3:::corp-bucket/lake/raw/*"
+    assert listing["Resource"] == "arn:aws:s3:::corp-bucket"
+    assert listing["Condition"] == {"StringLike": {"s3:prefix": "lake/raw/*"}}
+    assert kms["Action"] == ["kms:Decrypt", "kms:GenerateDataKey*"]
     assert block["session_token"] == "tok"
     assert block["region"] == "eu-west-1"
     assert block["scope"] == "s3://corp-bucket/lake/raw/"

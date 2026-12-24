@@ -1,8 +1,10 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+from api.services.auth import MAX_PASSWORD_BYTES
 
 # How the main navigation is laid out. Null on the user means "never chose".
 SidebarMode = Literal["expanded", "collapsed", "hover"]
@@ -10,9 +12,24 @@ SidebarMode = Literal["expanded", "collapsed", "hover"]
 ThemeMode = Literal["light", "dark", "system"]
 
 
+# The most a sign-in or setup body can be, in bytes: anyone can send one.
+SIGN_IN_BODY_BYTES = 16 * 1024
+
+
+def _fits_the_hash(password: str) -> str:
+    if len(password.encode()) > MAX_PASSWORD_BYTES:
+        raise ValueError(f"A password can be at most {MAX_PASSWORD_BYTES} bytes long")
+    return password
+
+
+# A password DuckHaven stores itself, as a bcrypt hash.
+LocalPassword = Annotated[str, AfterValidator(_fits_the_hash)]
+
+
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=320)
+    # Longer than a local password can be: a directory sets its own limit.
+    password: str = Field(max_length=1024)
 
 
 class UserOut(BaseModel):
@@ -35,7 +52,7 @@ class UserOut(BaseModel):
 class CreateUserRequest(BaseModel):
     email: str
     name: str
-    password: str
+    password: LocalPassword
     role: str = "user"
 
 

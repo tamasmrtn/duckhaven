@@ -49,6 +49,10 @@ on a restricted one. On an open agent a grant can raise someone, to `operate` sa
 When you create elastic compute, the **New compute** dialog asks who can use it. Choose **Only people I grant access**
 for an agent meant to be reserved, rather than restricting it after it starts taking work.
 
+Losing access takes effect on the next statement: a one-shot query already running finishes, a
+[SQL session](../querying/sql-sessions.md) on the agent refuses its next statement with `agent_forbidden`, and work
+still waiting for the agent to start fails instead of running.
+
 ## A workspace's default compute
 
 A workspace owner can make an agent the workspace's [default compute](workspaces.md#default-compute). That gives every

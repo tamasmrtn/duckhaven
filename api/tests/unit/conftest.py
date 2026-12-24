@@ -101,6 +101,39 @@ def _fresh_login_limiter():
     reset_dedupe()
 
 
+class FakeSts:
+    """The bundled store's STS: a new credential for each request, which it records."""
+
+    def __init__(self) -> None:
+        self.requests: list[dict] = []
+
+    def assume_role(self, **kwargs) -> dict:
+        self.requests.append(kwargs)
+        n = len(self.requests)
+        return {
+            "Credentials": {
+                "AccessKeyId": f"scoped-{n}",
+                "SecretAccessKey": f"secret-{n}",
+                "SessionToken": f"token-{n}",
+            }
+        }
+
+
+@pytest.fixture(autouse=True)
+def bundled_sts(monkeypatch) -> FakeSts:
+    """No unit test has an object store to mint a credential at."""
+    from api.services import session_credentials
+
+    sts, real = FakeSts(), session_credentials._sts_client
+    monkeypatch.setattr(
+        session_credentials,
+        "_sts_client",
+        lambda **kwargs: sts if "endpoint_url" in kwargs else real(**kwargs),
+    )
+    session_credentials.reset_storage_cache()
+    return sts
+
+
 @pytest_asyncio.fixture(scope="function")
 async def db_engine():
     engine = create_async_engine(TEST_DB_URL, connect_args={"check_same_thread": False})

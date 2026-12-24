@@ -11,8 +11,10 @@ from __future__ import annotations
 import pytest
 from conftest import seed_owned_workspace
 from httpx import AsyncClient
+from sqlalchemy import select
 
 from api.models.user import User
+from api.models.workspace import Workspace, WorkspaceMember
 from api.services.auth import hash_password
 
 ORDER_COLUMNS = [
@@ -300,6 +302,90 @@ async def test_an_imported_model_can_be_validated_and_published(auth_client, ws)
     resp = await auth_client.post(f"/workspaces/{ws}/semantic/models/sales/publish")
     assert resp.status_code == 200
     assert resp.json()["status"] == "published"
+
+
+CHANGES = {
+    "a metric's meaning": ("expr: total_amount", "expr: total_amount * 2"),
+    "a join": ("{left: customer_id, right: id}", "{left: id, right: id}"),
+    "a table": ("table: customers", "table: orders"),
+    "a metric's time axis": ("        measured_on: order_date\n", ""),
+    "a synonym": ("[turnover]", "[sales]"),
+    "the description": ("Orders and revenue.", "Revenue."),
+}
+
+
+async def _as_writer(client, db_session, ws) -> None:
+    writer = User(email="w@i.local", password_hash=hash_password("pw"), name="W", role="user")
+    db_session.add(writer)
+    await db_session.commit()
+    workspace = await db_session.scalar(select(Workspace).where(Workspace.slug == ws))
+    db_session.add(WorkspaceMember(workspace_id=workspace.id, user_id=writer.id, role="writer"))
+    await db_session.commit()
+    await client.post("/auth/login", json={"email": "w@i.local", "password": "pw"})
+
+
+async def _published(client, ws) -> None:
+    await _import(client, ws)
+    resp = await client.post(f"/workspaces/{ws}/semantic/models/sales/publish")
+    assert resp.status_code == 200, resp.text
+
+
+@pytest.mark.parametrize("change", CHANGES)
+async def test_changing_a_published_model_by_import_needs_an_owner(
+    client, auth_client, ws, db_session, change
+):
+    await _published(auth_client, ws)
+    changed = DOCUMENT.replace(*CHANGES[change])
+    assert changed != DOCUMENT
+    model = f"/workspaces/{ws}/semantic/models/sales"
+    before = (await auth_client.get(model)).json()
+    await _as_writer(client, db_session, ws)
+
+    dry = await _import(client, ws, changed, dry_run=True)
+    assert dry.status_code == 200, dry.text
+    assert dry.json()["changed_published_models"] == ["sales"]
+    refused = await _import(client, ws, changed)
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["error"] == "published_model"
+    assert (await client.get(model)).json() == before
+
+    await auth_client.post("/auth/login", json={"email": "owner@i.local", "password": "pw"})
+    resp = await _import(auth_client, ws, changed)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["changed_published_models"] == ["sales"]
+
+
+async def test_retiring_a_published_model_by_import_needs_an_owner(
+    client, auth_client, ws, db_session
+):
+    await _published(auth_client, ws)
+    await _as_writer(client, db_session, ws)
+
+    assert (await _import(client, ws, SECOND_MODEL)).status_code == 403
+    kept = await _import(client, ws, SECOND_MODEL, reconcile="none")
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["changed_published_models"] == []
+
+
+async def test_a_writer_can_import_a_published_model_again_unchanged(
+    client, auth_client, ws, db_session
+):
+    """So a pipeline that publishes on every merge keeps working."""
+    await _published(auth_client, ws)
+    await _as_writer(client, db_session, ws)
+
+    resp = await _import(client, ws)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["updated"] == 1
+    assert resp.json()["changed_published_models"] == []
+
+
+async def test_a_writer_can_import_changes_to_a_draft(client, auth_client, ws, db_session):
+    await _import(auth_client, ws)
+    await _as_writer(client, db_session, ws)
+    changed = DOCUMENT.replace(*CHANGES["a metric's meaning"])
+    assert (await _import(client, ws, changed)).status_code == 200
 
 
 async def test_purging_a_provider_removes_only_its_models(auth_client, ws):

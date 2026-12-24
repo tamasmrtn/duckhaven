@@ -91,8 +91,8 @@ probe path, the same path agents use. A green result means register → vend →
 result shows a sanitized reason (no secrets). A backend in use by any catalog cannot be deleted.
 
 !!! note "Assume-role validation needs STS"
-    The bundled store has no STS, so the S3 assume-role leg needs LocalStack or a real AWS account. Azure has no
-    offline emulator for Entra credential vending, so the ADLS path is validated against a real Azure account.
+    The bundled store does not check roles, so the S3 assume-role leg needs LocalStack or a real AWS account. Azure has
+    no offline emulator for Entra credential vending, so the ADLS path is validated against a real Azure account.
 
 ## Create a catalog on the backend
 

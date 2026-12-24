@@ -19,7 +19,7 @@ MANIFEST = Path(__file__).parent / "fixtures" / "manifest.json"
 async def _unpack(manifest, *, resolve, catalog=None):
     """Adapters return a ProviderEdges; most tests only care about three fields."""
     produced = await edges_from_manifest(manifest, resolve=resolve, catalog=catalog)
-    return produced.edges, produced.skipped, produced.targets
+    return produced.edges, produced.skipped, {t.key for t in produced.targets}
 
 
 @pytest.fixture

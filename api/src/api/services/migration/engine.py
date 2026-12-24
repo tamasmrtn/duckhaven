@@ -31,6 +31,7 @@ from api.models.catalog_migration import (
 )
 from api.models.storage_backend import StorageBackend
 from api.services.migration import (
+    ACTIVE_STATUSES,
     STATUS_CANCELLED,
     STATUS_COMPLETED,
     STATUS_COPYING,
@@ -412,7 +413,10 @@ async def cleanup_retained(
 ) -> int:
     """Drop the retained old Polaris catalog of completed migrations whose
     retention window has elapsed. Idempotent: ``source_polaris_name`` is cleared
-    once dropped, so a catalog is never torn down twice. Returns the count swept."""
+    once dropped, so a catalog is never torn down twice. Returns the count swept.
+
+    A catalog can move back to storage it left, so what a migration retained may be
+    in use again. That is kept, and belongs to the later migration from then on."""
     rows = (
         (
             await db.execute(
@@ -431,7 +435,17 @@ async def cleanup_retained(
         .all()
     )
     for migration in rows:
-        if migration.source_data_path:
+        if await _source_in_use(db, migration):
+            kept = migration.source_data_path or migration.source_polaris_name
+            await log_event(
+                db,
+                migration.id,
+                "info",
+                f"Retention elapsed; kept '{kept}' because the catalog uses it again",
+            )
+            migration.source_data_path = None
+            migration.source_polaris_name = None
+        elif migration.source_data_path:
             # Never recompute: after cutover that would be the live target.
             await ducklake.teardown(db, migration, which="source")
             await log_event(
@@ -452,6 +466,33 @@ async def cleanup_retained(
             migration.source_polaris_name = None
         await db.commit()
     return len(rows)
+
+
+async def _source_in_use(db: AsyncSession, migration: CatalogMigration) -> bool:
+    """Whether what this migration retained is the catalog's live storage, or belongs
+    to a migration that is active or completed later."""
+    catalog = await db.get(Catalog, migration.catalog_id)
+    if catalog is None:
+        return False
+    if not migration.source_data_path:
+        return migration.source_polaris_name == catalog.polaris_name
+    backend = await db.get(StorageBackend, catalog.storage_backend_id)
+    if backend is None:
+        return True  # the live path is not known, so nothing is safe to delete
+    others = (
+        await db.execute(
+            sa.select(CatalogMigration.source_data_path, CatalogMigration.target_data_path).where(
+                CatalogMigration.catalog_id == migration.catalog_id,
+                CatalogMigration.id != migration.id,
+                sa.or_(
+                    CatalogMigration.status.in_(ACTIVE_STATUSES),
+                    CatalogMigration.cutover_at > migration.cutover_at,
+                ),
+            )
+        )
+    ).all()
+    in_use = [ducklake.data_path_for(backend, catalog.slug), *(p for row in others for p in row)]
+    return any(ducklake.overlaps(migration.source_data_path, path) for path in in_use if path)
 
 
 async def _teardown_shadow(polaris: PolarisClient, shadow: str | None) -> None:

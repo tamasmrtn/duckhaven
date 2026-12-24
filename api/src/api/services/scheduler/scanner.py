@@ -39,6 +39,7 @@ from api.services.scheduler.cron import next_run
 from api.services.sql_guard import SQLNotAllowed, assert_allowed
 from api.services.workspace import (
     DEFAULT_SCHEMA,
+    are_members,
     get_default_catalog,
     resolve_workspace_catalogs,
 )
@@ -167,24 +168,22 @@ async def _run_saved_query(
         return None
     workspace = await db.get(Workspace, schedule.workspace_id)
 
-    # A worksheet's SQL passes `sql_guard` before anything else, and a schedule
-    # must not be a way round it. Checked on every run: the saved SQL can change
-    # after the schedule is made.
-    try:
-        assert_allowed(saved.sql)
-    except SQLNotAllowed as exc:
+    refused = await _refusal(db, schedule, saved)
+    if refused is not None:
         query = Query(
             workspace_id=schedule.workspace_id,
             user_id=None,
             sql=saved.sql,
             status="failed",
-            error=str(exc),
+            error=refused,
             finished_at=now,
             origin="scheduled",
             schedule_id=schedule.id,
         )
         db.add(query)
         saved.last_run_at = now
+        # Assigns the id the caller records as the schedule's last run.
+        await db.flush()
         return query
 
     cache = await _cache_lookup(db, schedule, saved, workspace, polaris)
@@ -255,6 +254,23 @@ async def _run_saved_query(
 
     saved.last_run_at = now
     return query
+
+
+async def _refusal(db: AsyncSession, schedule: Schedule, saved: SavedQuery) -> str | None:
+    """Why this run may not happen at all, or None. Asked on every fire, before the
+    result cache: the SQL and the people behind it can change after the schedule is
+    made."""
+    # A worksheet's SQL passes `sql_guard` before anything else, and a schedule must
+    # not be a way round it.
+    try:
+        assert_allowed(saved.sql)
+    except SQLNotAllowed as exc:
+        return str(exc)
+    # The run uses the data grants of whoever last edited the SQL and the agent access
+    # of whoever made the schedule, so both must still belong to the workspace.
+    if not await are_members(db, schedule.workspace_id, (saved.updated_by, schedule.created_by)):
+        return compute_service.SCHEDULE_PRINCIPAL_LEFT
+    return None
 
 
 async def _cache_lookup(
@@ -345,7 +361,7 @@ async def _resolve_agent(
         if not tier_at_least(
             await tier_for_principal(db, owner_id, agent, workspace=workspace), "use"
         ):
-            return _Resolution(error="Schedule owner no longer has access to the configured agent")
+            return _Resolution(error=compute_service.SCHEDULE_OWNER_LOST_AGENT)
         if await is_agent_connected(db, chosen):
             return _Resolution(agent=agent)
         if agent.lifecycle in ("terminated", "failed"):

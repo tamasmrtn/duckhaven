@@ -29,7 +29,7 @@ and SQL session; see [Agents and Polaris](../data/catalogs.md#agents-and-polaris
 | `RESULTS_DIR` | `/var/duckhaven-agent/results` | Where result files and the agent's credential are written. The Docker backend puts a private volume there |
 | `RESULTS_HTTP_HOST` | `0.0.0.0` | Interface the result server listens on. It answers only requests that carry the agent's session credential |
 | `RESULTS_HTTP_PORT` | `8001` | Port the control plane reads results from |
-| `RESULT_ADVERTISE_HOST` | the address the backend reports | The address the control plane uses to reach the result server, in place of the container address the compute backend reports. It must be a bare hostname or IP address, an IPv6 address in brackets, with no scheme, port or path; the control plane ignores any other value and logs a warning |
+| `RESULT_ADVERTISE_HOST` | the address the backend reports | The address the control plane uses to reach the result server, in place of the container address the compute backend reports. It must be a bare hostname or IP address, an IPv6 address in brackets, with no scheme, port or path, and it must be listed in the control plane's [`AGENT_RESULT_HOST_ALLOWLIST`](configuration/compute.md#elastic-compute). The control plane ignores any other value and logs a warning |
 | `RESULT_RETENTION_HOURS` | `24` | How long result files are kept. A file the [result cache](../querying/result-cache.md) serves is kept longer, until its entry expires |
 | `RETENTION_SWEEP_INTERVAL_S` | `3600` | How often expired result files are removed |
 | `RESULT_CACHE_MAX_BYTES` | `10737418240` (10 GiB) | Ceiling on result files kept past their retention for the result cache. Past it, the oldest go first and the cache misses for them |

@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import get_current_user, get_db
+from api.models.catalog import Catalog
 from api.models.maintenance import MaintenanceRecommendation, TableHealthSample
 from api.models.user import User
 from api.models.workspace import Workspace
@@ -30,8 +31,9 @@ from api.schemas.maintenance import (
     WorkspaceHealthOut,
 )
 from api.schemas.page import Page
+from api.services.grants import enforce_leaf
 from api.services.maintenance import scoring
-from api.services.maintenance.read import latest_samples, sample_for_aggregate
+from api.services.maintenance.read import discoverable_tables, latest_samples, sample_for_aggregate
 from api.services.maintenance.recommend import SEVERITY_RANK
 from api.services.paging import paginate
 from api.services.workspace import (
@@ -39,6 +41,7 @@ from api.services.workspace import (
     get_workspace,
     member_of,
     resolve_catalog,
+    resolve_workspace_catalogs,
 )
 
 router = APIRouter()
@@ -76,9 +79,10 @@ async def deployment_health(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DeploymentHealthOut:
-    """Deployment-wide rollup across the workspaces the caller belongs to."""
+    """Deployment-wide rollup across the workspaces the caller belongs to, over the
+    tables they may discover."""
     workspaces = await _member_workspaces(db, user)
-    samples = await latest_samples(db, [w.id for w in workspaces])
+    samples = await latest_samples(db, [w.id for w in workspaces], user.id)
     by_ws: dict[uuid.UUID, list[TableHealthSample]] = {}
     for s in samples:
         by_ws.setdefault(s.workspace_id, []).append(s)
@@ -104,13 +108,14 @@ async def workspace_health(
     """Table health across the workspace, grouped by namespace.
 
     Reports the small-file and snapshot-bloat signals the maintenance scanner
-    samples, so a workspace can be triaged without opening each table."""
+    samples, so a workspace can be triaged without opening each table. In a scoped
+    catalog it covers the tables the caller holds a grant on."""
     workspace = await get_workspace(db, ws)
     if workspace is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     await assert_workspace_member(db, workspace.id, user.id)
 
-    samples = await latest_samples(db, [workspace.id])
+    samples = await latest_samples(db, [workspace.id], user.id)
     by_schema: dict[str, list[TableHealthSample]] = {}
     for s in samples:
         by_schema.setdefault(s.schema_name, []).append(s)
@@ -132,9 +137,9 @@ async def workspace_health(
 
 async def table_health(
     ws: Annotated[str, Path(alias="workspace")],
+    catalog: str,
     schema: str,
     table: str,
-    catalog: str | None = None,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> TableHealthDetailOut:
@@ -149,14 +154,14 @@ async def table_health(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     await assert_workspace_member(db, workspace.id, user.id)
 
+    cat = await resolve_catalog(db, workspace.id, catalog)
+    await enforce_leaf(db, workspace.id, cat, user.id, schema=schema, table=table, need="metadata")
     scope = [
         TableHealthSample.workspace_id == workspace.id,
+        TableHealthSample.catalog_id == cat.id,
         TableHealthSample.schema_name == schema,
         TableHealthSample.table_name == table,
     ]
-    if catalog is not None:
-        cat = await resolve_catalog(db, workspace.id, catalog)
-        scope.append(TableHealthSample.catalog_id == cat.id)
 
     history_rows = (
         (
@@ -186,6 +191,7 @@ async def table_health(
                 sa.select(MaintenanceRecommendation)
                 .where(
                     MaintenanceRecommendation.workspace_id == workspace.id,
+                    MaintenanceRecommendation.catalog_id == cat.id,
                     MaintenanceRecommendation.schema_name == schema,
                     MaintenanceRecommendation.table_name == table,
                     MaintenanceRecommendation.status == "open",
@@ -219,7 +225,7 @@ async def list_recommendations(
     db: AsyncSession = Depends(get_db),
 ) -> Page[RecommendationOut]:
     """Maintenance work the scanner suggests, across every workspace the caller
-    is a member of.
+    is a member of, for the tables they may discover.
 
     Most severe first, then newest. Each recommendation names the table, why it
     was raised, and how severe it is. Omitting `status` returns every state --
@@ -230,7 +236,8 @@ async def list_recommendations(
     if not ws_ids:
         return Page[RecommendationOut](items=[])
     stmt = sa.select(MaintenanceRecommendation).where(
-        MaintenanceRecommendation.workspace_id.in_(ws_ids)
+        MaintenanceRecommendation.workspace_id.in_(ws_ids),
+        discoverable_tables(db, user.id, MaintenanceRecommendation),
     )
     if status_filter:
         stmt = stmt.where(MaintenanceRecommendation.status.in_(status_filter))
@@ -259,6 +266,30 @@ async def list_recommendations(
     )
 
 
+async def _writable_recommendation(
+    db: AsyncSession, recommendation_id: uuid.UUID, user: User
+) -> tuple[MaintenanceRecommendation, Catalog]:
+    """The recommendation and its catalog, for a caller who may write the table."""
+    rec = await db.get(MaintenanceRecommendation, recommendation_id)
+    if rec is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    await assert_workspace_member(db, rec.workspace_id, user.id, min_role="writer")
+    catalogs = await resolve_workspace_catalogs(db, rec.workspace_id)
+    catalog = next((c for c in catalogs if c.id == rec.catalog_id), None)
+    if catalog is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    await enforce_leaf(
+        db,
+        rec.workspace_id,
+        catalog,
+        user.id,
+        schema=rec.schema_name,
+        table=rec.table_name,
+        need="writer",
+    )
+    return rec, catalog
+
+
 @router.post(
     "/maintenance/recommendations/{recommendation_id}/dismiss",
     response_model=RecommendationOut,
@@ -269,14 +300,11 @@ async def dismiss_recommendation(
     db: AsyncSession = Depends(get_db),
 ) -> RecommendationOut:
     """Dismiss a recommendation, so the scanner stops surfacing it. Requires
-    `writer` on the workspace it belongs to.
+    `writer` on the workspace it belongs to, and on the table in a scoped catalog.
 
     A judgement, not a fix: the underlying condition is unchanged and the
     recommendation is kept as a dismissed record rather than deleted."""
-    rec = await db.get(MaintenanceRecommendation, recommendation_id)
-    if rec is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    await assert_workspace_member(db, rec.workspace_id, user.id, min_role="writer")
+    rec, _catalog = await _writable_recommendation(db, recommendation_id, user)
     rec.status = "dismissed"
     rec.resolved_at = datetime.now(tz=UTC)
     await db.commit()
@@ -296,27 +324,22 @@ async def apply_recommendation(
 ) -> RecommendationOut:
     """Run the maintenance this recommendation asks for.
 
-    Needs `maintenance:manage` on top of membership: it rewrites or deletes data.
+    Needs `maintenance:manage` on top of writing the table: it rewrites or deletes data.
     Returns once dispatched; `apply_status` reports the outcome.
     """
-    from api.models.catalog import Catalog
     from api.services.maintenance.apply import start_apply
     from api.services.permissions import Permission
     from api.services.rbac import has_permission
 
-    rec = await db.get(MaintenanceRecommendation, recommendation_id)
-    if rec is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    await assert_workspace_member(db, rec.workspace_id, user.id, min_role="writer")
+    rec, catalog = await _writable_recommendation(db, recommendation_id, user)
     if not await has_permission(db, user, Permission.MAINTENANCE_MANAGE):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Applying maintenance requires the 'maintenance:manage' permission.",
         )
 
-    catalog = await db.get(Catalog, rec.catalog_id)
     workspace = await db.get(Workspace, rec.workspace_id)
-    if catalog is None or workspace is None:
+    if workspace is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
     await start_apply(db, recommendation=rec, catalog=catalog, workspace=workspace, user=user)

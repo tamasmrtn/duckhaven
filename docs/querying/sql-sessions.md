@@ -89,6 +89,10 @@ Sessions end on their own when the client does not end them:
   when an agent was told to open it, so a cold start does not eat into it.
 - **Agent gone.** If the agent disconnects, its sessions fail at once, along with any statement in flight. The next
   statement answers **409** `session_not_open`; the client opens a new session.
+- **Access withdrawn.** A session keeps the catalogs, temp tables and views it already has, so taking access away ends
+  it, and anything it was running fails. Detaching a catalog from the workspace, or switching one from open to scoped,
+  ends every session in that workspace. Lowering or removing someone's grant on a scoped catalog, or removing them from
+  the workspace, ends only theirs. A dbt or dlt job running in such a session fails and has to be started again.
 
 - **A cancelled statement that will not stop.** Cancelling a statement interrupts it, and the session runs nothing
   else until DuckDB has stopped it. One that is still being planned can ignore the interrupt. After 5 seconds the

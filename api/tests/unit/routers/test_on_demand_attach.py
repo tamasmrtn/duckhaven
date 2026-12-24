@@ -19,6 +19,7 @@ from api.models.query import Query, SavedQuery, Schedule
 from api.models.sql_session import SqlSession
 from api.models.storage_backend import StorageBackend
 from api.models.user import User
+from api.models.workspace import WorkspaceMember
 from api.services import runtimes as runtime_service
 from api.services.agent_registry import registry
 from api.services.auth import hash_password
@@ -342,11 +343,14 @@ async def test_a_request_cannot_create_a_catalog_in_a_format_the_agent_chose(
 # --- CATALOG_REQUEST ------------------------------------------------------------
 
 
-async def _running(db, ws, agent, *, user_id=None, schedule_id=None, status="running") -> Query:
+async def _running(
+    db, ws, agent, *, user_id=None, on_behalf_of_id=None, schedule_id=None, status="running"
+) -> Query:
     q = Query(
         workspace_id=ws.id,
         agent_id=agent.id,
         user_id=user_id,
+        on_behalf_of_id=on_behalf_of_id,
         schedule_id=schedule_id,
         sql="SELECT * FROM v",
         status=status,
@@ -470,4 +474,25 @@ async def test_a_scheduled_run_is_checked_against_its_saved_querys_editor(
     await db_session.commit()
     query = await _running(db_session, ws, agent, schedule_id=schedule.id)
 
+    assert (await _ask(db_session, agent, query))["catalog"] is not None
+
+
+async def test_a_run_for_someone_is_held_to_their_grants_too(
+    db_session, workspace, on_demand_agent, user
+):
+    ws, _default, extra = workspace
+    agent, _sock = on_demand_agent
+    await _scope(db_session, ws, extra["sales"])
+    person = User(email="p@attach.local", password_hash=hash_password("pw"), name="P", role="user")
+    db_session.add(person)
+    await db_session.flush()
+    db_session.add(WorkspaceMember(workspace_id=ws.id, user_id=person.id, role="reader"))
+    db_session.add(CatalogGrant(user_id=user.id, catalog_id=extra["sales"].id, tier="reader"))
+    await db_session.commit()
+    query = await _running(db_session, ws, agent, user_id=user.id, on_behalf_of_id=person.id)
+
+    assert (await _ask(db_session, agent, query))["catalog"] is None
+
+    db_session.add(CatalogGrant(user_id=person.id, catalog_id=extra["sales"].id, tier="reader"))
+    await db_session.commit()
     assert (await _ask(db_session, agent, query))["catalog"] is not None

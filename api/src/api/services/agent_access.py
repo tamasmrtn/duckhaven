@@ -48,11 +48,12 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.models.agent import Agent
 from api.models.agent_grant import AgentGrant
+from api.models.rbac import Role, RolePermission
 from api.models.user import User
 from api.models.workspace import Workspace, WorkspaceMember
 from api.services.delegation import principals_for
@@ -247,6 +248,42 @@ async def tier_for_principal(
     if tier is None and await is_workspace_default_for(db, principal_id, workspace, agent.id):
         return "use"
     return tier
+
+
+async def may_run_on(
+    db: AsyncSession, user_id: uuid.UUID, agent: Agent, workspace_id: uuid.UUID
+) -> bool:
+    """Whether ``user_id`` may still run a workspace's work on ``agent``.
+
+    The rule of :func:`assert_agent_use`, cheap enough to ask on every statement: an
+    ``open`` agent costs nothing and a restricted one a single query. Acting for
+    someone (``services.delegation``), it must hold for both.
+    """
+    if agent.access_mode == "open":
+        return True
+    for principal in principals_for(db, user_id):
+        memberships = select(WorkspaceMember.workspace_id).where(
+            WorkspaceMember.user_id == principal
+        )
+        manages_agents = exists().where(
+            User.id == principal,
+            Role.name == User.role,
+            RolePermission.role_id == Role.id,
+            RolePermission.permission == Permission.AGENTS_MANAGE.value,
+        )
+        granted = exists().where(
+            AgentGrant.agent_id == agent.id,
+            AgentGrant.tier.in_(AGENT_TIER_ORDER),
+            or_(AgentGrant.user_id == principal, AgentGrant.workspace_id.in_(memberships)),
+        )
+        workspace_default = exists().where(
+            Workspace.id == workspace_id,
+            Workspace.default_agent_id == agent.id,
+            Workspace.id.in_(memberships),
+        )
+        if not await db.scalar(select(or_(manages_agents, granted, workspace_default))):
+            return False
+    return True
 
 
 async def usable_agents(

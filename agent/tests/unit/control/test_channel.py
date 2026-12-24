@@ -10,6 +10,7 @@ import websockets
 from opentelemetry import trace
 from opentelemetry.trace import NonRecordingSpan, SpanContext, TraceFlags, set_span_in_context
 
+from agent.auth import token_path_in
 from agent.control import session
 from agent.executor.admission import Admission, ReservationRequest
 from agent.executor.estimate_cache import EstimateKey
@@ -471,7 +472,7 @@ async def test_auth_frame_names_no_agent_and_keeps_the_token_by_the_results(tmp_
 
     assert auth_payloads[0].keys() == {"token", "result_port"}
     assert auth_payloads[0]["token"] == "tok-boot"
-    assert (tmp_path / ".session-token").read_text().strip() == "dh_sess_kept"
+    assert token_path_in(tmp_path).read_text().strip() == "dh_sess_kept"
 
 
 async def test_auth_ok_populates_token_holder(tmp_path, monkeypatch):
@@ -1461,7 +1462,8 @@ async def test_dispatch_without_trace_context_creates_root_span(
 
 
 async def test_dispatch_failure_sets_span_error_status(tmp_path, monkeypatch, span_exporter):
-    """A run_query exception is recorded on the handle_dispatch span as an error."""
+    """A failure marks the handle_dispatch span with the kind of error, not its text:
+    an engine error can quote the data it failed on."""
     import agent.control.channel as ch_module
 
     query_id = str(uuid.uuid4())
@@ -1504,7 +1506,8 @@ async def test_dispatch_failure_sets_span_error_status(tmp_path, monkeypatch, sp
     spans = [s for s in span_exporter.get_finished_spans() if s.name == "handle_dispatch"]
     assert len(spans) == 1
     assert spans[0].status.status_code == trace.StatusCode.ERROR
-    assert len(spans[0].events) == 1  # record_exception
+    assert spans[0].status.description == "RuntimeError"
+    assert spans[0].events == ()
 
 
 async def test_close_session_dispatch_frees_admission_slot(tmp_path):

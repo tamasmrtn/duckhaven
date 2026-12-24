@@ -336,6 +336,47 @@ async def test_terminate_agent_gives_up_presence(session_factory, elastic_on, nu
         assert str(agent_id) not in await connected_agent_ids(db)
 
 
+async def _with_session_token(session_factory, lifecycle: str) -> uuid.UUID:
+    """An agent in ``lifecycle`` holding both kinds of token."""
+    async with session_factory() as db:
+        agent = Agent(
+            name="e",
+            status="healthy",
+            provider="null",
+            lifecycle=lifecycle,
+            instance_id="dh-agent-token",
+        )
+        db.add(agent)
+        await db.flush()
+        for kind in ("agent_session", "agent_bootstrap"):
+            db.add(Credential(agent_id=agent.id, kind=kind, token=f"old-{kind}"))
+        await db.commit()
+        return agent.id
+
+
+async def _tokens(session_factory) -> set[str]:
+    async with session_factory() as db:
+        return set((await db.execute(sa.select(Credential.token))).scalars())
+
+
+async def test_terminating_an_agent_revokes_its_tokens(session_factory, null_backend):
+    agent_id = await _with_session_token(session_factory, "running")
+    async with session_factory() as db:
+        await service.terminate_agent(db, await db.get(Agent, agent_id), reason="test")
+    assert await _tokens(session_factory) == set()
+
+
+async def test_restarting_an_agent_revokes_the_last_instances_tokens(
+    session_factory, elastic_on, null_backend
+):
+    agent_id = await _with_session_token(session_factory, "failed")
+    async with session_factory() as db:
+        await service.restart_elastic_agent(db, await db.get(Agent, agent_id))
+    tokens = await _tokens(session_factory)
+    assert len(tokens) == 1
+    assert tokens.pop().startswith("dh_boot_")
+
+
 async def test_bind_queued_work_replays_the_requested_catalog_and_timeout(
     session_factory, elastic_on, null_backend, monkeypatch
 ):
@@ -1444,3 +1485,71 @@ async def test_a_restart_that_lost_the_claim_to_a_failed_start_reports_nothing_s
         # this is simply a normal restart of a failed agent, not a lost race.
         restarted = await service.restart_elastic_agent(stale, stale_copy)
     assert restarted is not None and restarted.lifecycle == "provisioning"
+
+
+@pytest.mark.parametrize("requested", ["queued", "targeted", "session"])
+@pytest.mark.parametrize("lost", ["workspace", "agent", "delegator"])
+async def test_parked_work_is_refused_if_access_went_while_it_waited(
+    session_factory, elastic_on, monkeypatch, requested, lost
+):
+    """It was allowed when it was submitted, minutes ago; the person may have left the
+    workspace, or lost the agent, since."""
+    from api.models.sql_session import SqlSession
+    from api.models.user import User
+    from api.models.workspace import WorkspaceMember
+
+    if requested == "session" and lost == "delegator":
+        pytest.skip("a session is opened by a person")
+
+    async def never(*args, **kwargs):
+        raise AssertionError("dispatched")
+
+    monkeypatch.setattr("api.services.query.dispatch_query", never)
+    monkeypatch.setattr("api.services.sql_sessions.service.dispatch_open_session", never)
+
+    async with session_factory() as db:
+        ws, _ = await seed_workspace(db, user_id=uuid.uuid4())
+        agent = await _seed_running_elastic_agent(db)
+        people = [
+            User(email=f"{n}@parked.local", password_hash="x", name=n, role="user")
+            for n in ("asker", "delegator")
+        ]
+        db.add_all(people)
+        await db.flush()
+        asker, delegator = people
+        if lost != "workspace":
+            db.add(WorkspaceMember(workspace_id=ws.id, user_id=asker.id, role="writer"))
+        if lost == "agent":
+            agent.access_mode = "restricted"
+
+        target = agent.id if requested == "targeted" else None
+        if requested == "session":
+            work = await _seed_pending_session(db, ws)
+            work.user_id = asker.id
+        else:
+            work = Query(
+                workspace_id=ws.id,
+                user_id=asker.id,
+                on_behalf_of_id=delegator.id if lost == "delegator" else None,
+                requested_agent_id=target,
+                sql="SELECT 1",
+                status="queued",
+                origin="elastic",
+            )
+            db.add(work)
+        await db.commit()
+        work_id = work.id
+
+        bind = {
+            "queued": service.bind_queued_work,
+            "targeted": service.bind_targeted_work,
+            "session": service.bind_pending_sessions,
+        }[requested]
+        assert await bind(db, agent) == 0
+
+    async with session_factory() as db:
+        row = await db.get(SqlSession if requested == "session" else Query, work_id)
+        assert (row.status, row.agent_id) == ("failed", None)
+        if requested != "session":
+            expected = "access to the agent" if lost == "agent" else "in the workspace"
+            assert expected in row.error

@@ -84,6 +84,19 @@ def test_new_buckets_are_held_at_strict_durability(name, compose):
     assert env["RUSTFS_NEW_BUCKET_DURABILITY_MODE"] == "strict", name
 
 
+@pytest.mark.parametrize(("name", "compose"), COMPOSE_FILES)
+def test_the_object_store_is_published_on_loopback_or_not_at_all(name, compose):
+    """Its login opens every table, and a first install has the published default."""
+    for port in compose["services"]["objectstore"].get("ports", []):
+        assert port.startswith("${OBJECT_STORE_BIND:-127.0.0.1}:"), f"{name}: {port}"
+
+
+@pytest.mark.parametrize(("name", "compose"), COMPOSE_FILES)
+def test_the_object_store_console_is_off_until_asked_for(name, compose):
+    env = compose["services"]["objectstore"]["environment"]
+    assert env["RUSTFS_CONSOLE_ENABLE"] == "${OBJECT_STORE_CONSOLE:-false}", name
+
+
 def test_the_object_store_is_named_for_what_it_is():
     """Naming the service after a vendor is what made the last swap a repo-wide
     sweep; the next one should be an image-tag change."""

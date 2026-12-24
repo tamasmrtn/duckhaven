@@ -66,6 +66,7 @@ statement to open its [profile](query-profiles.md).
 | **open timed out**, **failed to open** | The session never became usable. The session's **Error** has the detail |
 | compute did not start in time, no compute became available | [Elastic compute](../compute/elastic-compute.md) did not start an agent in time, or at all |
 | reaped by agent | The agent expired a session the API had lost track of |
+| **access revoked** | Someone detached or scoped a catalog, lowered or removed a grant, or removed the member. Start the job again if it should still have access |
 
 ## Go from a statement to its session
 

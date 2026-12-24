@@ -1,6 +1,7 @@
 import logging
 import re
 import uuid
+from collections.abc import Iterable
 
 from fastapi import HTTPException, status
 from sqlalchemy import ColumnElement, and_, delete, func, select
@@ -168,6 +169,20 @@ async def assert_workspace_member(
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
         members.append(member)
     return min(members, key=lambda m: ROLE_ORDER.get(m.role, -1))
+
+
+async def are_members(
+    db: AsyncSession, workspace_id: uuid.UUID, user_ids: Iterable[uuid.UUID]
+) -> bool:
+    """Whether every one of ``user_ids`` belongs to the workspace, in one query. For
+    work that runs without the request that started it."""
+    wanted = set(user_ids)
+    found = await db.scalar(
+        select(func.count())
+        .select_from(WorkspaceMember)
+        .where(WorkspaceMember.workspace_id == workspace_id, WorkspaceMember.user_id.in_(wanted))
+    )
+    return found == len(wanted)
 
 
 def member_of(db: AsyncSession, user_id: uuid.UUID) -> ColumnElement[bool]:

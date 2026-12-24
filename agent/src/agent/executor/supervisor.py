@@ -9,6 +9,7 @@ from opentelemetry import trace
 
 from agent.executor.runner import AttachMissing, run_query_sync, run_statement_sync
 from agent.metrics.system import effective_cores
+from agent.telemetry import engine_span
 from duckhaven_shared.telemetry import inject_trace_context
 
 _tracer = trace.get_tracer("duckhaven.agent")
@@ -144,7 +145,8 @@ async def run_query(
     try:
         # Manual span so per-query DuckDB execution time is visible in the
         # trace; the query id is the result file's stem.
-        with _tracer.start_as_current_span(
+        with engine_span(
+            _tracer,
             "duckdb.execute",
             attributes={
                 "db.system.name": "duckdb",
@@ -221,7 +223,8 @@ async def run_statement(
     # Kept, rather than only awaited, so a cancel can wait for the thread itself.
     worker = _execution_pool_get().submit(_run)
     try:
-        with _tracer.start_as_current_span(
+        with engine_span(
+            _tracer,
             "duckdb.execute_statement",
             attributes={
                 "db.system.name": "duckdb",

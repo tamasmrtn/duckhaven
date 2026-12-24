@@ -56,16 +56,18 @@ DUCKLAKE_CREATE_FORMAT_FEATURE = "ducklake_create_format"
 
 
 class AgentNotDispatchable(ValueError):
-    """Work may not be sent to this agent. ``code`` is the API error code.
+    """Work may not be sent to this agent. ``code`` is the API error code, and
+    ``status`` the HTTP status that goes with it.
 
     A ``ValueError`` like the other dispatch refusals, so the scheduler's and the
     maintenance scanner's existing handling fails the one run and moves on.
     """
 
-    def __init__(self, code: str, detail: str) -> None:
+    def __init__(self, code: str, detail: str, *, status: int = 422) -> None:
         super().__init__(detail)
         self.code = code
         self.detail = detail
+        self.status = status
 
 
 class RuntimeRetired(ValueError):

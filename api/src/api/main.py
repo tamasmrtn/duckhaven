@@ -57,7 +57,7 @@ from api.routers.admin import maintenance as admin_maintenance
 from api.routers.admin import service_accounts as admin_service_accounts
 from api.routers.admin import storage as admin_storage
 from api.routers.admin import users as admin_users
-from api.services import agent_http
+from api.services import agent_http, polaris_access
 from api.services.agent_dispatch import drain_local_agents
 from api.services.agent_telemetry import rollup_writer
 from api.services.assistant.identity import ASSISTANT_EMAIL
@@ -171,6 +171,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         principal=settings.polaris_principal,
         timeout_s=settings.polaris_http_timeout_s,
     )
+    polaris_access.use_client(app.state.polaris_client)
 
     scanner_task: asyncio.Task | None = None
     if settings.maintenance_scanner_enabled:

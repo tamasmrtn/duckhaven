@@ -17,6 +17,7 @@ from api.models.sql_session import SqlSession
 from api.models.storage_backend import StorageBackend
 from api.models.worksheet import Worksheet
 from api.models.workspace import Workspace, WorkspaceMember
+from api.services import polaris_access
 from api.services.audit import record
 from api.services.delegation import principals_for
 from api.services.polaris import (
@@ -233,14 +234,14 @@ async def delete_workspace(db: AsyncSession, workspace: Workspace) -> None:
     (membership, schedules, query/session history, worksheets, saved queries, assistant
     conversations, catalog exports, maintenance sidecars).
 
-    Never touches Polaris or `Catalog` rows: catalogs are decoupled M:N and are
+    Never touches `Catalog` rows or their data: catalogs are decoupled M:N and are
     explicitly designed to survive their owning workspace being removed, same
     as `detach_workspace_catalog` already does for a single detach. Every one
     of these tables has no `ondelete` on its `workspace_id` FK, so each needs
     an explicit pre-delete — `workspace_catalogs` is the only exception
     (already `cascade="all, delete-orphan"` on `Workspace.catalog_links`), and
     `agent_grants`/`semantic_models`/`lineage_edges` already cascade/null at
-    the DB level.
+    the DB level. The login the workspace's agents had in Polaris goes too.
     """
     members = await db.scalar(
         select(func.count())
@@ -273,6 +274,7 @@ async def delete_workspace(db: AsyncSession, workspace: Workspace) -> None:
         MaintenanceRecommendation,
     ):
         await db.execute(delete(model).where(model.workspace_id == workspace.id))
+    await polaris_access.on_workspace_delete(db, workspace.id)
     await db.delete(workspace)
     await db.commit()
 

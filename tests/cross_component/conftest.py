@@ -132,9 +132,6 @@ def _agent_env(api_port: int, results_dir: Path, result_port: int, token: str) -
         {
             "CONTROL_PLANE_URL": f"ws://127.0.0.1:{api_port}/agents/connect",
             "BOOTSTRAP_TOKEN": token,
-            "POLARIS_BASE_URL": os.environ["POLARIS_BASE_URL"],
-            "POLARIS_CLIENT_ID": os.getenv("POLARIS_CLIENT_ID", "root"),
-            "POLARIS_CLIENT_SECRET": os.getenv("POLARIS_CLIENT_SECRET", "s3cr3t"),
             "RESULTS_DIR": str(results_dir),
             "RESULTS_HTTP_HOST": "127.0.0.1",
             "RESULTS_HTTP_PORT": str(result_port),
@@ -619,9 +616,20 @@ async def replica(stack, monkeypatch):
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from api.config import settings
+    from api.services import polaris_access
+    from api.services.polaris import PolarisClient
 
     # In case another test imported the settings before the environment was set.
     monkeypatch.setattr(settings, "internal_api_secret", INTERNAL_SECRET)
     engine = create_async_engine(os.environ["DATABASE_URL"])
+    # As the API does when it starts.
+    polaris = PolarisClient(
+        os.environ["POLARIS_BASE_URL"],
+        realm=os.environ["POLARIS_REALM"],
+        client_id=os.environ["POLARIS_CLIENT_ID"],
+        client_secret=os.environ["POLARIS_CLIENT_SECRET"],
+    )
+    polaris_access.use_client(polaris)
     yield async_sessionmaker(engine, expire_on_commit=False)
+    await polaris.aclose()
     await engine.dispose()

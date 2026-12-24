@@ -1,18 +1,15 @@
 """Per-session credential vending (the seam).
 
-This centralizes what a session's held DuckDB connection uses to reach Polaris and
-where a load may stage bulk Parquet. Today it vends the API's single shared Polaris
-service principal — the same identity the agent used from its own config — but it
-moves the **vend point to the API**, which is the hook a future per-principal
-Polaris identity (and real STS-scoped staging credentials) plugs into. Governance
-today rests on the API's per-statement authorization (``grants.assert_query_access``)
-plus the ``catalog_grants`` ACL, not on the Polaris token's identity.
+This centralizes what a session's held DuckDB connection reads and writes storage
+with, and where a load may stage bulk Parquet. The Polaris login comes from
+``polaris_access``: one per workspace. Within a workspace, governance rests on the
+API's per-statement authorization (``grants.assert_query_access``) plus the
+``catalog_grants`` ACL, not on that login's identity.
 
 DuckLake has no credential vendor, so its catalog-database login and
 object-store credential are minted here and travel only in the dispatch payload.
 
-Deferred (env-gated integration tests): minting a distinct Polaris principal per
-DuckHaven principal, and true short-lived STS credentials for the staging prefix
+Deferred (env-gated integration tests): true short-lived STS credentials for the staging prefix
 (the bundled backend has no STS — staging scoping there is the unique prefix
 plus the statement policy that a ``COPY`` may only touch it).
 """
@@ -36,19 +33,6 @@ from duckhaven_shared.runtimes import DUCKLAKE_CREATE_FORMAT
 logger = logging.getLogger(__name__)
 
 DUCKLAKE_CREDENTIAL_TTL = timedelta(hours=1)
-
-
-def build_polaris_block() -> dict[str, str]:
-    """The Polaris connection block put in every frame that opens a connection
-    (OPEN_SESSION, DISPATCH_QUERY, DISPATCH_BATCH) so the agent builds its iceberg
-    SECRET from API-vended credentials rather than its own static config. The
-    address is the one agents reach, not the control plane's own. (Same identity
-    today — the future per-principal hook replaces this body.)"""
-    return {
-        "endpoint": settings.agent_polaris_base_url,
-        "client_id": settings.polaris_client_id,
-        "client_secret": settings.polaris_client_secret,
-    }
 
 
 def staging_uri_for(catalog: Catalog, session_id: uuid.UUID) -> str | None:

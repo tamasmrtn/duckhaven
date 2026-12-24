@@ -55,7 +55,7 @@ from api.services.agent_dispatch import (
 from api.services.catalog_refs import dispatch_catalogs, statement_catalogs
 from api.services.duckdb_parser import connect
 from api.services.migration.service import workspace_has_active_migration
-from api.services.session_credentials import build_polaris_block
+from api.services.polaris_access import build_polaris_block
 from api.services.sql_guard import assert_allowed, is_read_only
 from api.services.system_catalog import attach as system_attach
 from api.services.system_catalog.authorize import reads_system_catalog
@@ -191,7 +191,7 @@ async def dispatch_query(
     if maintain_for is not None:
         payload["maintain_for"] = maintain_for
     # Last, so a truncated debug log of the frame stops short of the secret.
-    payload["polaris"] = build_polaris_block()
+    payload["polaris"] = await build_polaris_block(db, query.workspace_id, prepared.catalogs)
 
     _mark_sent([query], timeout_s)
     # Committed before the frame goes: an agent can answer before the send
@@ -475,7 +475,7 @@ async def _send_batch(
     timeout_s: float,
     active_schema: str | None,
 ) -> bool:
-    """Send one DISPATCH_BATCH frame; False when the agent could not be reached."""
+    """Send one DISPATCH_BATCH frame; False when it could not be sent."""
     first = part[0][1]
     # Every catalog any of the queries names, attached once.
     attach: list[Catalog] = []
@@ -495,7 +495,10 @@ async def _send_batch(
     }
     system = next((p.system for _, p in part if p.system is not None), None)
     payload.update(await _catalog_fields(first, attach, active_schema, system))
-    payload["polaris"] = build_polaris_block()
+    try:
+        payload["polaris"] = await build_polaris_block(db, part[0][0].workspace_id, first.catalogs)
+    except runtime_service.AgentNotDispatchable:
+        return False  # Each is then sent alone, which records why it cannot be.
     _mark_sent([q for q, _ in part], timeout_s)
     # Committed before the frame goes, as dispatch_query commits.
     await db.commit()

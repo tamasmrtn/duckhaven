@@ -338,7 +338,7 @@ async def open_session(
             session.error = exc.code
             await db.commit()
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                status_code=exc.status,
                 detail={"error": exc.code, "detail": exc.detail},
             ) from None
         if not opened:

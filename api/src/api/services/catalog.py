@@ -30,6 +30,7 @@ from api.models.storage_backend import StorageBackend
 from api.models.table_metadata import TableMetadata
 from api.models.user import Credential
 from api.models.workspace import Workspace
+from api.services import polaris_access
 from api.services.catalog_backends import (
     CatalogBackendError,
     backend_for,
@@ -174,6 +175,7 @@ async def attach_catalog(
     )
     db.add(link)
     await db.flush()
+    await polaris_access.on_attach(db, workspace.id, catalog)
     return link
 
 
@@ -193,6 +195,7 @@ async def detach_catalog(db: AsyncSession, *, workspace: Workspace, catalog: Cat
     was_default = link.is_default
     await db.delete(link)
     await db.flush()
+    await polaris_access.on_detach(db, workspace.id, catalog)
     if was_default:
         nxt = (
             await db.execute(

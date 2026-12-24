@@ -32,7 +32,8 @@ from api.services import runtimes as runtime_service
 from api.services.agent_capabilities import agent_supports_feature
 from api.services.agent_dispatch import send_to_agent
 from api.services.catalog_refs import ON_DEMAND_ATTACH, dispatch_catalogs, statement_catalogs
-from api.services.session_credentials import build_catalog_attach, build_polaris_block
+from api.services.polaris_access import build_polaris_block
+from api.services.session_credentials import build_catalog_attach
 from api.services.system_catalog import attach as system_attach
 from api.services.system_catalog.authorize import readable_by
 from duckhaven_shared.protocol import Frame, FrameType
@@ -143,14 +144,15 @@ async def dispatch_open_session(
 ) -> bool:
     """Instruct the pinned agent to open + attach a held connection for a session.
 
-    Carries the API-vended Polaris block (the credential seam) so the agent builds
-    its iceberg SECRET from API-supplied credentials, not its own config.
+    Carries the workspace's Polaris login, which the agent builds its iceberg
+    SECRET from.
 
     Raises ``AgentNotDispatchable`` if the agent may not hold this session — the
     same check every query dispatch passes, plus a configuration lock that must
     really apply, since a session runs under a relaxed statement policy."""
     agent = await db.get(Agent, session.agent_id)
     await runtime_service.check_dispatchable(agent, catalogs, for_session=True)
+    polaris = await build_polaris_block(db, session.workspace_id, catalogs)
     # Committed now: the open call re-reads the row while it waits for the ack.
     session.runtime_id = runtime_service.runtime_id_of(agent)
     await db.commit()
@@ -168,7 +170,7 @@ async def dispatch_open_session(
         "session_id": str(session.id),
         "active_catalog": session.active_catalog,
         **fields,
-        "polaris": build_polaris_block(),
+        "polaris": polaris,
     }
     with _tracer.start_as_current_span(
         "open_session",
@@ -224,6 +226,12 @@ async def dispatch_exec_statement(
         payload["catalogs"] = await _catalog_descriptors(named)
         if system is not None:
             payload["catalogs"].append(system)
+        # The session may have opened before the workspace had an Iceberg catalog,
+        # and one may have been attached or migrated since.
+        try:
+            payload["polaris"] = await build_polaris_block(db, session.workspace_id, catalogs)
+        except runtime_service.AgentNotDispatchable:
+            pass  # A statement that needs it fails with the agent's own error.
     with _tracer.start_as_current_span(
         "exec_statement",
         kind=trace.SpanKind.PRODUCER,

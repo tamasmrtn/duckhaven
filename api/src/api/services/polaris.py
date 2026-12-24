@@ -186,6 +186,10 @@ def _columns_from_iceberg_schema(schema: dict[str, Any]) -> list[PolarisColumn]:
 # --- Client ---
 
 
+def _role_names(body: dict[str, Any] | None) -> set[str]:
+    return {r["name"] for r in (body or {}).get("roles", [])}
+
+
 class PolarisClient:
     """Async Polaris (Iceberg REST + management) client.
 
@@ -446,23 +450,21 @@ class PolarisClient:
     _RW_CATALOG_ROLE = "duckhaven_rw"
     _PRINCIPAL_ROLE = "duckhaven"
 
+    # What a workspace's agents get in each of its catalogs.
+    _AGENT_CATALOG_ROLE = "duckhaven_agent"
+    _AGENT_PRIVILEGES = ("CATALOG_MANAGE_CONTENT",)
+
     async def delete_catalog_access(self, catalog: str) -> None:
-        """Remove the RW catalog role created by ``ensure_catalog_access``.
+        """Remove the catalog roles DuckHaven created.
 
         Polaris refuses to drop a catalog that still holds non-default catalog
-        roles, so the role must go before ``delete_catalog``. Idempotent: a
+        roles, so the roles must go before ``delete_catalog``. Idempotent: a
         missing role (already removed, or a never-granted catalog) is success.
         """
-        resp = await self._send(
-            "delete_catalog_access",
-            "DELETE",
-            f"{self.MGMT_PATH}/catalogs/{catalog}/catalog-roles/{self._RW_CATALOG_ROLE}",
-            headers=await self._auth_headers(),
-        )
-        try:
-            self._raise_for_status(resp)
-        except PolarisNotFoundError:
-            pass
+        for role in (self._RW_CATALOG_ROLE, self._AGENT_CATALOG_ROLE):
+            await self._mgmt_delete(
+                "delete_catalog_access", f"/catalogs/{catalog}/catalog-roles/{role}"
+            )
 
     # Catalog-level privileges granted to the RW role so the service principal
     # fully owns each DuckHaven catalog: manage content (tables/namespaces +
@@ -474,101 +476,174 @@ class PolarisClient:
     )
 
     async def ensure_catalog_access(self, catalog: str) -> None:
-        """Grant the service principal full ownership of a catalog so the agent's
-        DuckDB can read, write, and run DDL against its tables.
+        """Grant the service principal full ownership of a catalog, so the API can
+        manage it and its tables.
 
         Wires the full catalog-management privilege set to a catalog role, binds
         it through a principal role to the service principal. Without this,
         Polaris returns 403 on loadTable even though catalog/table creation succeeds.
+        """
+        op, prole = "ensure_catalog_access", self._PRINCIPAL_ROLE
+        _, assigned = await asyncio.gather(
+            self._grant_catalog(
+                op, catalog, self._RW_CATALOG_ROLE, self._CATALOG_PRIVILEGES, prole
+            ),
+            self._mgmt_get(op, f"/principals/{self._principal}/principal-roles"),
+        )
+        if prole not in _role_names(assigned):
+            await self._mgmt_put(
+                op,
+                f"/principals/{self._principal}/principal-roles",
+                {"principalRole": {"name": prole}},
+            )
+
+    async def create_principal(self, name: str) -> tuple[str, str]:
+        """A principal holding a role of its own name, and its client id and secret.
+
+        Polaris shows a secret once, so a principal that already exists is replaced.
+        """
+        op = "create_principal"
+        await self.delete_principal(name)
+        resp = await self._send(
+            op,
+            "POST",
+            f"{self.MGMT_PATH}/principals",
+            json={"principal": {"name": name}},
+            headers=await self._auth_headers(),
+        )
+        self._raise_for_status(resp)
+        await self._mgmt_create(op, "/principal-roles", {"principalRole": {"name": name}})
+        await self._mgmt_put(
+            op, f"/principals/{name}/principal-roles", {"principalRole": {"name": name}}
+        )
+        credentials = resp.json()["credentials"]
+        return credentials["clientId"], credentials["clientSecret"]
+
+    async def principal_client_id(self, name: str) -> str | None:
+        """The client id a principal signs in with, or None when it does not exist."""
+        principal = await self._mgmt_get("get_principal", f"/principals/{name}")
+        return principal["clientId"] if principal is not None else None
+
+    async def delete_principal(self, name: str) -> None:
+        """Remove a principal and its role. Its tokens stop working at once."""
+        await self._mgmt_delete("delete_principal", f"/principals/{name}")
+        await self._mgmt_delete("delete_principal", f"/principal-roles/{name}")
+
+    async def grant_agent_access(self, principal: str, catalog: str) -> None:
+        """Let a principal read and change a catalog's schemas, tables and views."""
+        await self._grant_catalog(
+            "grant_agent_access",
+            catalog,
+            self._AGENT_CATALOG_ROLE,
+            self._AGENT_PRIVILEGES,
+            principal,
+        )
+
+    async def revoke_agent_access(self, principal: str, catalog: str) -> None:
+        """Undo ``grant_agent_access``. Polaris applies it to tokens already issued."""
+        await self._mgmt_delete(
+            "revoke_agent_access",
+            f"/principal-roles/{principal}/catalog-roles/{catalog}/{self._AGENT_CATALOG_ROLE}",
+        )
+
+    async def _grant_catalog(
+        self,
+        op: str,
+        catalog: str,
+        role: str,
+        privileges: tuple[str, ...],
+        principal_role: str,
+    ) -> None:
+        """Give ``principal_role`` the ``privileges`` on a catalog, through ``role``.
 
         Reads the current grants first and writes only what is missing. Polaris
         answers a repeated grant with 201 but still bumps the grant-records
         version of both entities under optimistic concurrency, so re-granting on
         every browse made concurrent browses fail each other.
         """
-        headers = await self._auth_headers()
-        role, prole = self._RW_CATALOG_ROLE, self._PRINCIPAL_ROLE
-
-        async def _get(path: str) -> dict[str, Any] | None:
-            """The response body, or None when the role in ``path`` does not exist."""
-            resp = await self._send(
-                "ensure_catalog_access", "GET", f"{self.MGMT_PATH}{path}", headers=headers
-            )
-            try:
-                self._raise_for_status(resp)
-            except PolarisNotFoundError:
-                return None
-            return resp.json()
-
-        async def _create(path: str, body: dict[str, Any]) -> None:
-            try:
-                self._raise_for_status(
-                    await self._send(
-                        "ensure_catalog_access",
-                        "POST",
-                        f"{self.MGMT_PATH}{path}",
-                        json=body,
-                        headers=headers,
-                    )
-                )
-            except PolarisConflictError:
-                pass
-
-        async def _put(path: str, body: dict[str, Any]) -> None:
-            for attempt in range(_GRANT_ATTEMPTS):
-                try:
-                    self._raise_for_status(
-                        await self._send(
-                            "ensure_catalog_access",
-                            "PUT",
-                            f"{self.MGMT_PATH}{path}",
-                            json=body,
-                            headers=headers,
-                        )
-                    )
-                    return
-                except PolarisServerError as exc:
-                    # Older Polaris answers a grant that already exists with a 500
-                    # carrying a Postgres duplicate-key body, not a 409.
-                    if "duplicate key" in str(exc):
-                        return
-                    # A concurrent grant to the same role lost the optimistic
-                    # version check. A grant is an upsert, so it is safe to repeat.
-                    if "concurrently modified" not in str(exc) or attempt + 1 == _GRANT_ATTEMPTS:
-                        raise
-                    await asyncio.sleep(random.uniform(0.05, 0.2))
-
-        def _names(body: dict[str, Any] | None) -> set[str]:
-            return {r["name"] for r in (body or {}).get("roles", [])}
-
-        grants, bound, assigned = await asyncio.gather(
-            _get(f"/catalogs/{catalog}/catalog-roles/{role}/grants"),
-            _get(f"/principal-roles/{prole}/catalog-roles/{catalog}"),
-            _get(f"/principals/{self._principal}/principal-roles"),
+        grants, bound = await asyncio.gather(
+            self._mgmt_get(op, f"/catalogs/{catalog}/catalog-roles/{role}/grants"),
+            self._mgmt_get(op, f"/principal-roles/{principal_role}/catalog-roles/{catalog}"),
         )
         if grants is None:
-            await _create(f"/catalogs/{catalog}/catalog-roles", {"catalogRole": {"name": role}})
+            await self._mgmt_create(
+                op, f"/catalogs/{catalog}/catalog-roles", {"catalogRole": {"name": role}}
+            )
         held = {
             g["privilege"] for g in (grants or {}).get("grants", []) if g.get("type") == "catalog"
         }
-        for privilege in self._CATALOG_PRIVILEGES:
+        for privilege in privileges:
             if privilege not in held:
-                await _put(
+                await self._mgmt_put(
+                    op,
                     f"/catalogs/{catalog}/catalog-roles/{role}/grants",
                     {"grant": {"type": "catalog", "privilege": privilege}},
                 )
         if bound is None:
-            await _create("/principal-roles", {"principalRole": {"name": prole}})
-        if role not in _names(bound):
-            await _put(
-                f"/principal-roles/{prole}/catalog-roles/{catalog}",
+            await self._mgmt_create(
+                op, "/principal-roles", {"principalRole": {"name": principal_role}}
+            )
+        if role not in _role_names(bound):
+            await self._mgmt_put(
+                op,
+                f"/principal-roles/{principal_role}/catalog-roles/{catalog}",
                 {"catalogRole": {"name": role}},
             )
-        if prole not in _names(assigned):
-            await _put(
-                f"/principals/{self._principal}/principal-roles",
-                {"principalRole": {"name": prole}},
-            )
+
+    async def _mgmt_get(self, op: str, path: str) -> dict[str, Any] | None:
+        """The response body, or None when what ``path`` names does not exist."""
+        resp = await self._send(
+            op, "GET", f"{self.MGMT_PATH}{path}", headers=await self._auth_headers()
+        )
+        try:
+            self._raise_for_status(resp)
+        except PolarisNotFoundError:
+            return None
+        return resp.json()
+
+    async def _mgmt_create(self, op: str, path: str, body: dict[str, Any]) -> None:
+        """POST; something that already exists is success."""
+        resp = await self._send(
+            op, "POST", f"{self.MGMT_PATH}{path}", json=body, headers=await self._auth_headers()
+        )
+        try:
+            self._raise_for_status(resp)
+        except PolarisConflictError:
+            pass
+
+    async def _mgmt_put(self, op: str, path: str, body: dict[str, Any]) -> None:
+        for attempt in range(_GRANT_ATTEMPTS):
+            try:
+                self._raise_for_status(
+                    await self._send(
+                        op,
+                        "PUT",
+                        f"{self.MGMT_PATH}{path}",
+                        json=body,
+                        headers=await self._auth_headers(),
+                    )
+                )
+                return
+            except PolarisServerError as exc:
+                # Older Polaris answers a grant that already exists with a 500
+                # carrying a Postgres duplicate-key body, not a 409.
+                if "duplicate key" in str(exc):
+                    return
+                # A concurrent grant to the same role lost the optimistic
+                # version check. A grant is an upsert, so it is safe to repeat.
+                if "concurrently modified" not in str(exc) or attempt + 1 == _GRANT_ATTEMPTS:
+                    raise
+                await asyncio.sleep(random.uniform(0.05, 0.2))
+
+    async def _mgmt_delete(self, op: str, path: str) -> None:
+        """DELETE; something already gone is success."""
+        resp = await self._send(
+            op, "DELETE", f"{self.MGMT_PATH}{path}", headers=await self._auth_headers()
+        )
+        try:
+            self._raise_for_status(resp)
+        except PolarisNotFoundError:
+            pass
 
     # --- Namespaces (Iceberg REST) ---
 

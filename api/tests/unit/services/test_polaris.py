@@ -595,3 +595,64 @@ async def test_get_table_reads_what_each_column_is_documented_as(polaris: Polari
         ("label", None),
         ("note", None),
     ]
+
+
+@respx.mock
+async def test_create_principal_replaces_one_that_exists(polaris: PolarisClient) -> None:
+    """Polaris shows a secret only when it makes the principal, so one whose secret is
+    lost has to go first."""
+    _mock_token()
+    calls: list[tuple[str, str]] = []
+
+    def answer(status: int, body: dict | None = None):
+        def respond(request: httpx.Request) -> httpx.Response:
+            calls.append((request.method, request.url.path.removeprefix("/api/management/v1")))
+            return httpx.Response(status, json=body or {})
+
+        return respond
+
+    respx.delete(f"{MGMT}/principals/ws").mock(side_effect=answer(204))
+    respx.delete(f"{MGMT}/principal-roles/ws").mock(side_effect=answer(404, {"error": {}}))
+    made = {"credentials": {"clientId": "id", "clientSecret": "secret"}}
+    respx.post(f"{MGMT}/principals").mock(side_effect=answer(201, made))
+    respx.post(f"{MGMT}/principal-roles").mock(side_effect=answer(201))
+    respx.put(f"{MGMT}/principals/ws/principal-roles").mock(side_effect=answer(201))
+
+    assert await polaris.create_principal("ws") == ("id", "secret")
+    assert calls == [
+        ("DELETE", "/principals/ws"),
+        ("DELETE", "/principal-roles/ws"),
+        ("POST", "/principals"),
+        ("POST", "/principal-roles"),
+        ("PUT", "/principals/ws/principal-roles"),
+    ]
+
+
+@respx.mock
+async def test_agents_may_change_content_and_nothing_else(polaris: PolarisClient) -> None:
+    _mock_token()
+    grants = f"{MGMT}/catalogs/ws_alpha/catalog-roles/duckhaven_agent/grants"
+    bound = f"{MGMT}/principal-roles/ws/catalog-roles/ws_alpha"
+    respx.get(grants).mock(return_value=_error(404, "CatalogRole does not exist"))
+    respx.get(bound).mock(return_value=_roles())
+    respx.post(f"{MGMT}/catalogs/ws_alpha/catalog-roles").mock(return_value=httpx.Response(201))
+    grant = respx.put(grants).mock(return_value=httpx.Response(201))
+    bind = respx.put(bound).mock(return_value=httpx.Response(201))
+
+    await polaris.grant_agent_access("ws", "ws_alpha")
+
+    assert [json.loads(c.request.content)["grant"]["privilege"] for c in grant.calls] == [
+        "CATALOG_MANAGE_CONTENT"
+    ]
+    assert bind.call_count == 1
+
+
+@respx.mock
+async def test_dropping_catalog_access_removes_both_roles(polaris: PolarisClient) -> None:
+    """Polaris refuses to drop a catalog that still holds either."""
+    _mock_token()
+    roles = f"{MGMT}/catalogs/ws_alpha/catalog-roles"
+    own = respx.delete(f"{roles}/duckhaven_rw").mock(return_value=httpx.Response(204))
+    agents = respx.delete(f"{roles}/duckhaven_agent").mock(return_value=_error(404, "gone"))
+    await polaris.delete_catalog_access("ws_alpha")
+    assert own.called and agents.called

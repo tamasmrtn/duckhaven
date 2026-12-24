@@ -46,7 +46,7 @@ from api.services.compute.service import (
     ensure_agent,
     resolve_pool_key,
     restart_elastic_agent,
-    revoke_bootstrap_credentials,
+    revoke_agent_credentials,
     terminate_agent,
 )
 
@@ -152,7 +152,7 @@ async def _reap_lifecycle(db: AsyncSession, now: datetime) -> dict[str, int]:
                 # It never registered, so its enrollment token is still live and
                 # nothing else collects it -- and revoking it is what stops a slow
                 # instance dialing home later and reviving this row.
-                await revoke_bootstrap_credentials(db, agent.id)
+                await revoke_agent_credentials(db, agent.id)
                 record_lifecycle_event(db, agent.id, "failed", reason="provisioning_timeout")
                 await db.commit()
                 reaped["provisioning_timeout"] += 1
@@ -350,6 +350,7 @@ async def _reconcile_leaks(db: AsyncSession, provider: str) -> dict[str, int]:
             agent.lifecycle = "terminated"
             agent.status = "unavailable"
             agent.terminated_at = now
+            await revoke_agent_credentials(db, agent.id)
             record_lifecycle_event(db, agent.id, "terminated", reason="interrupted")
             result["terminations_completed"] += 1
             logger.info("Completed interrupted termination of agent %s", agent.id)
@@ -368,6 +369,7 @@ async def _reconcile_leaks(db: AsyncSession, provider: str) -> dict[str, int]:
             agent.lifecycle = "failed"
             agent.status = "unavailable"
             agent.terminated_at = now
+            await revoke_agent_credentials(db, agent.id)
             record_lifecycle_event(db, agent.id, "failed", reason="dead_row")
             result["dead_rows_failed"] += 1
             died.append(agent)

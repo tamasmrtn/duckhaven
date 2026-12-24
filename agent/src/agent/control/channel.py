@@ -19,7 +19,7 @@ from pydantic import ValidationError
 from websockets.exceptions import ConnectionClosed
 
 from agent import runtime
-from agent.auth import TokenHolder, load_session_token, save_session_token
+from agent.auth import TokenHolder, load_session_token, save_session_token, token_path_in
 from agent.config import settings
 from agent.control import session
 from agent.executor.admission import (
@@ -1683,7 +1683,7 @@ async def run_control_channel(
         results_dir = Path(settings.results_dir)
     results_dir.mkdir(parents=True, exist_ok=True)
     if session_token_path is None:
-        session_token_path = results_dir / ".session-token"
+        session_token_path = token_path_in(results_dir)
 
     # One sampler for the agent's lifetime, so its memory-peak poll is started once
     # rather than per connection; rebased on every reconnect.

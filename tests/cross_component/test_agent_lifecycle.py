@@ -66,7 +66,7 @@ async def test_a_restarted_agent_reconnects_as_itself(api_client, spawn_agent, t
     """
     results = tmp_path / "results"
     results.mkdir()
-    token_file = results / ".session-token"
+    token_file = results / ".agent" / "session-token"
     before = {a["id"] for a in (await api_client.get("/api/agents")).json()}
 
     async def _healthy_new_ids() -> set[str]:

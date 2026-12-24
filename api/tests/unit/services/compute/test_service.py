@@ -336,6 +336,47 @@ async def test_terminate_agent_gives_up_presence(session_factory, elastic_on, nu
         assert str(agent_id) not in await connected_agent_ids(db)
 
 
+async def _with_session_token(session_factory, lifecycle: str) -> uuid.UUID:
+    """An agent in ``lifecycle`` holding both kinds of token."""
+    async with session_factory() as db:
+        agent = Agent(
+            name="e",
+            status="healthy",
+            provider="null",
+            lifecycle=lifecycle,
+            instance_id="dh-agent-token",
+        )
+        db.add(agent)
+        await db.flush()
+        for kind in ("agent_session", "agent_bootstrap"):
+            db.add(Credential(agent_id=agent.id, kind=kind, token=f"old-{kind}"))
+        await db.commit()
+        return agent.id
+
+
+async def _tokens(session_factory) -> set[str]:
+    async with session_factory() as db:
+        return set((await db.execute(sa.select(Credential.token))).scalars())
+
+
+async def test_terminating_an_agent_revokes_its_tokens(session_factory, null_backend):
+    agent_id = await _with_session_token(session_factory, "running")
+    async with session_factory() as db:
+        await service.terminate_agent(db, await db.get(Agent, agent_id), reason="test")
+    assert await _tokens(session_factory) == set()
+
+
+async def test_restarting_an_agent_revokes_the_last_instances_tokens(
+    session_factory, elastic_on, null_backend
+):
+    agent_id = await _with_session_token(session_factory, "failed")
+    async with session_factory() as db:
+        await service.restart_elastic_agent(db, await db.get(Agent, agent_id))
+    tokens = await _tokens(session_factory)
+    assert len(tokens) == 1
+    assert tokens.pop().startswith("dh_boot_")
+
+
 async def test_bind_queued_work_replays_the_requested_catalog_and_timeout(
     session_factory, elastic_on, null_backend, monkeypatch
 ):

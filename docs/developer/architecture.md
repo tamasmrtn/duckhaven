@@ -127,7 +127,9 @@ instant.
 
 The bootstrap token is exchanged exactly once for a long-lived
 `agent_session` token. That session token is what the control plane later
-presents as a Bearer credential when reading result rows.
+presents as a Bearer credential when reading result rows. Terminating or
+restarting the agent deletes it, and so does the reaper when it gives an agent
+up, so a container that outlives its agent cannot connect again.
 
 ### Trace propagation into Polaris
 

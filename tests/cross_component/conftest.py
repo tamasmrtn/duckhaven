@@ -88,6 +88,8 @@ def _api_env(db_url: str, setup_token_file: Path) -> dict[str, str]:
             # Every agent is provisioned. The null backend creates nothing, so the
             # harness starts each agent itself with the token minted for its row.
             "ELASTIC_PROVIDER": "null",
+            # The address those agents advertise for their results (see _agent_env).
+            "AGENT_RESULT_HOST_ALLOWLIST": "127.0.0.1",
             "SECRET_KEY": "xc-test-secret",
             "COOKIE_SECURE": "false",
             # Exercise the SQL session layer end to end (off by default in prod).

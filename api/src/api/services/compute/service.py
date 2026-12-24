@@ -227,8 +227,7 @@ async def terminate_agent(db: AsyncSession, agent: Agent, *, reason: str) -> Non
     agent.owner_id = None
     agent.owner_url = None
     agent.terminated_at = datetime.now(tz=UTC)
-    # An agent terminated while still provisioning never consumed its token.
-    await revoke_bootstrap_credentials(db, agent.id)
+    await revoke_agent_credentials(db, agent.id)
     record_lifecycle_event(db, agent.id, "terminated", reason=reason)
     await db.commit()
     logger.info("Terminated elastic agent %s (%s)", agent.id, reason)
@@ -330,6 +329,8 @@ async def restart_elastic_agent(db: AsyncSession, agent: Agent) -> Agent | None:
         # run it just parked), and its next attribute read would fail in async code.
         await db.refresh(agent)
         return agent if agent.lifecycle in ("provisioning", "running") else None
+    # With the claim, so nothing the last instance held is good for the new one.
+    await revoke_agent_credentials(db, agent.id)
     record_lifecycle_event(db, agent.id, "provisioning", reason="restart")
     await db.commit()
     await db.refresh(agent)
@@ -386,21 +387,21 @@ async def _create_and_provision(
     )
 
 
-async def revoke_bootstrap_credentials(db: AsyncSession, agent_id: uuid.UUID) -> None:
-    """Delete any unused enrollment tokens for ``agent_id``. The caller commits.
+async def revoke_agent_credentials(db: AsyncSession, agent_id: uuid.UUID) -> None:
+    """Delete every token ``agent_id``'s instance could connect with: an unused
+    bootstrap token and the session token a registered one keeps. The caller commits.
 
-    A bootstrap token is single-use and is consumed by successful registration, so
-    one that still exists belongs to an attempt that never registered. Nothing else
-    collects them: without this, a row that failed to provision leaves a token valid
-    for BOOTSTRAP_TTL_HOURS, and every restart mints another alongside it.
+    Nothing else collects them. A session token does not expire, and a row that failed
+    to provision leaves a bootstrap token valid for BOOTSTRAP_TTL_HOURS.
 
-    Revoking is also what keeps a failed row dead. A slow instance that dials home
-    after the reaper gave up cannot register without a token, so the lifecycle guard
-    in agents_ws is the second line rather than the only one.
+    Revoking is what keeps a stopped agent stopped. An instance that dials home after
+    its row was given up cannot connect without a token, so the lifecycle guard in
+    agents_ws is the second line rather than the only one.
     """
     await db.execute(
         sa.delete(Credential).where(
-            Credential.agent_id == agent_id, Credential.kind == "agent_bootstrap"
+            Credential.agent_id == agent_id,
+            Credential.kind.in_(("agent_bootstrap", "agent_session")),
         )
     )
 
@@ -420,7 +421,7 @@ async def _mint_and_provision(
     token = f"dh_boot_{secrets.token_urlsafe(16)}"
     # Clear any token left by an earlier attempt on this row before minting the
     # replacement, so a restarted agent carries exactly one live credential.
-    await revoke_bootstrap_credentials(db, agent.id)
+    await revoke_agent_credentials(db, agent.id)
     db.add(
         Credential(
             user_id=None,
@@ -462,7 +463,7 @@ async def _mint_and_provision(
             logger.exception("Elastic provision failed for agent %s", agent.id)
             agent.lifecycle = "failed"
             agent.terminated_at = datetime.now(tz=UTC)
-            await revoke_bootstrap_credentials(db, agent.id)
+            await revoke_agent_credentials(db, agent.id)
             record_lifecycle_event(db, agent.id, "failed", reason="provision_failed")
             await db.commit()
             return None

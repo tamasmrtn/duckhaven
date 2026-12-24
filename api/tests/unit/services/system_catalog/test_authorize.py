@@ -116,6 +116,8 @@ async def test_the_name_outside_an_identifier_needs_no_permission(
         ("USE duckhaven.access;", NOT_CURRENT),
         ("SET search_path = 'duckhaven.access';", NOT_CURRENT),
         ("SET schema = 'duckhaven.access';", NOT_CURRENT),
+        ('SET search_path = "duckhaven.access";', NOT_CURRENT),
+        ('SET schema = "DuckHaven.access";', NOT_CURRENT),
         # The attachment shows the whole database, not just the three tables.
         ("SELECT * FROM duckhaven.pg_catalog.pg_roles;", FULL_NAMES),
         ("SELECT * FROM duckhaven.information_schema.tables;", FULL_NAMES),

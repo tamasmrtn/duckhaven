@@ -30,16 +30,21 @@ and the query, and 2 calls the whole a `MULTI`. Both are judged the same on eith
 
 from __future__ import annotations
 
-import re
-
 import duckdb
 
 from api.services.duckdb_parser import extract_statements, statement_type
-from api.services.sql_denylist import ForeignAccessDenied, check_sql, has_nested_write, tokens
+from api.services.sql_denylist import (
+    ForeignAccessDenied,
+    check_sql,
+    has_nested_write,
+    has_secret_ddl,
+    tokens,
+)
 from api.services.statement_policy import (
     StatementNotAllowed,
     check_query_path_reads,
     check_query_path_reads_lexically,
+    check_table_commands,
     is_row_returning_pragma,
 )
 
@@ -70,14 +75,6 @@ _QUERY_WORDS = _PIVOT_WORDS | {
     "summarize",
 }
 _DML_WORDS = frozenset({"insert", "update", "delete", "merge"})
-
-# Comments DuckDB keeps at the front of a statement's text.
-_LEADING_COMMENTS = re.compile(r"\A(?:\s+|--[^\n]*(?:\n|\Z)|/\*.*?\*/)*", re.DOTALL)
-# `CREATE [OR REPLACE] [PERSISTENT | TEMP | TEMPORARY] SECRET`, and `DROP` likewise.
-_SECRET_STATEMENT = re.compile(
-    r"(?:create(?:\s+or\s+replace)?|drop)\s+(?:(?:persistent|temp|temporary)\s+)?secret\b",
-    re.IGNORECASE,
-)
 
 
 class SQLNotAllowed(ValueError):
@@ -123,6 +120,7 @@ def assert_allowed(sql: str) -> None:
         else:
             for stmt in parsed:
                 check_query_path_reads(stmt)
+            check_table_commands(sql)
     except StatementNotAllowed as exc:
         raise SQLNotAllowed(str(exc)) from exc
 
@@ -164,8 +162,7 @@ def _is_secret(statement: duckdb.Statement) -> bool:
     ordinary ``CREATE`` or ``DROP``."""
     if statement_type(statement) not in (duckdb.StatementType.CREATE, duckdb.StatementType.DROP):
         return False
-    text = statement.query
-    return _SECRET_STATEMENT.match(text, _LEADING_COMMENTS.match(text).end()) is not None
+    return has_secret_ddl(statement.query)
 
 
 def is_read_only(sql: str) -> bool:

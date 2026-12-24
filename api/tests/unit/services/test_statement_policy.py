@@ -331,3 +331,28 @@ def test_a_write_that_loads_a_file_is_seen_too():
     sql = "INSERT INTO orders SELECT * FROM read_parquet('s3://bucket/new.parquet')"
 
     assert path_reads(sql) == [("read_parquet()", "s3://bucket/new.parquet")]
+
+
+@pytest.mark.parametrize(
+    ("options", "rule"),
+    [
+        ("TYPE ICEBERG, ENDPOINT 'http://elsewhere/'", "attach_option"),
+        ("SECRET other", "attach_option"),
+        ("READ_ONLY", "attach_option"),
+        ("TYPE DUCKLAKE", "attach_type"),
+        ("TYPE POSTGRES", "attach_type"),
+    ],
+)
+def test_attach_takes_no_option_but_the_iceberg_type(options, rule):
+    with pytest.raises(StatementNotAllowed) as exc:
+        _check(f"ATTACH 'sales' AS sales ({options})")
+    assert exc.value.rule == rule
+
+
+@pytest.mark.parametrize("setting", ["search_path", "schema"])
+def test_a_name_setting_takes_a_name_not_an_expression(setting):
+    for value in ("'analytics'", "analytics", '"analytics"', "'sales.analytics'"):
+        _check(f"SET {setting} = {value}")
+    for value in ("'ana' || 'lytics'", "concat('ana', 'lytics')", "getvariable('x')"):
+        with pytest.raises(StatementNotAllowed):
+            _check(f"SET {setting} = {value}")

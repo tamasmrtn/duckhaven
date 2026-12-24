@@ -8,6 +8,7 @@ untouched, cancellation, and crash-resume skipping already-registered tables.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
@@ -16,7 +17,7 @@ from api.models.catalog import Catalog
 from api.models.catalog_migration import CatalogMigration, CatalogMigrationTable
 from api.models.storage_backend import StorageBackend
 from api.models.user import User
-from api.services.migration import engine, relocate
+from api.services.migration import ducklake, engine, relocate
 from api.services.migration.relocate import RelocateResult
 
 
@@ -225,3 +226,144 @@ async def test_resume_skips_registered_tables(db_session, fake_polaris):
     assert catalog.polaris_name == shadow
     # Both shadow tables present; 't' was not re-registered (would have conflicted).
     assert (shadow, "analytics", "t2") in fake_polaris.tables
+
+
+NOW = datetime(2026, 1, 31, tzinfo=UTC)
+
+
+@pytest.fixture
+def deleted(monkeypatch):
+    """The prefixes the sweep deletes."""
+    paths: list[str] = []
+    monkeypatch.setattr(ducklake, "_context", lambda backend, path: None)
+    monkeypatch.setattr(
+        "api.services.migration.storage_io.delete_prefix", lambda ctx, path: paths.append(path)
+    )
+    return paths
+
+
+async def _lake(db, *roots):
+    """A DuckLake catalog living on the last of ``roots``, one backend for each."""
+    user = User(email=f"{uuid.uuid4().hex}@t.local", password_hash="x", name="A", role="user")
+    db.add(user)
+    await db.flush()
+    backends = [
+        StorageBackend(kind="s3", name=f"b{i}", root_uri=root, created_by=user.id)
+        for i, root in enumerate(roots)
+    ]
+    db.add_all(backends)
+    await db.flush()
+    catalog = Catalog(
+        slug="lake",
+        name="Lake",
+        kind="ducklake",
+        metadata_schema="cat_lake",
+        storage_backend_id=backends[-1].id,
+        created_by=user.id,
+    )
+    db.add(catalog)
+    await db.flush()
+    return catalog, backends
+
+
+async def _moved(db, catalog, source, target, *, days_ago, status="completed"):
+    migration = CatalogMigration(
+        catalog_id=catalog.id,
+        source_storage_backend_id=source.id,
+        target_storage_backend_id=target.id,
+        source_data_path=ducklake.data_path_for(source, catalog.slug),
+        target_data_path=ducklake.data_path_for(target, catalog.slug),
+        status=status,
+        cutover_at=NOW - timedelta(days=days_ago) if status == "completed" else None,
+        created_by=catalog.created_by,
+    )
+    db.add(migration)
+    await db.commit()
+    return migration
+
+
+async def _sweep(db, fake, *, older_than_days=7):
+    await engine.cleanup_retained(db, fake, older_than=NOW - timedelta(days=older_than_days))
+
+
+async def test_retention_deletes_the_storage_a_catalog_left(db_session, fake_polaris, deleted):
+    catalog, (a, b) = await _lake(db_session, "s3://a/x", "s3://b/x")
+    migration = await _moved(db_session, catalog, a, b, days_ago=10)
+
+    await _sweep(db_session, fake_polaris)
+
+    assert deleted == [ducklake.data_path_for(a, "lake")]
+    assert migration.source_data_path is None
+
+
+async def test_retention_keeps_storage_the_catalog_moved_back_to(db_session, fake_polaris, deleted):
+    catalog, (b, a) = await _lake(db_session, "s3://b/x", "s3://a/x")
+    out = await _moved(db_session, catalog, a, b, days_ago=10)
+    back = await _moved(db_session, catalog, b, a, days_ago=9)
+
+    await _sweep(db_session, fake_polaris)
+
+    assert deleted == [ducklake.data_path_for(b, "lake")]
+    assert out.source_data_path is None
+    assert back.source_data_path is None
+
+
+async def test_retained_storage_left_twice_waits_for_the_later_window(
+    db_session, fake_polaris, deleted
+):
+    catalog, (a, b) = await _lake(db_session, "s3://a/x", "s3://b/x")
+    await _moved(db_session, catalog, a, b, days_ago=10)
+    await _moved(db_session, catalog, b, a, days_ago=9)
+    await _moved(db_session, catalog, a, b, days_ago=1)
+
+    await _sweep(db_session, fake_polaris)
+    assert deleted == []
+
+    await _sweep(db_session, fake_polaris, older_than_days=0)
+    assert deleted == [ducklake.data_path_for(a, "lake")]
+
+
+async def test_retention_keeps_storage_a_running_migration_is_filling(
+    db_session, fake_polaris, deleted
+):
+    catalog, (a, b) = await _lake(db_session, "s3://a/x", "s3://b/x")
+    await _moved(db_session, catalog, a, b, days_ago=10)
+    await _moved(db_session, catalog, b, a, days_ago=0, status="copying")
+
+    await _sweep(db_session, fake_polaris)
+
+    assert deleted == []
+
+
+async def test_retention_never_drops_the_live_polaris_catalog(db_session, fake_polaris):
+    _, source, target, catalog = await _seed(db_session, fake_polaris)
+    db_session.add(
+        CatalogMigration(
+            catalog_id=catalog.id,
+            source_storage_backend_id=source.id,
+            target_storage_backend_id=target.id,
+            source_polaris_name="srccat",
+            status="completed",
+            cutover_at=NOW - timedelta(days=10),
+            created_by=catalog.created_by,
+        )
+    )
+    await db_session.commit()
+
+    await _sweep(db_session, fake_polaris)
+
+    assert await fake_polaris.list_tables("srccat", "analytics")
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "expected"),
+    [
+        ("s3://a/lake/", "s3://a/lake", True),
+        ("s3://a/", "s3://a/lake/", True),
+        ("s3://a/lake/", "s3://a/", True),
+        ("s3://a/lake/", "s3://a/lake2/", False),
+        ("s3://a/lake/", "s3://b/lake/", False),
+    ],
+)
+def test_paths_overlap_when_one_holds_the_other(a, b, expected):
+    assert ducklake.overlaps(a, b) is expected

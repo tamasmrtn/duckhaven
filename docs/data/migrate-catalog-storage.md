@@ -111,7 +111,8 @@ Wait for it to finish, or cancel it.
 
 ### You want to undo a completed migration
 
-Within `MIGRATION_RETENTION_DAYS` of the switch, start a new migration back to the original backend.
+Within `MIGRATION_RETENTION_DAYS` of the switch, start a new migration back to the original backend. The first
+migration's cleanup then leaves that backend alone, because the catalog uses it again.
 
 ## Related
 

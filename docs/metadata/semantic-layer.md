@@ -139,8 +139,9 @@ Publishing validates first and is refused if anything is broken. Deprecated mode
 working, but are excluded from new answers.
 
 A `writer` authors drafts. Once a model is published or deprecated, changing it (renaming it, or adding, changing or
-removing a definition, a metric's status included) needs `owner`, like publishing does, because it changes what the
-assistant quotes. Anyone else gets `published_model`, and the web app shows the model without its edit controls.
+removing a definition, a metric's status included, or importing a changed version) needs `owner`, like publishing does,
+because it changes what the assistant quotes. Anyone else gets `published_model`, and the web app shows the model
+without its edit controls.
 
 Imported models arrive as drafts. Publishing an imported model makes every definition in it usable at once; its
 metrics do not need publishing one by one.

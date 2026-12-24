@@ -151,6 +151,11 @@ By default a payload is treated as dbt's **complete** set for the workspace, and
 models missing from it are retired. Pass `--reconcile none` when publishing
 a subset (`?reconcile=none` over HTTP).
 
+Once a model is published, only a workspace `owner` can change or retire it, by an import too: anyone else gets **403**
+`published_model`, and nothing is imported. Importing unchanged definitions needs only `writer`, so a pipeline can
+publish on every merge. When a merge does change a published model, have an owner run the import, or give the
+pipeline's service account the `owner` role.
+
 An import that drops a metric or dimension a published [dashboard](../querying/dashboards.md) reads, or retires a model
 one reads, is refused with **409** `breaking_dashboards` and imports nothing. To see what an import would remove and
 break first, make a dry run, which changes nothing:

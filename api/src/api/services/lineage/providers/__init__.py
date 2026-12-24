@@ -31,6 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from api.services.lineage.ingest import CanonicalEdge
+from api.services.lineage.keys import AssetRef
 from api.services.lineage.resolve import Skipped
 
 
@@ -47,7 +48,7 @@ class ProviderEdges:
     # and the difference is load-bearing: a model whose last dependency was
     # deleted contributes no edge, so scoping to edge targets would leave its
     # stale edges asserted forever with no way to prune them.
-    targets: set[str] = field(default_factory=set)
+    targets: set[AssetRef] = field(default_factory=set)
 
 
 # Adapters are registered lazily so an import of this package does not drag in

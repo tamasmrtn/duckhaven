@@ -386,6 +386,7 @@ curl -s -X POST "$DH/api/workspaces/analytics/semantic/imports/duckhaven" \
   "created": 1,
   "updated": 0,
   "removed": 0,
+  "changed_published_models": [],
   "removed_models": [],
   "removed_metrics": [],
   "removed_dimensions": [],
@@ -403,7 +404,8 @@ Notes on importing:
   reported as `invalid_presentation`. The metric itself still imports, as a plain number.
 - Imported models are read-only in the UI. A model has exactly one owner, so edit it at the source and import
   again.
-- Imports arrive as drafts. Publishing the model stays a person's decision.
+- Imports arrive as drafts. Publishing the model stays a person's decision, and once it is published, an import that
+  changes it needs the workspace `owner` role.
 
 ## Removing a definition
 

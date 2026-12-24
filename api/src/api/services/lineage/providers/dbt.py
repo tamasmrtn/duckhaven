@@ -257,7 +257,7 @@ async def edges_from_manifest(
         # dependency still scopes reconciliation and its stale edges can be
         # pruned. Skipping it here is what let them survive forever.
         if not is_source:
-            result.targets.add(target.key)
+            result.targets.add(target)
 
         parents = _resolve_parents(
             unique_id, all_nodes=all_nodes, parent_map=parent_map, disabled=disabled

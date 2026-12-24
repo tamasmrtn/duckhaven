@@ -22,6 +22,7 @@ from api.services.audit import record
 from api.services.audit.events import record_rate_limited, record_sign_in
 from api.services.auth import create_session, hash_password, set_session_cookie
 from api.services.login_limiter import check_attempt
+from api.services.rbac import user_permissions
 
 router = APIRouter(prefix="/setup", tags=["setup"])
 
@@ -62,7 +63,7 @@ async def create_first_admin(
     response: Response,
     db: AsyncSession = Depends(get_db),
     x_setup_token: str | None = Header(default=None, alias="X-Setup-Token"),
-) -> User:
+) -> UserOut:
     """Create the first admin from the deployment's setup token, and sign them in.
 
     Authorized by the `X-Setup-Token` header rather than a session, because no
@@ -127,4 +128,8 @@ async def create_first_admin(
     record_sign_in(db, user, method="setup_token", provider=user.auth_provider)
     token = await create_session(db, user.id)
     set_session_cookie(response, token)
-    return user
+    # As sign-in does: the web app keeps this as the current user and reads what
+    # they may do from it.
+    out = UserOut.model_validate(user)
+    out.permissions = sorted(await user_permissions(db, user))
+    return out

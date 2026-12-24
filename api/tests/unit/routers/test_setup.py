@@ -88,6 +88,18 @@ async def test_create_first_admin_success(client: AsyncClient, setup_token: str)
     assert not settings.setup_token_path.exists()
 
 
+async def test_the_first_admin_gets_their_permissions(client: AsyncClient, setup_token: str):
+    """The web app takes this answer as the current user, so it has to say what
+    signing in would: without `workspaces:create` it offers no first workspace."""
+    created = await client.post(
+        "/setup/admin",
+        headers={"X-Setup-Token": setup_token},
+        json={"email": "admin@test.local", "password": "longenough"},
+    )
+    assert "workspaces:create" in created.json()["permissions"]
+    assert created.json() == (await client.get("/me")).json()
+
+
 async def test_create_first_admin_rejects_missing_token(client: AsyncClient, setup_token: str):
     resp = await client.post(
         "/setup/admin",

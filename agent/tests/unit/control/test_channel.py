@@ -277,57 +277,39 @@ async def test_dispatch_clamps_to_operator_ceilings(tmp_path, monkeypatch):
     assert captured["timeout_s"] == 60.0
 
 
-@pytest.mark.parametrize(
-    ("vended", "expected"),
-    [
-        (
-            {
-                "endpoint": "https://polaris.example.com",
-                "client_id": "cp",
-                "client_secret": "vended",
-            },
-            {
-                "endpoint": "https://polaris.example.com",
-                "client_id": "cp",
-                "client_secret": "vended",
-            },
-        ),
-        # An older control plane sends none: the agent's own config answers.
-        (
-            None,
-            {"endpoint": "http://agent-config:8181", "client_id": "own", "client_secret": "own-s"},
-        ),
-    ],
-)
-async def test_one_shot_attaches_with_the_vended_polaris_block(
-    tmp_path, monkeypatch, vended, expected
-):
-    """A static agent started from the bootstrap snippet has no Polaris settings, so
-    the frame's block must win; the agent's config is only the fallback."""
+async def test_one_shot_attaches_with_the_vended_polaris_block(tmp_path, monkeypatch):
+    """The frame's block is the only Polaris login an agent has."""
     import agent.control.channel as ch_module
 
-    seen: dict = {}
+    seen: list[dict] = []
 
     async def fake_run_query(sql, result_path, timeout_s, **kwargs):
-        seen.update(kwargs["polaris"])
+        seen.append(kwargs["polaris"])
         result_path.write_bytes(b"PAR1fake")
         return {"row_count": 0, "duration_ms": 0}
 
     monkeypatch.setattr(ch_module, "run_query", fake_run_query)
-    monkeypatch.setattr(ch_module.settings, "polaris_base_url", "http://agent-config:8181")
-    monkeypatch.setattr(ch_module.settings, "polaris_client_id", "own")
-    monkeypatch.setattr(ch_module.settings, "polaris_client_secret", "own-s")
 
     class FakeWS:
         async def send(self, msg: str) -> None:
             pass
 
-    payload = {"query_id": str(uuid.uuid4()), "sql": "SELECT 1"}
-    if vended is not None:
-        payload["polaris"] = vended
-    await ch_module._handle_dispatch(FakeWS(), payload, tmp_path, _admission())
+    block = {"endpoint": "https://polaris.example.com", "client_id": "ws", "client_secret": "s"}
+    for payload in ({"polaris": block}, {}):
+        await ch_module._handle_dispatch(
+            FakeWS(),
+            {"query_id": str(uuid.uuid4()), "sql": "SELECT 1", **payload},
+            tmp_path,
+            _admission(),
+        )
 
-    assert seen == expected
+    assert seen == [block, {}]
+
+
+def test_the_agent_has_no_polaris_login_of_its_own():
+    from agent.config import Settings
+
+    assert [name for name in Settings.model_fields if "polaris" in name] == []
 
 
 async def test_one_shot_executing_count_tracks_the_run_and_survives_failure(tmp_path, monkeypatch):

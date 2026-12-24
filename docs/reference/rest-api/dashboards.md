@@ -200,7 +200,9 @@ keeps the file it had.
 `POST …/dashboard-previews/{dashboard_preview_id}/run` runs the file as you and streams the same events as [running a
 dashboard](dashboard-runs.md#running-a-dashboard). It takes the same body, except `draft`. The `start` event's
 `dashboard` has the file's `name`, a `version` of `null`, and the preview's id as `preview`; for a stored dashboard
-`preview` is `null`. Each query is recorded in History with origin `dashboard`, tagged `dashboard.preview`.
+`preview` is `null`. Each query is recorded in History with origin `dashboard`, tagged `dashboard.preview`. SQL that
+could not be published, such as a statement that writes, is not run: its widget or parameter event has the state
+`error`.
 
 A preview the assistant makes for you is yours, not the assistant's. To anyone but its maker a preview is a **404**, as
 is a preview that does not exist. A preview expires two hours after it was last changed or run, and is then a **404**

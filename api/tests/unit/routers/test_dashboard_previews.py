@@ -89,6 +89,16 @@ async def test_a_preview_runs_a_file_nobody_has_saved(as_owner, ws, agent):
     assert {q.tags["dashboard.preview"] for q in queries} == {"true"}
 
 
+async def test_a_preview_runs_only_what_could_be_published(as_owner, ws, agent, db_session):
+    write = "INSERT INTO warehouse.analytics.orders SELECT 1"
+    preview = await _create(as_owner, ws, {"spec": spec(runs._written(write))})
+
+    shown = _widgets(await _run(as_owner, ws, preview))["written"]
+
+    assert (shown["state"], shown["error"]) == ("error", "This SQL runs one SELECT statement.")
+    assert write not in await runs._runs(db_session)
+
+
 async def test_replacing_the_file_changes_what_the_preview_runs(as_owner, ws, agent):
     preview = await _create(as_owner, ws)
 

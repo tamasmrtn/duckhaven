@@ -22,6 +22,7 @@ answered when the dashboard is compiled; nothing here touches the database.
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
 from typing import Annotated, Literal
@@ -846,6 +847,18 @@ class DashboardSpec(_Strict):
             (f"rows[{r}].widgets[{w}]", widget)
             for r, row in enumerate(self.rows)
             for w, widget in enumerate(row.widgets)
+        ]
+
+    def written_sql(self, widgets: Collection[str] | None = None) -> list[str]:
+        """The SQL written in the file: its parameters' and its widgets', or some widgets'."""
+        sources = [
+            getattr(param, key, None)
+            for param in self.parameters.values()
+            for key in ("options", "bounds")
+        ]
+        chosen = [w for _, w in self.widgets() if widgets is None or w.id in widgets]
+        return [s.sql for s in sources if s is not None] + [
+            w.sql for w in chosen if getattr(w, "sql", None)
         ]
 
 

@@ -172,13 +172,15 @@ owner reviews the draft and publishes it, so a person checks every dashboard bef
   query, how parameters work, the limits, and a worked example. The JSON Schema lists the allowed keys, but it cannot
   say that a line needs a grain, and rules like that are where agents go wrong.
 - **Checking it.** `validate_dashboard` runs the checks publishing runs, as you, and returns every problem with its
-  path, line and column. `preview_dashboard` runs the file as you. It returns each widget's first rows, how the widget
+  path, line and column. `preview_dashboard` runs the file as you. It only reads, whatever `MCP_ALLOW_WRITES` says,
+  and refuses a file whose SQL reads a file or URL by path. It returns each widget's first rows, how the widget
   would draw, and advice on what would make it read badly, such as a title holding a number other than a date, or a
   series colour too faint to see. Both need the writer role in the workspace, as
   [previews](../reference/rest-api/dashboards.md#previewing-a-dashboard-file) and validations do in the REST API.
 - **Reading one.** `run_dashboard` runs a saved dashboard as you, as its page does, so the numbers match the page. Each
   widget says which window its numbers cover, and which parameters did and did not filter it; each parameter, its
-  filter's first 20 choices. A reader can run a published dashboard; running the draft needs the writer role.
+  filter's first 20 choices. A reader can run a published dashboard; running the draft needs the writer role,
+  and is held to what a preview may do.
 - **Charts.** An MCP client cannot draw DuckHaven's charts, so `show_chart` draws nothing. It checks that a result the
   agent ran can be drawn as a widget. It returns that widget, ready to go in a dashboard file, with the rows as a
   Markdown table to show you. As with paging, only a query your own token ran can be used.

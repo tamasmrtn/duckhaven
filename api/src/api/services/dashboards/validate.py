@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from functools import lru_cache
 
 import duckdb
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -79,7 +80,7 @@ async def problems(
     for name, param in spec.parameters.items():
         for key in ("options", "bounds"):
             source = getattr(param, key, None)
-            message = source and _sql_problem(source.sql)
+            message = source and sql_problem(source.sql)
             if message:
                 found.append(loaded.at(f"parameters.{name}.{key}.sql", message))
         if not isinstance(param, DimensionParameter):
@@ -122,13 +123,15 @@ async def problems(
             except SemanticError as exc:
                 found.append(loaded.at(f"{path}.query", str(exc)))
         else:
-            message = _sql_problem(widget.sql)
+            message = sql_problem(widget.sql)
             if message:
                 found.append(loaded.at(f"{path}.sql", message))
     return found
 
 
-def _sql_problem(sql: str) -> str | None:
+@lru_cache(maxsize=256)
+def sql_problem(sql: str) -> str | None:
+    """Why a dashboard may not run ``sql``, or None. Kept by text: an editor runs a file often."""
     try:
         statements = extract_statements(sql)
     except Exception as exc:  # DuckDB's parser errors share no base class worth naming

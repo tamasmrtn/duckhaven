@@ -76,8 +76,9 @@ first time they sign in; skip to [giving them a workspace](#give-someone-access-
     }
     ```
 
-Send them the password through a channel you trust. The new account can reach no data until it has a workspace. Only
-an `admin` can create one, so add a `user` to an existing workspace.
+Send them the password through a channel you trust. It can be at most 72 bytes long: 72 letters, or fewer with accents
+or emoji. The new account can reach no data until it has a workspace. Only an `admin` can create one, so add a `user` to
+an existing workspace.
 
 ## Give someone access to a workspace
 

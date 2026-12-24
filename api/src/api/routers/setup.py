@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.config import settings
 from api.deps import get_db
 from api.models.user import SERVICE_ACCOUNT_PROVIDER, User
-from api.schemas.auth import UserOut
+from api.schemas.auth import SIGN_IN_BODY_BYTES, UserOut
 from api.schemas.setup import FirstAdminRequest, SetupStatus
 from api.services.addresses import peer_address
 from api.services.audit import record
@@ -50,7 +50,12 @@ async def setup_status(db: AsyncSession = Depends(get_db)) -> SetupStatus:
     return SetupStatus(needs_admin=await _human_user_count(db) == 0)
 
 
-@router.post("/admin", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/admin",
+    response_model=UserOut,
+    status_code=status.HTTP_201_CREATED,
+    max_body_size=SIGN_IN_BODY_BYTES,
+)
 async def create_first_admin(
     body: FirstAdminRequest,
     request: Request,

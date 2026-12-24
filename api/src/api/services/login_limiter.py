@@ -9,6 +9,7 @@ back when the sign-in succeeds: the limits bound failed attempts, not sign-ins.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import time
 from dataclasses import dataclass
@@ -18,6 +19,8 @@ from fastapi import HTTPException, status
 WINDOW_S = 60.0
 PER_SOURCE = 20
 PER_ACCOUNT = 10
+# The most sources and accounts counted at once; past it the oldest count is dropped.
+MAX_KEYS = 50_000
 
 _window = 0
 _window_started = 0.0
@@ -43,7 +46,6 @@ def check_attempt(source: str | None, account: str | None = None) -> Attempt:
     global _window, _window_started
     now = time.monotonic()
     if now - _window_started >= WINDOW_S:
-        # Starting a fresh window also bounds memory to one window's keys.
         _window += 1
         _window_started = now
         _counts.clear()
@@ -52,13 +54,12 @@ def check_attempt(source: str | None, account: str | None = None) -> Attempt:
     if source:
         limits.append((("source", source), PER_SOURCE))
     if account:
-        limits.append((("account", account.strip().lower()), PER_ACCOUNT))
+        # A digest: every key is the same size, whatever was typed.
+        digest = hashlib.sha256(account.strip().lower().encode()).hexdigest()
+        limits.append((("account", digest), PER_ACCOUNT))
 
-    over = False
-    for key, limit in limits:
-        _counts[key] = _counts.get(key, 0) + 1
-        over = over or _counts[key] > limit
-    if over:
+    # The source goes first, and one that is over its limit counts no accounts.
+    if any(_count(key) > limit for key, limit in limits):
         retry_after = max(1, math.ceil(WINDOW_S - (now - _window_started)))
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -69,6 +70,13 @@ def check_attempt(source: str | None, account: str | None = None) -> Attempt:
             headers={"Retry-After": str(retry_after)},
         )
     return Attempt(window=_window, keys=tuple(key for key, _ in limits))
+
+
+def _count(key: tuple[str, str]) -> int:
+    if key not in _counts and len(_counts) >= MAX_KEYS:
+        del _counts[next(iter(_counts))]
+    _counts[key] = _counts.get(key, 0) + 1
+    return _counts[key]
 
 
 def reset() -> None:

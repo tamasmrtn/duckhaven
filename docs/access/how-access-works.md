@@ -148,7 +148,9 @@ Dana is a data analyst:
 - **SCIM provisioning.** Accounts are created when people first sign in, not pushed from the directory.
 - **Joins across workspaces.**
 
-DuckHaven is the only place permissions are enforced. Polaris sees a single service principal, never individual users.
+DuckHaven enforces what each person may do. Polaris never sees individual users: agents sign in to it with one login per
+workspace, and Polaris refuses that login in any Iceberg catalog that is not attached to the workspace. Within a
+workspace, the catalog, schema and table grants above are checked by DuckHaven alone.
 
 ## Related
 

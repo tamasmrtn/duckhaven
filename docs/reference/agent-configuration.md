@@ -18,9 +18,9 @@ first column is checked by a unit test against the agent's settings, so the list
 |---|---|---|
 | `CONTROL_PLANE_URL` | `ws://localhost:8000/agents/connect` | The control plane's agent endpoint. The backend sets it from `ELASTIC_CONTROL_PLANE_URL` |
 | `BOOTSTRAP_TOKEN` | – | The one-time token the control plane minted for this agent's record. The backend sets it. The agent trades it for a long-lived credential, kept in `⟨RESULTS_DIR⟩/.session-token`, and reconnects with that after a restart |
-| `POLARIS_BASE_URL` | `http://localhost:8181` | Fallback Polaris address for queries on Iceberg catalogs, used only when the control plane sends none. The control plane sends its own with every query, batch, table probe and SQL session. See [`ELASTIC_AGENT_POLARIS_BASE_URL`](configuration/compute.md) for the address it sends |
-| `POLARIS_CLIENT_ID` | `root` | Fallback Polaris client id, used with `POLARIS_BASE_URL` |
-| `POLARIS_CLIENT_SECRET` | `s3cr3t` | Fallback Polaris client secret, used with `POLARIS_BASE_URL` |
+
+An agent has no Polaris settings. The control plane sends the address and the login with every query, batch, table probe
+and SQL session; see [Agents and Polaris](../data/catalogs.md#agents-and-polaris) for what that login reaches.
 
 ## Results
 

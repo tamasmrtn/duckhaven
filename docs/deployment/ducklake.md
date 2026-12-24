@@ -93,9 +93,9 @@ above would isolate nothing.
     Granting a `dl_*` role access to the `duckhaven` database, to another catalog's schema, or configuring agents with
     the owner credential, undoes all of this. The API connects as the owner; agents must not.
 
-The passwords are stored in DuckHaven's `credentials` table, unencrypted, like session tokens and the Polaris client
-secret. The revoke above protects them: a DuckLake role cannot open the `duckhaven`
-database at all, so a compromised agent cannot read the table its own password lives in.
+The passwords are stored in DuckHaven's `credentials` table, unencrypted, like session tokens and the workspaces'
+[Polaris logins](../data/catalogs.md#agents-and-polaris). The revoke above protects them: a DuckLake role cannot open
+the `duckhaven` database at all, so a compromised agent cannot read the table its own password lives in.
 
 ### Rotating a catalog's login
 

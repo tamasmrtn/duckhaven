@@ -421,6 +421,11 @@ def cmd_load(a: argparse.Namespace) -> None:
         up(arm)
         api = Api(arm)
         api.ensure_workspaces()
+        # A DuckLake catalog takes its format from the first agent that attaches it, and
+        # builds can default differently. A 1.5 agent first gives both arms the same one.
+        first = api.agent(a.cpu, a.memory_gb, "1.5")
+        with session(api, first, "lake", None) as conn:
+            conn.cursor().execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
         agent = api.agent(a.cpu, a.memory_gb, runtime_for(a, rt[arm]))
         times: dict[str, dict[str, float]] = {}
         for cat in CATALOGS:

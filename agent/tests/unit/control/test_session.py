@@ -909,3 +909,17 @@ async def test_one_shot_write_asks_for_the_same_memory(large_buffers):
 
     assert write.memory_bytes == 4 * 450 * _MIB
     assert other.memory_bytes == 1200 * _MIB
+
+
+async def test_reclaiming_cache_never_waits_on_a_busy_session(large_buffers):
+    """A statement shrinks reclaimed sessions while holding its own lock. Waiting there
+    for one that has since started a statement, which may itself be waiting for memory,
+    is a cycle nothing breaks before the admission timeout."""
+    admission = _sized_admission(2000)
+    idle = await _open(admission, "s1")
+    admission.grant_elastic(idle.reservation, 1000 * _MIB)
+    admission.revoke_elastic(idle.reservation)
+    admission._pending_resizes.append(idle.reservation)
+    # It starts a statement before the drain gets to it.
+    async with idle.lock:
+        await asyncio.wait_for(admission.apply_pending_resizes(), 1)

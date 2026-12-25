@@ -59,16 +59,16 @@ Open `http://⟨host⟩:8000` in a browser. While no admin exists, DuckHaven ope
 screen. Paste the token into **Setup token**, fill in **Your name**, **Email** and **Password**, and click **Create
 admin**.
 
-You are signed in and see **Create your first workspace**. The setup token is used up; from here on, you sign in
-with the email and password you chose.
+You are signed in and see **Create your first workspace**, with the **Create workspace** dialog open over it. The setup
+token is used up; from here on, you sign in with the email and password you chose.
 
 ## 3. Create a workspace
 
 A [workspace](../access/workspaces.md) is where a team works: its members, its worksheets, and the catalogs it uses.
 
-1. Click **Get started**.
-2. Enter `Analytics` as the **Workspace name**. The slug below it reads `analytics`.
-3. Click **Create workspace**.
+1. In the dialog, enter `Analytics` as the **Workspace name**. The slug below it reads `analytics`. If you closed the
+   dialog, click **Get started** to open it again.
+2. Click **Create workspace**.
 
 A worksheet opens. Beside it, the catalog tree says **No catalogs attached.**, and the agent picker in the toolbar reads
 **Select agent…**: no agent runs until there is work.

@@ -285,6 +285,8 @@ _CREATE_TABLE_AS = re.compile(
 )
 
 
+# Cached because sizing asks several times about the one statement, and each ask parses it.
+@functools.lru_cache(maxsize=64)
 def writes_data(sql: str) -> bool:
     """True when a statement of ``sql`` writes rows into data files.
 

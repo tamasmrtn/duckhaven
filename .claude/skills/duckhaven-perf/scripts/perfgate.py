@@ -47,6 +47,8 @@ ARMS = ("base", "cand")
 REPO = "ghcr.io/tamasmrtn/duckhaven"
 # Both arms run this DuckDB, so a difference is DuckHaven code and not the engine.
 RUNTIME = "2.0"
+# Creates each DuckLake catalog, so both arms get the format every build can open.
+LAKE_RUNTIME = "1.5"
 API = "http://localhost:8000/api"
 # A throwaway stack on loopback, wiped by `clean`; not a secret worth protecting.
 ADMIN = {"email": "perf@perf.local", "password": "perfgate-Local-1!", "name": "Perf"}
@@ -193,8 +195,9 @@ def cmd_prepare(a: argparse.Namespace) -> None:
             "default_runtime": rt,
         }
 
-    # Every arm gets the compared runtime, and each default for a `--runtime own` run.
-    runtimes = sorted({RUNTIME, *(v["default_runtime"] for v in arms.values())})
+    # Every arm gets the compared and catalog-creating runtimes, and each default for
+    # a `--runtime own` run.
+    runtimes = sorted({RUNTIME, LAKE_RUNTIME, *(v["default_runtime"] for v in arms.values())})
     for arm, v in arms.items():
         published = arm == "base" and not a.build_baseline
         for rt in runtimes:
@@ -422,8 +425,8 @@ def cmd_load(a: argparse.Namespace) -> None:
         api = Api(arm)
         api.ensure_workspaces()
         # A DuckLake catalog takes its format from the first agent that attaches it, and
-        # builds can default differently. A 1.5 agent first gives both arms the same one.
-        first = api.agent(a.cpu, a.memory_gb, "1.5")
+        # builds can default differently. An older agent first gives both arms the same one.
+        first = api.agent(a.cpu, a.memory_gb, LAKE_RUNTIME)
         with session(api, first, "lake", None) as conn:
             conn.cursor().execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
         agent = api.agent(a.cpu, a.memory_gb, runtime_for(a, rt[arm]))

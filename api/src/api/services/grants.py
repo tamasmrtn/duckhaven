@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, and_, delete, or_, select
+from sqlalchemy import ColumnElement, and_, bindparam, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlglot import exp
 
@@ -318,6 +318,13 @@ async def is_scoped(db: AsyncSession, workspace_id: uuid.UUID, catalog: Catalog)
     return await attachment_access_mode(db, workspace_id, catalog.id) == "scoped"
 
 
+_SCOPED_CATALOGS = select(WorkspaceCatalog.catalog_id).where(
+    WorkspaceCatalog.workspace_id == bindparam("workspace_id"),
+    WorkspaceCatalog.catalog_id.in_(bindparam("catalog_ids", expanding=True)),
+    WorkspaceCatalog.access_mode == "scoped",
+)
+
+
 async def scoped_catalog_ids(
     db: AsyncSession, workspace_id: uuid.UUID, catalogs: list[Catalog]
 ) -> set[uuid.UUID]:
@@ -326,11 +333,8 @@ async def scoped_catalog_ids(
     if not catalogs:
         return set()
     rows = await db.execute(
-        select(WorkspaceCatalog.catalog_id).where(
-            WorkspaceCatalog.workspace_id == workspace_id,
-            WorkspaceCatalog.catalog_id.in_([c.id for c in catalogs]),
-            WorkspaceCatalog.access_mode == "scoped",
-        )
+        _SCOPED_CATALOGS,
+        {"workspace_id": workspace_id, "catalog_ids": [c.id for c in catalogs]},
     )
     return set(rows.scalars())
 

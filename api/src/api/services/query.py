@@ -1537,6 +1537,9 @@ def compute_queue_full_error(scope: str) -> HTTPException:
     )
 
 
+_QUERY_ID_TAKEN = select(sa.exists().where(Query.id == sa.bindparam("query_id")))
+
+
 async def refuse_taken_query_id(db: AsyncSession, query_id: uuid.UUID | None) -> None:
     """409 when a caller-chosen query id already names a run, in any workspace: ids
     are unique across the server.
@@ -1545,7 +1548,7 @@ async def refuse_taken_query_id(db: AsyncSession, query_id: uuid.UUID | None) ->
     never got learns the run exists, rather than starting a second."""
     if query_id is None:
         return
-    if await db.scalar(select(sa.exists().where(Query.id == query_id))):
+    if await db.scalar(_QUERY_ID_TAKEN, {"query_id": query_id}):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={

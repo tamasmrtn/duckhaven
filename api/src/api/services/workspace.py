@@ -4,9 +4,9 @@ import uuid
 from collections.abc import Iterable
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, and_, delete, func, select
+from sqlalchemy import ColumnElement, and_, bindparam, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import joinedload
 
 from api.config import settings
 from api.models.assistant import AssistantConversation
@@ -294,13 +294,27 @@ async def delete_workspace(db: AsyncSession, workspace: Workspace) -> None:
     await db.commit()
 
 
+# The statements a session's statements run, built once: building the query object
+# on every call cost more API CPU than running it.
+_WORKSPACE_BY_ID = select(Workspace).where(Workspace.id == bindparam("workspace_id"))
+_WORKSPACE_BY_SLUG = select(Workspace).where(Workspace.slug == bindparam("slug"))
+_ATTACHED_CATALOGS = (
+    select(Catalog)
+    .join(WorkspaceCatalog, WorkspaceCatalog.catalog_id == Catalog.id)
+    .where(WorkspaceCatalog.workspace_id == bindparam("workspace_id"))
+    .options(joinedload(Catalog.storage_backend), joinedload(Catalog.ducklake_credential))
+)
+_ATTACHED_CATALOGS_BY_SLUG = _ATTACHED_CATALOGS.order_by(Catalog.slug)
+_ATTACHED_CATALOG = _ATTACHED_CATALOGS.where(Catalog.slug == bindparam("slug"))
+
+
 async def get_workspace(db: AsyncSession, slug_or_id: str) -> Workspace | None:
-    stmt = select(Workspace)
     try:
         ws_id = uuid.UUID(slug_or_id)
-        result = await db.execute(stmt.where(Workspace.id == ws_id))
     except ValueError:
-        result = await db.execute(stmt.where(Workspace.slug == slug_or_id))
+        result = await db.execute(_WORKSPACE_BY_SLUG, {"slug": slug_or_id})
+    else:
+        result = await db.execute(_WORKSPACE_BY_ID, {"workspace_id": ws_id})
     return result.scalar_one_or_none()
 
 
@@ -431,13 +445,7 @@ async def resolve_workspace_catalogs(db: AsyncSession, workspace_id: uuid.UUID) 
     Joined rather than select-in loaded: each catalog has at most one of either, and
     every session statement calls this, so the two extra queries were paid per
     statement."""
-    rows = await db.execute(
-        select(Catalog)
-        .join(WorkspaceCatalog, WorkspaceCatalog.catalog_id == Catalog.id)
-        .where(WorkspaceCatalog.workspace_id == workspace_id)
-        .options(joinedload(Catalog.storage_backend), joinedload(Catalog.ducklake_credential))
-        .order_by(Catalog.slug)
-    )
+    rows = await db.execute(_ATTACHED_CATALOGS_BY_SLUG, {"workspace_id": workspace_id})
     return list(rows.scalars().all())
 
 
@@ -460,15 +468,7 @@ async def get_default_catalog(db: AsyncSession, workspace_id: uuid.UUID) -> Cata
 
 async def resolve_catalog(db: AsyncSession, workspace_id: uuid.UUID, catalog_slug: str) -> Catalog:
     """Resolve a catalog by slug that is attached to ``workspace_id``; 404 otherwise."""
-    row = await db.execute(
-        select(Catalog)
-        .join(WorkspaceCatalog, WorkspaceCatalog.catalog_id == Catalog.id)
-        .where(
-            WorkspaceCatalog.workspace_id == workspace_id,
-            Catalog.slug == catalog_slug,
-        )
-        .options(selectinload(Catalog.storage_backend), selectinload(Catalog.ducklake_credential))
-    )
+    row = await db.execute(_ATTACHED_CATALOG, {"workspace_id": workspace_id, "slug": catalog_slug})
     catalog = row.scalar_one_or_none()
     if catalog is None:
         raise HTTPException(

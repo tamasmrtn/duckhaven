@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import bcrypt
 from fastapi import Response
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select
+from sqlalchemy import bindparam, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -126,6 +126,21 @@ async def get_session_credential(db: AsyncSession, token: str) -> Credential | N
     return result.scalar_one_or_none()
 
 
+# Built once, like the other statements on a statement's path: building the query
+# object on every call cost more API CPU than running it.
+_PAT_CREDENTIAL = (
+    select(Credential)
+    # joinedload for the same reason as get_session_user: one credential, so the
+    # extra SELECT is pure cost on the hottest path in the API.
+    .options(joinedload(Credential.user), joinedload(Credential.on_behalf_of))
+    .where(
+        Credential.token_hash == bindparam("token_hash"),
+        Credential.kind == "pat",
+        (Credential.expires_at == None) | (Credential.expires_at > bindparam("now")),  # noqa: E711
+    )
+)
+
+
 async def get_pat_credential(db: AsyncSession, token: str) -> Credential | None:
     """Resolve a presented PAT bearer token to its credential, or None.
 
@@ -137,17 +152,8 @@ async def get_pat_credential(db: AsyncSession, token: str) -> Credential | None:
     """
     if not token.startswith(PAT_PREFIX):
         return None
-    now = datetime.now(tz=UTC)
     result = await db.execute(
-        select(Credential)
-        # joinedload for the same reason as get_session_user: one credential, so the
-        # extra SELECT is pure cost on the hottest path in the API.
-        .options(joinedload(Credential.user), joinedload(Credential.on_behalf_of))
-        .where(
-            Credential.token_hash == hash_token(token),
-            Credential.kind == "pat",
-            (Credential.expires_at == None) | (Credential.expires_at > now),  # noqa: E711
-        )
+        _PAT_CREDENTIAL, {"token_hash": hash_token(token), "now": datetime.now(tz=UTC)}
     )
     cred = result.scalar_one_or_none()
     if cred is None:

@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import bindparam, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.models.rbac import Role, RolePermission
@@ -8,13 +8,15 @@ from api.models.user import User
 from api.services.delegation import principals_for
 from api.services.permissions import SYSTEM_ROLE_PERMISSIONS, Permission
 
+_ROLE_PERMISSIONS = (
+    select(RolePermission.permission)
+    .join(Role, RolePermission.role_id == Role.id)
+    .where(Role.name == bindparam("role"))
+)
+
 
 async def _role_permissions(db: AsyncSession, role: str) -> set[str]:
-    result = await db.execute(
-        select(RolePermission.permission)
-        .join(Role, RolePermission.role_id == Role.id)
-        .where(Role.name == role)
-    )
+    result = await db.execute(_ROLE_PERMISSIONS, {"role": role})
     return set(result.scalars().all())
 
 

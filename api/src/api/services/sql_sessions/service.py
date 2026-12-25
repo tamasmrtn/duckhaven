@@ -53,6 +53,9 @@ _WAITING = ("pending", "opening")
 # A statement's non-terminal states, the ones a completion wait sits through.
 # Mirrors the SQL connector's own `_PENDING`, which drives its poll loop.
 _STATEMENT_PENDING = ("queued", "running")
+_PENDING_SQL = sa.select(Query.sql).where(
+    Query.session_id == sa.bindparam("session_id"), Query.status.in_(_STATEMENT_PENDING)
+)
 
 
 async def _catalog_descriptors(catalogs: list[Catalog]) -> list[dict[str, object]]:
@@ -119,13 +122,7 @@ async def name_context(
     else:
         context = (state["catalog"], state["schema"])
 
-    in_flight = (
-        await db.scalars(
-            sa.select(Query.sql).where(
-                Query.session_id == session.id, Query.status.in_(_STATEMENT_PENDING)
-            )
-        )
-    ).all()
+    in_flight = (await db.scalars(_PENDING_SQL, {"session_id": session.id})).all()
     for sql in in_flight:
         try:
             statements = [s for s in sqlglot.parse(sql, read="duckdb") if s is not None]

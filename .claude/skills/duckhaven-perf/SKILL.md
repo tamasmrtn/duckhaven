@@ -17,6 +17,11 @@ the benchmark**: nothing you hand over may be slower or heavier than what users 
 `main` is only where you start. It can already have regressed, and finding that out comes
 before any optimisation.
 
+Release and change are compared **on the same DuckDB, 2.0** (the runner's default for `load`,
+`engine` and `gate`), so a difference is DuckHaven's code rather than the engine's. The load
+is included: each engine lays files out differently, and reads and writes of a table
+depend on its layout.
+
 Three builds, always named explicitly in results:
 
 | Name | What |
@@ -105,9 +110,9 @@ uv run --script $P/analyse.py engine-final && uv run --script $P/analyse.py gate
 TPC-H runs for the release and for the change, at least twice each, alternating order.
 `--passes` below 2 cannot produce a verdict.
 
-If the two builds default to different DuckDB runtimes, add a pinned run
-(`--runtime 2.0`): the default run is what users will feel, the pinned one is what your
-code did.
+`--runtime own` runs each build on its default runtime, which is what an upgrade feels like.
+Use it when asked, or to explain a complaint about an upgrade, and report it apart from the
+gate. It needs its own `clean` and `load`.
 
 To see what your change did apart from the rest of main:
 `prepare --baseline origin/main --build-baseline --candidate WORKTREE`, then `gate`.
@@ -149,7 +154,7 @@ their volumes.
 ```
 # Performance: <change> vs <release tag>
 Verdict: PASS / NOT PASSED — one sentence.
-Builds: release <tag>, main <sha>, change <sha>. SF, CPU, memory, passes, runtimes.
+Builds: release <tag>, main <sha>, change <sha>. SF, CPU, memory, passes, runtime (2.0 on both unless said otherwise).
 | scenario | catalog | release | change | delta | interval |   (medians in ms, then %)
 DuckDB side: engine-only and server/profile numbers, release vs change.
 Resources: CPU s, peak MiB, idle MiB.

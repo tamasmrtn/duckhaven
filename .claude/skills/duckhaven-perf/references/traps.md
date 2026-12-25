@@ -10,7 +10,7 @@ Check these before believing a surprising number. Each one has cost a rerun.
 | Laptop suspends | Polaris 403, "Access Key Id does not exist" | Run under `systemd-inhibit`; restart Polaris and redo the pass |
 | Stale session holds memory | `reserved_memory_bytes` far below the other arm | The runner uses a fresh agent per block; if you probe by hand, do too |
 | Result cache | Warm times near zero | Off in both arms; measure the cache as its own comparison |
-| Different runtimes | A "code" gain that is really DuckDB | Gate on each build's default, then `--runtime` to pin and separate |
+| Different runtimes | A "code" gain that is really DuckDB | Both arms on 2.0, loaded by 2.0; `--runtime own` only as a separate report |
 | Concurrent opens on a stopped agent | Every statement 503 | Start the agent with one session first |
 | `AGENT_IMAGE` set in an env file | Both arms run one agent image | The arms use their own env files; check `docker ps` while running |
 | `DROP TABLE` on Iceberg in a loop | Polaris stops answering after many purges | Write to new names, remove the stack's volumes afterwards |

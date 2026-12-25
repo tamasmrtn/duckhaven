@@ -45,6 +45,8 @@ ROOT = Path(
 STATE = ROOT / "benchmarks" / "perf"  # gitignored, and durable unlike a scratchpad
 ARMS = ("base", "cand")
 REPO = "ghcr.io/tamasmrtn/duckhaven"
+# Both arms run this DuckDB, so a difference is DuckHaven code and not the engine.
+RUNTIME = "2.0"
 API = "http://localhost:8000/api"
 # A throwaway stack on loopback, wiped by `clean`; not a secret worth protecting.
 ADMIN = {"email": "perf@perf.local", "password": "perfgate-Local-1!", "name": "Perf"}
@@ -191,8 +193,8 @@ def cmd_prepare(a: argparse.Namespace) -> None:
             "default_runtime": rt,
         }
 
-    # Both arms need both defaults when they differ, so engine and code can be separated.
-    runtimes = sorted({v["default_runtime"] for v in arms.values()})
+    # Every arm gets the compared runtime, and each default for a `--runtime own` run.
+    runtimes = sorted({RUNTIME, *(v["default_runtime"] for v in arms.values())})
     for arm, v in arms.items():
         published = arm == "base" and not a.build_baseline
         for rt in runtimes:
@@ -403,6 +405,10 @@ def corpus(sf: float) -> Path:
     return out
 
 
+def runtime_for(a: argparse.Namespace, arm: dict) -> str:
+    return arm["default_runtime"] if a.runtime == "own" else a.runtime
+
+
 def queries(sf: float) -> dict[str, str]:
     return json.loads((corpus(sf) / "queries.json").read_text())
 
@@ -415,7 +421,7 @@ def cmd_load(a: argparse.Namespace) -> None:
         up(arm)
         api = Api(arm)
         api.ensure_workspaces()
-        agent = api.agent(a.cpu, a.memory_gb, rt[arm]["default_runtime"])
+        agent = api.agent(a.cpu, a.memory_gb, runtime_for(a, rt[arm]))
         times: dict[str, dict[str, float]] = {}
         for cat in CATALOGS:
             with session(api, agent, cat, None) as conn:
@@ -782,7 +788,7 @@ def cmd_gate(a: argparse.Namespace) -> None:
             up(arm)
             api = Api(arm)
             api.ensure_workspaces()
-            runtime = a.runtime or arms[arm]["default_runtime"]
+            runtime = runtime_for(a, arms[arm])
             for cat in a.catalog if pno % 2 else a.catalog[::-1]:
                 log(f"pass {pno} {arm} {cat} runtime {runtime}: {host_state()}")
                 block(api, arm, rec, pno, cat, a, runtime)
@@ -830,7 +836,7 @@ def cmd_engine(a: argparse.Namespace) -> None:
     )
     for pno in range(1, a.passes + 1):
         for arm in ARMS if pno % 2 else ARMS[::-1]:
-            rt = a.runtime or arms[arm]["default_runtime"]
+            rt = runtime_for(a, arms[arm])
             image = arms[arm]["agent_images"][rt]
             log(f"engine pass {pno} {arm} {image}: {host_state()}")
             out = sh(
@@ -899,13 +905,15 @@ def main() -> None:
         s.add_argument("--sf", type=float, default=1)
         s.add_argument("--cpu", type=float, default=4)
         s.add_argument("--memory-gb", type=float, default=8)
+        s.add_argument(
+            "--runtime",
+            default=RUNTIME,
+            help="DuckDB runtime of both arms, or 'own' for each build's (default: %(default)s)",
+        )
         if name != "load":
             s.add_argument("--run", required=True, help="results directory name")
             s.add_argument("--passes", type=int, default=2)
             s.add_argument("--reps", type=int, default=3)
-            s.add_argument(
-                "--runtime", help="pin one runtime for both arms (default: each arm's own)"
-            )
         if name == "gate":
             s.add_argument("--streams", type=int, default=8, help="concurrent sessions")
             s.add_argument("--probe-reps", type=int, default=30)

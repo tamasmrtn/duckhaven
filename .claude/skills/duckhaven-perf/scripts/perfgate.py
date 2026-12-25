@@ -147,7 +147,13 @@ def write_stack(arm: str, ref: str, tree: str, api_image: str, agent_tag: str) -
         "SQL_SESSIONS_ENABLED=true\nCOOKIE_SECURE=false\n"
     )
     (work / "override.yml").write_text(f"""services:
+  # The admin password is in this file, so nothing is published beyond loopback.
+  objectstore:
+    ports: !override ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+  grafana:
+    ports: !override ["127.0.0.1:3000:3000"]
   api:
+    ports: !override ["127.0.0.1:8000:8000"]
     image: {api_image}
     environment:
       AGENT_IMAGE: ""
@@ -304,6 +310,19 @@ def up(arm: str) -> None:
     down("cand" if arm == "base" else "base")
     log(f"starting {arm}")
     compose(arm, "up", "-d", "--wait", "--wait-timeout", "300")
+    # A release can add a service or a port that the override above does not cover.
+    published = sh(
+        "docker",
+        "ps",
+        "--filter",
+        f"label=com.docker.compose.project=dhperf-{arm}",
+        "--format",
+        "{{.Names}} {{.Ports}}",
+    )
+    exposed = [line for line in published.splitlines() if re.search(r"(0\.0\.0\.0|\[::\]):", line)]
+    if exposed:
+        compose(arm, "stop")
+        raise SystemExit("Stopped: ports published beyond loopback: " + "; ".join(exposed))
 
 
 class Api:

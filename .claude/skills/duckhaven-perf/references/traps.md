@@ -17,9 +17,9 @@ Check these before believing a surprising number. Each one has cost a rerun.
 | Host out of disk | Random failures at high scale | `df -h` before SF10 and up; each arm holds its own copy |
 | zsh | Loops over `$var` do not split | Wrap such commands in `bash -c` |
 | `pkill -f` | Kills your own shell | Kill by PID or container name |
+| REST cell | 3-12 ms calls "FAIL" by +17% with identical API code | Read it as noise unless the absolute gap repeats in an A/A run |
 
 Differences between arms that are real but not your change: each arm writes its own data
 with its own DuckDB (file layout differs), and runs its release's own Postgres, Polaris and
 object store images (`meta.json` lists them). If a cell moves and the code cannot explain
 it, look there.
-| REST cell | 3-12 ms calls "FAIL" by +17% with identical API code | Read it as noise unless the absolute gap repeats in an A/A run |

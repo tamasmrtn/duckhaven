@@ -54,6 +54,9 @@ uv run --script $P/analyse.py gate-main
 ```
 
 Run `gate` in the background under `systemd-inhibit`, and run nothing else meanwhile.
+To reproduce one cell, narrow the run: `gate --only write --catalog ice --passes 4`.
+A narrowed run is for diagnosis; the gate is the whole set.
+
 A `FAIL` here is your first target: bisect `git log <release>..origin/main` on the failing
 scenario (`prepare --candidate <sha>`).
 

@@ -574,6 +574,9 @@ def measure(api: Api, conn, sql: str) -> dict:
     }
 
 
+SCENARIOS = ("idle", "warm", "cold", "concurrent", "overhead", "rest", "write")
+
+
 def block(api: Api, arm: str, rec: Recorder, pno: int, cat: str, a, runtime: str) -> None:
     """Every scenario for one arm on one catalog, on one fresh agent."""
     schema = f"sf{a.sf:g}".replace(".", "_")
@@ -598,131 +601,156 @@ def block(api: Api, arm: str, rec: Recorder, pno: int, cat: str, a, runtime: str
             host=host_state(),
         )
 
-    s, name = scenario("idle")
-    with s:
-        time.sleep(15)
-    finish(s, name, 15, 0)
+    def idle_scenario() -> None:
+        s, name = scenario("idle")
+        with s:
+            time.sleep(15)
+        finish(s, name, 15, 0)
 
-    s, name = scenario("warm")
-    with session(api, agent, cat, schema) as conn:
-        for sql in qs.values():  # one untimed lap fills the file and metadata caches
-            measure(api, conn, sql)
+    def warm_scenario() -> None:
+        s, name = scenario("warm")
+        with session(api, agent, cat, schema) as conn:
+            for sql in qs.values():  # one untimed lap fills the file and metadata caches
+                measure(api, conn, sql)
+            t0 = time.perf_counter()
+            with s:
+                for rep in range(a.reps):
+                    for q, sql in qs.items():
+                        rec.add(
+                            **common, scenario=name, query=q, rep=rep, **measure(api, conn, sql)
+                        )
+            finish(s, name, time.perf_counter() - t0, a.reps * len(qs))
+
+    def cold_scenario() -> None:
+        s, name = scenario("cold")
+        t0 = time.perf_counter()
+        with s:
+            for q, sql in qs.items():  # a new session is a new DuckDB: no file or metadata cache
+                opened = time.perf_counter()
+                with session(api, agent, cat, schema) as conn:
+                    open_ms = (time.perf_counter() - opened) * 1000
+                    rec.add(
+                        **common,
+                        scenario=name,
+                        query=q,
+                        rep=0,
+                        open_ms=round(open_ms, 2),
+                        **measure(api, conn, sql),
+                    )
+        finish(s, name, time.perf_counter() - t0, len(qs))
+
+    def concurrent_scenario() -> None:
+        def one(item):
+            q, sql = item
+            try:
+                with session(api, agent, cat, schema) as conn:
+                    return q, measure(api, conn, sql)
+            except Exception as exc:
+                return q, {"error": str(exc)[:500]}
+
+        s, name = scenario("concurrent")
         t0 = time.perf_counter()
         with s:
             for rep in range(a.reps):
-                for q, sql in qs.items():
-                    rec.add(**common, scenario=name, query=q, rep=rep, **measure(api, conn, sql))
-        finish(s, name, time.perf_counter() - t0, a.reps * len(qs))
-
-    s, name = scenario("cold")
-    t0 = time.perf_counter()
-    with s:
-        for q, sql in qs.items():  # a new session is a new DuckDB: no file or metadata cache
-            opened = time.perf_counter()
-            with session(api, agent, cat, schema) as conn:
-                open_ms = (time.perf_counter() - opened) * 1000
+                start = time.perf_counter()
+                with ThreadPoolExecutor(a.streams) as pool:
+                    for q, m in pool.map(one, qs.items()):
+                        rec.add(**common, scenario=name, query=q, rep=rep, **m)
                 rec.add(
                     **common,
                     scenario=name,
-                    query=q,
-                    rep=0,
-                    open_ms=round(open_ms, 2),
-                    **measure(api, conn, sql),
+                    query="round",
+                    rep=rep,
+                    round_ms=round((time.perf_counter() - start) * 1000, 2),
                 )
-    finish(s, name, time.perf_counter() - t0, len(qs))
+        finish(s, name, time.perf_counter() - t0, a.reps * len(qs))
 
-    def one(item):
-        q, sql = item
-        try:
-            with session(api, agent, cat, schema) as conn:
-                return q, measure(api, conn, sql)
-        except Exception as exc:
-            return q, {"error": str(exc)[:500]}
+    def overhead_scenario() -> None:
+        # Per-statement overhead: DuckDB does almost nothing here, so the time is DuckHaven's.
+        probes = {
+            "select1": "SELECT 1",
+            "tiny_scan": "SELECT count(*) FROM region",
+            "page_200": "SELECT * FROM orders LIMIT 200",
+            "page_5000": "SELECT * FROM orders LIMIT 5000",
+        }
+        s, name = scenario("overhead")
+        t0 = time.perf_counter()
+        with session(api, agent, cat, schema) as conn:
+            with s:
+                for q, sql in probes.items():
+                    for rep in range(a.probe_reps):
+                        rec.add(
+                            **common,
+                            scenario=name,
+                            query=q,
+                            rep=rep,
+                            client_ms=round(run_sql(conn, sql)[0], 2),
+                        )
+        finish(s, name, time.perf_counter() - t0, a.probe_reps * len(probes))
 
-    s, name = scenario("concurrent")
-    t0 = time.perf_counter()
-    with s:
-        for rep in range(a.reps):
-            start = time.perf_counter()
-            with ThreadPoolExecutor(a.streams) as pool:
-                for q, m in pool.map(one, qs.items()):
-                    rec.add(**common, scenario=name, query=q, rep=rep, **m)
-            rec.add(
-                **common,
-                scenario=name,
-                query="round",
-                rep=rep,
-                round_ms=round((time.perf_counter() - start) * 1000, 2),
-            )
-    finish(s, name, time.perf_counter() - t0, a.reps * len(qs))
-
-    # Per-statement overhead: DuckDB does almost nothing here, so the time is DuckHaven's.
-    probes = {
-        "select1": "SELECT 1",
-        "tiny_scan": "SELECT count(*) FROM region",
-        "page_200": "SELECT * FROM orders LIMIT 200",
-        "page_5000": "SELECT * FROM orders LIMIT 5000",
-    }
-    s, name = scenario("overhead")
-    t0 = time.perf_counter()
-    with session(api, agent, cat, schema) as conn:
+    def rest_scenario() -> None:
+        ws = CATALOGS[cat][0]
+        reads = {
+            "rest_history": f"/workspaces/{ws}/queries",
+            "rest_catalogs": f"/workspaces/{ws}/catalogs",
+            "rest_workspaces": "/workspaces",
+            "rest_me": "/me",
+        }
+        s, name = scenario("rest")
+        t0 = time.perf_counter()
         with s:
-            for q, sql in probes.items():
+            for q, path in reads.items():
+                if api.http.get(path).status_code != 200:
+                    log(f"skipping {path}: not 200 on {arm}")
+                    continue
                 for rep in range(a.probe_reps):
+                    start = time.perf_counter()
+                    api.call("GET", path)
                     rec.add(
                         **common,
                         scenario=name,
                         query=q,
                         rep=rep,
-                        client_ms=round(run_sql(conn, sql)[0], 2),
+                        client_ms=round((time.perf_counter() - start) * 1000, 2),
                     )
-    finish(s, name, time.perf_counter() - t0, a.probe_reps * len(probes))
+        finish(s, name, time.perf_counter() - t0, a.probe_reps * len(reads))
 
-    ws = CATALOGS[cat][0]
-    reads = {
-        "rest_history": f"/workspaces/{ws}/queries",
-        "rest_catalogs": f"/workspaces/{ws}/catalogs",
-        "rest_workspaces": "/workspaces",
-        "rest_me": "/me",
-    }
-    s, name = scenario("rest")
-    t0 = time.perf_counter()
-    with s:
-        for q, path in reads.items():
-            if api.http.get(path).status_code != 200:
-                log(f"skipping {path}: not 200 on {arm}")
-                continue
-            for rep in range(a.probe_reps):
-                start = time.perf_counter()
-                api.call("GET", path)
-                rec.add(
-                    **common,
-                    scenario=name,
-                    query=q,
-                    rep=rep,
-                    client_ms=round((time.perf_counter() - start) * 1000, 2),
-                )
-    finish(s, name, time.perf_counter() - t0, a.probe_reps * len(reads))
+    def write_scenario() -> None:
+        # Writes go to new names each time; dropping would start background purges mid-run.
+        stamp = f"w{time.time_ns()}"
 
-    # Writes go to new names each time; dropping would start background purges mid-run.
-    stamp = f"w{time.time_ns()}"
-    s, name = scenario("write")
-    t0 = time.perf_counter()
-    with session(api, agent, cat, schema) as conn:
-        with s:
-            for rep in range(a.reps):
-                t = f"{stamp}_{rep}"
-                for q, sql in (
-                    ("ctas", f"CREATE TABLE {t} AS SELECT * FROM orders"),
-                    ("insert", f"INSERT INTO {t} SELECT * FROM orders WHERE o_orderkey % 100 = 0"),
-                    ("delete", f"DELETE FROM {t} WHERE o_orderkey % 100 = 1"),
-                ):
-                    try:
-                        m = {"client_ms": round(run_sql(conn, sql)[0], 2)}
-                    except Exception as exc:
-                        m = {"error": str(exc)[:500]}
-                    rec.add(**common, scenario=name, query=q, rep=rep, **m)
-    finish(s, name, time.perf_counter() - t0, a.reps * 3)
+        def writes(t: str) -> tuple[tuple[str, str], ...]:
+            return (
+                ("ctas", f"CREATE TABLE {t} AS SELECT * FROM orders"),
+                ("insert", f"INSERT INTO {t} SELECT * FROM orders WHERE o_orderkey % 100 = 0"),
+                ("delete", f"DELETE FROM {t} WHERE o_orderkey % 100 = 1"),
+            )
+
+        s, name = scenario("write")
+        with session(api, agent, cat, schema) as conn:
+            for _, sql in writes(f"{stamp}_warmup"):  # untimed: reads the source, loads writers
+                measure(api, conn, sql)
+            t0 = time.perf_counter()
+            with s:
+                for rep in range(a.reps):
+                    for q, sql in writes(f"{stamp}_{rep}"):
+                        rec.add(
+                            **common, scenario=name, query=q, rep=rep, **measure(api, conn, sql)
+                        )
+            finish(s, name, time.perf_counter() - t0, a.reps * 3)
+
+    runs = (
+        idle_scenario,
+        warm_scenario,
+        cold_scenario,
+        concurrent_scenario,
+        overhead_scenario,
+        rest_scenario,
+        write_scenario,
+    )
+    for name, run in zip(SCENARIOS, runs, strict=True):
+        if name in a.only:
+            run()
 
 
 def cmd_gate(a: argparse.Namespace) -> None:
@@ -745,7 +773,7 @@ def cmd_gate(a: argparse.Namespace) -> None:
             api = Api(arm)
             api.ensure_workspaces()
             runtime = a.runtime or arms[arm]["default_runtime"]
-            for cat in CATALOGS if pno % 2 else list(CATALOGS)[::-1]:
+            for cat in a.catalog if pno % 2 else a.catalog[::-1]:
                 log(f"pass {pno} {arm} {cat} runtime {runtime}: {host_state()}")
                 block(api, arm, rec, pno, cat, a, runtime)
             down(arm)
@@ -871,6 +899,14 @@ def main() -> None:
         if name == "gate":
             s.add_argument("--streams", type=int, default=8, help="concurrent sessions")
             s.add_argument("--probe-reps", type=int, default=30)
+            s.add_argument(
+                "--only",
+                nargs="+",
+                default=SCENARIOS,
+                choices=SCENARIOS,
+                help="scenarios to run, to reproduce one cell (not a gate)",
+            )
+            s.add_argument("--catalog", nargs="+", default=list(CATALOGS), choices=list(CATALOGS))
     for arm_cmd, fn in (("up", up), ("down", down)):
         s = sub.add_parser(arm_cmd, help=f"{arm_cmd} one arm, for profiling")
         s.add_argument("arm", choices=ARMS)

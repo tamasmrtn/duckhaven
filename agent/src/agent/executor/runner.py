@@ -272,6 +272,41 @@ def is_cheap_statement(sql: str) -> bool:
     return kind == duckdb.StatementType.VACUUM and sql.strip().lower().startswith("analyze")
 
 
+_WRITE_STATEMENT_TYPES = frozenset(
+    getattr(duckdb.StatementType, name)
+    for name in ("INSERT", "UPDATE", "MERGE_INTO", "COPY")
+    if hasattr(duckdb.StatementType, name)
+)
+# DuckDB types `CREATE TABLE … AS` like any other CREATE, so its text tells them apart.
+_CREATE_TABLE_AS = re.compile(
+    r"\bCREATE\s+(OR\s+REPLACE\s+)?((TEMP|TEMPORARY)\s+)?TABLE\b"
+    r".*\bAS[\s(]+(SELECT|WITH|FROM|VALUES|TABLE|PIVOT)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+# Cached because sizing asks several times about the one statement, and each ask parses it.
+@functools.lru_cache(maxsize=64)
+def writes_data(sql: str) -> bool:
+    """True when a statement of ``sql`` writes rows into data files.
+
+    ``DELETE`` is left out: it writes only the positions it removed. A sizing hint, so a
+    wrong answer costs a larger reservation or the previous one, never a result.
+    """
+    try:
+        statements = duckdb.extract_statements(sql)
+    except Exception:  # noqa: BLE001 - a parse failure surfaces when executed
+        return False
+    return any(
+        _statement_type(statement) in _WRITE_STATEMENT_TYPES
+        or (
+            _statement_type(statement) == duckdb.StatementType.CREATE
+            and _CREATE_TABLE_AS.search(statement.query) is not None
+        )
+        for statement in statements
+    )
+
+
 def _safe_install_load(conn: duckdb.DuckDBPyConnection, name: str) -> bool:
     """INSTALL + LOAD an extension; log + return False on failure."""
     try:

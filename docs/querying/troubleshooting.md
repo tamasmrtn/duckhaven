@@ -157,7 +157,8 @@ the query cheaper; its [profile](query-profiles.md) shows where the time went.
 
 **What to do.** Run it when the agent is less busy, reduce what it holds at once (fewer columns, an earlier filter, a
 smaller join), or run it on a larger agent. See [What a query is actually
-given](query-execution.md#what-a-query-is-actually-given).
+given](query-execution.md#what-a-query-is-actually-given), and for a write [Writes on DuckDB
+2.0](query-execution.md#write-memory).
 
 ## "The agent did not answer in time." {#the-agent-did-not-answer-in-time}
 

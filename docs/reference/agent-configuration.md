@@ -50,7 +50,7 @@ There is no setting for the budget itself: size the container and the agent foll
 | `MAX_QUEUE_DEPTH` | `100` | Queries that may wait; one more fails with `queue full` |
 | `QUEUED_TIMEOUT_S` | `0` (off) | Fail a query that waits longer than this with `queued timeout` |
 | `STATEMENT_ADMISSION_WAIT_S` | `300` | How long a statement may wait for memory before running with what it can get; also bounded by its timeout. `0` never waits |
-| `STATEMENT_ADMISSION_FLOOR_FRACTION` | `0.5` | Wait only while the memory available is below this share of the request. `1.0` waits for all of it; `0` never waits |
+| `STATEMENT_ADMISSION_FLOOR_FRACTION` | `0.5` | Wait only while the memory available is below this share of the request. `1.0` waits for all of it; `0` never waits. A [write on DuckDB 2.0](../querying/query-execution.md#write-memory) always waits for its write minimum |
 | `ELASTIC_CEILING_FRACTION` | `0.85` | How far idle memory may top up a statement beyond its reservation, for DuckDB's cache of the Parquet it reads. Taken back as soon as another query needs it |
 | `WARM_CONNECTIONS` | `2` | Connections kept open with their extensions loaded, for each of the last four mixes of catalog and storage kinds the agent has served, so a query or session open skips loading them. That takes about 0.3 s off a query on a DuckLake workspace and 0.1 to 0.35 s on an Iceberg one; most of it is DuckDB checking each extension's signature. Each is used once, then replaced in the background on one CPU, and holds a few MB while it waits. Queries that arrive faster than the replacements, such as a burst of dashboard tiles, open the rest when they are needed. `0` opens every connection when it is needed |
 
@@ -76,7 +76,8 @@ Under `auto`, the agent runs `EXPLAIN` before each query and reserves memory fro
 | Variable | Default | Meaning |
 |---|---|---|
 | `SESSION_BASELINE_BYTES` | `67108864` (64 MiB) | Memory a [SQL session](../querying/sql-sessions.md) holds between statements, and a [batch of reads](../querying/query-execution.md#batches-of-reads) between reads. Each statement grows it to its own estimate and shrinks back. It sets how many sessions an agent holds |
-| `SESSION_MAX_BUCKET_FRACTION` | `0.333` | Largest share of the budget one statement may require at admission, so at least three can run at once. It does not limit what a statement uses on an idle agent |
+| `SESSION_MAX_BUCKET_FRACTION` | `0.333` | Largest share of the budget one statement may require at admission, so at least three can run at once. It does not limit what a statement uses on an idle agent. A [write on DuckDB 2.0](../querying/query-execution.md#write-memory) can require more |
+| `WRITE_MEMORY_PER_THREAD_BYTES` | `471859200` (450 MiB) | On DuckDB 2.0, the memory reserved for each thread of a statement that writes data. See [Writes on DuckDB 2.0](../querying/query-execution.md#write-memory). `0` turns it off |
 | `SESSION_QUEUED_TIMEOUT_S` | `30` | How long a session open may wait for capacity. Keep it below the control plane's `SQL_SESSION_OPENING_DEADLINE_S` |
 | `SESSION_IDLE_TIMEOUT_S` | `1200` | The agent closes a session idle this long, in case the control plane's close was lost. Longer than the control plane's own timeout on purpose. `0` turns the check off |
 | `SESSION_MAX_LIFETIME_S` | `18000` | The agent closes a session older than this, on the same terms |

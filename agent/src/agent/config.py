@@ -81,6 +81,12 @@ class Settings(BaseSettings):
     # Raise it to let one statement claim more before it is admitted; lower it to
     # favour concurrency over any single statement's guaranteed memory.
     session_max_bucket_fraction: float = 1 / 3
+    # On DuckDB 2.0 a statement that writes data (INSERT, UPDATE, MERGE, COPY, CREATE
+    # TABLE AS) holds a large row group per thread, so it is reserved this much per thread
+    # and queues rather than starting on less. An agent too small for that runs the write
+    # on fewer threads. Measured rewriting 6M rows: 4 threads need over 1.2 GB. 0 turns
+    # both off; DuckDB 1.5 is never affected.
+    write_memory_per_thread_bytes: int = 450 * 1024 * 1024
     # How long a session open may sit in the admission queue before it is failed.
     # Unlike a query (``queued_timeout_s = 0``, wait indefinitely), an open races
     # the control plane's own ``SQL_SESSION_OPENING_DEADLINE_S``: waiting past it

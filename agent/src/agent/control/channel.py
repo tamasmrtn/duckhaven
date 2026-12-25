@@ -42,6 +42,7 @@ from agent.executor.runner import (
     is_cheap_statement,
     open_and_attach,
     sandbox_state,
+    writes_data,
 )
 from agent.executor.supervisor import StatementAbandoned, run_query, run_statement
 from agent.metrics.system import (
@@ -480,8 +481,34 @@ async def _prepare_and_estimate(
     return conn, estimate
 
 
+def _write_bytes_per_thread(sql: str) -> int:
+    """Memory each thread of ``sql`` needs to write its files, or 0 when that does not
+    apply: no data written, or an engine whose writer is modest."""
+    if not runtime.LARGE_WRITE_BUFFERS or not writes_data(sql):
+        return 0
+    return settings.write_memory_per_thread_bytes
+
+
+def _write_minimum(admission: Admission, sql: str) -> int:
+    """The smallest reservation a write should start on, 0 for any other statement.
+
+    Capped where a single statement's cache grant is (``elastic_ceiling_fraction``), so a
+    small agent asks for something it can be given; ``_cap_write_threads`` covers the rest.
+    """
+    wanted = _write_bytes_per_thread(sql) * admission.threads_for_statement()
+    return min(wanted, int(settings.elastic_ceiling_fraction * admission.budget_bytes))
+
+
+def _cap_write_threads(reservation: Reservation, sql: str) -> None:
+    """Give a write no more threads than the memory it was granted can feed."""
+    per_thread = _write_bytes_per_thread(sql)
+    if per_thread:
+        affordable = reservation.total_bytes // per_thread
+        reservation.threads = max(1, min(reservation.threads, affordable))
+
+
 def _build_request(
-    estimate: int | None, admission: Admission, *, holds_slot: bool = False
+    estimate: int | None, admission: Admission, *, holds_slot: bool = False, sql: str = ""
 ) -> ReservationRequest:
     """Map an estimate (or the fallback bucket) to a reservation request.
 
@@ -495,7 +522,9 @@ def _build_request(
     else:
         mem, _, _ = bucket_for(estimate, admission.budget_bytes, BUCKET_FRACTIONS)
     return ReservationRequest(
-        memory_bytes=mem, threads=admission.threads_for_statement(), holds_slot=holds_slot
+        memory_bytes=max(mem, _write_minimum(admission, sql)),
+        threads=admission.threads_for_statement(),
+        holds_slot=holds_slot,
     )
 
 
@@ -628,6 +657,7 @@ def _statement_reservation_request(
     else:
         mem, _, _ = bucket_for(estimate, budget, BUCKET_FRACTIONS)
     mem = min(mem, max(1, int(settings.session_max_bucket_fraction * budget)))
+    mem = max(mem, _write_minimum(admission, sql))
     if mem <= current_bytes:
         # Never shrink mid-session on an estimate; the baseline shrink after the
         # statement is what returns the memory, and it does so unconditionally.
@@ -872,7 +902,11 @@ async def _resize_for_statement(
         await admission.apply_pending_resizes(exclude=state.reservation)
 
     wanted = request.memory_bytes if request is not None else state.reservation.memory_bytes
-    floor = int(settings.statement_admission_floor_fraction * wanted)
+    # A write fails on part of its minimum where a read would only spill, so it waits
+    # for all of it.
+    floor = max(
+        int(settings.statement_admission_floor_fraction * wanted), _write_minimum(admission, sql)
+    )
     baseline = _session_reservation_request(admission).memory_bytes
     # Jittered, so a queue of waiters that started together does not expire
     # together: ten simultaneous timeouts once released ten statements at the same
@@ -917,6 +951,7 @@ async def _resize_for_statement(
             await _size_once()
             break
 
+    _cap_write_threads(state.reservation, sql)
     state.admission_wait_ms = (time.monotonic() - started) * 1000
     if state.admission_wait_ms >= 1.0:
         logger.info(
@@ -1464,7 +1499,7 @@ async def _handle_dispatch(ws, payload: dict, results_dir: Path, admission: Admi
                     admission.drop_slot()
                     slot = False
             wait_started = time.monotonic()
-            request = _build_request(estimate, admission, holds_slot=slot)
+            request = _build_request(estimate, admission, holds_slot=slot, sql=sql)
             slot = False  # `acquire` owns it from here, whatever the outcome
             reservation: Reservation = await admission.acquire(request)
             # One-shot dispatch is the module docstring's own motivating
@@ -1477,6 +1512,7 @@ async def _handle_dispatch(ws, payload: dict, results_dir: Path, admission: Admi
             admission.grant_elastic(
                 reservation, _elastic_target(admission, reservation.memory_bytes)
             )
+            _cap_write_threads(reservation, sql)
         else:
             wait_started = time.monotonic()
             reservation = await admission.acquire()

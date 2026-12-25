@@ -114,12 +114,14 @@ class SessionState:
     async def resize_when_free(self, total_bytes: int) -> None:
         """Resize from the outside — the admission manager reclaiming cache.
 
-        Takes the lock first, because unlike ``apply_resize``'s callers this one
-        does not own the session and the connection may be mid-statement. Waiting
-        is correct: the accounting has already been updated, so the bytes are
-        merely late in coming back, and a statement that finishes first hands them
-        over itself.
+        Takes the lock, because unlike ``apply_resize``'s callers this one does not
+        own the session. A session that is running a statement is left alone: it sets
+        its own limit before it runs and again after, so there is nothing to do here.
+        Never wait for it. The caller usually holds its own session's lock, and a
+        busy session may be waiting for memory that only the caller can release.
         """
+        if self.lock.locked():
+            return
         async with self.lock:
             await self.apply_resize(total_bytes)
 

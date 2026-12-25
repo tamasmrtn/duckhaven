@@ -1365,3 +1365,49 @@ def test_attach_never_caps_iceberg_metadata_staleness():
     )
     assert any("ATTACH" in sql for sql in executed)
     assert not any("MAX_TABLE_STALENESS" in sql.upper() for sql in executed)
+
+
+# ── writes_data: which statements write rows into data files ────────────────
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "CREATE TABLE t AS SELECT 1",
+        "create or replace table c.s.t as with a as (select 1) select * from a",
+        "CREATE TEMP TABLE t AS (SELECT 1)",
+        "CREATE TABLE IF NOT EXISTS t WITH ('k'='v') AS FROM u",
+        "-- nightly\nCREATE TABLE t AS\n  SELECT 1",
+        "INSERT INTO t VALUES (1)",
+        "WITH a AS (SELECT 1) INSERT INTO t SELECT * FROM a",
+        "UPDATE t SET a = 1",
+        "MERGE INTO t USING s ON t.a = s.a WHEN MATCHED THEN DELETE",
+        "COPY t FROM 'x.csv'",
+        "CREATE SCHEMA s; INSERT INTO s.t VALUES (1)",
+    ],
+)
+def test_writes_data_covers_statements_that_write_rows(sql):
+    from agent.executor.runner import writes_data
+
+    assert writes_data(sql)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 1",
+        "CREATE TABLE t (a INT)",
+        "CREATE TABLE t (a INT, b INT AS (a + 1))",
+        "CREATE VIEW v AS SELECT 1",
+        "CREATE SCHEMA s",
+        "DELETE FROM t",
+        "ALTER TABLE t ADD COLUMN b INT",
+        "DROP TABLE t",
+        "SET threads = 1",
+        "this is not sql",
+    ],
+)
+def test_writes_data_leaves_other_statements_alone(sql):
+    from agent.executor.runner import writes_data
+
+    assert not writes_data(sql)

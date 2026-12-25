@@ -799,3 +799,113 @@ async def test_a_statement_reports_the_context_it_leaves_the_session_in(tmp_path
         admission,
     )
     assert _last(ws2).payload["session_context"]["timezone"] == "Europe/Budapest"
+
+
+# ── memory for writes on an engine with large write buffers (DuckDB 2.0) ─────
+
+_MIB = 1024**2
+_CTAS = "CREATE TABLE t AS SELECT 1"
+
+
+def _sized_admission(memory_mib: int, cores: int = 4) -> Admission:
+    return Admission(
+        profile="auto",
+        headroom=0.0,
+        mem_bytes_provider=lambda: memory_mib * _MIB,
+        cores_provider=lambda: cores,
+    )
+
+
+@pytest.fixture
+def large_buffers(monkeypatch):
+    import agent.control.channel as ch
+
+    monkeypatch.setattr(ch.runtime, "LARGE_WRITE_BUFFERS", True)
+    monkeypatch.setattr(ch.settings, "write_memory_per_thread_bytes", 450 * _MIB)
+
+
+async def _open(admission: Admission, session_id: str):
+    import agent.control.channel as ch
+
+    await ch._handle_open_session(_FakeWS(), {"session_id": session_id}, admission)
+    return session.get(session_id)
+
+
+async def _size(state, admission: Admission, sql: str) -> None:
+    import agent.control.channel as ch
+
+    async with state.lock:
+        await ch._resize_for_statement(state, sql, admission, timeout_s=30)
+
+
+@pytest.mark.parametrize("sql", [_CTAS, "SET threads = 2"])
+async def test_engine_without_large_buffers_sizes_writes_as_before(monkeypatch, sql):
+    import agent.control.channel as ch
+
+    monkeypatch.setattr(ch.runtime, "LARGE_WRITE_BUFFERS", False)
+    admission = _sized_admission(3600)
+    state = await _open(admission, "s1")
+
+    await _size(state, admission, sql)
+
+    assert state.reservation.threads == 4
+    # A write takes the fallback bucket (a third), a SET stays at the baseline.
+    expected = 1200 * _MIB if sql == _CTAS else ch.settings.session_baseline_bytes
+    assert state.reservation.memory_bytes == expected
+
+
+async def test_write_is_reserved_memory_for_every_thread(large_buffers):
+    admission = _sized_admission(3600)
+    state = await _open(admission, "s1")
+
+    await _size(state, admission, _CTAS)
+
+    assert state.reservation.memory_bytes == 4 * 450 * _MIB
+    assert state.reservation.threads == 4
+
+
+async def test_write_on_a_small_agent_runs_on_the_threads_it_can_feed(large_buffers):
+    admission = _sized_admission(1200)
+    state = await _open(admission, "s1")
+
+    await _size(state, admission, _CTAS)
+
+    # 0.85 of 1200 MiB is 1020 MiB: two threads' worth.
+    assert state.reservation.memory_bytes == 1020 * _MIB
+    assert state.reservation.threads == 2
+
+
+async def test_second_write_waits_instead_of_starting_on_a_share(large_buffers):
+    import agent.control.channel as ch
+
+    admission = _sized_admission(2000)
+    first = await _open(admission, "s1")
+    second = await _open(admission, "s2")
+    # Held for the duration, as a running statement holds it.
+    await first.lock.acquire()
+    await ch._resize_for_statement(first, _CTAS, admission, timeout_s=30)
+
+    waiting = asyncio.create_task(_size(second, admission, _CTAS))
+    while not admission.growth_waiting:
+        assert not waiting.done(), "the second write started on what was left"
+        await asyncio.sleep(0)
+
+    # What a finishing statement does: shrink, unlock, then release whoever that stranded.
+    async with ch._then_release_stuck_growth(admission):
+        await ch._shrink_to_baseline(first, admission)
+        first.lock.release()
+    await asyncio.wait_for(waiting, 5)
+    assert second.reservation.memory_bytes >= 1700 * _MIB
+    assert second.reservation.threads == 3
+
+
+async def test_one_shot_write_asks_for_the_same_memory(large_buffers):
+    import agent.control.channel as ch
+
+    admission = _sized_admission(3600)
+
+    write = ch._build_request(None, admission, sql=_CTAS)
+    other = ch._build_request(None, admission, sql="CREATE TABLE t (a INT)")
+
+    assert write.memory_bytes == 4 * 450 * _MIB
+    assert other.memory_bytes == 1200 * _MIB

@@ -78,6 +78,10 @@ _inferred = runtimes.infer(ENGINE_VERSION)
 RUNTIME_ID: str | None = _identity.get("runtime_id") or (_inferred.id if _inferred else None)
 APP_VERSION: str | None = _identity.get("app_version")
 
+# DuckDB 2.0's Iceberg writer holds a row group of several hundred thousand rows per thread,
+# where 1.5 wrote 122,880-row groups, so a write needs memory in proportion to its threads.
+LARGE_WRITE_BUFFERS: bool = "async_threads" in SETTINGS
+
 # The format this engine's `ducklake` gives a new catalog when the attach names none.
 DUCKLAKE_FORMAT: str | None = _inferred.ducklake_format if _inferred else None
 

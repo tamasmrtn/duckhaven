@@ -22,3 +22,4 @@ Differences between arms that are real but not your change: each arm writes its 
 with its own DuckDB (file layout differs), and runs its release's own Postgres, Polaris and
 object store images (`meta.json` lists them). If a cell moves and the code cannot explain
 it, look there.
+| REST cell | 3-12 ms calls "FAIL" by +17% with identical API code | Read it as noise unless the absolute gap repeats in an A/A run |

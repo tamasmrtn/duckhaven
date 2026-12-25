@@ -551,7 +551,8 @@ def measure(api: Api, conn, sql: str) -> dict:
         return {"error": str(exc)[:500]}
     detail = api.call("GET", f"/queries/{qid}")
     r = api.http.get(f"/queries/{qid}/profile")
-    s = (r.json().get("summary") or {}) if r.status_code == 200 else {}
+    # A write has no profile: the endpoint answers 200 with `null`.
+    s = ((r.json() or {}).get("summary") or {}) if r.status_code == 200 else {}
     canon = sorted(
         "|".join(f"{v:.6g}" if isinstance(v, float) else str(v) for v in row) for row in rows
     )

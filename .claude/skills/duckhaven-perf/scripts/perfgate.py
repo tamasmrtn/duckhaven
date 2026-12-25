@@ -739,6 +739,15 @@ def block(api: Api, arm: str, rec: Recorder, pno: int, cat: str, a, runtime: str
                             **common, scenario=name, query=q, rep=rep, **measure(api, conn, sql)
                         )
             finish(s, name, time.perf_counter() - t0, a.reps * 3)
+            # Writes return no rows, so compare what they left behind (untimed: digest only).
+            for rep in range(a.reps):
+                left = measure(
+                    api,
+                    conn,
+                    f"SELECT count(*), sum(o_orderkey), sum(o_totalprice) FROM {stamp}_{rep}",
+                )
+                kept = {k: left[k] for k in ("rows", "digest", "error") if k in left}
+                rec.add(**common, scenario=name, query="left_behind", rep=rep, **kept)
 
     runs = (
         idle_scenario,

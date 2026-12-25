@@ -132,6 +132,10 @@ Single queries differ from the average: of the 22 repeat reads on Iceberg, five 
 take the same time. In a burst of 22 queries at once on that 12 GiB agent, 7 of 198 ran out of memory on 2.0 and 1 of
 198 on 1.5.
 
+**Writes need more memory on 2.0.** Rewriting 6 million rows on 4 threads needs more than 1.2 GB on 2.0, where 600 MB
+is enough on 1.5. A 2.0 agent therefore [reserves memory for each write](../querying/query-execution.md#write-memory),
+so a small one runs fewer writes at once.
+
 ## Concurrent sessions on DuckDB 2.0
 
 A DuckDB 2.0 connection keeps an I/O thread pool of four threads per core, on top of its worker threads. With the

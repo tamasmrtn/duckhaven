@@ -57,12 +57,13 @@ like a running query. Long-lived sessions cannot oversubscribe the agent or star
 
 Under the default `auto` concurrency profile, a session holds a small idle baseline (`SESSION_BASELINE_BYTES`) between
 statements. Each statement grows the reservation to the size its plan needs, runs, and shrinks back, so one heavy
-statement does not keep its memory for the rest of the session. If the agent is busy, a statement that can get at least
-half of what it asked for (`STATEMENT_ADMISSION_FLOOR_FRACTION`) runs at that size, possibly spilling to disk; below
-that it waits up to `STATEMENT_ADMISSION_WAIT_S` for memory (see
-[When the agent is full](query-execution.md#when-the-agent-is-full)). A session also keeps the spare memory the agent
-lends it between statements, so a run that reads the same tables repeatedly, such as `dbt run`, does not fetch them
-again. That memory is taken back the moment another query needs it.
+statement does not keep its memory for the rest of the session. If the agent is busy, a statement that can get at
+least half of what it asked for (`STATEMENT_ADMISSION_FLOOR_FRACTION`) runs at that size, possibly spilling to disk;
+below that it waits up to `STATEMENT_ADMISSION_WAIT_S` for memory (see
+[When the agent is full](query-execution.md#when-the-agent-is-full)). A
+[write on DuckDB 2.0](query-execution.md#write-memory) waits for its whole write minimum. A session also keeps the
+spare memory the agent lends it between statements, so a run that reads the same tables repeatedly, such as `dbt run`,
+does not fetch them again. That memory is taken back the moment another query needs it.
 
 How many sessions an agent holds depends on the baseline: roughly the agent's memory budget divided by
 `SESSION_BASELINE_BYTES`, about 56 on a 4 GB agent. The container's process limit caps it too: 9 on a 6-core DuckDB 2.0

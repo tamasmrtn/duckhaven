@@ -115,6 +115,22 @@ No query borrows more than a **fair share**: the lendable memory divided by the 
 recalculated each time memory is handed out, so it shrinks as sessions arrive, and each holder gives the excess back
 when its next statement finishes.
 
+#### Writes on DuckDB 2.0 {#write-memory}
+
+A statement that writes data on a [DuckDB 2.0](../compute/runtimes.md) agent requires at least 450 MiB of memory for
+each of the agent's cores (`WRITE_MEMORY_PER_THREAD_BYTES`), and waits for all of it. That covers `INSERT`, `UPDATE`,
+`MERGE`, `COPY` and `CREATE TABLE … AS`, but not `DELETE`. DuckDB 2.0 holds a large block of rows in each thread while
+it writes, and fails out of memory when it has less.
+
+- **Where a third of the budget is already that much**, such as a 4-core agent with 8 GB, writes are sized like any
+  other statement.
+- **On a smaller agent, fewer writes run at once.** A 4-core agent with 4 GB runs two, and a third waits for one to
+  finish.
+- **On an agent too small to grant the whole amount** (`ELASTIC_CEILING_FRACTION` of the budget is the most), a write
+  runs on as many threads as its memory feeds, and takes longer.
+
+DuckDB 1.5 agents size writes like any other statement.
+
 ### When the agent is full
 
 A query that cannot get a workable fraction of what it asked for **waits** for room, instead of running so small that it

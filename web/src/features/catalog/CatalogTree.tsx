@@ -5,7 +5,6 @@ import {
   ChevronRight,
   ChevronDown,
   ChevronsDownUp,
-  Eye,
   Loader2,
   Table2,
   Layers,
@@ -64,6 +63,7 @@ import { StorageIcon } from "@/components/app/StorageIcon";
 import type { BackendKind } from "@/types/storage-backend";
 import { formatTableSize } from "@/features/catalog/tableSize";
 import { isView } from "@/features/catalog/relation";
+import { ViewIcon } from "@/features/catalog/ViewIcon";
 import { cn, formatRowCount } from "@/utils";
 import type { Catalog, CatalogTable } from "@/types/catalog";
 import type { SearchResult } from "@/types/search";
@@ -311,7 +311,7 @@ function TableNode({
                 className="flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pr-1.5 text-sm cursor-grab focus-visible:outline-2 focus-visible:outline-[var(--brand-slate-blue)] active:cursor-grabbing"
               >
                 {view ? (
-                  <Eye
+                  <ViewIcon
                     className="size-3.5 shrink-0 text-text-tertiary"
                     aria-label="View"
                   />

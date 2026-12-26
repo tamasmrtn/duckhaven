@@ -15,7 +15,7 @@ import {
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/utils";
 import { useTable, useTableSample } from "@/queries/schemas";
-import { useDeleteTable } from "@/queries/schemas.mutations";
+import { useDeleteTable, useDeleteView } from "@/queries/schemas.mutations";
 import { ResultsTable } from "@/features/worksheet/ResultsTable";
 import { StorageIcon } from "@/components/app/StorageIcon";
 import { useWorkspace } from "@/queries/workspaces";
@@ -39,6 +39,7 @@ import { BrokenByDropWarning } from "@/features/semantic/BrokenByDropWarning";
 import { alterTemplate, selectTemplate } from "@/features/catalog/worksheetSql";
 import { tableFormatDisplay } from "@/features/catalog/catalogKind";
 import { isView } from "@/features/catalog/relation";
+import { ViewIcon } from "@/features/catalog/ViewIcon";
 import {
   formatTableSize,
   INLINED_HINT,
@@ -140,6 +141,7 @@ function TableDetail({
   const { data: workspace } = useWorkspace(ws);
   const navigate = useNavigate();
   const deleteTable = useDeleteTable(ws, catalog, schema);
+  const deleteView = useDeleteView(ws, catalog, schema);
   const [dropOpen, setDropOpen] = useState(false);
 
   useEffect(() => {
@@ -173,11 +175,18 @@ function TableDetail({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              {workspace && (
-                <StorageIcon
-                  kind={workspace.storage_backend_kind}
-                  className="text-text-secondary"
+              {view ? (
+                <ViewIcon
+                  className="size-4 text-text-secondary"
+                  aria-label="View"
                 />
+              ) : (
+                workspace && (
+                  <StorageIcon
+                    kind={workspace.storage_backend_kind}
+                    className="text-text-secondary"
+                  />
+                )
               )}
               {view ? (
                 <span className="text-xs text-text-secondary">
@@ -200,6 +209,22 @@ function TableDetail({
                 </span>
               )}
             </div>
+            {view && (tableData.owner || tableData.created_at) && (
+              <p className="text-xs text-text-tertiary">
+                {[
+                  tableData.owner && `Owner: ${tableData.owner}`,
+                  tableData.created_at &&
+                    `Created: ${new Date(tableData.created_at).toLocaleString()}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+            {tableData.comment && (
+              <p className="max-w-prose whitespace-pre-wrap break-words text-xs text-text-secondary">
+                {tableData.comment}
+              </p>
+            )}
             {tableData.last_write_at && (
               <p className="text-xs text-text-tertiary">
                 Owner:{" "}
@@ -235,17 +260,15 @@ function TableDetail({
               <ExternalLink className="size-3" />
               {view ? "Query this view" : "Query this table"}
             </Button>
-            {!view && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 gap-1.5 text-xs"
-                onClick={() => setDropOpen(true)}
-              >
-                <Trash2 className="size-3" />
-                Drop
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1.5 text-xs"
+              onClick={() => setDropOpen(true)}
+            >
+              <Trash2 className="size-3" />
+              Drop
+            </Button>
           </div>
         </div>
       </div>
@@ -291,6 +314,11 @@ function TableDetail({
                     </td>
                     <td className="py-1 pr-2 font-mono text-xs text-text-primary">
                       {col.name}
+                      {col.description && (
+                        <span className="block font-sans text-text-tertiary">
+                          {col.description}
+                        </span>
+                      )}
                     </td>
                     <td className="py-1 pr-2 text-xs text-[var(--text-type)]">
                       {col.type}
@@ -450,19 +478,21 @@ function TableDetail({
       <ConfirmDropDialog
         open={dropOpen}
         onOpenChange={setDropOpen}
-        kind="table"
+        kind={view ? "view" : "table"}
         name={table}
-        pending={deleteTable.isPending}
+        pending={deleteTable.isPending || deleteView.isPending}
         warning={
-          <BrokenByDropWarning
-            ws={ws}
-            catalog={catalog}
-            schema={schema}
-            table={table}
-          />
+          !view && (
+            <BrokenByDropWarning
+              ws={ws}
+              catalog={catalog}
+              schema={schema}
+              table={table}
+            />
+          )
         }
         onConfirm={async () => {
-          await deleteTable.mutateAsync(table);
+          await (view ? deleteView : deleteTable).mutateAsync(table);
           toast.success(`Dropped ${schema}.${table}`);
           navigate({ to: "/$ws/catalog", params: { ws } });
         }}

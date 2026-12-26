@@ -5,6 +5,8 @@ export interface TableColumn {
   name: string;
   type: string;
   nullable: boolean;
+  // The column's `COMMENT`, or an Iceberg field's `doc`.
+  description?: string | null;
 }
 
 // A decoupled catalog (data domain) attached to a workspace. The same catalog
@@ -52,6 +54,8 @@ export interface CatalogTable {
   table_type?: "MANAGED" | "EXTERNAL" | "VIEW";
   // A view's SQL; null for a table, and without `reader` access to the view.
   view_definition?: string | null;
+  comment?: string | null;
+  created_at?: string | null;
   // Why a view came back with no columns (no compute, or it no longer binds).
   columns_unavailable_reason?: string | null;
   schema_name: string;

@@ -1,10 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import {
-  screen,
-  waitFor,
-  fireEvent,
-  configure,
-} from "@testing-library/react";
+import { screen, waitFor, fireEvent, configure } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { server } from "@tests/mock/server";
@@ -63,7 +58,7 @@ describe("views in the catalog", () => {
     );
   });
 
-  it("marks a view in the tree and offers no way to alter or drop it", async () => {
+  it("marks a view in the tree and offers no way to alter it", async () => {
     serveView();
     renderWithProviders({ initialRoute: "/acme-analytics/catalog" });
 
@@ -76,7 +71,10 @@ describe("views in the catalog", () => {
     expect(
       screen.getByRole("menuitem", { name: /permissions/i }),
     ).toBeInTheDocument();
-    for (const name of [/alter/i, /recount/i, /drop/i]) {
+    expect(
+      screen.getByRole("menuitem", { name: "Drop view" }),
+    ).toBeInTheDocument();
+    for (const name of [/alter/i, /recount/i, /drop table/i]) {
       expect(screen.queryByRole("menuitem", { name })).not.toBeInTheDocument();
     }
   });
@@ -114,14 +112,73 @@ describe("views in the catalog", () => {
     for (const name of ["History", "Health", "Semantics"]) {
       expect(screen.queryByRole("tab", { name })).not.toBeInTheDocument();
     }
-    for (const name of ["Alter table", "Drop"]) {
-      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
-    }
+    expect(
+      screen.queryByRole("button", { name: "Alter table" }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Definition" }));
     expect(
       await screen.findByText("SELECT day FROM raw.events"),
     ).toBeInTheDocument();
+  });
+
+  it("shows who made a view, when, and its comments", async () => {
+    serveView({
+      owner: "Ana",
+      created_at: "2026-11-02T10:00:00Z",
+      comment: "Events by day",
+      columns: [
+        {
+          position: 0,
+          name: "day",
+          type: "DATE",
+          nullable: true,
+          description: "Day of the event",
+        },
+      ],
+    });
+    renderWithProviders({ initialRoute: VIEW_ROUTE });
+
+    expect(await screen.findByText("Events by day")).toBeInTheDocument();
+    expect(screen.getByText(/owner: ana · created:/i)).toBeInTheDocument();
+    expect(screen.getByText("Day of the event")).toBeInTheDocument();
+  });
+
+  it("drops a view from its page, through the view route", async () => {
+    const dropped: string[] = [];
+    serveView();
+    server.use(
+      http.delete(
+        "/api/workspaces/:ws/catalogs/:catalog/schemas/:schema/views/:view",
+        ({ params }) => {
+          dropped.push(params.view as string);
+          return new HttpResponse(null, { status: 204 });
+        },
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders({ initialRoute: VIEW_ROUTE });
+
+    await user.click(await screen.findByRole("button", { name: "Drop" }));
+    await user.type(screen.getByLabelText(/to confirm/i), "daily");
+    await user.click(screen.getByRole("button", { name: "Drop view" }));
+
+    await waitFor(() => expect(dropped).toEqual(["daily"]));
+  });
+
+  it("lists a schema's views by name with their owner", async () => {
+    server.use(
+      http.get(TABLES, () =>
+        HttpResponse.json([{ ...VIEW, owner: "Ana" }, TABLE]),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders({ initialRoute: SCHEMA_ROUTE });
+
+    await user.click(await screen.findByRole("tab", { name: "Details" }));
+
+    const owner = await screen.findByRole("cell", { name: "Ana" });
+    expect(owner.parentElement).toHaveTextContent("daily");
   });
 
   it("says who may read a view's SQL when it is withheld", async () => {
@@ -143,7 +200,9 @@ describe("views in the catalog", () => {
       "1Tables",
     );
     await waitFor(() =>
-      expect(screen.getByText("Rows").parentElement).toHaveTextContent("40Rows"),
+      expect(screen.getByText("Rows").parentElement).toHaveTextContent(
+        "40Rows",
+      ),
     );
   });
 });

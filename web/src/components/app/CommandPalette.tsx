@@ -19,7 +19,6 @@ import {
 import {
   Book,
   Table2,
-  Eye,
   Layers,
   Bookmark as SavedQueryIcon,
   LayoutDashboard as DashboardIcon,
@@ -33,6 +32,7 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { getRecentlyViewed, isRoutableEntry } from "@/utils/recentlyViewed";
 import { objectPath } from "@/utils/objectPath";
 import { isView } from "@/features/catalog/relation";
+import { ViewIcon } from "@/features/catalog/ViewIcon";
 import { useOpenInWorksheet } from "@/features/worksheet/openInWorksheet";
 import { searchSystemCatalog } from "@/features/catalog/systemSearch";
 import { useSystemCatalog } from "@/queries/systemCatalog";
@@ -126,7 +126,7 @@ export function CommandPalette({
     {
       heading: "Views",
       kind: "view",
-      Icon: Eye,
+      Icon: ViewIcon,
       items: relationResults.filter(isView),
     },
   ];

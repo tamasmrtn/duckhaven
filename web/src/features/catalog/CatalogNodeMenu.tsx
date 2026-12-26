@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/context-menu";
 import {
   useDeleteTable,
+  useDeleteView,
   useDropSchema,
   useRecountTable,
 } from "@/queries/schemas.mutations";
@@ -32,7 +33,7 @@ import { isComputeRequired } from "@/features/compute/computeRequest";
 export type CatalogNode =
   | { kind: "catalog" }
   | { kind: "schema"; schema: string }
-  // A view is a table node that offers no way to alter, recount or drop it here.
+  // A view is a table node with no way to alter or recount it.
   | { kind: "table"; schema: string; table: string; view?: boolean };
 
 // Right-click DDL menu for a catalog node. Renders the appropriate actions for
@@ -58,6 +59,11 @@ export function CatalogNodeMenu({
 
   const dropSchema = useDropSchema(ws, catalog);
   const deleteTable = useDeleteTable(
+    ws,
+    catalog,
+    node.kind === "table" ? node.schema : "",
+  );
+  const deleteView = useDeleteView(
     ws,
     catalog,
     node.kind === "table" ? node.schema : "",
@@ -156,18 +162,11 @@ export function CatalogNodeMenu({
                   Permissions…
                 </ContextMenuItem>
               )}
-              {!node.view && (
-                <>
-                  <ContextMenuSeparator />
-                  <ContextMenuItem
-                    destructive
-                    onSelect={() => setDropOpen(true)}
-                  >
-                    <Trash2 />
-                    Drop table
-                  </ContextMenuItem>
-                </>
-              )}
+              <ContextMenuSeparator />
+              <ContextMenuItem destructive onSelect={() => setDropOpen(true)}>
+                <Trash2 />
+                {node.view ? "Drop view" : "Drop table"}
+              </ContextMenuItem>
             </>
           )}
         </ContextMenuContent>
@@ -208,11 +207,13 @@ export function CatalogNodeMenu({
         <ConfirmDropDialog
           open={dropOpen}
           onOpenChange={setDropOpen}
-          kind="table"
+          kind={node.view ? "view" : "table"}
           name={node.table}
-          pending={deleteTable.isPending}
+          pending={deleteTable.isPending || deleteView.isPending}
           onConfirm={async () => {
-            await deleteTable.mutateAsync(node.table);
+            await (node.view ? deleteView : deleteTable).mutateAsync(
+              node.table,
+            );
             toast.success(`Dropped ${node.schema}.${node.table}`);
             onDropped?.();
           }}

@@ -84,6 +84,10 @@ class TableOut(BaseModel):
     row_count_estimate: int | None = None
     size_bytes: int | None = None
     owner: str | None = None
+    # `COMMENT ON` the table or view.
+    comment: str | None = None
+    # When it was made, where the catalog records it.
+    created_at: datetime | None = None
     last_write_at: datetime | None = None
     last_write_by: str | None = None
     last_write_agent: str | None = None

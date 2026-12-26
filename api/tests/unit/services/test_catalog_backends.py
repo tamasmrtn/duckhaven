@@ -28,6 +28,7 @@ from api.services.polaris import (
     PolarisSchema,
     PolarisServerError,
     PolarisTable,
+    PolarisView,
 )
 
 
@@ -138,6 +139,11 @@ class _Polaris:
 
     async def list_views(self, catalog, schema):
         return {"analytics": ["daily"], "staging": []}[schema]
+
+    async def get_view(self, catalog, schema, name):
+        return PolarisView(
+            name=name, catalog_name=catalog, schema_name=schema, view_definition="SELECT 1"
+        )
 
     async def get_table(self, catalog, schema, name):
         self.loaded.append((schema, name))

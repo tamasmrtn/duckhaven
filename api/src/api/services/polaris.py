@@ -134,6 +134,10 @@ class PolarisView(_PolarisModel):
     table_type: Literal["VIEW"] = "VIEW"
     properties: dict[str, str] | None = None
     view_definition: str | None = None
+    comment: str | None = None
+    # The first and the current version's `timestamp-ms`.
+    created: datetime | None = None
+    last_modified: datetime | None = None
 
 
 class PolarisTableVersion(_PolarisModel):
@@ -162,6 +166,10 @@ class PolarisSnapshot(_PolarisModel):
     summary: dict[str, str] = Field(default_factory=dict)
     schema_id: int | None = None
     is_current: bool = False
+
+
+def _from_epoch_ms(value: object) -> datetime | None:
+    return datetime.fromtimestamp(value / 1000, tz=UTC) if isinstance(value, int) else None
 
 
 # Iceberg primitive type string -> upper-cased display base.
@@ -896,13 +904,22 @@ class PolarisClient:
         sql = [r for r in current.get("representations") or [] if r.get("type") == "sql"]
         representation = next((r for r in sql if r.get("dialect") == "duckdb"), None)
         representation = representation or (sql[0] if sql else {})
+        properties = metadata.get("properties") or {}
+        written = [
+            v["timestamp-ms"]
+            for v in metadata.get("versions") or []
+            if isinstance(v.get("timestamp-ms"), int)
+        ]
         return PolarisView(
             name=name,
             catalog_name=catalog,
             schema_name=schema,
             table_id=metadata.get("view-uuid"),
-            properties=metadata.get("properties"),
+            properties=properties,
             view_definition=representation.get("sql"),
+            comment=properties.get("comment"),
+            created=_from_epoch_ms(min(written)) if written else None,
+            last_modified=_from_epoch_ms(current.get("timestamp-ms")),
         )
 
     async def delete_view(self, catalog: str, schema: str, name: str) -> None:
@@ -948,13 +965,10 @@ class PolarisClient:
             storage_location=body.get("metadata-location") or metadata.get("location"),
             columns=_columns_from_iceberg_schema(table_schema),
             properties=metadata.get("properties") or {},
+            comment=(metadata.get("properties") or {}).get("comment"),
             format_version=metadata.get("format-version"),
             current_snapshot_summary=current_snapshot_summary,
-            last_modified=(
-                datetime.fromtimestamp(metadata["last-updated-ms"] / 1000, tz=UTC)
-                if isinstance(metadata.get("last-updated-ms"), int)
-                else None
-            ),
+            last_modified=_from_epoch_ms(metadata.get("last-updated-ms")),
         )
 
     @staticmethod

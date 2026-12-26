@@ -89,9 +89,12 @@ class CatalogTableInfo(_Info):
     format_version: int | None = None
     current_snapshot_summary: dict[str, str] | None = None
     # When the table last changed, by any engine, where the catalog records it:
-    # Iceberg only.
+    # Iceberg, and DuckLake's views.
     last_modified: datetime | None = None
-    # A view's SQL as the catalog stores it. Filled by `get_view` only.
+    # When it was made, where the catalog records it: DuckLake, and Iceberg's views.
+    created: datetime | None = None
+    # A view's SQL as the catalog stores it. Filled by `get_view` and
+    # `describe_catalog`, not by the listings.
     view_definition: str | None = None
 
 
@@ -235,6 +238,12 @@ class CatalogBackend(Protocol):
         columns: list[Any],
         ctx: WriteContext,
     ) -> CatalogTableInfo: ...
+
+    async def delete_view(
+        self, catalog: Catalog, schema: str, name: str, ctx: WriteContext
+    ) -> None:
+        """Drop a view. What it reads is not touched."""
+        ...
 
     async def delete_table(
         self, catalog: Catalog, schema: str, name: str, ctx: WriteContext

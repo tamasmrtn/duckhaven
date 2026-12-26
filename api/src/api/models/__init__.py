@@ -43,6 +43,7 @@ from api.models.sql_session import SqlSession
 from api.models.storage_backend import StorageBackend
 from api.models.table_metadata import TableMetadata
 from api.models.user import Credential, User
+from api.models.view_owner import ViewOwner
 from api.models.worksheet import Worksheet
 from api.models.workspace import Workspace, WorkspaceMember
 
@@ -87,6 +88,7 @@ __all__ = [
     "StorageBackend",
     "TableHealthSample",
     "TableMetadata",
+    "ViewOwner",
     "User",
     "Workspace",
     "WorkspaceCatalog",

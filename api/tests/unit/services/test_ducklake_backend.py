@@ -6,6 +6,8 @@ Anything needing a live catalog database lives in
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 from fastapi import HTTPException
 
@@ -250,6 +252,8 @@ async def test_agent_failures_map_to_the_seam_vocabulary(monkeypatch, error, exp
 
 # --- Views ------------------------------------------------------------------
 
+_MADE, _ALTERED = datetime(2026, 1, 2, tzinfo=UTC), datetime(2026, 3, 4, tzinfo=UTC)
+
 
 @pytest.mark.asyncio
 async def test_views_are_read_live_from_ducklake_view():
@@ -268,12 +272,13 @@ async def test_views_are_read_live_from_ducklake_view():
 async def test_a_views_definition_names_its_own_catalog():
     backend = DuckLakeCatalogBackend()
     backend._rows = _FakeRows(  # type: ignore[method-assign]
-        [("uuid-9", "SELECT a FROM {DUCKLAKE_CATALOG}.s.t")]
+        [("uuid-9", "SELECT a FROM {DUCKLAKE_CATALOG}.s.t", "per day", _MADE, _ALTERED)]
     )
 
     view = await backend.get_view(_catalog("raw"), "s", "daily")
 
     assert view.view_definition == "SELECT a FROM raw.s.t"
+    assert (view.comment, view.created, view.last_modified) == ("per day", _MADE, _ALTERED)
 
 
 @pytest.mark.asyncio
@@ -540,19 +545,20 @@ async def test_ddl_the_query_gate_refuses_is_a_bad_request(monkeypatch):
 
 def test_ducklake_columns_are_typed_as_duckdb_shows_them():
     """Rows as `ducklake_column` holds them for a table made on DuckDB 1.5.6:
-    `(table_id, column_id, parent_column, name, column_type, nulls_allowed)`."""
+    `(table_id, column_id, parent_column, name, column_type, nulls_allowed)`,
+    each with its `ducklake_column_tag` comment beside it."""
     rows = [
-        (1, 1, None, "id", "int64", False),
-        (1, 2, None, "point", "struct", True),
-        (1, 3, 2, "x", "int32", True),
-        (1, 4, 2, "y z", "varchar", True),
-        (1, 5, None, "tags", "list", True),
-        (1, 6, 5, "element", "varchar", True),
-        (1, 7, None, "attrs", "map", True),
-        (1, 8, 7, "key", "varchar", True),
-        (1, 9, 7, "value", "struct", True),
-        (1, 10, 9, "r", "float64", True),
-        (2, 11, None, "price", "decimal(10,2)", True),
+        (1, 1, None, "id", "int64", False, "the key"),
+        (1, 2, None, "point", "struct", True, None),
+        (1, 3, 2, "x", "int32", True, None),
+        (1, 4, 2, "y z", "varchar", True, None),
+        (1, 5, None, "tags", "list", True, None),
+        (1, 6, 5, "element", "varchar", True, None),
+        (1, 7, None, "attrs", "map", True, None),
+        (1, 8, 7, "key", "varchar", True, None),
+        (1, 9, 7, "value", "struct", True, None),
+        (1, 10, 9, "r", "float64", True, None),
+        (2, 11, None, "price", "decimal(10,2)", True, None),
     ]
 
     columns = _columns_by_table(rows)
@@ -563,6 +569,7 @@ def test_ducklake_columns_are_typed_as_duckdb_shows_them():
         ("tags", 2, "VARCHAR[]", True),
         ("attrs", 3, "MAP(VARCHAR, STRUCT(r DOUBLE))", True),
     ]
+    assert [c.description for c in columns[1]] == ["the key", None, None, None]
     assert [(c.type_text, c.duckdb_type) for c in columns[2]] == [
         ("decimal(10,2)", "DECIMAL(10,2)")
     ]

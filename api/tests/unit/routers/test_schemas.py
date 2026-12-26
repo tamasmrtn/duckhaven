@@ -18,6 +18,7 @@ from api.models.catalog_grant import CatalogGrant
 from api.models.storage_backend import StorageBackend
 from api.models.table_metadata import TableMetadata
 from api.models.user import User
+from api.models.view_owner import ViewOwner
 from api.models.workspace import Workspace, WorkspaceMember
 from api.services import query as query_module
 from api.services.auth import hash_password
@@ -672,6 +673,40 @@ async def test_dropping_a_schema_of_views_names_them(
     assert "views: daily" in resp.text
     assert (await auth_client.delete(f"{schema_url}?cascade=true")).status_code == 204
     assert not fake_polaris.views
+
+
+async def test_dropping_a_view(
+    auth_client: AsyncClient, viewed: str, db_session, fake_polaris: FakePolaris
+):
+    views = viewed.removesuffix("/tables") + "/views"
+    cat = (await db_session.execute(select(Catalog).where(Catalog.slug == "alpha"))).scalar_one()
+    owner = (await db_session.execute(select(User))).scalars().first()
+    db_session.add(
+        ViewOwner(catalog_id=cat.id, schema_name="staging", view_name="daily", owner_id=owner.id)
+    )
+    await db_session.commit()
+    assert (await auth_client.get(viewed)).json()[0]["owner"] == owner.name
+    assert (await auth_client.get(f"{viewed}/daily")).json()["owner"] == owner.name
+
+    assert (await auth_client.delete(f"{views}/events")).status_code == 404
+    resp = await auth_client.delete(f"{views}/daily")
+
+    assert resp.status_code == 204, resp.text
+    assert not fake_polaris.views
+    assert [t["name"] for t in (await auth_client.get(viewed)).json()] == ["events"]
+    assert (await db_session.execute(select(ViewOwner))).all() == []
+
+
+async def test_dropping_a_view_takes_writer(
+    auth_client: AsyncClient, viewed: str, db_session, fake_polaris: FakePolaris
+):
+    await _make_scoped_member(db_session, "reader")
+    await auth_client.post("/auth/login", json={"email": "m@test.local", "password": "pw"})
+
+    resp = await auth_client.delete(viewed.removesuffix("/tables") + "/views/daily")
+
+    assert resp.status_code == 403, resp.text
+    assert ("alpha", "staging", "daily") in fake_polaris.views
 
 
 # --- PolarisError -> HTTP exception handler ---

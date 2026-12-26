@@ -245,6 +245,14 @@ class PolarisCatalogBackend:
             raise _translate(exc) from exc
         return CatalogTableInfo.model_validate(table.model_dump())
 
+    async def delete_view(
+        self, catalog: Catalog, schema: str, name: str, ctx: WriteContext
+    ) -> None:
+        try:
+            await self._polaris.delete_view(catalog.polaris_name, schema, name)
+        except PolarisError as exc:
+            raise _translate(exc) from exc
+
     async def delete_table(
         self, catalog: Catalog, schema: str, name: str, ctx: WriteContext
     ) -> None:
@@ -326,9 +334,18 @@ class PolarisCatalogBackend:
                 except CatalogBackendNotFound:
                     return None
 
+        async def load_view(view: CatalogTableInfo) -> CatalogTableInfo | None:
+            async with gate:
+                try:
+                    return await self.get_view(catalog, view.schema_name, view.name)
+                except CatalogBackendNotFound:
+                    return None
+
         loaded = await asyncio.gather(*(load(t) for t in listed))
+        found = [v for s in schemas for v in await self.list_views(catalog, s.name)]
+        views = await asyncio.gather(*(load_view(v) for v in found))
         return CatalogDescription(
             schemas=schemas,
             tables=[t for t in loaded if t is not None],
-            views=[v for s in schemas for v in await self.list_views(catalog, s.name)],
+            views=[v for v in views if v is not None],
         )

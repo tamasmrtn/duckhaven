@@ -56,6 +56,7 @@ from api.services.polaris import PolarisClient
 from api.services.semantic import impact as semantic_impact
 from api.services.sql_guard import SQLNotAllowed
 from api.services.system_catalog.metadata import mark_changed
+from api.services.views import forget_views, view_owners
 from api.services.workspace import (
     assert_workspace_member,
     get_workspace,
@@ -203,6 +204,8 @@ def _table_to_out(
             for c in (table.columns or [])
         ],
         properties=props,
+        comment=table.comment,
+        created_at=table.created,
         table_id=table.table_id,
         # Every Iceberg REST table is catalog-managed by definition.
         catalog_commits=True,
@@ -467,6 +470,7 @@ async def drop_schema(
     await backend.delete_schema(cat, schema, _write_ctx(target, user, db), cascade=cascade)
     for t in tables:
         await _delete_table_meta(db, cat.id, schema, t.name)
+    await forget_views(db, cat.id, schema)
     # Drop dangling grants for the schema and every table that was under it.
     removed = await grant_service.delete_schema_grants(db, cat.id, schema)
     await record_catalog_grants_removed(
@@ -508,13 +512,17 @@ async def list_tables(
         )
         tables = [t for t in tables if t.name in visible]
     meta = await _load_table_meta(db, cat.id, schema)
+    owners = await view_owners(db, cat.id, schema) if views else {}
     # Sidecar figures are keyed by name, and a view may hold a dropped table's name.
-    return [
-        _table_to_out(
-            t, cat, target.workspace.id, None if t.table_type == "VIEW" else meta.get(t.name)
-        )
-        for t in tables
-    ]
+    out = []
+    for t in tables:
+        if t.table_type == "VIEW":
+            row = _table_to_out(t, cat, target.workspace.id)
+            row.owner = owners.get((schema.lower(), t.name.lower()), (None, None))[0]
+        else:
+            row = _table_to_out(t, cat, target.workspace.id, meta.get(t.name))
+        out.append(row)
+    return out
 
 
 async def _table_or_view(
@@ -585,6 +593,8 @@ async def _view_to_out(
     db: AsyncSession, workspace: Workspace, user: User, cat: Catalog, view: CatalogTableInfo
 ) -> TableOut:
     out = _table_to_out(view, cat, workspace.id)
+    owners = await view_owners(db, cat.id, view.schema_name)
+    out.owner = owners.get((view.schema_name.lower(), view.name.lower()), (None, None))[0]
     out.view_definition = view.view_definition
     # The SQL names the tables behind the view, and reads as much as its rows do:
     # it takes `reader`, where seeing the view and its columns takes `metadata`.
@@ -817,6 +827,35 @@ async def drop_table(
             ) from exc
         raise
     await _delete_table_meta(db, cat.id, schema, table)
+    await _forget_dropped(db, target, schema, table)
+
+
+async def drop_view(
+    schema: str,
+    view: str,
+    target: _Target = Depends(target_catalog("writer")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    polaris: PolarisClient = Depends(get_polaris_client),
+) -> None:
+    """Drop a view. Requires `writer`.
+
+    The tables it reads are not touched. The view's grants and lineage go with it."""
+    cat = target.catalog
+    await grant_service.enforce_leaf(
+        db, target.workspace.id, cat, user.id, schema=schema, table=view, need="writer"
+    )
+    backend = _backend(cat, polaris)
+    # A 404 for a name that is no view, rather than the engine's error.
+    await backend.get_view(cat, schema, view)
+    await backend.delete_view(cat, schema, view, _write_ctx(target, user, db))
+    await forget_views(db, cat.id, schema, view)
+    await _forget_dropped(db, target, schema, view)
+
+
+async def _forget_dropped(db: AsyncSession, target: _Target, schema: str, table: str) -> None:
+    """Remove what hangs off a table or view that has been dropped, and commit."""
+    cat = target.catalog
     removed = await grant_service.delete_table_grants(db, cat.id, schema, table)
     await record_catalog_grants_removed(
         db, removed, catalog=cat, workspace=target.workspace, reason="object_dropped"
@@ -1005,6 +1044,7 @@ _ROUTES: list[tuple[str, Callable[..., Any], list[str], dict[str, Any]]] = [
     ("/{schema}/tables", create_table, ["POST"], {"response_model": TableOut, "status_code": 201}),
     ("/{schema}/tables/{table}", get_table, ["GET"], {"response_model": TableOut}),
     ("/{schema}/tables/{table}", drop_table, ["DELETE"], {"status_code": 204}),
+    ("/{schema}/views/{view}", drop_view, ["DELETE"], {"status_code": 204}),
     (
         "/{schema}/tables/{table}/snapshots",
         list_snapshots,

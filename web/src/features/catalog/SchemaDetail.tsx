@@ -3,6 +3,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { detailTabsListClass } from "@/features/catalog/detailTabs";
 import { useTables } from "@/queries/schemas";
 import { PermissionsPanel } from "@/features/catalog/PermissionsPanel";
+import { isView } from "@/features/catalog/relation";
 import {
   formatTableSize,
   INLINED_HINT,
@@ -38,7 +39,10 @@ export function SchemaDetail({
   catalog: string;
   schema: string;
 }) {
-  const { data: tables, isLoading } = useTables(ws, catalog, schema);
+  const { data: relations, isLoading } = useTables(ws, catalog, schema);
+  // Views hold no rows or files of their own, so the figures are of tables.
+  const tables = relations?.filter((t) => !isView(t));
+  const views = relations?.filter(isView).length ?? 0;
   const totalRows = (tables ?? []).reduce((a, t) => a + (t.row_count ?? 0), 0);
   const size = totalTableSize(tables ?? []);
 
@@ -67,6 +71,7 @@ export function SchemaDetail({
           ) : (
             <div className="flex flex-wrap gap-3">
               <Stat label="Tables" value={tables?.length ?? 0} />
+              {views > 0 && <Stat label="Views" value={views} />}
               <Stat label="Rows" value={fmtNum(totalRows)} />
               <Stat
                 label={

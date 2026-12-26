@@ -19,6 +19,7 @@ import {
 import {
   Book,
   Table2,
+  Eye,
   Layers,
   Bookmark as SavedQueryIcon,
   LayoutDashboard as DashboardIcon,
@@ -31,6 +32,7 @@ import { useWorkspaceSearch } from "@/queries/search";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { getRecentlyViewed, isRoutableEntry } from "@/utils/recentlyViewed";
 import { objectPath } from "@/utils/objectPath";
+import { isView } from "@/features/catalog/relation";
 import { useOpenInWorksheet } from "@/features/worksheet/openInWorksheet";
 import { searchSystemCatalog } from "@/features/catalog/systemSearch";
 import { useSystemCatalog } from "@/queries/systemCatalog";
@@ -111,9 +113,23 @@ export function CommandPalette({
   const schemaResults = results.filter(
     (r): r is SearchResult & { type: "schema" } => r.type === "schema",
   );
-  const tableResults = results.filter(
+  const relationResults = results.filter(
     (r): r is SearchResult & { type: "table" } => r.type === "table",
   );
+  const relationGroups = [
+    {
+      heading: "Tables",
+      kind: "table",
+      Icon: Table2,
+      items: relationResults.filter((r) => !isView(r)),
+    },
+    {
+      heading: "Views",
+      kind: "view",
+      Icon: Eye,
+      items: relationResults.filter(isView),
+    },
+  ];
   const savedQueryResults = results.filter((r) => r.type === "saved_query");
   const dashboardResults = results.filter((r) => r.type === "dashboard");
   const modelResults = results.filter((r) => r.type === "semantic_model");
@@ -208,23 +224,26 @@ export function CommandPalette({
               </CommandGroup>
             )}
 
-            {tableResults.length > 0 && (
-              <CommandGroup heading="Tables">
-                {tableResults.map((r) => (
-                  <CommandItem
-                    key={`table-${r.catalog}-${r.schema_name}-${r.name}`}
-                    value={`table ${r.name}`}
-                    onSelect={() => go(objectPath(currentWs!, r))}
-                    className="gap-2"
-                  >
-                    <Table2 className="size-4 text-text-secondary" />
-                    <span className="truncate">{r.name}</span>
-                    <span className="ml-auto truncate text-2xs text-text-tertiary">
-                      {r.catalog}.{r.schema_name}
-                    </span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
+            {relationGroups.map(
+              ({ heading, kind, Icon, items }) =>
+                items.length > 0 && (
+                  <CommandGroup key={heading} heading={heading}>
+                    {items.map((r) => (
+                      <CommandItem
+                        key={`${kind}-${r.catalog}-${r.schema_name}-${r.name}`}
+                        value={`${kind} ${r.name}`}
+                        onSelect={() => go(objectPath(currentWs!, r))}
+                        className="gap-2"
+                      >
+                        <Icon className="size-4 text-text-secondary" />
+                        <span className="truncate">{r.name}</span>
+                        <span className="ml-auto truncate text-2xs text-text-tertiary">
+                          {r.catalog}.{r.schema_name}
+                        </span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                ),
             )}
 
             {savedQueryResults.length > 0 && (

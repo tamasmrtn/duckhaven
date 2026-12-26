@@ -46,8 +46,14 @@ export interface Catalog {
   access_mode?: "open" | "scoped";
 }
 
+// A view is listed and addressed like a table; `table_type` tells them apart.
 export interface CatalogTable {
   name: string;
+  table_type?: "MANAGED" | "EXTERNAL" | "VIEW";
+  // A view's SQL; null for a table, and without `reader` access to the view.
+  view_definition?: string | null;
+  // Why a view came back with no columns (no compute, or it no longer binds).
+  columns_unavailable_reason?: string | null;
   schema_name: string;
   // The catalog slug this table belongs to (api TableOut.catalog). Optional so
   // fixtures/legacy payloads omitting it still type-check; the browser UI gets

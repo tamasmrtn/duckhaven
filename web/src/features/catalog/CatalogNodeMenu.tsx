@@ -32,7 +32,8 @@ import { isComputeRequired } from "@/features/compute/computeRequest";
 export type CatalogNode =
   | { kind: "catalog" }
   | { kind: "schema"; schema: string }
-  | { kind: "table"; schema: string; table: string };
+  // A view is a table node that offers no way to alter, recount or drop it here.
+  | { kind: "table"; schema: string; table: string; view?: boolean };
 
 // Right-click DDL menu for a catalog node. Renders the appropriate actions for
 // the node level and owns the create/drop dialogs. The same actions back both
@@ -131,31 +132,42 @@ export function CatalogNodeMenu({
                 <ExternalLink />
                 Query in worksheet
               </ContextMenuItem>
-              <ContextMenuItem
-                onSelect={() =>
-                  openInWorksheet(
-                    alterTemplate(node.schema, node.table, catalog),
-                  )
-                }
-              >
-                <Pencil />
-                Alter table
-              </ContextMenuItem>
-              <ContextMenuItem onSelect={() => recount(node.table)}>
-                <RefreshCw />
-                Recount rows
-              </ContextMenuItem>
+              {!node.view && (
+                <>
+                  <ContextMenuItem
+                    onSelect={() =>
+                      openInWorksheet(
+                        alterTemplate(node.schema, node.table, catalog),
+                      )
+                    }
+                  >
+                    <Pencil />
+                    Alter table
+                  </ContextMenuItem>
+                  <ContextMenuItem onSelect={() => recount(node.table)}>
+                    <RefreshCw />
+                    Recount rows
+                  </ContextMenuItem>
+                </>
+              )}
               {catalog && (
                 <ContextMenuItem onSelect={() => setPermsOpen(true)}>
                   <Shield />
                   Permissions…
                 </ContextMenuItem>
               )}
-              <ContextMenuSeparator />
-              <ContextMenuItem destructive onSelect={() => setDropOpen(true)}>
-                <Trash2 />
-                Drop table
-              </ContextMenuItem>
+              {!node.view && (
+                <>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem
+                    destructive
+                    onSelect={() => setDropOpen(true)}
+                  >
+                    <Trash2 />
+                    Drop table
+                  </ContextMenuItem>
+                </>
+              )}
             </>
           )}
         </ContextMenuContent>

@@ -38,6 +38,7 @@ import { SemanticPanel } from "@/features/semantic/SemanticPanel";
 import { BrokenByDropWarning } from "@/features/semantic/BrokenByDropWarning";
 import { alterTemplate, selectTemplate } from "@/features/catalog/worksheetSql";
 import { tableFormatDisplay } from "@/features/catalog/catalogKind";
+import { isView } from "@/features/catalog/relation";
 import {
   formatTableSize,
   INLINED_HINT,
@@ -66,6 +67,14 @@ const TABLE_DETAIL_TABS = [
   "health",
   "lineage",
   "semantics",
+  "permissions",
+] as const;
+
+// A view has no snapshots, health or semantic bindings of its own, and has SQL.
+const VIEW_DETAIL_TABS = [
+  "sample",
+  "definition",
+  "lineage",
   "permissions",
 ] as const;
 
@@ -154,6 +163,9 @@ function TableDetail({
   if (!tableData)
     return <div className="p-6 text-text-tertiary">Table not found.</div>;
 
+  const view = isView(tableData);
+  const tabs: readonly string[] = view ? VIEW_DETAIL_TABS : TABLE_DETAIL_TABS;
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* Header */}
@@ -167,20 +179,26 @@ function TableDetail({
                   className="text-text-secondary"
                 />
               )}
-              <span className="text-xs text-text-secondary">
-                {tableFormatDisplay(tableData.format)}
-                {/* Iceberg-only: omitted, not shown as OFF, for DuckLake. */}
-                {tableData.format_version != null && (
-                  <>
-                    {" · Catalog Commits "}
-                    {tableData.catalog_commits ? "ON" : "OFF"}
-                  </>
-                )}{" "}
-                · {formatNumber(tableData.row_count)} rows ·{" "}
-                <span title={isInlined(tableData) ? INLINED_HINT : undefined}>
-                  {formatTableSize(tableData)}
+              {view ? (
+                <span className="text-xs text-text-secondary">
+                  View · {tableFormatDisplay(tableData.format)}
                 </span>
-              </span>
+              ) : (
+                <span className="text-xs text-text-secondary">
+                  {tableFormatDisplay(tableData.format)}
+                  {/* Iceberg-only: omitted, not shown as OFF, for DuckLake. */}
+                  {tableData.format_version != null && (
+                    <>
+                      {" · Catalog Commits "}
+                      {tableData.catalog_commits ? "ON" : "OFF"}
+                    </>
+                  )}{" "}
+                  · {formatNumber(tableData.row_count)} rows ·{" "}
+                  <span title={isInlined(tableData) ? INLINED_HINT : undefined}>
+                    {formatTableSize(tableData)}
+                  </span>
+                </span>
+              )}
             </div>
             {tableData.last_write_at && (
               <p className="text-xs text-text-tertiary">
@@ -190,20 +208,22 @@ function TableDetail({
                 by {tableData.last_write_by} ({tableData.last_write_agent})
               </p>
             )}
-            <TableMetaLine table={tableData} />
+            {!view && <TableMetaLine table={tableData} />}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 gap-1.5 text-xs"
-              onClick={() =>
-                openInWorksheet(alterTemplate(schema, table, catalog))
-              }
-            >
-              <Pencil className="size-3" />
-              Alter table
-            </Button>
+            {!view && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 text-xs"
+                onClick={() =>
+                  openInWorksheet(alterTemplate(schema, table, catalog))
+                }
+              >
+                <Pencil className="size-3" />
+                Alter table
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -213,17 +233,19 @@ function TableDetail({
               }
             >
               <ExternalLink className="size-3" />
-              Query this table
+              {view ? "Query this view" : "Query this table"}
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 gap-1.5 text-xs"
-              onClick={() => setDropOpen(true)}
-            >
-              <Trash2 className="size-3" />
-              Drop
-            </Button>
+            {!view && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 text-xs"
+                onClick={() => setDropOpen(true)}
+              >
+                <Trash2 className="size-3" />
+                Drop
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -236,6 +258,11 @@ function TableDetail({
         <div className="max-h-48 w-full shrink-0 overflow-auto border-b border-[var(--border-subtle)] md:max-h-none md:w-80 md:border-b-0 md:border-r">
           <div className="px-4 py-3">
             <SectionLabel className="mb-2">Schema</SectionLabel>
+            {tableData.columns_unavailable_reason && (
+              <p className="mb-2 text-xs text-text-tertiary">
+                {tableData.columns_unavailable_reason}
+              </p>
+            )}
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-[var(--border-subtle)]">
@@ -280,11 +307,7 @@ function TableDetail({
 
         {/* Sample / History tabs */}
         <Tabs
-          value={
-            tab && (TABLE_DETAIL_TABS as readonly string[]).includes(tab)
-              ? tab
-              : "sample"
-          }
+          value={tab && tabs.includes(tab) ? tab : "sample"}
           onValueChange={(v) =>
             navigate({
               to: "/$ws/catalog/$catalog/$schema/$table",
@@ -297,10 +320,16 @@ function TableDetail({
         >
           <TabsList className={detailTabsListClass}>
             <TabsTrigger value="sample">Sample</TabsTrigger>
-            <TabsTrigger value="history">History</TabsTrigger>
-            <TabsTrigger value="health">Health</TabsTrigger>
+            {view ? (
+              <TabsTrigger value="definition">Definition</TabsTrigger>
+            ) : (
+              <>
+                <TabsTrigger value="history">History</TabsTrigger>
+                <TabsTrigger value="health">Health</TabsTrigger>
+              </>
+            )}
             <TabsTrigger value="lineage">Lineage</TabsTrigger>
-            <TabsTrigger value="semantics">Semantics</TabsTrigger>
+            {!view && <TabsTrigger value="semantics">Semantics</TabsTrigger>}
             <TabsTrigger value="permissions">Permissions</TabsTrigger>
           </TabsList>
           <TabsContent
@@ -314,10 +343,10 @@ function TableDetail({
               {sampleDenied ? (
                 <div className="flex h-full items-center justify-center p-6 text-center">
                   <p className="max-w-sm text-sm text-text-tertiary">
-                    You have <strong>metadata</strong> access to this table —
-                    you can see its structure, but previewing rows requires{" "}
-                    <strong>reader</strong> access. Ask a workspace owner to
-                    grant it.
+                    You have <strong>metadata</strong> access to this{" "}
+                    {view ? "view" : "table"} — you can see its structure, but
+                    previewing rows requires <strong>reader</strong> access. Ask
+                    a workspace owner to grant it.
                   </p>
                 </div>
               ) : (
@@ -343,6 +372,21 @@ function TableDetail({
                 />
               )}
             </div>
+          </TabsContent>
+          <TabsContent
+            value="definition"
+            className="mt-0 flex-1 overflow-auto border-t border-[var(--border-subtle)] px-4 py-3"
+          >
+            {tableData.view_definition ? (
+              <pre className="whitespace-pre-wrap break-words font-mono text-xs text-text-primary">
+                {tableData.view_definition}
+              </pre>
+            ) : (
+              <p className="text-sm text-text-tertiary">
+                The SQL of this view is not shown. Reading it needs{" "}
+                <strong>reader</strong> access on the view.
+              </p>
+            )}
           </TabsContent>
           <TabsContent
             value="history"

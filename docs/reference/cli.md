@@ -1,3 +1,7 @@
+---
+type: reference
+---
+
 # CLI reference
 
 Every `dh` command, its summary and its flags. Generated from the CLI's own command tree, so it
@@ -36,10 +40,6 @@ Who may use this agent, and how that was decided.
 ```text
 <agent_id>
 ```
-
-#### `dh admin agent bootstrap`
-
-Mint a single-use token for an agent to register itself.
 
 #### `dh admin agent compute-options`
 
@@ -145,7 +145,7 @@ Catalog-wide operations.
 
 #### `dh admin catalog reconcile-roles`
 
-Create any DuckLake database role that does not exist yet.
+Create any missing DuckLake database role.
 
 ### `dh admin maintenance`
 
@@ -576,7 +576,7 @@ Dashboards as files: check, apply and export them.
 
 ### `dh dashboard adopt`
 
-Take over a dashboard made in DuckHaven, to manage it in git from now on.
+Take over a dashboard made in DuckHaven, to manage it in git.
 
 ```text
 <name>
@@ -1386,7 +1386,7 @@ Workspaces and their members.
 
 ### `dh workspace create`
 
-Create a workspace.
+Create a workspace, becoming its owner.
 
 ```text
 <slug>
@@ -1433,11 +1433,21 @@ Who belongs to the workspace, and in what role.
 
 ### `dh workspace update`
 
-Rename or re-describe a workspace, or switch its result cache on or off.
+Rename or re-describe a workspace, set its time zone, or switch its result cache.
 
 ```text
 <workspace>
 --name
 --description
 --result-cache
+--timezone
 ```
+
+## Related
+
+- [Command-line quickstart](../getting-started/cli-quickstart.md): installing, signing in and exit
+  codes.
+- [Service accounts & tokens](../access/service-accounts.md): a token for scripts and CI.
+- [Manage dashboards in git](../querying/manage-dashboards-in-git.md): `dh dashboard` in a
+  pipeline.
+- [REST API](rest-api.md): the endpoints `dh api` calls.

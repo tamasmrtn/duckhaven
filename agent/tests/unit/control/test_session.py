@@ -899,6 +899,36 @@ async def test_second_write_waits_instead_of_starting_on_a_share(large_buffers):
     assert second.reservation.threads == 3
 
 
+async def test_write_does_not_park_when_the_last_statement_finished_on_its_way(
+    monkeypatch, large_buffers
+):
+    """Giving its grant back yields, so the only statement that could wake this one can
+    finish in that gap, while nothing is parked for it to release."""
+    import agent.control.channel as ch
+
+    admission = _sized_admission(2000)
+    first = await _open(admission, "s1")
+    second = await _open(admission, "s2")
+    await first.lock.acquire()
+    await ch._resize_for_statement(first, _CTAS, admission, timeout_s=30)
+
+    apply_resize = second.apply_resize
+
+    async def first_finishes_meanwhile(total_bytes: int) -> None:
+        await apply_resize(total_bytes)
+        if first.lock.locked():
+            async with ch._then_release_stuck_growth(admission):
+                await ch._shrink_to_baseline(first, admission)
+                first.lock.release()
+
+    monkeypatch.setattr(second, "apply_resize", first_finishes_meanwhile)
+
+    await asyncio.wait_for(_size(second, admission, _CTAS), 5)
+
+    assert second.reservation.memory_bytes >= 1700 * _MIB
+    assert second.reservation.threads == 3
+
+
 async def test_one_shot_write_asks_for_the_same_memory(large_buffers):
     import agent.control.channel as ch
 

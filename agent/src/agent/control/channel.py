@@ -936,6 +936,10 @@ async def _resize_for_statement(
         # lock. Dropping the connection too is the point — a parked session has no
         # business holding file cache other statements need.
         await state.apply_resize(state.reservation.total_bytes)
+        # The resize yields, and a statement finishing meanwhile saw nobody parked
+        # to release. Look again, with no await between this and parking.
+        if _nobody_can_free_budget(admission, self_is_waiter=True):
+            continue
         if not await admission.await_growth(max(0, floor - baseline), remaining):
             # Timed out, or the watchdog released us because nothing was left to
             # wait for. Either way there is no point going round again — but we

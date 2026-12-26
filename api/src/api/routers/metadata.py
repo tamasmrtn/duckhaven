@@ -14,7 +14,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlglot import exp
 
 from api.config import settings
 from api.deps import get_current_user, get_db, get_polaris_client
@@ -33,6 +32,7 @@ from api.services import grants as grant_service
 from api.services import query as query_service
 from api.services.grants import GrantDenied
 from api.services.polaris import PolarisClient
+from api.services.sql_metadata import describe_relations_sql
 from api.services.workspace import (
     assert_workspace_member,
     get_workspace,
@@ -182,25 +182,8 @@ async def _describe(
     cat: Catalog,
     tables: list[tuple[str, str]],
 ) -> dict[tuple[str, str], list[MetadataColumnOut]] | None:
-    """The columns of ``tables``, from one DESCRIBE query; ``None`` if it failed.
-
-    Tables are numbered rather than named in the result: a table name in a string
-    literal would make the query look like a catalog listing to the attach logic.
-    """
-
-    def ident(name: str) -> str:
-        return exp.to_identifier(name, quoted=True).sql(dialect="duckdb")
-
-    branches = [
-        f"SELECT {i} AS i, row_number() OVER () AS pos, column_name, column_type, "
-        f'"null" AS nullable FROM (DESCRIBE {ident(cat.slug)}.{ident(s)}.{ident(t)})'
-        for i, (s, t) in enumerate(tables)
-    ]
-    sql = (
-        "SELECT i, column_name, column_type, nullable FROM ("
-        + " UNION ALL ".join(branches)
-        + ") ORDER BY i, pos"
-    )
+    """The columns of ``tables``, from one DESCRIBE query; ``None`` if it failed."""
+    sql = describe_relations_sql(cat.slug, tables)
     try:
         query = await query_service.run_internal_query(
             db,

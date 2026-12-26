@@ -759,6 +759,7 @@ async def visibility_rows(source: AsyncSession) -> dict[sa.Table, list[dict[str,
             CatalogGrant.catalog_id,
             CatalogGrant.schema_name,
             CatalogGrant.table_name,
+            CatalogGrant.tier,
         )
     )
     return {

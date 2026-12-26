@@ -582,6 +582,8 @@ INFO_TABLES = sa.Table(
     sa.Column("table_owner", sa.Text),
     sa.Column("last_altered", _TS),
     sa.Column("refreshed_at", _TS, nullable=False),
+    sa.Column("created", _TS),
+    sa.Column("comment", sa.Text),
     schema=INFO,
 )
 
@@ -597,6 +599,27 @@ INFO_COLUMNS = sa.Table(
     sa.Column("data_type", sa.Text, nullable=False),
     sa.Column("source_type", sa.Text, nullable=False),
     sa.Column("is_nullable", sa.Text, nullable=False),
+    sa.Column("comment", sa.Text),
+    schema=INFO,
+)
+
+# A view's SQL takes `reader` where its row takes `metadata`, and a row filter
+# cannot blank one column. So each view is two rows, with the SQL and without,
+# and a query sees the one its grants allow.
+INFO_VIEWS = sa.Table(
+    "views",
+    METADATA,
+    sa.Column("catalog_id", _UUID, primary_key=True),
+    sa.Column("catalog_name", sa.Text, nullable=False),
+    sa.Column("schema_name", sa.Text, primary_key=True),
+    sa.Column("table_name", sa.Text, primary_key=True),
+    sa.Column("definition_visible", sa.Boolean, primary_key=True),
+    sa.Column("view_definition", sa.Text),
+    sa.Column("table_owner", sa.Text),
+    sa.Column("created", _TS),
+    sa.Column("last_altered", _TS),
+    sa.Column("comment", sa.Text),
+    sa.Column("refreshed_at", _TS, nullable=False),
     schema=INFO,
 )
 
@@ -750,7 +773,8 @@ ACL_MEMBERS = sa.Table(
     schema=ACL,
 )
 
-# Every catalog grant, of any tier: any of them makes what it covers visible.
+# Every catalog grant: any of them makes what it covers visible, and one of
+# `reader` or higher shows a view's SQL.
 ACL_SCOPES = sa.Table(
     "scopes",
     METADATA,
@@ -758,6 +782,7 @@ ACL_SCOPES = sa.Table(
     sa.Column("catalog_id", _UUID, nullable=False),
     sa.Column("schema_name", sa.Text),
     sa.Column("table_name", sa.Text),
+    sa.Column("tier", sa.Text),
     # Each of `_acl.visible()`'s coverage tests is one probe of this.
     sa.Index("scopes_lookup_idx", "user_id", "catalog_id", "schema_name", "table_name"),
     schema=ACL,
@@ -782,8 +807,8 @@ ACL_SEMANTIC_TABLES = sa.Table(
 # What a row of info_schema must be among `_acl.visible()`'s keys to be seen: the
 # catalog, its schema or the table itself. A schema is also seen for a grant on
 # one of its tables (`n:`), as the catalog tree shows it.
-def _visible(*keys: str) -> str:
-    return " OR ".join(f"{key} IN (SELECT {ACL}.visible())" for key in keys)
+def _visible(*keys: str, function: str = "visible") -> str:
+    return " OR ".join(f"{key} IN (SELECT {ACL}.{function}())" for key in keys)
 
 
 _CATALOG_KEY = "format('c:%s', catalog_id)"
@@ -795,6 +820,11 @@ _IN_WORKSPACE = (
 )
 _SCHEMA_VISIBLE = _visible(_CATALOG_KEY, _SCHEMA_KEY, _NESTED_KEY)
 _TABLE_VISIBLE = _visible(_CATALOG_KEY, _SCHEMA_KEY, _TABLE_KEY)
+_TABLE_READABLE = _visible(_CATALOG_KEY, _SCHEMA_KEY, _TABLE_KEY, function="visible_to_readers")
+_VIEW_VISIBLE = (
+    f"(definition_visible AND ({_TABLE_READABLE})) OR "
+    f"(NOT definition_visible AND ({_TABLE_VISIBLE}) AND NOT ({_TABLE_READABLE}))"
+)
 # A macro lives in its schema, not in a table: a grant on one table of the schema
 # does not show it.
 _ROUTINE_VISIBLE = _visible(_CATALOG_KEY, _SCHEMA_KEY)
@@ -849,6 +879,12 @@ TABLES: tuple[SystemTable, ...] = (
         "The columns of the tables you can see, with the type a query sees",
         None,
         row_filter=_TABLE_VISIBLE,
+    ),
+    SystemTable(
+        INFO_VIEWS,
+        "The views you can see, with the SQL of those you can read",
+        None,
+        row_filter=_VIEW_VISIBLE,
     ),
     SystemTable(
         INFO_ROUTINES,
@@ -974,6 +1010,21 @@ CURSORS = sa.Table(
     sa.Column("name", sa.Text, primary_key=True),
     sa.Column("value", postgresql.JSONB, nullable=False),
     sa.Column("updated_at", _TS, nullable=False, server_default=sa.func.now()),
+    schema=STATE,
+)
+
+# Each view's columns as an engine last described them (`view_columns`), kept
+# across the reads that replace info_schema. `stale` asks for another describe.
+VIEW_COLUMNS = sa.Table(
+    "view_columns",
+    METADATA,
+    sa.Column("catalog_id", _UUID, primary_key=True),
+    sa.Column("schema_name", sa.Text, primary_key=True),
+    sa.Column("view_name", sa.Text, primary_key=True),
+    sa.Column("view_uuid", sa.Text),
+    sa.Column("columns", postgresql.JSONB),
+    sa.Column("stale", sa.Boolean, nullable=False),
+    sa.Column("described_at", _TS),
     schema=STATE,
 )
 
@@ -1203,7 +1254,11 @@ _ROW_FILTER_FUNCTIONS = {
 # what both may see. With several principals, a grant's node is in it when each
 # of them holds a grant on it or above it: the deepest grant on a path that all
 # of them cover is one of theirs, so testing each of their grants finds it.
-_VISIBLE = f"""
+def _keys(tiers: str) -> str:
+    """The keys of ``_acl.visible()``, over the grants ``tiers`` admits: a
+    condition on ``{ACL}.scopes`` rows aliased ``k`` or ``g``."""
+    k, g = tiers.format("k"), tiers.format("g")
+    return f"""
 WITH ps AS (
   SELECT ids, (SELECT count(DISTINCT x) FROM unnest(ids) x) AS n
   FROM (SELECT {ACL}.principals() AS ids) p
@@ -1222,7 +1277,7 @@ candidates AS (
   SELECT DISTINCT k.catalog_id, k.schema_name, k.table_name
   FROM {ACL}.scopes k
   JOIN attached a ON a.catalog_id = k.catalog_id AND a.access_mode = 'scoped', ps, members
-  WHERE members.all_in AND k.user_id = ANY (ps.ids)
+  WHERE members.all_in AND k.user_id = ANY (ps.ids){k}
 ),
 covered AS (
   SELECT k.* FROM candidates k, ps
@@ -1230,15 +1285,15 @@ covered AS (
     SELECT 1 FROM unnest(ps.ids) p(id)
     WHERE NOT EXISTS (
         SELECT 1 FROM {ACL}.scopes g
-        WHERE g.user_id = p.id AND g.catalog_id = k.catalog_id AND g.schema_name IS NULL)
+        WHERE g.user_id = p.id AND g.catalog_id = k.catalog_id AND g.schema_name IS NULL{g})
       AND NOT EXISTS (
         SELECT 1 FROM {ACL}.scopes g
         WHERE g.user_id = p.id AND g.catalog_id = k.catalog_id
-          AND g.schema_name = k.schema_name AND g.table_name IS NULL)
+          AND g.schema_name = k.schema_name AND g.table_name IS NULL{g})
       AND NOT EXISTS (
         SELECT 1 FROM {ACL}.scopes g
         WHERE g.user_id = p.id AND g.catalog_id = k.catalog_id
-          AND g.schema_name = k.schema_name AND g.table_name = k.table_name))
+          AND g.schema_name = k.schema_name AND g.table_name = k.table_name{g}))
 )
 SELECT 'c:' || catalog_id FROM attached WHERE access_mode = 'open'
 UNION ALL SELECT 'c:' || catalog_id FROM covered WHERE schema_name IS NULL
@@ -1249,6 +1304,10 @@ UNION ALL SELECT format('t:%s.%I.%I', catalog_id, schema_name, table_name) FROM 
 UNION ALL SELECT format('n:%s.%I', catalog_id, schema_name) FROM covered
   WHERE table_name IS NOT NULL
 """
+
+
+_VISIBLE = _keys("")
+_VISIBLE_TO_READERS = _keys(" AND {}.tier IN ('reader', 'writer')")
 
 
 # The semantic models of the query's workspace with a dataset on a table it may not
@@ -1282,13 +1341,14 @@ async def _apply_row_filters(conn: AsyncConnection) -> None:
         )
     # As its owner, with a fixed search path, so the reader needs nothing on the
     # tables it reads and no schema of theirs can stand in for one of these.
-    await conn.execute(
-        text(
-            f"CREATE OR REPLACE FUNCTION {ACL}.visible() RETURNS SETOF text "
-            "LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp "
-            f"AS $fn$ {_VISIBLE} $fn$"
+    for name, body in (("visible", _VISIBLE), ("visible_to_readers", _VISIBLE_TO_READERS)):
+        await conn.execute(
+            text(
+                f"CREATE OR REPLACE FUNCTION {ACL}.{name}() RETURNS SETOF text "
+                "LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp "
+                f"AS $fn$ {body} $fn$"
+            )
         )
-    )
     await conn.execute(
         text(
             f"CREATE OR REPLACE FUNCTION {ACL}.hidden_models() RETURNS SETOF uuid "

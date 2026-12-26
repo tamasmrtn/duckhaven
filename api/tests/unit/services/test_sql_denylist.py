@@ -261,3 +261,56 @@ def test_unparseable_sql_is_denied_on_a_call_not_a_word() -> None:
         check_sql("SELECT * FROM \"query\" ('SELECT 1') ((( unbalanced")
     assert exc.value.rule == "sql_string_function"
     check_sql("SELECT query FROM t ((( unbalanced")
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "(SELECT max(x) FROM raw.s.u)",
+        "a IN (SELECT x FROM raw.s.u)",
+        "((SELECT 1) UNION (SELECT 2))",
+        "ARRAY(FROM raw.s.u)",
+        "a IN (VALUES (1))",
+        "(TABLE raw.s.u)",
+        "(WITH c AS (SELECT 1) FROM c)",
+        # Statements DuckDB takes as a subquery, which sqlglot reads as something else:
+        # `(SHOW u)` as a column named show, aliased u.
+        "(SHOW u)",
+        "(SHOW TABLES)",
+        "(DESC u)",
+        "(DESCRIBE u)",
+        "a IN (SUMMARIZE u)",
+        "( /* c */ (show u))",
+    ],
+)
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "ALTER TABLE raw.s.t SET SORTED BY (a, {key} DESC)",
+        "CREATE TABLE raw.s.t SORTED BY ({key}) AS SELECT 1 AS a",
+        "CREATE TABLE raw.s.t (a INT) SORTED BY ({key})",
+    ],
+)
+def test_a_subquery_in_a_sort_key_is_refused_on_both_paths(statement: str, key: str) -> None:
+    sql = statement.format(key=key)
+    with pytest.raises(SQLNotAllowed, match="sort key cannot contain a subquery"):
+        assert_allowed(sql)
+    with pytest.raises(StatementNotAllowed) as excinfo:
+        assert_statement_allowed(sql, staging_prefixes=_STAGING, managed_catalogs=_MANAGED)
+    assert excinfo.value.rule == "sort_key_subquery"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "ALTER TABLE raw.s.t SET SORTED BY (lower(a), (b + 1) DESC)",
+        "ALTER TABLE raw.s.t SET SORTED BY (extract(epoch FROM a), trim(BOTH FROM b))",
+        "ALTER TABLE raw.s.t SET SORTED BY (values, lower(values))",
+        "CREATE TABLE raw.s.t SORTED BY (a) AS (SELECT 1 AS a)",
+        "CREATE TABLE raw.s.t SORTED BY (a) AS WITH c AS (SELECT 1 AS a) SELECT * FROM c",
+        "SELECT 'SORTED BY ((SELECT 1))' AS words",
+    ],
+)
+def test_a_sort_key_without_a_subquery_is_admitted(sql: str) -> None:
+    assert_allowed(sql)
+    assert_statement_allowed(sql, staging_prefixes=_STAGING, managed_catalogs=_MANAGED)

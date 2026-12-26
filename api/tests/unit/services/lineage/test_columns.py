@@ -96,6 +96,12 @@ async def test_simple_projection():
     }
 
 
+async def test_a_sorted_table_takes_its_columns_from_the_query_alone():
+    """The sort key is no source of any column."""
+    sql = "CREATE TABLE target SORTED BY (amount) AS SELECT id, amount FROM orders"
+    assert await pairs_for(sql) == {("id", "id"), ("amount", "amount")}
+
+
 async def test_alias_renames_the_target_column():
     got = await pairs_for("CREATE TABLE target AS SELECT amount AS total FROM orders")
     assert got == {("amount", "total")}

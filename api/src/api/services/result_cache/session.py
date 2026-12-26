@@ -46,6 +46,7 @@ from api.models.sql_session import SqlSession
 from api.models.workspace import Workspace
 from api.services.result_cache import service
 from api.services.result_cache.key import CacheContext
+from api.services.sql_parse import DuckHavenDuckDB
 
 # SET targets whose effect the agent's reported context already captures.
 _CONTEXT_SETTINGS = frozenset({"timezone", "time zone", "schema"})
@@ -84,7 +85,7 @@ def reduce(state: dict, sql: str, *, succeeded: bool, reported: dict | None) -> 
     """The session's state after ``sql`` ran (or failed)."""
     new = dict(state)
     try:
-        statements = [s for s in sqlglot.parse(sql, read="duckdb") if s is not None]
+        statements = [s for s in sqlglot.parse(sql, read=DuckHavenDuckDB) if s is not None]
     except Exception:  # noqa: BLE001 - unparseable: assume the worst
         _taint(new, "unparsed")
         return new

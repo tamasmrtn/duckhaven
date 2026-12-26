@@ -83,6 +83,9 @@ def test_session_local_state_taints_for_good(sql: str, reason: str) -> None:
         "SET schema = 'other'",
         "INSERT INTO events VALUES (1, 'a')",
         "CREATE TABLE test_ws.analytics.t AS SELECT 1",
+        "ALTER TABLE events SET SORTED BY (a)",
+        "ALTER TABLE events RESET SORTED BY",
+        "CREATE TABLE test_ws.analytics.t SORTED BY (a) AS SELECT 1 AS a",
         "SELECT 1",
     ],
 )

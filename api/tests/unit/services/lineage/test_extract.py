@@ -44,6 +44,11 @@ def _slug(catalog_id):
 # --- what produces lineage --------------------------------------------------
 
 
+def test_a_sorted_create_table_as_select():
+    sql = "CREATE TABLE warehouse.analytics.dim SORTED BY (id) AS SELECT * FROM raw.analytics.src"
+    assert pairs(sql) == {("raw.analytics.src", "warehouse.analytics.dim")}
+
+
 def test_create_table_as_select():
     assert pairs("CREATE TABLE warehouse.analytics.dim AS SELECT * FROM raw.analytics.src") == {
         ("raw.analytics.src", "warehouse.analytics.dim")

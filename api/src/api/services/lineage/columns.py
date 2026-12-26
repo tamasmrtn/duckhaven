@@ -50,6 +50,7 @@ from api.models.catalog import Catalog
 from api.services.catalog_backends import backend_for
 from api.services.lineage.extract import ParsedRef, classify, resolve_ref, statement_refs
 from api.services.lineage.keys import AssetRef
+from api.services.sql_parse import DuckHavenDuckDB
 
 logger = logging.getLogger(__name__)
 
@@ -645,7 +646,7 @@ async def columns_for_sql(
     a shape this understands is simply absent or marked ``unsupported``.
     """
     try:
-        statements = sqlglot.parse(sql, read="duckdb")
+        statements = sqlglot.parse(sql, read=DuckHavenDuckDB)
     except Exception:
         return {}
 

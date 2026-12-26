@@ -925,6 +925,60 @@ async def test_a_statement_records_where_its_names_resolved(
 # ── Audit surface: close reason, client identity, list, statement timeline ────
 
 
+_SORT_STATEMENTS = [
+    ("ALTER TABLE analytics.leads SET SORTED BY (id DESC)", "alter"),
+    ("ALTER TABLE analytics.leads RESET SORTED BY", "alter"),
+    ("CREATE TABLE analytics.sorted SORTED BY (id) AS SELECT 1 AS id", "create"),
+    ("CREATE TABLE analytics.sorted (id INTEGER) SORTED BY (id)", "create"),
+]
+
+
+@pytest.mark.parametrize(("sql", "statement_type"), _SORT_STATEMENTS)
+async def test_a_session_sets_a_sort_order(
+    authed_client, db_session, workspace, agent, user, enabled, monkeypatch, sql, statement_type
+):
+    async def fake_exec(db, sess, query, timeout_s, catalogs, **_):
+        return True
+
+    monkeypatch.setattr(session_service, "dispatch_exec_statement", fake_exec)
+    session = await _open_session_row(db_session, workspace, agent, user)
+
+    resp = await _run_in(authed_client, session, sql)
+
+    assert resp.status_code == 202, resp.text
+    query = await db_session.get(Query, uuid.UUID(resp.json()["id"]))
+    assert (query.sql, query.statement_type) == (sql, statement_type)
+
+
+@pytest.mark.parametrize(("sql", "statement_type"), _SORT_STATEMENTS)
+async def test_a_scoped_session_sets_a_sort_order_with_writer(
+    authed_client, db_session, scoped_session, user, sql, statement_type
+):
+    from sqlalchemy import select
+
+    from api.models.catalog import Catalog
+    from api.models.catalog_grant import CatalogGrant
+
+    resp = await _run_in(authed_client, scoped_session, sql)
+    assert resp.status_code == 403
+    assert "Not authorized (writer)" in resp.json()["message"]
+
+    cat = (await db_session.execute(select(Catalog).where(Catalog.slug == "test_ws"))).scalar_one()
+    for table in ("leads", "sorted"):
+        db_session.add(
+            CatalogGrant(
+                user_id=user.id,
+                catalog_id=cat.id,
+                schema_name="analytics",
+                table_name=table,
+                tier="writer",
+            )
+        )
+    await db_session.commit()
+    resp = await _run_in(authed_client, scoped_session, sql)
+    assert resp.status_code == 202, resp.text
+
+
 def _statement(session: SqlSession, sql: str, *, status: str = "done") -> Query:
     return Query(
         workspace_id=session.workspace_id,

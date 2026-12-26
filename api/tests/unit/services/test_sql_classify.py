@@ -29,6 +29,9 @@ from api.services.sql_classify import STATEMENT_TYPES, classify_statement
         ("CREATE TABLE t AS SELECT 1", "create"),
         ("CREATE OR REPLACE VIEW v AS SELECT 1", "create"),
         ("ALTER TABLE t ADD COLUMN b int", "alter"),
+        ("ALTER TABLE t SET SORTED BY (a)", "alter"),
+        ("ALTER TABLE t RESET SORTED BY", "alter"),
+        ("CREATE TABLE t SORTED BY (a) AS SELECT 1 AS a", "create"),
         ("DROP TABLE t", "drop"),
         # Introspection.
         ("DESCRIBE t", "describe"),

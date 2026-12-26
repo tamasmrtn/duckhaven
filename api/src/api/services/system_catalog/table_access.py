@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import sqlglot
 
 from api.services.grants import context_after, is_exempt_ref, statement_refs
+from api.services.sql_parse import DuckHavenDuckDB
 from api.services.workspace import DEFAULT_SCHEMA
 
 # The schema DuckDB binds a two-part `catalog.table` to.
@@ -44,7 +45,7 @@ def accesses(
     they are then left out. A ``DESCRIBE`` reads no rows, so it is not an access.
     """
     try:
-        statements = [s for s in sqlglot.parse(sql, read="duckdb") if s is not None]
+        statements = [s for s in sqlglot.parse(sql, read=DuckHavenDuckDB) if s is not None]
     except Exception:  # noqa: BLE001 - sqlglot raises several kinds
         return []
     context = (active_catalog, active_schema or DEFAULT_SCHEMA) if active_catalog else None

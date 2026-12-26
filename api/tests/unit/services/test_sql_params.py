@@ -155,6 +155,7 @@ def test_a_placeholder_inside_an_order_or_group_expression_is_a_value(sql, param
         "SELECT n, count(*) FROM t GROUP BY ROLLUP (n, ?)",
         "SELECT n, count(*) FROM t GROUP BY CUBE ((n, ?))",
         "SELECT row_number() OVER (ORDER BY ?) FROM t",
+        "CREATE TABLE s SORTED BY (n) AS SELECT * FROM t ORDER BY ?",
     ],
 )
 def test_a_placeholder_that_is_a_whole_order_or_group_item_is_refused(sql):

@@ -87,6 +87,10 @@ ALLOWED = [
     # reset emits it. Both the `TABLE` and the bare form parse to TruncateTable.
     "TRUNCATE TABLE sales.analytics.orders",
     "TRUNCATE orders",
+    "ALTER TABLE sales.analytics.orders SET SORTED BY (ordered_on DESC NULLS LAST, id)",
+    "ALTER TABLE sales.analytics.orders RESET SORTED BY",
+    "CREATE TABLE sales.analytics.sorted SORTED BY (id) AS SELECT 1 AS id",
+    "CREATE TABLE sales.analytics.sorted (id INTEGER) SORTED BY (id)",
 ]
 
 DENIED = [
@@ -133,6 +137,13 @@ DENIED = [
     ("SHOW DATABASES", "command"),
     ("SHOW sales.analytics.orders", "command"),
     ("CALL pragma_table_info('t')", "command"),
+    # A sort key is an expression, checked like any other.
+    ("ALTER TABLE t SET SORTED BY (query('SELECT 1'))", "sql_string_function"),
+    ("ALTER TABLE t SET SORTED BY (ducklake_snapshots(a))", "ducklake_maintenance_function"),
+    ("ALTER TABLE t SET SORTED BY (read_text('/etc/passwd'))", "read_path"),
+    ("ALTER TABLE __ducklake_metadata_sales.main.t SET SORTED BY (a)", "ducklake_metadata_access"),
+    ("ALTER TABLE t SET SORTED BY ((SELECT s FROM secret))", "sort_key_subquery"),
+    ("ALTER TABLE t SET SORTED BY (a) FROM secret", "command"),
     ("this is not sql at all ;;;", "unparseable"),
     ("", "empty"),
 ]

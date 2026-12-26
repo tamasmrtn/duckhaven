@@ -3,8 +3,8 @@
 A page declares its type in front matter (``type: how-to``). Each type has a
 shape a reader can rely on — a how-to always says what you need before you
 start and what to do when a step fails — and these tests hold typed pages to
-it. Every user page must declare a type; only the home page, the generated CLI
-reference and the contributor docs are exempt.
+it. Every user page must declare a type; only the home page and the contributor
+docs are exempt.
 
 Two more invariants protect page moves: every redirect points from a path that
 is gone to a page that exists, and nothing outside ``docs/`` still names a moved
@@ -40,11 +40,9 @@ TAB_ORDER = ("Web app", "SQL", "dh CLI", "REST API")
 AVAILABILITY_EXEMPT = frozenset(
     {"getting-started/what-is-duckhaven.md", "getting-started/how-duckhaven-works.md"}
 )
-# Generated in duckhaven-clients from the CLI's command tree; edits are overwritten.
-GENERATED = frozenset({"reference/cli.md"})
 # Pages outside the templates: the home page is a landing page the theme renders,
 # and contributor docs and release notes follow their own conventions.
-UNTYPED = frozenset({"index.md"}) | GENERATED
+UNTYPED = frozenset({"index.md"})
 CONTRIBUTOR_DIRS = frozenset({"developer", "release-notes"})
 
 # Where a moved page's old path could still be named, outside the docs tree.
@@ -217,7 +215,7 @@ def _reference_files():
 # ── The real docs tree ────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("path", [p for p in _pages() if p not in GENERATED])
+@pytest.mark.parametrize("path", _pages())
 def test_typed_pages_follow_their_template(path):
     assert problems((DOCS_DIR / path).read_text(encoding="utf-8"), path) == []
 

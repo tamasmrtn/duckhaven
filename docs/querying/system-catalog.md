@@ -155,14 +155,17 @@ ORDER BY table_name, ordinal_position;
 It is read from each catalog's own metadata, so it trails changes:
 
 - **A change made through DuckHaven** shows within about two publish intervals, 20 seconds by default. That covers a
-  statement that creates, alters, writes to or drops a table, schema or macro, and a schema or table created or dropped
-  on the **Catalog** page.
+  statement that creates, alters, writes to or drops a table, view, schema or macro, and a schema or table created or
+  dropped on the **Catalog** page.
 - **Any other change**, such as another engine writing to the same Iceberg catalog, shows when the catalog is next read
   whole, every 15 minutes by default (`SYSTEM_CATALOG_METADATA_REFRESH_S`).
 - **A newly attached catalog** is in `info_schema.catalogs` within the publish interval, and its schemas and tables
   after its first read, which comes within a few minutes.
 
-`refreshed_at` on each row says when it was read. Views are not listed.
+`refreshed_at` on each row says when it was read.
+
+A view is a row of `info_schema.tables` with `table_type` `VIEW`. It has no rows in `info_schema.columns`: the catalog
+does not record a view's columns. Use `DESCRIBE ⟨catalog⟩.⟨schema⟩.⟨view⟩` for them.
 
 Two kinds of row follow rules of their own:
 

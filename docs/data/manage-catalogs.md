@@ -136,9 +136,32 @@ CREATE TABLE analytics.events (id INTEGER, name VARCHAR, ts TIMESTAMP);
 `ALTER` is run as SQL through the query path; the breadth of `CREATE`/`ALTER` support depends on the DuckDB `iceberg`
 extension version on the executing agent.
 
+## Views
+
+Views are listed in the catalog tree with the tables, marked with an eye icon. Open one for its columns, a sample of its
+rows, its SQL under **Definition**, its lineage and its permissions. In a [scoped](../access/scoped-access.md) catalog,
+the SQL needs `reader` on the view.
+
+Create and drop a view with SQL:
+
+```sql
+CREATE VIEW sales.analytics.large_orders AS
+SELECT order_id, amount FROM sales.analytics.orders WHERE amount > 100;
+DROP VIEW sales.analytics.large_orders;
+```
+
+- **Columns come from an agent.** DuckHaven runs `DESCRIBE` to read them, so with no compute running the page shows the
+  view without columns and says why. Reading columns starts no compute; the sample can, as for a table.
+- **A view over a table that has changed** may stop working. Its page shows the engine's error, and you can still drop
+  it.
+- **Iceberg views need DuckDB 2.0** to create, describe, sample or drop (see
+  [runtimes](../compute/runtimes.md#sql-on-duckdb-20)).
+- **A semantic model cannot bind a view.** Bind its tables.
+
 ## Drop
 
-- **Drop a schema**: optionally cascade to drop the tables and views it contains.
+- **Drop a schema**: with cascade, the tables and views it contains are dropped too. Without it, a schema that holds
+  either is refused.
 - **Drop a table**: on an Iceberg catalog, `DROP TABLE` purges the table's data and metadata files
   (drop-with-purge is enabled). Polaris deletes them in a background task, so storage frees a few seconds after the
   drop returns. On a DuckLake catalog the files stay for time travel until snapshots expire and the catalog's old

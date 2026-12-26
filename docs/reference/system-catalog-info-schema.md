@@ -36,15 +36,15 @@ One row per schema you can see.
 
 ## info_schema.tables
 
-One row per table you can see.
+One row per table and view you can see.
 
 | Column | Type | Meaning |
 |---|---|---|
 | `catalog_id`, `catalog_name` | `UUID`, `VARCHAR` | Its catalog |
 | `schema_name`, `table_name` | `VARCHAR` | Its schema and name |
-| `table_type` | `VARCHAR` | `BASE TABLE` |
+| `table_type` | `VARCHAR` | `BASE TABLE` or `VIEW` |
 | `table_format` | `VARCHAR` | `ICEBERG` or `DUCKLAKE` |
-| `column_count` | `INTEGER` | Its top-level columns |
+| `column_count` | `INTEGER` | Its top-level columns; empty for a view |
 | `row_count` | `BIGINT` | Its rows, as its page in the catalog tree shows them |
 | `bytes` | `BIGINT` | The size of its data files, as its page shows it |
 | `table_owner` | `VARCHAR` | The email of whoever created it on the **Catalog** page; empty for a table created any other way |
@@ -53,7 +53,8 @@ One row per table you can see.
 
 ## info_schema.columns
 
-One row per top-level column of each table you can see. A nested column's fields are in its `data_type`.
+One row per top-level column of each table you can see. A nested column's fields are in its `data_type`. Views have no
+rows here; `DESCRIBE` a view for its columns.
 
 | Column | Type | Meaning |
 |---|---|---|

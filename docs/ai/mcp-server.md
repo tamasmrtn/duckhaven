@@ -70,8 +70,8 @@ Twenty-three tools. Twelve work with your data:
 | `list_workspaces` | The workspaces this token can reach. The starting point: every other data tool names a workspace. |
 | `list_catalogs` | Catalogs visible in a workspace. |
 | `list_schemas` | Schemas in a catalog. |
-| `list_tables` | Tables in a schema. |
-| `describe_table` | A table's columns, types, nullability, row count and size. |
+| `list_tables` | Tables and views in a schema. |
+| `describe_table` | A table's columns, types, nullability, row count and size, or a view's columns and SQL. |
 | `get_table_lineage` | What feeds a table and what depends on it. |
 | `run_sql` | Run a statement and return a capped sample of the result. |
 | `get_query_result` | Page through the rest of a result you produced. |

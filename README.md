@@ -18,7 +18,7 @@ DuckLake on Postgres), compute that scales to zero between runs, scheduled
 queries, SSO, fine-grained access grants, machine identities, and a governed AI
 data assistant.
 
-**Documentation:** <https://tamasmrtn.github.io/duckhaven/>
+**Documentation:** <https://duckhaven.dev/>
 
 ## Alternatives
 

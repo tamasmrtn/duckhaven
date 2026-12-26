@@ -1,4 +1,4 @@
-# DuckHaven documentation — https://tamasmrtn.github.io/duckhaven/
+# DuckHaven documentation — https://duckhaven.dev/
 # Note: these directives are advisory; only well-behaved crawlers honor them.
 
 # Default: allow general search engines (Googlebot, Bingbot, etc.).
@@ -51,4 +51,4 @@ Disallow: /
 User-agent: Applebot-Extended
 Disallow: /
 
-Sitemap: https://tamasmrtn.github.io/duckhaven/sitemap.xml
+Sitemap: https://duckhaven.dev/sitemap.xml

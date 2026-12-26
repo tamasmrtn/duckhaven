@@ -117,7 +117,7 @@ this" instead of being improvised around; see [Product knowledge](assistant.md#p
 agent asked "how do I query this table as it was last Tuesday?" answers from what it knows about other data platforms.
 
 Two things are specific to MCP. These are the only tools that do not go through the REST API: `docs/` is public
-content, identical to what the [documentation site](https://tamasmrtn.github.io/duckhaven) serves, with no grants or
+content, identical to what the [documentation site](https://duckhaven.dev) serves, with no grants or
 per-workspace visibility to enforce. `read_doc_page` reads files off disk; `search_docs` runs one full-text query and
 nothing else. They still need a token, like every MCP call, but take no `workspace` argument, because the pages are the
 same for everyone.

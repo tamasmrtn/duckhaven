@@ -84,12 +84,12 @@ function seed(): MockConversation[] {
             {
               path: "data/snapshots-time-travel.md",
               title: "Snapshots & time travel",
-              url: "https://tamasmrtn.github.io/duckhaven/data/snapshots-time-travel/",
+              url: "https://duckhaven.dev/data/snapshots-time-travel/",
             },
             {
               path: "reference/sql-support.md",
               title: "SQL support",
-              url: "https://tamasmrtn.github.io/duckhaven/reference/sql-support/",
+              url: "https://duckhaven.dev/reference/sql-support/",
             },
           ],
         },

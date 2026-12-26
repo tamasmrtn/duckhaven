@@ -1,9 +1,9 @@
 # Contributing to DuckHaven
 
 Thanks for your interest in contributing. The full guide lives on the docs site:
-[Contributing](https://tamasmrtn.github.io/duckhaven/developer/contributing/), with
-[Local development](https://tamasmrtn.github.io/duckhaven/developer/development/) for setting up the stack and
-[Testing](https://tamasmrtn.github.io/duckhaven/developer/testing/) for the test suite.
+[Contributing](https://duckhaven.dev/developer/contributing/), with
+[Local development](https://duckhaven.dev/developer/development/) for setting up the stack and
+[Testing](https://duckhaven.dev/developer/testing/) for the test suite.
 
 The short version:
 

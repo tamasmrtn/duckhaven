@@ -5,7 +5,7 @@ site_description = """\
   Polaris: collaborative worksheets, a governed catalog, elastic compute, \
   column-level lineage, a semantic layer, scoped access grants, single sign-on, \
   and governed AI access, on your own infrastructure."""
-site_url = "https://tamasmrtn.github.io/duckhaven/"
+site_url = "https://duckhaven.dev/"
 repo_url = "https://github.com/tamasmrtn/duckhaven"
 repo_name = "tamasmrtn/duckhaven"
 edit_uri = "edit/main/docs/"

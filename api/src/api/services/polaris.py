@@ -126,6 +126,16 @@ class PolarisTable(_PolarisModel):
     last_modified: datetime | None = None
 
 
+class PolarisView(_PolarisModel):
+    name: str
+    catalog_name: str
+    schema_name: str
+    table_id: str | None = None
+    table_type: Literal["VIEW"] = "VIEW"
+    properties: dict[str, str] | None = None
+    view_definition: str | None = None
+
+
 class PolarisTableVersion(_PolarisModel):
     """The parts of a table's metadata that say which data a reader sees.
 
@@ -861,6 +871,39 @@ class PolarisClient:
         )
         self._raise_for_status(resp)
         return [ident["name"] for ident in resp.json().get("identifiers") or []]
+
+    async def get_view(self, catalog: str, schema: str, name: str) -> PolarisView:
+        """A view and the SQL of its current version, preferring DuckDB's dialect.
+
+        The stored column schema is ignored: it is fixed when the view is created
+        and goes stale when a table it reads is altered."""
+        resp = await self._send(
+            "get_view",
+            "GET",
+            f"{self.CATALOG_PATH}/{catalog}/namespaces/{schema}/views/{name}",
+            headers=await self._auth_headers(),
+        )
+        self._raise_for_status(resp)
+        metadata = resp.json().get("metadata") or {}
+        current = next(
+            (
+                v
+                for v in metadata.get("versions") or []
+                if v.get("version-id") == metadata.get("current-version-id")
+            ),
+            {},
+        )
+        sql = [r for r in current.get("representations") or [] if r.get("type") == "sql"]
+        representation = next((r for r in sql if r.get("dialect") == "duckdb"), None)
+        representation = representation or (sql[0] if sql else {})
+        return PolarisView(
+            name=name,
+            catalog_name=catalog,
+            schema_name=schema,
+            table_id=metadata.get("view-uuid"),
+            properties=metadata.get("properties"),
+            view_definition=representation.get("sql"),
+        )
 
     async def delete_view(self, catalog: str, schema: str, name: str) -> None:
         resp = await self._send(

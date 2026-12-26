@@ -22,6 +22,8 @@ class SearchResultOut(BaseModel):
     title: str | None = None
     catalog: str | None = None
     schema_name: str | None = None
+    # For a table result: `VIEW` when it is a view.
+    table_type: str | None = None
     id: uuid.UUID | None = None
     sql: str | None = None
     default_agent_id: uuid.UUID | None = None

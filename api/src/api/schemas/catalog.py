@@ -94,6 +94,10 @@ class TableOut(BaseModel):
     snapshot_at: datetime | None = None
     data_file_count: int | None = None
     has_deletes: bool | None = None
+    # A view's SQL. Null for a table, and for a caller below `reader` on the view.
+    view_definition: str | None = None
+    # Why `columns` is empty for a view, which only an engine can describe.
+    columns_unavailable_reason: str | None = None
 
 
 class SnapshotOut(BaseModel):

@@ -69,7 +69,7 @@ async def list_schemas(ctx: RunContext[AssistantDeps], catalog: str) -> list[str
 
 
 async def list_tables(ctx: RunContext[AssistantDeps], catalog: str, schema: str) -> list[str]:
-    """List the tables in a schema.
+    """List the tables and views in a schema.
 
     Args:
         catalog: The catalog slug.
@@ -85,6 +85,9 @@ async def describe_table(
     ctx: RunContext[AssistantDeps], catalog: str, schema: str, table: str
 ) -> dict:
     """Describe a table: its columns (name, type, nullability), row count, and size.
+
+    It describes a view too, saying ``table_type: VIEW`` and, where you may read it,
+    the SQL in ``view_definition``.
 
     A column carries a ``description``, and the table a ``comment``, only where the
     table's author wrote one. Read them: they say what a column holds in the words of

@@ -248,6 +248,43 @@ async def test_agent_failures_map_to_the_seam_vocabulary(monkeypatch, error, exp
         await DuckLakeCatalogBackend().create_schema(_catalog(), "staging", _ctx())
 
 
+# --- Views ------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_views_are_read_live_from_ducklake_view():
+    backend = DuckLakeCatalogBackend()
+    rows = _FakeRows([("daily", "uuid-9")])
+    backend._rows = rows  # type: ignore[method-assign]
+
+    [view] = await backend.list_views(_catalog(), "analytics")
+
+    assert (view.name, view.table_type, view.table_id) == ("daily", "VIEW", "uuid-9")
+    assert "ducklake_view" in rows.sql[0]
+    assert "v.end_snapshot IS NULL" in rows.sql[0]
+
+
+@pytest.mark.asyncio
+async def test_a_views_definition_names_its_own_catalog():
+    backend = DuckLakeCatalogBackend()
+    backend._rows = _FakeRows(  # type: ignore[method-assign]
+        [("uuid-9", "SELECT a FROM {DUCKLAKE_CATALOG}.s.t")]
+    )
+
+    view = await backend.get_view(_catalog("raw"), "s", "daily")
+
+    assert view.view_definition == "SELECT a FROM raw.s.t"
+
+
+@pytest.mark.asyncio
+async def test_a_missing_view_is_not_found():
+    backend = DuckLakeCatalogBackend()
+    backend._rows = _FakeRows([])  # type: ignore[method-assign]
+
+    with pytest.raises(CatalogBackendNotFound):
+        await backend.get_view(_catalog(), "s", "nope")
+
+
 # --- Snapshot derivation and the purge contract -----------------------------
 
 

@@ -1,5 +1,5 @@
-"""The grant-filtered metadata report: a workspace's catalogs, schemas, tables and,
-on request, their columns in DuckDB types.
+"""The grant-filtered metadata report: a workspace's catalogs, schemas, tables, views
+and, on request, their columns in DuckDB types.
 
 Built for drivers and BI gateways, which answer their catalog listings from it.
 Names come from the catalog backends with no agent involved, redacted by grant
@@ -62,20 +62,21 @@ async def get_workspace_metadata(
     schema: Annotated[str | None, Query(description="Only this schema.")] = None,
     table: Annotated[str | None, Query(description="Only this table.")] = None,
     columns: Annotated[
-        bool, Query(description="Describe each table's columns, which needs an agent.")
+        bool, Query(description="Describe each table's and view's columns, which needs an agent.")
     ] = False,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     polaris: PolarisClient = Depends(get_polaris_client),
 ) -> WorkspaceMetadataOut:
-    """Every catalog, schema and table the caller may see in the workspace, with
-    each table's columns in DuckDB types when `columns=true`.
+    """Every catalog, schema, table and view the caller may see in the workspace,
+    with each one's columns in DuckDB types when `columns=true`. A view is listed
+    among the tables with `table_type` `VIEW`; `table` names either.
 
     Filtered by grant: an object the caller holds no tier on is left out, as in
     the catalog tree. Names need no compute. Columns are described by an agent;
     with none connected and elastic compute on, compute is started and the call
     waits, answering 503 `compute_starting` if it is not up in time. At most
-    `METADATA_COLUMNS_MAX_TABLES` tables are described per request."""
+    `METADATA_COLUMNS_MAX_TABLES` tables and views are described per request."""
     workspace = await get_workspace(db, ws)
     if workspace is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found")
@@ -148,10 +149,20 @@ async def get_workspace_metadata(
 async def _fill_columns(
     db: AsyncSession, workspace: Workspace, user: User, cat: Catalog, cat_out: MetadataCatalogOut
 ) -> None:
-    """Describe every listed table of one catalog, a batch per agent query."""
+    """Describe every listed table and view of one catalog, a batch per agent query."""
     targets = [(s.name, t) for s in cat_out.schemas for t in s.tables]
-    for start in range(0, len(targets), _BATCH_TABLES):
-        batch = targets[start : start + _BATCH_TABLES]
+    # Views are batched apart from tables: one that no longer binds fails its
+    # whole batch, and describing a batch of tables one by one is slow.
+    groups = (
+        [target for target in targets if target[1].table_type != "VIEW"],
+        [target for target in targets if target[1].table_type == "VIEW"],
+    )
+    batches = [
+        group[start : start + _BATCH_TABLES]
+        for group in groups
+        for start in range(0, len(group), _BATCH_TABLES)
+    ]
+    for batch in batches:
         described = await _describe(db, workspace, user, cat, [(s, t.name) for s, t in batch])
         if described is None:
             # One table the batch could not bind (dropped since it was listed, or

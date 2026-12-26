@@ -124,6 +124,28 @@ async def test_columns_come_from_describe_in_duckdb_types(auth_client, alpha, ag
     assert "'leads'" not in sql and '"alpha"."marketing"."leads"' in sql
 
 
+async def test_views_are_listed_and_described_apart_from_tables(
+    auth_client, alpha, agent, fake_polaris
+):
+    fake_polaris.views.add(("alpha", "marketing", "stale"))
+    agent.broken = {"stale"}
+
+    resp = await auth_client.get(f"/workspaces/{alpha}/metadata", params={"columns": "true"})
+
+    listed = {
+        t["name"]: t["table_type"]
+        for c in resp.json()["catalogs"]
+        for s in c["schemas"]
+        for t in s["tables"]
+    }
+    assert listed == {"leads": "MANAGED", "stale": "VIEW", "ledger": "MANAGED"}
+    assert _tables(resp.json())["marketing.stale"] is None
+    assert _tables(resp.json())["marketing.leads"] is not None
+    # The tables in one batch, the failed view batch, then that view alone.
+    assert len(agent.queries) == 3
+    assert "stale" not in agent.queries[0]
+
+
 async def test_filters_narrow_the_report(auth_client, alpha, agent):
     resp = await auth_client.get(
         f"/workspaces/{alpha}/metadata", params={"schema": "finance", "table": "ledger"}

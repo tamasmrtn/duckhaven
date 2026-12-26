@@ -514,6 +514,37 @@ class DuckLakeCatalogBackend:
             for r in rows
         ]
 
+    async def list_views(self, catalog: Catalog, schema: str) -> list[CatalogTableInfo]:
+        rows = await self._rows(
+            catalog,
+            "SELECT v.view_name, v.view_uuid "
+            "FROM {schema}.ducklake_view v "
+            "JOIN {schema}.ducklake_schema sc ON sc.schema_id = v.schema_id "
+            "WHERE v.end_snapshot IS NULL AND sc.end_snapshot IS NULL "
+            "AND sc.schema_name = :schema ORDER BY v.view_name",
+            {"schema": schema},
+            operation="list_views",
+        )
+        return [_view_info(catalog, schema, name=r[0], view_uuid=r[1]) for r in rows]
+
+    async def get_view(self, catalog: Catalog, schema: str, name: str) -> CatalogTableInfo:
+        rows = await self._rows(
+            catalog,
+            "SELECT v.view_uuid, v.sql "
+            "FROM {schema}.ducklake_view v "
+            "JOIN {schema}.ducklake_schema sc ON sc.schema_id = v.schema_id "
+            "WHERE v.end_snapshot IS NULL AND sc.end_snapshot IS NULL "
+            "AND sc.schema_name = :schema AND v.view_name = :name",
+            {"schema": schema, "name": name},
+            operation="get_view",
+        )
+        if not rows:
+            raise CatalogBackendNotFound(f"View {schema}.{name} does not exist")
+        view_uuid, sql = rows[0]
+        # DuckLake stores a reference to the view's own catalog as a placeholder.
+        definition = sql.replace("{DUCKLAKE_CATALOG}", catalog.slug)
+        return _view_info(catalog, schema, name=name, view_uuid=view_uuid, definition=definition)
+
     async def get_table(self, catalog: Catalog, schema: str, name: str) -> CatalogTableInfo:
         rows = await self._rows(
             catalog,
@@ -728,9 +759,9 @@ class DuckLakeCatalogBackend:
         return f"macros:{rows[0][0] if rows else 0}"
 
     async def describe_catalog(self, catalog: Catalog) -> CatalogDescription:
-        """Four reads, whatever the catalog's size: its schemas, its tables, all
-        their columns, a nested column's children among them, and its macros; a
-        fifth for their parameters when it has any."""
+        """Five reads, whatever the catalog's size: its schemas, its tables, all
+        their columns, a nested column's children among them, its views and its
+        macros; a sixth for the macros' parameters when it has any."""
         schemas = await self.list_schemas(catalog)
         table_rows = await self._rows(
             catalog,
@@ -753,7 +784,21 @@ class DuckLakeCatalogBackend:
             operation="describe_catalog_columns",
         )
         columns = _columns_by_table(column_rows)
+        view_rows = await self._rows(
+            catalog,
+            "SELECT sc.schema_name, v.view_name, v.view_uuid "
+            "FROM {schema}.ducklake_view v "
+            "JOIN {schema}.ducklake_schema sc ON sc.schema_id = v.schema_id "
+            "WHERE v.end_snapshot IS NULL AND sc.end_snapshot IS NULL "
+            "ORDER BY sc.schema_name, v.view_name",
+            {},
+            operation="describe_catalog_views",
+        )
         return CatalogDescription(
+            views=[
+                _view_info(catalog, schema_name, name=name, view_uuid=view_uuid)
+                for schema_name, name, view_uuid in view_rows
+            ],
             routines=await self._routines(catalog),
             schemas=schemas,
             tables=[
@@ -963,6 +1008,21 @@ def _table_info(
             # Approximate per the spec, like Iceberg's estimate.
             {"total-records": str(int(record_count))} if record_count is not None else None
         ),
+    )
+
+
+def _view_info(
+    catalog: Catalog, schema: str, *, name: str, view_uuid: Any, definition: str | None = None
+) -> CatalogTableInfo:
+    return CatalogTableInfo(
+        name=name,
+        catalog_name=catalog.slug,
+        schema_name=schema,
+        table_id=str(view_uuid) if view_uuid is not None else None,
+        table_type="VIEW",
+        data_source_format="DUCKLAKE",
+        properties={},
+        view_definition=definition,
     )
 
 

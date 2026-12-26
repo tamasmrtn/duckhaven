@@ -201,6 +201,28 @@ class PolarisCatalogBackend:
             raise _translate(exc) from exc
         return CatalogTableInfo.model_validate(table.model_dump())
 
+    async def list_views(self, catalog: Catalog, schema: str) -> list[CatalogTableInfo]:
+        try:
+            names = await self._polaris.list_views(catalog.polaris_name, schema)
+        except PolarisError as exc:
+            raise _translate(exc) from exc
+        return [
+            CatalogTableInfo(
+                name=name,
+                catalog_name=catalog.polaris_name,
+                schema_name=schema,
+                table_type="VIEW",
+            )
+            for name in names
+        ]
+
+    async def get_view(self, catalog: Catalog, schema: str, name: str) -> CatalogTableInfo:
+        try:
+            view = await self._polaris.get_view(catalog.polaris_name, schema, name)
+        except PolarisError as exc:
+            raise _translate(exc) from exc
+        return CatalogTableInfo.model_validate(view.model_dump())
+
     async def create_table(
         self,
         catalog: Catalog,
@@ -305,4 +327,8 @@ class PolarisCatalogBackend:
                     return None
 
         loaded = await asyncio.gather(*(load(t) for t in listed))
-        return CatalogDescription(schemas=schemas, tables=[t for t in loaded if t is not None])
+        return CatalogDescription(
+            schemas=schemas,
+            tables=[t for t in loaded if t is not None],
+            views=[v for s in schemas for v in await self.list_views(catalog, s.name)],
+        )

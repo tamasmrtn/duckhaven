@@ -8,6 +8,7 @@ never write schema/table state into pg.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from collections.abc import Callable, Coroutine
@@ -41,6 +42,8 @@ from api.services.audit.events import record_catalog_grants_removed
 from api.services.catalog_backends import (
     CatalogBackend,
     CatalogBackendConflict,
+    CatalogBackendError,
+    CatalogBackendNotFound,
     CatalogTableInfo,
     SnapshotInfo,
     WriteContext,
@@ -441,21 +444,24 @@ async def drop_schema(
     db: AsyncSession = Depends(get_db),
     polaris: PolarisClient = Depends(get_polaris_client),
 ) -> None:
-    """Drop a schema. Fails if it still holds tables unless `cascade=true`."""
+    """Drop a schema. Fails if it still holds tables or views unless `cascade=true`."""
     cat = target.catalog
     await grant_service.enforce_leaf(
         db, target.workspace.id, cat, user.id, schema=schema, table=None, need="writer"
     )
     backend = _backend(cat, polaris)
-    tables = await backend.list_tables(cat, schema)
-    if tables and not cascade:
-        names = ", ".join(t.name for t in tables)
+    tables, views = await asyncio.gather(
+        backend.list_tables(cat, schema), backend.list_views(cat, schema)
+    )
+    if (tables or views) and not cascade:
+        held = "; ".join(
+            f"{kind}: {', '.join(sorted(t.name for t in found))}"
+            for kind, found in (("tables", tables), ("views", views))
+            if found
+        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"Schema '{schema}' is not empty (tables: {names}). "
-                "Pass cascade=true to drop them too."
-            ),
+            detail=f"Schema '{schema}' is not empty ({held}). Pass cascade=true to drop them too.",
         )
     # One call: per-table drops were an agent round-trip each on DuckLake.
     await backend.delete_schema(cat, schema, _write_ctx(target, user, db), cascade=cascade)
@@ -484,20 +490,114 @@ async def list_tables(
     db: AsyncSession = Depends(get_db),
     polaris: PolarisClient = Depends(get_polaris_client),
 ) -> list[TableOut]:
-    """The tables in one namespace, filtered by grant the same way schemas are.
+    """The tables and views in one namespace, filtered by grant the same way schemas
+    are. A view has `table_type` `VIEW`, and none of the columns below.
 
     Each row carries the control-plane metadata the browser needs -- owner, last
     writer, row count -- so rendering a table list costs one request, not one per
     table."""
     cat = target.catalog
-    tables = await _backend(cat, polaris).list_tables(cat, schema)
+    backend = _backend(cat, polaris)
+    found, views = await asyncio.gather(
+        backend.list_tables(cat, schema), backend.list_views(cat, schema)
+    )
+    tables = sorted([*found, *views], key=lambda t: t.name)
     if await grant_service.is_scoped(db, target.workspace.id, cat):
         visible = await grant_service.visible_tables(
             db, target.workspace.id, cat, user.id, schema, [t.name for t in tables]
         )
         tables = [t for t in tables if t.name in visible]
     meta = await _load_table_meta(db, cat.id, schema)
-    return [_table_to_out(t, cat, target.workspace.id, meta.get(t.name)) for t in tables]
+    # Sidecar figures are keyed by name, and a view may hold a dropped table's name.
+    return [
+        _table_to_out(
+            t, cat, target.workspace.id, None if t.table_type == "VIEW" else meta.get(t.name)
+        )
+        for t in tables
+    ]
+
+
+async def _table_or_view(
+    backend: CatalogBackend, catalog: Catalog, schema: str, name: str
+) -> CatalogTableInfo:
+    """The table of that name, else the view. Neither is a table's 404."""
+    try:
+        return await backend.get_table(catalog, schema, name)
+    except CatalogBackendNotFound as missing:
+        try:
+            return await backend.get_view(catalog, schema, name)
+        except CatalogBackendNotFound:
+            raise missing from None
+
+
+async def _describe_view(
+    db: AsyncSession, workspace: Workspace, user: User, cat: Catalog, schema: str, view: str
+) -> tuple[list[TableColumnOut], str | None]:
+    """A view's columns from DESCRIBE on a connected agent, or why there are none.
+
+    No catalog states them reliably: DuckLake stores none, and Iceberg's are those
+    of the day the view was created. Compute is never started for this, so that
+    the rest of the view can be read with none."""
+    agent = await query_service.pick_agent_for(db, workspace, principal_id=user.id)
+    if agent is None:
+        return [], "No compute is running to read the view's columns."
+    name = ".".join(quote_ident(part) for part in (cat.slug, schema, view))
+    try:
+        query = await query_service.run_sync_query(
+            db,
+            workspace=workspace,
+            agent=agent,
+            user_id=user.id,
+            sql=f"DESCRIBE {name}",
+            origin="describe",
+            active_catalog=cat.slug,
+        )
+        if query.status == "failed":
+            return [], f"DuckDB could not describe the view: {query.error}"
+        if query.status != "done":
+            return [], "Reading the view's columns did not finish in time."
+        rows: list[dict[str, Any]] = []
+        cursor: str | None = ""
+        while cursor is not None:
+            page = await query_service.fetch_result_page(
+                db, query, limit=_DESCRIBE_PAGE_ROWS, offset=len(rows)
+            )
+            rows.extend(page.rows)
+            cursor = page.cursor
+    except (query_service.AgentUnavailable, grant_service.GrantDenied) as exc:
+        return [], str(exc)
+    except HTTPException:
+        return [], "The compute holding the view's columns could not be reached."
+    return [
+        TableColumnOut(
+            name=row["column_name"],
+            type_text=row["column_type"],
+            type_name=row["column_type"].split("(")[0],
+            type=row["column_type"],
+            position=position,
+            nullable=row["null"] == "YES",
+        )
+        for position, row in enumerate(rows)
+    ], None
+
+
+async def _view_to_out(
+    db: AsyncSession, workspace: Workspace, user: User, cat: Catalog, view: CatalogTableInfo
+) -> TableOut:
+    out = _table_to_out(view, cat, workspace.id)
+    out.view_definition = view.view_definition
+    # The SQL names the tables behind the view, and reads as much as its rows do:
+    # it takes `reader`, where seeing the view and its columns takes `metadata`.
+    if await grant_service.is_scoped(db, workspace.id, cat):
+        tier = await grant_service.node_tier(
+            db, workspace.id, cat, user.id, view.schema_name, view.name
+        )
+        if grant_service.tier_rank(tier) < grant_service.TIER_SCALE["reader"]:
+            out.view_definition = None
+    out.columns, out.columns_unavailable_reason = await _describe_view(
+        db, workspace, user, cat, view.schema_name, view.name
+    )
+    return out
 
 
 async def get_table(
@@ -508,15 +608,19 @@ async def get_table(
     db: AsyncSession = Depends(get_db),
     polaris: PolarisClient = Depends(get_polaris_client),
 ) -> TableOut:
-    """One table's schema and control-plane metadata.
+    """One table's schema and control-plane metadata, or one view's.
 
     Needs only the `metadata` tier: seeing that a table exists and what its
-    columns are is weaker than reading its rows."""
+    columns are is weaker than reading its rows. A view's columns come from a
+    connected agent, and `columns_unavailable_reason` says why when there are
+    none; its `view_definition` takes `reader`."""
     cat = target.catalog
     await grant_service.enforce_leaf(
         db, target.workspace.id, cat, user.id, schema=schema, table=table, need="metadata"
     )
-    t = await _backend(cat, polaris).get_table(cat, schema, table)
+    t = await _table_or_view(_backend(cat, polaris), cat, schema, table)
+    if t.table_type == "VIEW":
+        return await _view_to_out(db, target.workspace, user, cat, t)
     # The one place DuckHaven reliably holds a table's Iceberg identity without
     # asking for it, so it is where a rename gets noticed and the lineage that
     # would otherwise be orphaned is moved across. A no-op — and no write — once
@@ -702,7 +806,16 @@ async def drop_table(
     await grant_service.enforce_leaf(
         db, target.workspace.id, cat, user.id, schema=schema, table=table, need="writer"
     )
-    await _backend(cat, polaris).delete_table(cat, schema, table, _write_ctx(target, user, db))
+    backend = _backend(cat, polaris)
+    try:
+        await backend.delete_table(cat, schema, table, _write_ctx(target, user, db))
+    except CatalogBackendError as exc:
+        if any(v.name == table for v in await backend.list_views(cat, schema)):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"{schema}.{table} is a view, not a table. Drop it with DROP VIEW in SQL.",
+            ) from exc
+        raise
     await _delete_table_meta(db, cat.id, schema, table)
     removed = await grant_service.delete_table_grants(db, cat.id, schema, table)
     await record_catalog_grants_removed(
@@ -728,6 +841,8 @@ async def drop_table(
 
 # Rows previewed in the table-detail view.
 SAMPLE_LIMIT = 20
+# Rows read per page when collecting a view's DESCRIBE output.
+_DESCRIBE_PAGE_ROWS = 1000
 
 
 async def preview_rows(
@@ -738,6 +853,7 @@ async def preview_rows(
     sql: str,
     active_catalog: str | None = None,
     stats_for: dict[str, str] | None = None,
+    report_failure: bool = False,
 ) -> RowsPageOut:
     """The first rows of ``sql``, for a table's preview.
 
@@ -768,6 +884,12 @@ async def preview_rows(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"error": "sql_not_allowed", "detail": str(exc)},
         ) from exc
+    # A view whose tables have changed, say: the engine's reason, not a timeout.
+    if report_failure and query.status == "failed":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"The preview failed: {query.error}",
+        )
     if query.status != "done" or query.result_path is None:
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
@@ -798,7 +920,7 @@ async def sample_table(
     db: AsyncSession = Depends(get_db),
     polaris: PolarisClient = Depends(get_polaris_client),
 ) -> RowsPageOut:
-    """A page of rows from the table, for previewing it without writing SQL.
+    """A page of rows from the table or view, for previewing it without writing SQL.
 
     Runs on an agent like any other query, so it needs one connected and returns
     503 when none is available."""
@@ -806,7 +928,8 @@ async def sample_table(
     await grant_service.enforce_leaf(
         db, workspace.id, cat, user.id, schema=schema, table=table, need="reader"
     )
-    await _backend(cat, polaris).get_table(cat, schema, table)
+    found = await _table_or_view(_backend(cat, polaris), cat, schema, table)
+    view = found.table_type == "VIEW"
 
     sql = (
         f"SELECT * FROM {quote_ident(cat.slug)}.{quote_ident(schema)}.{quote_ident(table)}"
@@ -818,7 +941,8 @@ async def sample_table(
         user=user,
         sql=sql,
         active_catalog=cat.slug,
-        stats_for={"catalog": cat.slug, "schema": schema, "table": table},
+        stats_for=None if view else {"catalog": cat.slug, "schema": schema, "table": table},
+        report_failure=view,
     )
 
 

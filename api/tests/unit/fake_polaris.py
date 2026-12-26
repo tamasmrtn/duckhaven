@@ -20,6 +20,7 @@ from api.services.polaris import (
     PolarisSnapshot,
     PolarisTable,
     PolarisTableVersion,
+    PolarisView,
     _columns_from_iceberg_schema,
 )
 
@@ -30,6 +31,8 @@ class FakePolaris:
         self.schemas: dict[tuple[str, str], PolarisSchema] = {}
         self.tables: dict[tuple[str, str, str], PolarisTable] = {}
         self.views: set[tuple[str, str, str]] = set()
+        # SQL per view; a seeded view without an entry selects a constant.
+        self.view_sql: dict[tuple[str, str, str], str] = {}
         # Snapshot history per table, seeded by tests (newest-first like prod).
         self.snapshots: dict[tuple[str, str, str], list[PolarisSnapshot]] = {}
         # What `load_table_version` reports per table; a seeded table without an
@@ -300,6 +303,18 @@ class FakePolaris:
 
     async def list_views(self, catalog: str, schema: str) -> list[str]:
         return [v for c, s, v in self.views if (c, s) == (catalog, schema)]
+
+    async def get_view(self, catalog: str, schema: str, name: str) -> PolarisView:
+        key = (catalog, schema, name)
+        if key not in self.views:
+            raise PolarisNotFoundError(f"{catalog}.{schema}.{name}")
+        return PolarisView(
+            name=name,
+            catalog_name=catalog,
+            schema_name=schema,
+            table_id=f"view-{name}",
+            view_definition=self.view_sql.get(key, "SELECT 1 AS one"),
+        )
 
     async def delete_view(self, catalog: str, schema: str, name: str) -> None:
         if (catalog, schema, name) not in self.views:

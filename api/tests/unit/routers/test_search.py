@@ -91,6 +91,23 @@ async def test_matches_tables_and_schemas_by_substring(
     assert schema_hit["name"] == "marketing"
 
 
+async def test_matches_views_as_tables_of_type_view(
+    auth_client: AsyncClient, backend: StorageBackend, fake_polaris
+):
+    slug = await _make_workspace(auth_client, backend)
+    await auth_client.post(
+        f"/workspaces/{slug}/catalogs/{slug}/schemas", json={"name": "marketing"}
+    )
+    fake_polaris.views.add((slug, "marketing", "lead_summary"))
+
+    resp = await auth_client.get(
+        f"/workspaces/{slug}/search", params={"q": "lead", "types": "table"}
+    )
+
+    [hit] = resp.json()["items"]
+    assert (hit["type"], hit["name"], hit["table_type"]) == ("table", "lead_summary", "VIEW")
+
+
 async def test_matches_catalogs_by_name(
     auth_client: AsyncClient, backend: StorageBackend, fake_polaris
 ):
@@ -321,6 +338,8 @@ async def test_search_sees_a_ducklake_catalogs_tables(
     await db_session.commit()
 
     async def fake_rows(self, catalog, sql, params, **_):  # noqa: ANN001
+        if "ducklake_view" in sql:
+            return []
         if "ducklake_schema" in sql and "ducklake_table" not in sql:
             return [("sf10",)]
         if "ducklake_table" in sql:

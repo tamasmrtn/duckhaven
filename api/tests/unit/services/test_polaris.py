@@ -474,6 +474,40 @@ async def test_delete_table_with_purge(polaris: PolarisClient) -> None:
 
 
 @respx.mock
+async def test_a_view_answers_with_the_duckdb_sql_of_its_current_version(
+    polaris: PolarisClient,
+) -> None:
+    _mock_token()
+    old = {"version-id": 1, "representations": [{"type": "sql", "dialect": "duckdb", "sql": "old"}]}
+    current = {
+        "version-id": 2,
+        "representations": [
+            {"type": "sql", "dialect": "spark", "sql": "spark sql"},
+            {"type": "sql", "dialect": "duckdb", "sql": "SELECT a FROM s.t"},
+        ],
+    }
+    respx.get(f"{CAT}/ws_alpha/namespaces/main/views/daily").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "metadata": {
+                    "view-uuid": "u-1",
+                    "current-version-id": 2,
+                    "versions": [old, current],
+                    "properties": {"comment": "Per day."},
+                }
+            },
+        )
+    )
+
+    view = await polaris.get_view("ws_alpha", "main", "daily")
+
+    assert (view.table_type, view.table_id) == ("VIEW", "u-1")
+    assert view.view_definition == "SELECT a FROM s.t"
+    assert view.properties == {"comment": "Per day."}
+
+
+@respx.mock
 async def test_views_are_listed_and_deleted(polaris: PolarisClient) -> None:
     _mock_token()
     views = f"{CAT}/ws_alpha/namespaces/main/views"

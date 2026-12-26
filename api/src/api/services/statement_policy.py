@@ -30,11 +30,12 @@ from sqlglot import exp
 from api.services.sql_denylist import (
     ForeignAccessDenied,
     check_schema_ddl,
+    check_sort_keys,
     function_name,
     tokens,
 )
 from api.services.sql_denylist import check_statement as check_denylist
-from api.services.sql_parse import parse_duckdb
+from api.services.sql_parse import DuckHavenDuckDB, parse_duckdb
 
 # The names an ATTACH may open: each mapped to the slug it must be attached as
 # (None when ambiguous), or a plain set when every name is its own slug.
@@ -766,7 +767,7 @@ def assert_statement_allowed(
     attached as (a plain set when every name is its own slug).
     """
     try:
-        statements = sqlglot.parse(sql, read="duckdb")
+        statements = sqlglot.parse(sql, read=DuckHavenDuckDB)
     except Exception as exc:  # noqa: BLE001 - any parse failure is fail-closed
         raise StatementNotAllowed(f"SQL parse error: {exc}", "unparseable") from exc
 
@@ -776,6 +777,7 @@ def assert_statement_allowed(
 
     try:
         check_schema_ddl(sql)
+        check_sort_keys(sql)
     except ForeignAccessDenied as exc:
         raise StatementNotAllowed(str(exc), exc.rule) from exc
     for stmt in parsed:

@@ -125,6 +125,35 @@ SELECT
     file counts on the [maintenance](maintenance.md) page. A table holding only such rows shows its size as
     **Inlined** in the catalog browser, since it has no data files to measure.
 
+## Sort a table
+
+A sort key tells DuckLake what order to write a table's rows in. Set it with SQL, in a worksheet or a
+[SQL session](../querying/sql-sessions.md). In a [scoped catalog](../access/scoped-access.md) you need the `writer`
+tier on the table:
+
+```sql
+ALTER TABLE sales.analytics.orders SET SORTED BY (ordered_on DESC, lower(customer));
+ALTER TABLE sales.analytics.orders RESET SORTED BY;
+```
+
+To create a table that is sorted from its first row:
+
+```sql
+CREATE TABLE sales.analytics.by_date SORTED BY (ordered_on) AS
+SELECT * FROM sales.analytics.orders;
+```
+
+Setting or resetting a key rewrites nothing. DuckLake sorts the rows of later writes, and of the files that
+[maintenance](maintenance.md) compacts.
+
+A key is made of the table's columns, or expressions over them. A subquery is refused with
+`A sort key cannot contain a subquery.` DuckDB evaluates the key when it writes, not when you set it. A key that cannot
+run, such as one calling a function that does not exist, makes inserts and compaction fail until you run
+`RESET SORTED BY`.
+
+On the [DuckDB 1.5 runtime](../compute/runtimes.md), DuckLake does not take `SORTED BY` after a list of columns, as in
+`CREATE TABLE t (a INTEGER) SORTED BY (a)`. Create the table first, then `ALTER` it.
+
 ## What DuckLake cannot do
 
 From the [specification's own list](https://ducklake.select/docs/stable/duckdb/unsupported_features):
@@ -139,8 +168,9 @@ From the [specification's own list](https://ducklake.select/docs/stable/duckdb/u
 Two more limits come from DuckHaven and from how DuckLake commits, not from the specification:
 
 - **Partitioning, sort order and encryption are not surfaced by DuckHaven.** DuckLake supports all three, including
-  Iceberg-compatible `bucket(N, column)` transforms and per-file encryption with keys held in the catalog database, but
-  DuckHaven's create-table surface offers none of them, for either catalog kind.
+  Iceberg-compatible `bucket(N, column)` transforms and per-file encryption with keys held in the catalog database. You
+  can set the first two with SQL (see [Sort a table](#sort-a-table)). DuckHaven's create-table form offers none of the
+  three, and the catalog browser does not show them.
 - **Creating a schema or table needs a connected [agent](../compute/agents.md).** Browsing does not: the catalog is read
   straight from PostgreSQL. But only the DuckDB extension can commit a change, so DDL is dispatched to compute. An
   Iceberg catalog's DDL is a REST call the control plane makes on its own.

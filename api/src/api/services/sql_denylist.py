@@ -14,7 +14,8 @@ functions that return storage credentials or change shared engine state.
 Some statement shapes get past a check of the statement's type, and are refused
 here for the same reason: a write inside a query, which DuckDB 2.0 types as a
 read; a name with more parts than ``catalog.schema.table``, which sqlglot and
-DuckDB read differently; and triggers.
+DuckDB read differently; and triggers. So is a subquery in a sort key, which
+DuckDB accepts when the key is set and then refuses on every write to the table.
 
 Unparseable SQL falls back to a lexical check that over-matches on purpose.
 """
@@ -234,6 +235,10 @@ def _deny_nested_name(name: str) -> ForeignAccessDenied:
     )
 
 
+def _deny_sort_subquery() -> ForeignAccessDenied:
+    return ForeignAccessDenied("A sort key cannot contain a subquery.", "sort_key_subquery")
+
+
 def _deny_secret() -> ForeignAccessDenied:
     return ForeignAccessDenied(
         "CREATE SECRET and DROP SECRET are not permitted: storage credentials are "
@@ -365,6 +370,49 @@ def check_schema_ddl(sql: str) -> None:
             raise _deny_nested_name(".".join(parts))
 
 
+# The reserved words a query can start with. `values` is not reserved, and starts
+# one only where a row follows it.
+_QUERY_STARTS = frozenset(
+    {
+        "select",
+        "from",
+        "table",
+        "with",
+        "show",
+        "describe",
+        "desc",
+        "summarize",
+        "pivot",
+        "pivot_wider",
+        "pivot_longer",
+        "unpivot",
+    }
+)
+
+
+def check_sort_keys(sql: str) -> None:
+    """Refuse a subquery in a sort key.
+
+    Read from the tokens because sqlglot does not know every subquery: it reads
+    ``(SHOW t)`` as a column named ``show`` with the alias ``t``.
+    """
+    if "sorted" not in sql.lower():
+        return
+    words = [word.lower() for word in tokens(sql)]
+    for i, word in enumerate(words):
+        if word != "sorted" or words[i + 1 : i + 3] != ["by", "("]:
+            continue
+        depth = 1  # the clause's own parenthesis
+        for j in range(i + 3, len(words)):
+            depth += (words[j] == "(") - (words[j] == ")")
+            if depth == 0:
+                break
+            if words[j] == "(":
+                first, second = (words[j + 1 : j + 3] + ["", ""])[:2]
+                if first in _QUERY_STARTS or (first == "values" and second == "("):
+                    raise _deny_sort_subquery()
+
+
 def _check_shape(stmt: exp.Expression) -> None:
     """Refuse the statement shapes the module docstring lists."""
     if isinstance(stmt, exp.Create | exp.Drop) and stmt.args.get("kind") == "TRIGGER":
@@ -428,6 +476,7 @@ def check_sql(sql: str) -> list[exp.Expression] | None:
     could not parse ``sql`` and the lexical check was used instead.
     """
     check_schema_ddl(sql)
+    check_sort_keys(sql)
     try:
         statements = parse_duckdb(sql)
     except Exception:  # noqa: BLE001 - unparseable falls back to the lexical check

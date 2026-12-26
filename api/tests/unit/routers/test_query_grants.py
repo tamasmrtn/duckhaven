@@ -487,7 +487,7 @@ async def test_string_named_readers_still_work_in_an_open_workspace(
 @pytest.mark.parametrize(
     "sql",
     [
-        "ALTER TABLE analytics.leads SET SORTED BY (id)",
+        "ALTER TABLE analytics.leads RESET PARTITIONED BY",
         "CREATE TYPE analytics.e AS ENUM (SELECT name FROM analytics.leads)",
         "SHOW analytics.leads",
     ],
@@ -506,6 +506,46 @@ async def test_a_statement_whose_tables_cannot_be_seen_needs_an_open_workspace(
     open_ws, _cat = await seed_workspace(db_session, user_id=user.id, slug="open-text-ws")
     resp = await _run(authed_client, open_ws, connected_agent, sql)
     assert resp.status_code == 202
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "ALTER TABLE analytics.leads SET SORTED BY (id)",
+        "ALTER TABLE analytics.leads RESET SORTED BY",
+    ],
+)
+async def test_a_sort_order_needs_writer(
+    authed_client, scoped_ws, connected_agent, db_session, user, sql
+):
+    ws, cat = scoped_ws
+    _grant(db_session, user, cat, "reader", table="leads")
+    await db_session.commit()
+    resp = await _run(authed_client, ws, connected_agent, sql)
+    assert resp.status_code == 403
+    assert "Not authorized (writer)" in resp.json()["message"]
+
+    _grant(db_session, user, cat, "writer")
+    await db_session.commit()
+    resp = await _run(authed_client, ws, connected_agent, sql)
+    assert resp.status_code == 202, resp.text
+
+
+async def test_a_sorted_table_needs_reader_on_what_it_copies(
+    authed_client, scoped_ws, connected_agent, db_session, user
+):
+    ws, cat = scoped_ws
+    _grant(db_session, user, cat, "writer")
+    await db_session.commit()
+    sql = "CREATE TABLE analytics.sorted SORTED BY (id) AS SELECT * FROM secret.leads"
+    resp = await _run(authed_client, ws, connected_agent, sql)
+    assert resp.status_code == 403
+    assert "secret.leads" in resp.json()["message"]
+
+    _grant(db_session, user, cat, "reader", schema="secret")
+    await db_session.commit()
+    resp = await _run(authed_client, ws, connected_agent, sql)
+    assert resp.status_code == 202, resp.text
 
 
 @pytest.mark.parametrize(

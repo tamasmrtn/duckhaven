@@ -26,6 +26,7 @@ from sqlglot import exp
 
 from api.schemas.query import TypedParameter
 from api.services.duckdb_parser import extract_statements, statement_type
+from api.services.sql_parse import DuckHavenDuckDB
 
 
 class InvalidParameters(ValueError):
@@ -197,7 +198,7 @@ def _refuse_positional_clauses(sql: str, placeholders: list[_Placeholder]) -> No
     for i, p in sorted(enumerate(placeholders), key=lambda e: e[1].start, reverse=True):
         marked = marked[: p.start] + f"__dh_param_{i}__" + marked[p.end :]
     try:
-        trees = sqlglot.parse(marked, read="duckdb")
+        trees = sqlglot.parse(marked, read=DuckHavenDuckDB)
     except Exception:  # noqa: BLE001
         return
     for tree in trees:

@@ -41,6 +41,14 @@ def _found(sql: str, catalog: str | None = "sales", schema: str | None = "analyt
                 ("sales", "analytics", "orders", "write"),
             ],
         ),
+        (
+            "ALTER TABLE orders SET SORTED BY (id);",
+            [("sales", "analytics", "orders", "write")],
+        ),
+        (
+            "CREATE TABLE totals SORTED BY (id) AS SELECT * FROM ops.events;",
+            [("Ops", "main", "events", "read"), ("sales", "analytics", "totals", "write")],
+        ),
         # A table is recorded once per kind of access, whatever the statement count.
         (
             "SELECT 1 FROM orders; SELECT 2 FROM ORDERS;",

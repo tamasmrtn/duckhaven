@@ -44,7 +44,7 @@ dependencies = [
     "fastavro>=1.9",
     "prometheus-client>=0.20",
     "croniter>=8.0.0",
-    "sqlglot>=25",
+    "sqlglot>=30.40",
     # Semantic definitions are authored and imported as YAML — that is the format
     # every comparable platform uses and the one people will hand-write. Present
     # transitively today via other tooling; declared explicitly because the import

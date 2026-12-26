@@ -46,6 +46,7 @@ from api.services.catalog_backends import (
 )
 from api.services.grants import target_tables
 from api.services.polaris import PolarisClient
+from api.services.sql_parse import DuckHavenDuckDB
 from api.services.system_catalog import store
 
 logger = logging.getLogger(__name__)
@@ -81,7 +82,7 @@ def changes(sql: str) -> list[Change]:
     changes nothing listed here.
     """
     try:
-        statements = [s for s in sqlglot.parse(sql, read="duckdb") if s is not None]
+        statements = [s for s in sqlglot.parse(sql, read=DuckHavenDuckDB) if s is not None]
     except Exception:  # noqa: BLE001 - sqlglot raises several kinds
         return [Change(None, None, None)]
     found: list[Change] = []

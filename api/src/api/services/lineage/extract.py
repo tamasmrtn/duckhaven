@@ -36,6 +36,7 @@ from api.services.grants import (
     target_tables,
 )
 from api.services.lineage.keys import AssetRef
+from api.services.sql_parse import DuckHavenDuckDB
 
 
 class LineageParseError(Exception):
@@ -182,7 +183,7 @@ def edges_from_sql(
     cannot be parsed at all, which the caller counts and swallows.
     """
     try:
-        statements = sqlglot.parse(sql, read="duckdb")
+        statements = sqlglot.parse(sql, read=DuckHavenDuckDB)
     except Exception as exc:
         raise LineageParseError(str(exc)) from exc
 

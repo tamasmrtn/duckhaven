@@ -27,6 +27,9 @@ Each row is checked by a unit test against both gates, so this table is what the
 | Create a table | `CREATE TABLE sales.analytics.daily AS SELECT ordered_on, sum(amount) AS revenue FROM sales.analytics.orders GROUP BY 1` | Yes | Yes |
 | Create a schema | `CREATE SCHEMA sales.staging` | Yes | Yes |
 | Change a table | `ALTER TABLE sales.analytics.orders ADD COLUMN note VARCHAR` | Yes | Yes |
+| Sort a table | `ALTER TABLE sales.analytics.orders SET SORTED BY (ordered_on)` | Yes | Yes |
+| | `ALTER TABLE sales.analytics.orders RESET SORTED BY` | Yes | Yes |
+| | `CREATE TABLE sales.analytics.sorted SORTED BY (ordered_on) AS FROM sales.analytics.orders` | Yes | Yes |
 | Drop | `DROP TABLE sales.analytics.daily` | Yes | Yes |
 | Describe | `DESCRIBE sales.analytics.orders` | Yes | Yes |
 | Summarize | `SUMMARIZE sales.analytics.orders` | Yes | Yes |
@@ -54,6 +57,7 @@ Notes on the rows above:
   size. To discard a large table, drop and recreate it.
 - **Introspection** (`DESCRIBE`, `SHOW`, `SUMMARIZE`, the listed `PRAGMA`s) returns a result grid like a `SELECT`
   and changes nothing. `SUMMARIZE` scans the table, so it needs read access to the rows, not just the schema.
+- **Sort keys** take no subquery. See [Sort a table](../data/ducklake.md#sort-a-table).
 - **Session statements.** `SET` accepts only `timezone`, `search_path` and `schema`, and the last two take a name or a
   string, not an expression. `COPY` and file reads in a session are confined to the session's own staging prefix, in
   every spelling of a path: a function argument, a quoted name after `FROM` or `TABLE`, or a `SUMMARIZE` argument,
@@ -180,13 +184,10 @@ WHERE catalog_name = 'sales';
 !!! warning "Not available in a workspace with a scoped catalog"
     Because the views span every attached catalog, they cannot be filtered by grant. They are rejected in any workspace
     that has at least one scoped catalog, even from a worksheet whose active catalog is open, and even with a
-    `table_catalog` filter. The same applies to every other way of asking the engine to list objects: the `info_schema`
-    spelling, any `SHOW` statement, the `duckdb_tables()` family, the `pg_catalog` views (`pg_tables`, `pg_class`,
-    `pg_attribute`, with or without the prefix), `sqlite_master`, the listing `PRAGMA`s, functions that name their table
-    in a string (`pragma_table_info()`, `iceberg_snapshots()`), DuckLake's catalog methods (`lake.snapshots()`), and
-    direct file reads. Query [`duckhaven.info_schema`](../querying/system-catalog.md#what-info_schema-shows) instead,
-    which lists only what you can see; see [Finding objects in a scoped
-    catalog](../access/scoped-access.md#finding-objects-in-a-scoped-catalog).
+    `table_catalog` filter. So is [every other way of asking the engine to list
+    objects](../access/scoped-access.md#finding-objects-in-a-scoped-catalog), and so are direct file reads. Query
+    [`duckhaven.info_schema`](../querying/system-catalog.md#what-info_schema-shows) instead, which lists only what you
+    can see.
 
 ### Columns and types: use `DESCRIBE`
 

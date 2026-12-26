@@ -40,8 +40,14 @@ from api.services.system_catalog.metadata import Change, _Attachments, changes, 
         ("DROP MACRO sales.analytics.recent;", [Change("sales", "analytics", None)]),
         # sqlglot cannot parse a parameter default, so the current catalog.
         ("CREATE MACRO add_tax(x, rate := 0.2) AS x * (1 + rate);", [Change(None, None, None)]),
+        # A view is listed in info_schema.tables; what it selects from is untouched.
+        ("CREATE VIEW v AS SELECT * FROM t;", [Change(None, None, "v")]),
+        (
+            "CREATE OR REPLACE VIEW sales.analytics.v AS SELECT 1;",
+            [Change("sales", "analytics", "v")],
+        ),
+        ("DROP VIEW analytics.v;", [Change(None, "analytics", "v")]),
         # Not listed in info_schema.
-        ("CREATE VIEW v AS SELECT 1;", []),
         ("COPY orders TO 'out.parquet';", []),
         # Unreadable: the current catalog, for all this can tell.
         ("CREATE TABLE (;", [Change(None, None, None)]),

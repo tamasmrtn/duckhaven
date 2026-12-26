@@ -459,6 +459,10 @@ def _table(
     )
 
 
+def _view(schema: str, name: str) -> CatalogTableInfo:
+    return CatalogTableInfo(name=name, catalog_name="x", schema_name=schema, table_type="VIEW")
+
+
 class _FakeBackend:
     """A catalog's metadata as a test sets it, counting each read."""
 
@@ -466,6 +470,7 @@ class _FakeBackend:
         self.tables: dict[tuple[str, str], CatalogTableInfo] = {}
         self.schemas: set[str] = set()
         self.routines: list[CatalogRoutineInfo] = []
+        self.views: set[tuple[str, str]] = set()
         self.whole_reads = 0
         self.table_reads: list[tuple[str, str]] = []
 
@@ -477,7 +482,11 @@ class _FakeBackend:
             ],
             tables=list(self.tables.values()),
             routines=self.routines,
+            views=[_view(*v) for v in sorted(self.views)],
         )
+
+    async def list_views(self, catalog, schema) -> list[CatalogTableInfo]:
+        return [_view(*v) for v in sorted(self.views) if v[0] == schema]
 
     async def get_table(self, catalog, schema, name) -> CatalogTableInfo:
         self.table_reads.append((schema, name))
@@ -582,6 +591,70 @@ async def test_a_table_a_statement_creates_or_drops_is_read_alone(crawled):
     assert {r.table_name for r in await rows(store.INFO_TABLES)} == {"refunds", "t"}
     assert {r.table_name for r in await rows(store.INFO_COLUMNS)} == {"refunds", "t"}
     assert await rows(store.METADATA_CHANGES) == []
+
+
+async def test_a_view_is_listed_with_no_columns(crawled):
+    backends, iceberg, _lake, tick, _finished, rows = crawled
+    # `orders` was a table DuckHaven recorded figures for; a view holds no figures.
+    del backends[iceberg.id].tables[("analytics", "orders")]
+    backends[iceberg.id].views = {("analytics", "orders"), ("only_views", "daily")}
+
+    await tick()
+
+    listed = {r.table_name: r for r in await rows(store.INFO_TABLES)}
+    orders = listed["orders"]
+    assert (orders.table_type, orders.column_count, orders.row_count, orders.table_owner) == (
+        "VIEW",
+        None,
+        None,
+        None,
+    )
+    assert listed["daily"].table_type == "VIEW"
+    assert "only_views" in {r.schema_name for r in await rows(store.INFO_SCHEMATA)}
+    assert {r.table_name for r in await rows(store.INFO_COLUMNS)} == {"t"}
+
+
+async def test_a_view_a_statement_creates_or_drops_is_read_alone(crawled):
+    backends, iceberg, _lake, tick, finished, rows = crawled
+    await tick()
+    ice = backends[iceberg.id]
+    ice.views = {("analytics", "daily")}
+
+    await finished("CREATE VIEW analytics.daily AS SELECT 1;")
+    await tick()
+
+    assert ice.whole_reads == 1
+    listed = {(r.table_name, r.table_type) for r in await rows(store.INFO_TABLES)}
+    assert ("daily", "VIEW") in listed
+
+    ice.views = set()
+    await finished("DROP VIEW ANALYTICS.DAILY;")
+    await tick()
+
+    assert ice.whole_reads == 1
+    assert {r.table_name for r in await rows(store.INFO_TABLES)} == {"orders", "t"}
+    assert await rows(store.METADATA_CHANGES) == []
+
+
+async def test_a_store_from_before_views_gains_room_for_them(system_store):
+    """``column_count`` was NOT NULL, and a view has none."""
+    assert await store.ensure(system_store)
+    async with store.get_engine().begin() as conn:
+        await conn.execute(
+            sa.text("ALTER TABLE info_schema.tables ALTER COLUMN column_count SET NOT NULL")
+        )
+    store.mark_stale()
+
+    assert await store.ensure(system_store)
+
+    async with store.get_engine().connect() as conn:
+        nullable = await conn.scalar(
+            sa.text(
+                "SELECT is_nullable FROM information_schema.columns WHERE table_schema = "
+                "'info_schema' AND table_name = 'tables' AND column_name = 'column_count'"
+            )
+        )
+    assert nullable == "YES"
 
 
 async def test_a_schema_change_or_a_ducklake_change_reads_the_catalog_whole(crawled):

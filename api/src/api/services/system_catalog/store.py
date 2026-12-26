@@ -576,7 +576,7 @@ INFO_TABLES = sa.Table(
     sa.Column("table_name", sa.Text, primary_key=True),
     sa.Column("table_type", sa.Text, nullable=False),
     sa.Column("table_format", sa.Text, nullable=False),
-    sa.Column("column_count", sa.Integer, nullable=False),
+    sa.Column("column_count", sa.Integer),
     sa.Column("row_count", sa.BigInteger),
     sa.Column("bytes", sa.BigInteger),
     sa.Column("table_owner", sa.Text),
@@ -1139,22 +1139,33 @@ async def _apply_reader_login(conn: AsyncConnection, password: str) -> None:
 
 
 async def _add_missing_columns(conn: AsyncConnection) -> None:
-    """Add the columns and indexes a table has gained since the store was created.
+    """Add the columns and indexes a table has gained since the store was created,
+    and drop the NOT NULL of a column that has become nullable.
 
     ``create_all`` creates only missing tables. The tables only ever gain nullable
-    columns, so adding one is all an existing store needs.
+    columns and relax constraints, so this is all an existing store needs.
     """
     for table in METADATA.sorted_tables:
-        existing = set(
-            await conn.scalars(
-                text(
-                    "SELECT column_name FROM information_schema.columns "
-                    "WHERE table_schema = :schema AND table_name = :table"
-                ),
-                {"schema": table.schema, "table": table.name},
-            )
+        existing = dict(
+            (
+                await conn.execute(
+                    text(
+                        "SELECT column_name, is_nullable FROM information_schema.columns "
+                        "WHERE table_schema = :schema AND table_name = :table"
+                    ),
+                    {"schema": table.schema, "table": table.name},
+                )
+            ).all()
         )
         for column in table.columns:
+            if column.nullable and existing.get(column.name) == "NO":
+                # Only when needed: the statement takes an exclusive lock.
+                await conn.execute(
+                    text(
+                        f"ALTER TABLE {table.schema}.{table.name} "
+                        f'ALTER COLUMN "{column.name}" DROP NOT NULL'
+                    )
+                )
             if column.name not in existing:
                 kind = column.type.compile(dialect=conn.dialect)
                 await conn.execute(

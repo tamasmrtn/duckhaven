@@ -3,6 +3,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { detailTabsListClass } from "@/features/catalog/detailTabs";
 import { useCatalogs } from "@/queries/catalogs";
 import { useSchemas, useTables } from "@/queries/schemas";
+import { isView } from "@/features/catalog/relation";
 import { StorageIcon } from "@/components/app/StorageIcon";
 import { PermissionsPanel } from "@/features/catalog/PermissionsPanel";
 import { backendLabel } from "@/features/catalog/CatalogInfoDialog";
@@ -27,7 +28,8 @@ function SchemaStatsRow({
   catalog: string;
   schema: string;
 }) {
-  const { data: tables, isLoading } = useTables(ws, catalog, schema);
+  const { data: relations, isLoading } = useTables(ws, catalog, schema);
+  const tables = relations?.filter((t) => !isView(t));
   const count = tables?.length ?? 0;
   const size = totalTableSize(tables ?? []);
   const rows = (tables ?? []).reduce((a, t) => a + (t.row_count ?? 0), 0);

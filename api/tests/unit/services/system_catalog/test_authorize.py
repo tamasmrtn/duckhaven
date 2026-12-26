@@ -209,7 +209,7 @@ async def test_what_each_principal_may_read(db_session, admin, member):
 
     info = {
         ("info_schema", t)
-        for t in ("catalogs", "schemata", "tables", "columns", "routines")
+        for t in ("catalogs", "schemata", "tables", "columns", "views", "routines")
         + tuple(f"semantic_{kind}" for kind in ("models", "datasets", "dimensions", "metrics"))
         + ("semantic_relationships",)
     }

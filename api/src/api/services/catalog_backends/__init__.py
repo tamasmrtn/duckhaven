@@ -78,7 +78,7 @@ class CatalogTableInfo(_Info):
     catalog_name: str
     schema_name: str
     table_id: str | None = None
-    table_type: Literal["MANAGED", "EXTERNAL"] = "MANAGED"
+    table_type: Literal["MANAGED", "EXTERNAL", "VIEW"] = "MANAGED"
     data_source_format: str = "ICEBERG"
     storage_location: str | None = None
     # Live data bytes when known without a scan: DuckLake only.
@@ -89,8 +89,13 @@ class CatalogTableInfo(_Info):
     format_version: int | None = None
     current_snapshot_summary: dict[str, str] | None = None
     # When the table last changed, by any engine, where the catalog records it:
-    # Iceberg only.
+    # Iceberg, and DuckLake's views.
     last_modified: datetime | None = None
+    # When it was made, where the catalog records it: DuckLake, and Iceberg's views.
+    created: datetime | None = None
+    # A view's SQL as the catalog stores it. Filled by `get_view` and
+    # `describe_catalog`, not by the listings.
+    view_definition: str | None = None
 
 
 class SnapshotInfo(_Info):
@@ -126,12 +131,14 @@ class CatalogRoutineInfo:
 
 @dataclass(frozen=True)
 class CatalogDescription:
-    """Every live schema of a catalog, every live table with its columns, and
-    every macro: DuckLake only, since an Iceberg catalog stores none."""
+    """Every live schema of a catalog, every live table with its columns, every
+    view without them, and every macro: DuckLake only, since an Iceberg catalog
+    stores none."""
 
     schemas: list[CatalogSchemaInfo]
     tables: list[CatalogTableInfo]
     routines: list[CatalogRoutineInfo] = field(default_factory=list)
+    views: list[CatalogTableInfo] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -213,6 +220,16 @@ class CatalogBackend(Protocol):
 
     async def get_table(self, catalog: Catalog, schema: str, name: str) -> CatalogTableInfo: ...
 
+    async def list_views(self, catalog: Catalog, schema: str) -> list[CatalogTableInfo]:
+        """The schema's views, which ``list_tables`` leaves out. Each has
+        ``table_type`` ``VIEW`` and no columns: a view's columns are what DuckDB
+        makes of its SQL now, which only an engine can say."""
+        ...
+
+    async def get_view(self, catalog: Catalog, schema: str, name: str) -> CatalogTableInfo:
+        """One view with its ``view_definition``."""
+        ...
+
     async def create_table(
         self,
         catalog: Catalog,
@@ -221,6 +238,12 @@ class CatalogBackend(Protocol):
         columns: list[Any],
         ctx: WriteContext,
     ) -> CatalogTableInfo: ...
+
+    async def delete_view(
+        self, catalog: Catalog, schema: str, name: str, ctx: WriteContext
+    ) -> None:
+        """Drop a view. What it reads is not touched."""
+        ...
 
     async def delete_table(
         self, catalog: Catalog, schema: str, name: str, ctx: WriteContext

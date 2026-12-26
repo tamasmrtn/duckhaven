@@ -84,6 +84,10 @@ class TableOut(BaseModel):
     row_count_estimate: int | None = None
     size_bytes: int | None = None
     owner: str | None = None
+    # `COMMENT ON` the table or view.
+    comment: str | None = None
+    # When it was made, where the catalog records it.
+    created_at: datetime | None = None
     last_write_at: datetime | None = None
     last_write_by: str | None = None
     last_write_agent: str | None = None
@@ -94,6 +98,10 @@ class TableOut(BaseModel):
     snapshot_at: datetime | None = None
     data_file_count: int | None = None
     has_deletes: bool | None = None
+    # A view's SQL. Null for a table, and for a caller below `reader` on the view.
+    view_definition: str | None = None
+    # Why `columns` is empty for a view, which only an engine can describe.
+    columns_unavailable_reason: str | None = None
 
 
 class SnapshotOut(BaseModel):

@@ -28,6 +28,7 @@ from api.services.polaris import (
     PolarisSchema,
     PolarisServerError,
     PolarisTable,
+    PolarisView,
 )
 
 
@@ -136,6 +137,14 @@ class _Polaris:
         name = {"analytics": "orders", "staging": "gone"}[schema]
         return [PolarisTable(name=name, catalog_name=catalog, schema_name=schema)]
 
+    async def list_views(self, catalog, schema):
+        return {"analytics": ["daily"], "staging": []}[schema]
+
+    async def get_view(self, catalog, schema, name):
+        return PolarisView(
+            name=name, catalog_name=catalog, schema_name=schema, view_definition="SELECT 1"
+        )
+
     async def get_table(self, catalog, schema, name):
         self.loaded.append((schema, name))
         if name == "gone":
@@ -156,6 +165,7 @@ async def test_an_iceberg_catalog_is_described_table_by_table():
     assert [(t.schema_name, t.name) for t in description.tables] == [("analytics", "orders")]
     assert [(c.name, c.duckdb_type) for c in description.tables[0].columns] == [("id", "BIGINT")]
     assert sorted(polaris.loaded) == [("analytics", "orders"), ("staging", "gone")]
+    assert [(v.schema_name, v.name) for v in description.views] == [("analytics", "daily")]
 
 
 async def test_deprovisioning_drops_views_and_tables_before_their_namespace():

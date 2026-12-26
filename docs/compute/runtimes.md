@@ -97,7 +97,9 @@ Agents on different runtimes can read and write the same catalogs, with limits:
 - **The API parses SQL with DuckDB 2.0**, whatever `DEFAULT_RUNTIME` is. Syntax that only 2.0 understands passes the
   API's checks and fails on a 1.5 agent.
 - **A view in an Iceberg catalog exists on 2.0 only.** A 2.0 agent creates it and reads it. On a 1.5 agent it fails with
-  `Catalog Error: Table with name … does not exist!`. DuckLake views work on both.
+  `Catalog Error: Table with name … does not exist!`, and `DROP VIEW IF EXISTS` succeeds without dropping it. The
+  catalog tree lists the view whichever agents are connected; describing or sampling it needs a 2.0 agent. DuckLake
+  views work on both.
 - **DuckLake catalog formats move one way.** A DuckLake catalog's metadata format is tied to the `ducklake`
   extension's version. A newer extension can upgrade an older catalog, but the upgrade can't be undone, and an older
   runtime can't open the result. DuckHaven never asks for that upgrade. It also checks, on every dispatch, that the

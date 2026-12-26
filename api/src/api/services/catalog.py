@@ -29,6 +29,7 @@ from api.models.maintenance import MaintenanceRecommendation, TableHealthSample
 from api.models.storage_backend import StorageBackend
 from api.models.table_metadata import TableMetadata
 from api.models.user import Credential
+from api.models.view_owner import ViewOwner
 from api.models.workspace import Workspace
 from api.services import polaris_access
 from api.services.catalog_backends import (
@@ -256,7 +257,7 @@ async def drop_catalog(db: AsyncSession, polaris: PolarisClient, *, catalog: Cat
         ) from exc
 
     # Drop the catalog's control-plane sidecars (intrinsic per-catalog rows).
-    for model in (TableMetadata, TableHealthSample, MaintenanceRecommendation):
+    for model in (TableMetadata, ViewOwner, TableHealthSample, MaintenanceRecommendation):
         await db.execute(delete(model).where(model.catalog_id == catalog.id))
     await db.delete(catalog)
     await db.flush()

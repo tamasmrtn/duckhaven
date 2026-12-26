@@ -1,5 +1,5 @@
-"""The grant-filtered metadata report: a workspace's catalogs, schemas, tables and,
-on request, their columns in DuckDB types.
+"""The grant-filtered metadata report: a workspace's catalogs, schemas, tables, views
+and, on request, their columns in DuckDB types.
 
 Built for drivers and BI gateways, which answer their catalog listings from it.
 Names come from the catalog backends with no agent involved, redacted by grant
@@ -14,7 +14,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlglot import exp
 
 from api.config import settings
 from api.deps import get_current_user, get_db, get_polaris_client
@@ -33,6 +32,7 @@ from api.services import grants as grant_service
 from api.services import query as query_service
 from api.services.grants import GrantDenied
 from api.services.polaris import PolarisClient
+from api.services.sql_metadata import describe_relations_sql
 from api.services.workspace import (
     assert_workspace_member,
     get_workspace,
@@ -62,20 +62,21 @@ async def get_workspace_metadata(
     schema: Annotated[str | None, Query(description="Only this schema.")] = None,
     table: Annotated[str | None, Query(description="Only this table.")] = None,
     columns: Annotated[
-        bool, Query(description="Describe each table's columns, which needs an agent.")
+        bool, Query(description="Describe each table's and view's columns, which needs an agent.")
     ] = False,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     polaris: PolarisClient = Depends(get_polaris_client),
 ) -> WorkspaceMetadataOut:
-    """Every catalog, schema and table the caller may see in the workspace, with
-    each table's columns in DuckDB types when `columns=true`.
+    """Every catalog, schema, table and view the caller may see in the workspace,
+    with each one's columns in DuckDB types when `columns=true`. A view is listed
+    among the tables with `table_type` `VIEW`; `table` names either.
 
     Filtered by grant: an object the caller holds no tier on is left out, as in
     the catalog tree. Names need no compute. Columns are described by an agent;
     with none connected and elastic compute on, compute is started and the call
     waits, answering 503 `compute_starting` if it is not up in time. At most
-    `METADATA_COLUMNS_MAX_TABLES` tables are described per request."""
+    `METADATA_COLUMNS_MAX_TABLES` tables and views are described per request."""
     workspace = await get_workspace(db, ws)
     if workspace is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found")
@@ -148,10 +149,20 @@ async def get_workspace_metadata(
 async def _fill_columns(
     db: AsyncSession, workspace: Workspace, user: User, cat: Catalog, cat_out: MetadataCatalogOut
 ) -> None:
-    """Describe every listed table of one catalog, a batch per agent query."""
+    """Describe every listed table and view of one catalog, a batch per agent query."""
     targets = [(s.name, t) for s in cat_out.schemas for t in s.tables]
-    for start in range(0, len(targets), _BATCH_TABLES):
-        batch = targets[start : start + _BATCH_TABLES]
+    # Views are batched apart from tables: one that no longer binds fails its
+    # whole batch, and describing a batch of tables one by one is slow.
+    groups = (
+        [target for target in targets if target[1].table_type != "VIEW"],
+        [target for target in targets if target[1].table_type == "VIEW"],
+    )
+    batches = [
+        group[start : start + _BATCH_TABLES]
+        for group in groups
+        for start in range(0, len(group), _BATCH_TABLES)
+    ]
+    for batch in batches:
         described = await _describe(db, workspace, user, cat, [(s, t.name) for s, t in batch])
         if described is None:
             # One table the batch could not bind (dropped since it was listed, or
@@ -171,25 +182,8 @@ async def _describe(
     cat: Catalog,
     tables: list[tuple[str, str]],
 ) -> dict[tuple[str, str], list[MetadataColumnOut]] | None:
-    """The columns of ``tables``, from one DESCRIBE query; ``None`` if it failed.
-
-    Tables are numbered rather than named in the result: a table name in a string
-    literal would make the query look like a catalog listing to the attach logic.
-    """
-
-    def ident(name: str) -> str:
-        return exp.to_identifier(name, quoted=True).sql(dialect="duckdb")
-
-    branches = [
-        f"SELECT {i} AS i, row_number() OVER () AS pos, column_name, column_type, "
-        f'"null" AS nullable FROM (DESCRIBE {ident(cat.slug)}.{ident(s)}.{ident(t)})'
-        for i, (s, t) in enumerate(tables)
-    ]
-    sql = (
-        "SELECT i, column_name, column_type, nullable FROM ("
-        + " UNION ALL ".join(branches)
-        + ") ORDER BY i, pos"
-    )
+    """The columns of ``tables``, from one DESCRIBE query; ``None`` if it failed."""
+    sql = describe_relations_sql(cat.slug, tables)
     try:
         query = await query_service.run_internal_query(
             db,

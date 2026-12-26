@@ -419,6 +419,12 @@ class Gateway:
         }
         if comment := (t.get("properties") or {}).get("comment"):
             described["comment"] = comment
+        if t.get("table_type") == "VIEW":
+            described["table_type"] = "VIEW"
+            if definition := t.get("view_definition"):
+                described["view_definition"] = definition
+            if reason := t.get("columns_unavailable_reason"):
+                described["columns_unavailable_reason"] = reason
         return described
 
     async def table_lineage(

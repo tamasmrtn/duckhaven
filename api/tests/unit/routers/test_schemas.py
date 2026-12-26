@@ -9,14 +9,16 @@ import pytest
 from conftest import seed_owned_workspace, seed_workspace
 from fake_polaris import FakePolaris
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_object_session
 
 from api.models.agent import Agent
-from api.models.catalog import Catalog
+from api.models.catalog import Catalog, WorkspaceCatalog
+from api.models.catalog_grant import CatalogGrant
 from api.models.storage_backend import StorageBackend
 from api.models.table_metadata import TableMetadata
 from api.models.user import User
+from api.models.view_owner import ViewOwner
 from api.models.workspace import Workspace, WorkspaceMember
 from api.services import query as query_module
 from api.services.auth import hash_password
@@ -464,6 +466,247 @@ async def test_drop_schema_cascade_drops_views(
     assert (await auth_client.delete(f"{url}/staging?cascade=true")).status_code == 204
     assert not fake_polaris.views
     assert (slug, "staging") not in fake_polaris.schemas
+
+
+# --- Views ---
+
+
+@pytest.fixture
+async def viewed(
+    auth_client: AsyncClient, backend: StorageBackend, fake_polaris: FakePolaris
+) -> str:
+    """Schema `staging` of catalog `alpha`: table `events` and view `daily`."""
+    slug = await _make_workspace(auth_client, backend, "alpha")
+    url = f"/workspaces/{slug}/catalogs/{slug}/schemas"
+    await auth_client.post(url, json={"name": "staging"})
+    await auth_client.post(
+        f"{url}/staging/tables",
+        json={"name": "events", "columns": [{"name": "id", "type": "BIGINT"}]},
+    )
+    fake_polaris.views.add((slug, "staging", "daily"))
+    fake_polaris.view_sql[(slug, "staging", "daily")] = "SELECT id FROM staging.events"
+    return f"{url}/staging/tables"
+
+
+def _fake_describe(monkeypatch, *, status: str = "done", error: str | None = None) -> list[str]:
+    """A connected agent whose DESCRIBE answers one column; returns what it ran."""
+    ran: list[str] = []
+
+    async def pick(db, workspace, *, principal_id=None):
+        return SimpleNamespace(id=uuid4())
+
+    async def run(db, *, sql, origin, **kwargs):
+        ran.append(sql)
+        assert origin == "describe"
+        return SimpleNamespace(status=status, error=error)
+
+    async def page(db, query, *, limit, offset=0):
+        rows = [{"column_name": "id", "column_type": "DECIMAL(10,2)", "null": "YES"}]
+        return SimpleNamespace(rows=rows, cursor=None)
+
+    monkeypatch.setattr(query_module, "pick_agent_for", pick)
+    monkeypatch.setattr(query_module, "run_sync_query", run)
+    monkeypatch.setattr(query_module, "fetch_result_page", page)
+    return ran
+
+
+async def _make_scoped_member(db_session, tier: str) -> None:
+    """A member holding only ``tier`` on the view `staging.daily`, in a scoped catalog."""
+    ws = (await db_session.execute(select(Workspace).where(Workspace.slug == "alpha"))).scalar_one()
+    cat = (await db_session.execute(select(Catalog).where(Catalog.slug == "alpha"))).scalar_one()
+    member = User(email="m@test.local", password_hash=hash_password("pw"), name="M", role="user")
+    db_session.add(member)
+    await db_session.commit()
+    await db_session.refresh(member)
+    db_session.add(WorkspaceMember(workspace_id=ws.id, user_id=member.id, role="reader"))
+    db_session.add(
+        CatalogGrant(
+            user_id=member.id,
+            catalog_id=cat.id,
+            schema_name="staging",
+            table_name="daily",
+            tier=tier,
+        )
+    )
+    await db_session.execute(
+        update(WorkspaceCatalog)
+        .where(WorkspaceCatalog.workspace_id == ws.id)
+        .values(access_mode="scoped")
+    )
+    await db_session.commit()
+
+
+async def test_listing_shows_views_among_the_tables(auth_client: AsyncClient, viewed: str):
+    listed = (await auth_client.get(viewed)).json()
+
+    assert [(t["name"], t["table_type"]) for t in listed] == [
+        ("daily", "VIEW"),
+        ("events", "MANAGED"),
+    ]
+
+
+async def test_a_view_does_not_inherit_a_dropped_tables_figures(
+    auth_client: AsyncClient, viewed: str, db_session
+):
+    cat = (await db_session.execute(select(Catalog).where(Catalog.slug == "alpha"))).scalar_one()
+    db_session.add(
+        TableMetadata(catalog_id=cat.id, schema_name="staging", table_name="daily", row_count=7)
+    )
+    await db_session.commit()
+
+    view = (await auth_client.get(viewed)).json()[0]
+
+    assert (view["name"], view["row_count"], view["size_bytes"]) == ("daily", None, None)
+
+
+async def test_a_view_is_described_by_an_agent(auth_client: AsyncClient, viewed: str, monkeypatch):
+    ran = _fake_describe(monkeypatch)
+
+    resp = await auth_client.get(f"{viewed}/daily")
+
+    assert resp.status_code == 200, resp.text
+    view = resp.json()
+    assert view["table_type"] == "VIEW"
+    assert view["view_definition"] == "SELECT id FROM staging.events"
+    assert view["columns_unavailable_reason"] is None
+    [column] = view["columns"]
+    assert (column["name"], column["type"], column["type_name"]) == (
+        "id",
+        "DECIMAL(10,2)",
+        "DECIMAL",
+    )
+    assert ran == ['DESCRIBE "alpha"."staging"."daily"']
+
+
+async def test_a_view_without_compute_still_answers(auth_client: AsyncClient, viewed: str):
+    view = (await auth_client.get(f"{viewed}/daily")).json()
+
+    assert view["columns"] == []
+    assert "No compute" in view["columns_unavailable_reason"]
+    assert view["view_definition"] == "SELECT id FROM staging.events"
+
+
+async def test_a_view_that_no_longer_binds_says_why(
+    auth_client: AsyncClient, viewed: str, monkeypatch
+):
+    _fake_describe(monkeypatch, status="failed", error="Table events does not exist")
+
+    view = (await auth_client.get(f"{viewed}/daily")).json()
+
+    assert view["columns"] == []
+    assert "Table events does not exist" in view["columns_unavailable_reason"]
+
+
+async def test_a_name_that_is_neither_is_a_404(auth_client: AsyncClient, viewed: str):
+    assert (await auth_client.get(f"{viewed}/nope")).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("tier", "definition"), [("metadata", None), ("reader", "SELECT id FROM staging.events")]
+)
+async def test_a_views_sql_takes_reader(
+    auth_client: AsyncClient, viewed: str, db_session, tier: str, definition: str | None
+):
+    await _make_scoped_member(db_session, tier)
+    await auth_client.post("/auth/login", json={"email": "m@test.local", "password": "pw"})
+
+    listed = (await auth_client.get(viewed)).json()
+    view = (await auth_client.get(f"{viewed}/daily")).json()
+
+    assert [t["name"] for t in listed] == ["daily"]
+    assert view["view_definition"] == definition
+
+
+async def test_sampling_a_view_probes_no_table_stats(
+    auth_client: AsyncClient, viewed: str, monkeypatch
+):
+    seen: dict = {}
+
+    async def fake_preview(db, **kwargs):
+        seen.update(kwargs)
+        return {"rows": [], "columns": [], "cursor": None, "total": 0}
+
+    monkeypatch.setattr("api.routers.schemas.preview_rows", fake_preview)
+
+    resp = await auth_client.get(f"{viewed}/daily/sample")
+
+    assert resp.status_code == 200, resp.text
+    assert seen["sql"] == 'SELECT * FROM "alpha"."staging"."daily" LIMIT 20'
+    assert seen["stats_for"] is None
+
+
+async def test_a_failed_preview_says_why(auth_client: AsyncClient, viewed: str, monkeypatch):
+    async def pick(db, workspace, *, principal_id=None):
+        return SimpleNamespace(id=uuid4())
+
+    async def run(db, **kwargs):
+        return SimpleNamespace(status="failed", error="Table gone does not exist")
+
+    monkeypatch.setattr(query_module, "pick_agent_for", pick)
+    monkeypatch.setattr(query_module, "run_sync_query", run)
+
+    resp = await auth_client.get(f"{viewed}/daily/sample")
+
+    assert resp.status_code == 422, resp.text
+    assert "Table gone does not exist" in resp.text
+
+
+async def test_the_table_delete_route_refuses_a_view(
+    auth_client: AsyncClient, viewed: str, fake_polaris: FakePolaris
+):
+    resp = await auth_client.delete(f"{viewed}/daily")
+
+    assert resp.status_code == 409, resp.text
+    assert "DROP VIEW" in resp.text
+    assert ("alpha", "staging", "daily") in fake_polaris.views
+
+
+async def test_dropping_a_schema_of_views_names_them(
+    auth_client: AsyncClient, viewed: str, fake_polaris: FakePolaris
+):
+    schema_url = viewed.removesuffix("/tables")
+    await auth_client.delete(f"{viewed}/events")
+
+    resp = await auth_client.delete(schema_url)
+
+    assert resp.status_code == 409
+    assert "views: daily" in resp.text
+    assert (await auth_client.delete(f"{schema_url}?cascade=true")).status_code == 204
+    assert not fake_polaris.views
+
+
+async def test_dropping_a_view(
+    auth_client: AsyncClient, viewed: str, db_session, fake_polaris: FakePolaris
+):
+    views = viewed.removesuffix("/tables") + "/views"
+    cat = (await db_session.execute(select(Catalog).where(Catalog.slug == "alpha"))).scalar_one()
+    owner = (await db_session.execute(select(User))).scalars().first()
+    db_session.add(
+        ViewOwner(catalog_id=cat.id, schema_name="staging", view_name="daily", owner_id=owner.id)
+    )
+    await db_session.commit()
+    assert (await auth_client.get(viewed)).json()[0]["owner"] == owner.name
+    assert (await auth_client.get(f"{viewed}/daily")).json()["owner"] == owner.name
+
+    assert (await auth_client.delete(f"{views}/events")).status_code == 404
+    resp = await auth_client.delete(f"{views}/daily")
+
+    assert resp.status_code == 204, resp.text
+    assert not fake_polaris.views
+    assert [t["name"] for t in (await auth_client.get(viewed)).json()] == ["events"]
+    assert (await db_session.execute(select(ViewOwner))).all() == []
+
+
+async def test_dropping_a_view_takes_writer(
+    auth_client: AsyncClient, viewed: str, db_session, fake_polaris: FakePolaris
+):
+    await _make_scoped_member(db_session, "reader")
+    await auth_client.post("/auth/login", json={"email": "m@test.local", "password": "pw"})
+
+    resp = await auth_client.delete(viewed.removesuffix("/tables") + "/views/daily")
+
+    assert resp.status_code == 403, resp.text
+    assert ("alpha", "staging", "daily") in fake_polaris.views
 
 
 # --- PolarisError -> HTTP exception handler ---

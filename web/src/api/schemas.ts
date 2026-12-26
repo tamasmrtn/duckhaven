@@ -91,4 +91,6 @@ export const schemasApi = {
 
   deleteTable: (ws: string, catalog: string, schema: string, table: string) =>
     del(`${base(ws, catalog)}/${schema}/tables/${table}`),
+  deleteView: (ws: string, catalog: string, schema: string, view: string) =>
+    del(`${base(ws, catalog)}/${schema}/views/${view}`),
 };

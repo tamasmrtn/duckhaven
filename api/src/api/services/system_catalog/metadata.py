@@ -40,6 +40,7 @@ from api.models.query import Query
 from api.models.table_metadata import TableMetadata
 from api.models.user import User
 from api.services.catalog_backends import (
+    CatalogBackend,
     CatalogBackendNotFound,
     CatalogTableInfo,
     backend_for,
@@ -47,7 +48,8 @@ from api.services.catalog_backends import (
 from api.services.grants import target_tables
 from api.services.polaris import PolarisClient
 from api.services.sql_parse import DuckHavenDuckDB
-from api.services.system_catalog import store
+from api.services.system_catalog import store, view_columns
+from api.services.views import view_owners
 
 logger = logging.getLogger(__name__)
 
@@ -74,12 +76,11 @@ class Change:
 
 
 def changes(sql: str) -> list[Change]:
-    """What running ``sql`` may have changed in a catalog's schemas, tables and
-    macros.
+    """What running ``sql`` may have changed in a catalog's schemas, tables, views
+    and macros. A view is named like a table.
 
     Unreadable SQL changed the current catalog, for all this can tell; that
-    includes a macro with a parameter default, which sqlglot cannot parse. A view
-    changes nothing listed here.
+    includes a macro with a parameter default, which sqlglot cannot parse.
     """
     try:
         statements = [s for s in sqlglot.parse(sql, read=DuckHavenDuckDB) if s is not None]
@@ -87,6 +88,14 @@ def changes(sql: str) -> list[Change]:
         return [Change(None, None, None)]
     found: list[Change] = []
     for stmt in statements:
+        if isinstance(stmt, exp.Comment):
+            # Only a table's, a view's and a column's comments are published.
+            target, kind = stmt.this, str(stmt.args.get("kind") or "").upper()
+            if kind in ("TABLE", "VIEW") and isinstance(target, exp.Table):
+                found.append(Change(target.catalog or None, target.db or None, target.name))
+            elif kind == "COLUMN" and isinstance(target, exp.Column) and target.table:
+                found.append(Change(target.catalog or None, target.db or None, target.table))
+            continue
         if isinstance(stmt, exp.Create | exp.Drop):
             kind = str(stmt.args.get("kind") or "").upper()
             if kind == "SCHEMA":
@@ -106,7 +115,7 @@ def changes(sql: str) -> list[Change]:
                     if isinstance(n, exp.Table)
                 ]
                 continue
-            if kind != "TABLE":
+            if kind not in ("TABLE", "VIEW"):
                 continue
         tables = target_tables(stmt)
         if isinstance(stmt, exp.Copy) and stmt.args.get("kind") is True:
@@ -180,6 +189,7 @@ async def refresh_once(
         try:
             await _mark_from_queries(session_factory, now)
             await _read_marked_and_due(session_factory, polaris, now)
+            await view_columns.describe_stale(session_factory, now)
         finally:
             await lock.execute(sa.text("SELECT pg_advisory_unlock(:k)"), {"k": _LOCK_KEY})
             await lock.commit()
@@ -334,7 +344,8 @@ async def _read_marked_and_due(
     ids = [c.id for c in catalogs]
     async with store.get_engine().begin() as conn:
         # A deleted catalog's rows go with it.
-        for table in (*_PER_CATALOG, store.METADATA_READS, store.METADATA_CHANGES):
+        private = (store.METADATA_READS, store.METADATA_CHANGES, store.VIEW_COLUMNS)
+        for table in (*_PER_CATALOG, *private):
             await conn.execute(sa.delete(table).where(table.c.catalog_id.notin_(ids)))
         read_at = dict(
             (
@@ -365,7 +376,7 @@ async def _read_marked_and_due(
                 or catalog.kind != "iceberg_polaris"
                 or any(t is None for _, t in tables)
             ):
-                await _read_whole(session_factory, polaris, catalog, now)
+                await _read_whole(session_factory, polaris, catalog, now, due=catalog.id in whole)
             else:
                 await _read_tables(session_factory, polaris, catalog, tables, now)
         except Exception as exc:  # noqa: BLE001 - one catalog must not stop the others
@@ -389,7 +400,13 @@ async def _read_marked_and_due(
                 )
 
 
-_PER_CATALOG = (store.INFO_SCHEMATA, store.INFO_TABLES, store.INFO_COLUMNS, store.INFO_ROUTINES)
+_PER_CATALOG = (
+    store.INFO_SCHEMATA,
+    store.INFO_TABLES,
+    store.INFO_COLUMNS,
+    store.INFO_VIEWS,
+    store.INFO_ROUTINES,
+)
 
 
 async def _read_whole(
@@ -397,15 +414,23 @@ async def _read_whole(
     polaris: PolarisClient,
     catalog: Catalog,
     now: datetime,
+    *,
+    due: bool = False,
 ) -> None:
+    """Replace everything published of ``catalog``. A ``due`` read also has every
+    view described again, for what changed where this cannot see it."""
     description = await backend_for(catalog, polaris=polaris).describe_catalog(catalog)
     tracked = await _tracked(session_factory, catalog.id)
+    owners = await _view_owner_emails(session_factory, catalog.id)
     async with store.get_engine().begin() as conn:
+        before = await _shape(conn, catalog.id)
+        await view_columns.forget(
+            conn, catalog.id, {(v.schema_name, v.name) for v in description.views}
+        )
         for table in _PER_CATALOG:
             await conn.execute(sa.delete(table).where(table.c.catalog_id == catalog.id))
-        schemas = {s.name for s in description.schemas} | {
-            t.schema_name for t in description.tables
-        }
+        relations = [*description.tables, *description.views]
+        schemas = {s.name for s in description.schemas} | {t.schema_name for t in relations}
         if schemas:
             await conn.execute(
                 sa.insert(store.INFO_SCHEMATA),
@@ -419,7 +444,7 @@ async def _read_whole(
                     for s in sorted(schemas)
                 ],
             )
-        await _insert_tables(conn, catalog, description.tables, tracked, now)
+        await _insert_tables(conn, catalog, relations, tracked, now, owners)
         if description.routines:
             await conn.execute(
                 sa.insert(store.INFO_ROUTINES),
@@ -438,6 +463,8 @@ async def _read_whole(
                     for r in description.routines
                 ],
             )
+        if due or await _shape(conn, catalog.id) != before:
+            await view_columns.mark_stale(conn, catalog.id)
         await _record_read(catalog.id, now, conn)
 
 
@@ -460,7 +487,7 @@ async def _read_tables(
     tables: set[tuple[str | None, str | None]],
     now: datetime,
 ) -> None:
-    """Re-read the marked tables alone. A mark names a table as a statement spelled
+    """Re-read the marked tables and views alone. A mark names one as a statement spelled
     it, so it is matched to the stored spelling first; one that matches nothing
     and cannot be read either (a table of another name, or a typo that failed)
     has the whole catalog re-read."""
@@ -482,14 +509,19 @@ async def _read_tables(
         try:
             read[spelled] = await backend.get_table(catalog, *spelled)
         except CatalogBackendNotFound:
+            if view := await _find_view(backend, catalog, *spelled):
+                read[view.schema_name, view.name] = view
+                continue
             if spelled not in stored.values():
                 await _read_whole(session_factory, polaris, catalog, now)
                 return
             read[spelled] = None
     tracked = await _tracked(session_factory, catalog.id)
+    owners = await _view_owner_emails(session_factory, catalog.id)
     async with store.get_engine().begin() as conn:
+        before = await _shape(conn, catalog.id)
         for schema, table in read:
-            for t in (store.INFO_TABLES, store.INFO_COLUMNS):
+            for t in (store.INFO_TABLES, store.INFO_COLUMNS, store.INFO_VIEWS):
                 await conn.execute(
                     sa.delete(t).where(
                         t.c.catalog_id == catalog.id,
@@ -509,7 +541,45 @@ async def _read_tables(
                 )
                 .on_conflict_do_nothing()
             )
-        await _insert_tables(conn, catalog, found, tracked, now)
+        await _insert_tables(conn, catalog, found, tracked, now, owners)
+        if await _shape(conn, catalog.id) != before:
+            await view_columns.mark_stale(conn, catalog.id)
+
+
+async def _shape(conn: AsyncConnection, catalog_id: uuid.UUID) -> tuple[set, set]:
+    """What a view's columns follow: the columns of the catalog's tables and the
+    SQL of its views. Writing rows to a table changes neither."""
+    t, c, v = store.INFO_TABLES.c, store.INFO_COLUMNS.c, store.INFO_VIEWS.c
+    columns = await conn.execute(
+        sa.select(c.schema_name, c.table_name, c.ordinal_position, c.column_name, c.data_type)
+        .join(
+            store.INFO_TABLES,
+            sa.and_(
+                t.catalog_id == c.catalog_id,
+                t.schema_name == c.schema_name,
+                t.table_name == c.table_name,
+            ),
+        )
+        .where(c.catalog_id == catalog_id, t.table_type != "VIEW")
+    )
+    views = await conn.execute(
+        sa.select(v.schema_name, v.table_name, v.view_definition).where(
+            v.catalog_id == catalog_id, v.definition_visible
+        )
+    )
+    return {tuple(r) for r in columns}, {tuple(r) for r in views}
+
+
+async def _find_view(
+    backend: CatalogBackend, catalog: Catalog, schema: str, name: str
+) -> CatalogTableInfo | None:
+    """The view a mark names, however it spelled it, or None."""
+    try:
+        views = await backend.list_views(catalog, schema)
+        found = next((v for v in views if v.name.lower() == name.lower()), None)
+        return None if found is None else await backend.get_view(catalog, schema, found.name)
+    except CatalogBackendNotFound:  # no such schema, or dropped meanwhile
+        return None
 
 
 @dataclass(frozen=True)
@@ -547,6 +617,13 @@ async def _tracked(
         }
 
 
+async def _view_owner_emails(
+    session_factory: async_sessionmaker[AsyncSession], catalog_id: uuid.UUID
+) -> dict[tuple[str, str], str]:
+    async with session_factory() as source:
+        return {key: email for key, (_, email) in (await view_owners(source, catalog_id)).items()}
+
+
 def _last_altered(table: CatalogTableInfo, meta: _Tracked | None) -> datetime | None:
     """The latest change anyone recorded: the catalog's own record (Iceberg's), the
     snapshot DuckHaven last saw after a write, or its creation on the Catalog page."""
@@ -575,31 +652,63 @@ async def _insert_tables(
     tables: list[CatalogTableInfo],
     tracked: dict[tuple[str, str], _Tracked],
     now: datetime,
+    owners: dict[tuple[str, str], str],
 ) -> None:
-    """The rows of info_schema.tables and .columns for ``tables``, with the figures
-    a table's page shows: the catalog's own where it has them, else DuckHaven's."""
-    table_rows, column_rows = [], []
+    """The rows of info_schema.tables, .columns and .views for ``tables``, with the
+    figures a table's page shows: the catalog's own where it has them, else
+    DuckHaven's. A view's columns are those last described (`view_columns`)."""
+    described = await view_columns.keep(
+        conn, catalog, [t for t in tables if t.table_type == "VIEW"]
+    )
+    table_rows, column_rows, definition_rows = [], [], []
     for t in tables:
-        meta = tracked.get((t.schema_name, t.name))
+        # A view has no figures, and may hold a dropped table's name.
+        view = t.table_type == "VIEW"
+        meta = None if view else tracked.get((t.schema_name, t.name))
         key = {"catalog_id": catalog.id, "catalog_name": catalog.slug, "schema_name": t.schema_name}
+        columns = described.get((t.schema_name, t.name), [])
+        owner = (
+            owners.get((t.schema_name.lower(), t.name.lower()))
+            if view
+            else (meta.owner if meta else None)
+        )
         table_rows.append(
             {
                 **key,
                 "table_name": t.name,
-                "table_type": "BASE TABLE",
+                "table_type": "VIEW" if view else "BASE TABLE",
                 "table_format": t.data_source_format,
-                "column_count": len(t.columns),
+                "column_count": (len(columns) or None) if view else len(t.columns),
                 "row_count": (
                     meta.row_count
                     if meta and meta.row_count is not None
                     else _summary_metric(t, "total-records")
                 ),
                 "bytes": _bytes(t, meta),
-                "table_owner": meta.owner if meta else None,
+                "table_owner": owner,
                 "last_altered": _last_altered(t, meta),
                 "refreshed_at": now,
+                "created": t.created,
+                "comment": t.comment,
             }
         )
+        if view:
+            column_rows += view_columns.column_rows(key, t.name, columns)
+            definition_rows += [
+                {
+                    **key,
+                    "table_name": t.name,
+                    "definition_visible": visible,
+                    "view_definition": t.view_definition if visible else None,
+                    "table_owner": owner,
+                    "created": t.created,
+                    "last_altered": t.last_modified,
+                    "comment": t.comment,
+                    "refreshed_at": now,
+                }
+                for visible in (True, False)
+            ]
+            continue
         column_rows += [
             {
                 **key,
@@ -609,6 +718,7 @@ async def _insert_tables(
                 "data_type": c.duckdb_type or c.type_name,
                 "source_type": c.type_text,
                 "is_nullable": "YES" if c.nullable else "NO",
+                "comment": c.description,
             }
             for c in t.columns
         ]
@@ -616,3 +726,5 @@ async def _insert_tables(
         await conn.execute(sa.insert(store.INFO_TABLES), table_rows)
     if column_rows:
         await conn.execute(sa.insert(store.INFO_COLUMNS), column_rows)
+    if definition_rows:
+        await conn.execute(sa.insert(store.INFO_VIEWS), definition_rows)

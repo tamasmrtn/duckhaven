@@ -13,11 +13,37 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlglot import exp
 
 from api.models.agent import Agent
 from api.models.workspace import Workspace
 from api.schemas.query import SqlFunctionOut, SqlKeywordOut, SqlMetadataOut, SqlTypeOut
 from api.services import query as query_service
+
+
+def describe_relations_sql(catalog: str, relations: list[tuple[str, str]]) -> str:
+    """One statement describing each ``(schema, name)`` of ``catalog``, as rows of
+    ``(i, column_name, column_type, nullable)``, ``i`` indexing ``relations``.
+
+    Relations are numbered rather than named in the result: a table name in a
+    string literal would make the query look like a catalog listing to the attach
+    logic.
+    """
+
+    def ident(name: str) -> str:
+        return exp.to_identifier(name, quoted=True).sql(dialect="duckdb")
+
+    branches = [
+        f"SELECT {i} AS i, row_number() OVER () AS pos, column_name, column_type, "
+        f'"null" AS nullable FROM (DESCRIBE {ident(catalog)}.{ident(s)}.{ident(t)})'
+        for i, (s, t) in enumerate(relations)
+    ]
+    return (
+        "SELECT i, column_name, column_type, nullable FROM ("
+        + " UNION ALL ".join(branches)
+        + ") ORDER BY i, pos"
+    )
+
 
 # List columns are flattened to scalars in SQL so the Parquet decode stays simple
 # (no nested-type handling), and overloads are collapsed to one row per function.

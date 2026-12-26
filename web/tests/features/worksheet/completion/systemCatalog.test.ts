@@ -38,6 +38,7 @@ describe("system catalog completion", () => {
         "schemata",
         "tables",
         "columns",
+        "views",
         "routines",
         "semantic_models",
         "semantic_datasets",

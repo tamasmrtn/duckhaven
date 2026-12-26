@@ -60,7 +60,7 @@ EXECUTION_PROVIDER = "execution"
 # would establish nothing anyway; skipping them keeps the parse off the path that
 # runs every time somebody clicks a table in the catalog explorer. They are
 # already excluded from query history for the same reason.
-_INTERNAL_ORIGINS = frozenset({"sample", "metadata", "describe"})
+INTERNAL_ORIGINS = frozenset({"sample", "metadata", "describe"})
 
 
 @dataclass(frozen=True)
@@ -620,7 +620,7 @@ async def record_execution_lineage(
     already read them.
     """
     result = IngestResult()
-    if not query.sql or query.origin in _INTERNAL_ORIGINS:
+    if not query.sql or query.origin in INTERNAL_ORIGINS:
         return result
 
     if context is None:

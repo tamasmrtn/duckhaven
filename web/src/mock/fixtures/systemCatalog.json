@@ -119,6 +119,14 @@
         {
           "name": "refreshed_at",
           "type": "TIMESTAMP WITH TIME ZONE"
+        },
+        {
+          "name": "created",
+          "type": "TIMESTAMP WITH TIME ZONE"
+        },
+        {
+          "name": "comment",
+          "type": "VARCHAR"
         }
       ]
     },
@@ -163,6 +171,62 @@
         {
           "name": "is_nullable",
           "type": "VARCHAR"
+        },
+        {
+          "name": "comment",
+          "type": "VARCHAR"
+        }
+      ]
+    },
+    {
+      "schema_name": "info_schema",
+      "name": "views",
+      "description": "The views you can see, with the SQL of those you can read",
+      "permission": null,
+      "columns": [
+        {
+          "name": "catalog_id",
+          "type": "UUID"
+        },
+        {
+          "name": "catalog_name",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "schema_name",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "table_name",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "definition_visible",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "view_definition",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "table_owner",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "created",
+          "type": "TIMESTAMP WITH TIME ZONE"
+        },
+        {
+          "name": "last_altered",
+          "type": "TIMESTAMP WITH TIME ZONE"
+        },
+        {
+          "name": "comment",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "refreshed_at",
+          "type": "TIMESTAMP WITH TIME ZONE"
         }
       ]
     },

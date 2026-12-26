@@ -162,7 +162,12 @@ async def dispatch_query(
     stats_for: dict[str, str] | None = None,
     health_for: dict[str, object] | None = None,
     maintain_for: dict[str, object] | None = None,
+    platform: bool = False,
 ) -> None:
+    """Send ``query`` to its agent.
+
+    ``platform`` marks a statement DuckHaven built to run as no one: no grants
+    are checked for it, and it does not count as the agent being in use."""
     if query.agent_id is None or not await is_agent_connected(db, query.agent_id):
         raise AgentUnavailable("Agent not connected")
     prepared = await _prepare(
@@ -174,6 +179,7 @@ async def dispatch_query(
         stats_for=stats_for,
         health_for=health_for,
         maintain_for=maintain_for,
+        platform=platform,
     )
     payload: dict[str, object] = {
         "query_id": str(query.id),
@@ -224,7 +230,7 @@ async def dispatch_query(
             query.finished_at = datetime.now(tz=UTC)
             await db.commit()
             raise AgentUnavailable("Agent not connected")
-    await _dispatched(db, query.agent_id, [query])
+    await _dispatched(db, query.agent_id, [query], activity=not platform)
 
 
 def _mark_sent(queries: list[Query], timeout_s: float) -> None:
@@ -264,6 +270,7 @@ async def _prepare(
     stats_for: dict[str, str] | None = None,
     health_for: dict[str, object] | None = None,
     maintain_for: dict[str, object] | None = None,
+    platform: bool = False,
 ) -> _Prepared:
     """Check that ``query`` may be sent to its agent, and stamp what it ran with.
 
@@ -303,25 +310,26 @@ async def _prepare(
     # tier on any referenced object. No-op unless a catalog is in scoped mode.
     # A run made for someone is checked for them too, including when it is
     # replayed outside the request that made it (a run parked on cold compute).
-    with delegation.acting_for(db, query.user_id, query.on_behalf_of_id):
-        await grant_service.assert_query_access(
-            db,
-            workspace.id,
-            principal_id if principal_id is not None else query.user_id,
-            query.sql,
-            active_catalog,
-            catalogs,
-            active_schema=active_schema,
-        )
-        if active_schema is not None:
-            await grant_service.assert_chosen_schema_reachable(
+    if not (platform and query.user_id is None):
+        with delegation.acting_for(db, query.user_id, query.on_behalf_of_id):
+            await grant_service.assert_query_access(
                 db,
                 workspace.id,
                 principal_id if principal_id is not None else query.user_id,
+                query.sql,
                 active_catalog,
-                active_schema,
                 catalogs,
+                active_schema=active_schema,
             )
+            if active_schema is not None:
+                await grant_service.assert_chosen_schema_reachable(
+                    db,
+                    workspace.id,
+                    principal_id if principal_id is not None else query.user_id,
+                    active_catalog,
+                    active_schema,
+                    catalogs,
+                )
     # Committed with the dispatch, so what the agent reports for a probe is held
     # to the table asked for here.
     probes = {
@@ -370,13 +378,16 @@ async def _catalog_fields(
     return fields
 
 
-async def _dispatched(db: AsyncSession, agent_id: uuid.UUID, queries: list[Query]) -> None:
+async def _dispatched(
+    db: AsyncSession, agent_id: uuid.UUID, queries: list[Query], *, activity: bool = True
+) -> None:
     """Bookkeeping once ``queries`` are on their way to ``agent_id``."""
     # Mark the agent as having done work now, so the idle reaper doesn't scale it
     # in under an active workload.
     from api.services.compute.service import record_activity
 
-    await record_activity(db, agent_id)
+    if activity:
+        await record_activity(db, agent_id)
     # Status stays "queued" until the agent admits the query and emits
     # QUERY_PROGRESS; the agent may hold it in its admission queue first.
     for query in queries:
@@ -722,7 +733,12 @@ async def _record_lineage(db: AsyncSession, query: Query, polaris=None) -> None:
     trip. Without a client the graph stays table-level rather than failing.
     """
     from api.services.lineage.columns import CatalogSchemaLookup
-    from api.services.lineage.ingest import record_execution_lineage, workspace_catalog_context
+    from api.services.lineage.ingest import (
+        INTERNAL_ORIGINS,
+        record_execution_lineage,
+        workspace_catalog_context,
+    )
+    from api.services.views import record_view_changes
 
     # Only a write establishes a relationship, so a statement made only of reads
     # has none to record: skip it before reading the workspace's catalogs and
@@ -737,6 +753,9 @@ async def _record_lineage(db: AsyncSession, query: Query, polaris=None) -> None:
             else None
         )
         await record_execution_lineage(db, query, schemas=schemas, context=context)
+        # After lineage, so a rename moves the edges this same run made.
+        if query.origin not in INTERNAL_ORIGINS:
+            await record_view_changes(db, query, context)
         await db.commit()
     except Exception:
         logger.exception("Lineage extraction failed for query %s", query.id)
@@ -917,7 +936,9 @@ class ResultSource:
         return url
 
 
-async def resolve_result_source(db: AsyncSession, query: Query) -> ResultSource:
+async def resolve_result_source(
+    db: AsyncSession, query: Query, *, activity: bool = True
+) -> ResultSource:
     """Find where ``query``'s result can be read, or raise the HTTPException that
     says why it cannot (410 when it is gone, 503 when its agent is unreachable).
 
@@ -957,7 +978,8 @@ async def resolve_result_source(db: AsyncSession, query: Query) -> ResultSource:
         # advanced on dispatch, so a user who ran a query and came back later to scroll
         # found the agent reaped and the result Parquet gone with its container --
         # results are held on the agent, not by the control plane.
-        await record_activity(db, agent.id)
+        if activity:
+            await record_activity(db, agent.id)
         await db.commit()
 
     if agent is None or result_url(agent, query.id) is None:
@@ -1008,7 +1030,7 @@ async def open_result_stream(source: ResultSource) -> httpx.Response:
 
 
 async def fetch_result_page(
-    db: AsyncSession, query: Query, *, limit: int, offset: int = 0
+    db: AsyncSession, query: Query, *, limit: int, offset: int = 0, activity: bool = True
 ) -> RowsPageOut:
     """One page of a finished query's rows, fetched from the agent holding them.
 
@@ -1029,7 +1051,7 @@ async def fetch_result_page(
     """
     total = query.row_count or 0
     column_schema = query.result_schema
-    source = await resolve_result_source(db, query)
+    source = await resolve_result_source(db, query, activity=activity)
     if source.inline is not None:
         return await page_from_parquet(query, source.inline, limit=limit, offset=offset)
 
@@ -1748,13 +1770,14 @@ async def run_sync_query(
     *,
     workspace: Workspace,
     agent: Agent,
-    user_id: uuid.UUID,
+    user_id: uuid.UUID | None,
     sql: str,
     origin: str | None = None,
     active_catalog: str | None = None,
     stats_for: dict[str, str] | None = None,
     timeout_s: float = 30.0,
     poll_interval_s: float = 0.2,
+    platform: bool = False,
 ) -> Query:
     """Dispatch a query and block until it reaches a terminal state (or timeout).
 
@@ -1776,7 +1799,13 @@ async def run_sync_query(
     )
     db.add(query)
     await db.flush()
-    await dispatch_query(db, query, active_catalog=active_catalog, stats_for=stats_for)
+    await dispatch_query(
+        db,
+        query,
+        active_catalog=active_catalog,
+        stats_for=stats_for,
+        platform=platform,
+    )
 
     deadline = asyncio.get_event_loop().time() + timeout_s
     while asyncio.get_event_loop().time() < deadline:

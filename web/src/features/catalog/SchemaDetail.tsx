@@ -3,6 +3,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { detailTabsListClass } from "@/features/catalog/detailTabs";
 import { useTables } from "@/queries/schemas";
 import { PermissionsPanel } from "@/features/catalog/PermissionsPanel";
+import { isView } from "@/features/catalog/relation";
+import { ViewIcon } from "@/features/catalog/ViewIcon";
 import {
   formatTableSize,
   INLINED_HINT,
@@ -38,7 +40,10 @@ export function SchemaDetail({
   catalog: string;
   schema: string;
 }) {
-  const { data: tables, isLoading } = useTables(ws, catalog, schema);
+  const { data: relations, isLoading } = useTables(ws, catalog, schema);
+  // Views hold no rows or files of their own, so the figures are of tables.
+  const tables = relations?.filter((t) => !isView(t));
+  const views = relations?.filter(isView) ?? [];
   const totalRows = (tables ?? []).reduce((a, t) => a + (t.row_count ?? 0), 0);
   const size = totalTableSize(tables ?? []);
 
@@ -67,6 +72,7 @@ export function SchemaDetail({
           ) : (
             <div className="flex flex-wrap gap-3">
               <Stat label="Tables" value={tables?.length ?? 0} />
+              {views.length > 0 && <Stat label="Views" value={views.length} />}
               <Stat label="Rows" value={fmtNum(totalRows)} />
               <Stat
                 label={
@@ -148,6 +154,43 @@ export function SchemaDetail({
               )}
             </tbody>
           </table>
+
+          {views.length > 0 && (
+            <>
+              <SectionLabel className="mt-4 mb-2">Views</SectionLabel>
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-[var(--border-subtle)] text-left">
+                    <th className="py-1 pr-3 text-xs font-medium text-text-secondary">
+                      View
+                    </th>
+                    <th className="py-1 text-xs font-medium text-text-secondary">
+                      Owner
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {views.map((v) => (
+                    <tr
+                      key={v.name}
+                      className="border-b border-[var(--border-subtle)]"
+                    >
+                      <td className="py-1.5 pr-3 font-mono text-xs text-text-primary">
+                        <ViewIcon
+                          className="mr-1.5 inline size-3.5 text-text-tertiary"
+                          aria-hidden
+                        />
+                        {v.name}
+                      </td>
+                      <td className="py-1.5 text-xs text-text-secondary">
+                        {v.owner || "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
         </TabsContent>
 
         <TabsContent

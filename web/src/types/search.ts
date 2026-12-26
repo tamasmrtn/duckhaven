@@ -14,6 +14,8 @@ export interface SearchResult {
   title?: string | null;
   catalog?: string | null;
   schema_name?: string | null;
+  /** For a table result: "VIEW" when it is a view. */
+  table_type?: string | null;
   id?: string | null;
   sql?: string | null;
   default_agent_id?: string | null;

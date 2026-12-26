@@ -803,7 +803,7 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1.10" },
     { name = "sqlglot", specifier = ">=30.40" },
     { name = "tzdata", specifier = ">=2026.1" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.56.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.58.0" },
     { name = "websockets", specifier = ">=17.4" },
 ]
 

@@ -611,7 +611,7 @@ class Settings(BaseSettings):
     # Public documentation site, used to cite a page the assistant read. Pages
     # are cited at the version this build shipped with, not at latest. Keep it in
     # step with zensical.toml's site_url, which is what docs/llms.txt is built from.
-    docs_site_url: str = "https://tamasmrtn.github.io/duckhaven"
+    docs_site_url: str = "https://duckhaven.dev"
 
     # ── MCP server ────────────────────────────────────────────────────────────
     # A Model Context Protocol endpoint at /mcp, so an external AI agent (Claude

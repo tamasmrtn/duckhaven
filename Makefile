@@ -239,8 +239,8 @@ docs-serve:
 docs-build:
 	$(DOCS_RUN) zensical build --strict
 	cp docs/llms.txt site/llms.txt
-	@missing=$$(grep -oE '\]\(https://tamasmrtn\.github\.io/duckhaven/[^)]*/index\.md\)' site/llms.txt \
-	  | sed -E 's#^\]\(https://tamasmrtn\.github\.io/duckhaven/(.*)\)$$#site/\1#' \
+	@missing=$$(grep -oE '\]\(https://duckhaven\.dev/[^)]*/index\.md\)' site/llms.txt \
+	  | sed -E 's#^\]\(https://duckhaven\.dev/(.*)\)$$#site/\1#' \
 	  | while read -r f; do [ -f "$$f" ] || echo "$$f"; done); \
 	  [ -z "$$missing" ] || { echo "llms.txt links pages with no Markdown copy:"; echo "$$missing"; exit 1; }
 

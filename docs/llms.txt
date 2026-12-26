@@ -21,142 +21,142 @@ Notes for language models:
 
 ## Get started
 
-- [What is DuckHaven?](https://tamasmrtn.github.io/duckhaven/getting-started/what-is-duckhaven/index.md): DuckHaven is a self-hosted data lakehouse.
-- [Quickstart](https://tamasmrtn.github.io/duckhaven/getting-started/quickstart/index.md): Install DuckHaven with Docker Compose, create the first admin, and query a table you created yourself in about fifteen minutes.
-- [Find your way around](https://tamasmrtn.github.io/duckhaven/getting-started/navigate-the-app/index.md): The navigation on the left lists DuckHaven's pages in four groups, and ⌘K finds pages and objects by name.
-- [Command line (dh)](https://tamasmrtn.github.io/duckhaven/getting-started/cli-quickstart/index.md): Install dh, DuckHaven's command-line interface, sign in, and run queries and catalog commands from a terminal or a script.
-- [How DuckHaven works](https://tamasmrtn.github.io/duckhaven/getting-started/how-duckhaven-works/index.md): DuckHaven splits into a control plane that decides what may run and agents that run it, with your tables on object storage you own.
+- [What is DuckHaven?](https://duckhaven.dev/getting-started/what-is-duckhaven/index.md): DuckHaven is a self-hosted data lakehouse.
+- [Quickstart](https://duckhaven.dev/getting-started/quickstart/index.md): Install DuckHaven with Docker Compose, create the first admin, and query a table you created yourself in about fifteen minutes.
+- [Find your way around](https://duckhaven.dev/getting-started/navigate-the-app/index.md): The navigation on the left lists DuckHaven's pages in four groups, and ⌘K finds pages and objects by name.
+- [Command line (dh)](https://duckhaven.dev/getting-started/cli-quickstart/index.md): Install dh, DuckHaven's command-line interface, sign in, and run queries and catalog commands from a terminal or a script.
+- [How DuckHaven works](https://duckhaven.dev/getting-started/how-duckhaven-works/index.md): DuckHaven splits into a control plane that decides what may run and agents that run it, with your tables on object storage you own.
 
 ## Querying
 
-- [Query execution](https://tamasmrtn.github.io/duckhaven/querying/query-execution/index.md): A query is checked by the API, sent to an agent, waits until the agent has memory to start it, runs, and is kept as a result file read a page at a time.
-- [Run queries](https://tamasmrtn.github.io/duckhaven/querying/run-queries/index.md): Write SQL in a worksheet, run it on an agent you choose, read the result, and find earlier runs in History.
-- [Saved queries](https://tamasmrtn.github.io/duckhaven/querying/saved-queries/index.md): Save a worksheet's SQL under a name so everyone in the workspace can open it, run it and schedule it.
-- [Schedule queries](https://tamasmrtn.github.io/duckhaven/querying/schedule-queries/index.md): Run a saved query automatically on a cron schedule, such as every night at 02:00, with every run recorded.
-- [Read query profiles](https://tamasmrtn.github.io/duckhaven/querying/query-profiles/index.md): Open a query's profile to see where its time and memory went, and whether it was slow because it waited or because it worked.
-- [Result cache](https://tamasmrtn.github.io/duckhaven/querying/result-cache/index.md): The result cache answers a repeated query from an earlier run's result when nothing it reads has changed, so it does not run again.
-- [Dashboards](https://tamasmrtn.github.io/duckhaven/querying/dashboards/index.md): A dashboard is a page of widgets, each showing a number, a chart or a table, written as one dashboard file.
-- [Create and edit a dashboard](https://tamasmrtn.github.io/duckhaven/querying/edit-dashboards/index.md): Make a dashboard in the web app, edit its file beside a live preview, and save drafts that a workspace owner publishes.
-- [Manage dashboards in git](https://tamasmrtn.github.io/duckhaven/querying/manage-dashboards-in-git/index.md): Keep each dashboard's file in a git repository, review changes in pull requests, and let CI apply them to DuckHaven with dh.
-- [SQL sessions](https://tamasmrtn.github.io/duckhaven/querying/sql-sessions/index.md): A SQL session is a database connection that DuckHaven holds open on one agent, so a tool can run many statements that share state.
-- [Use Python data tools](https://tamasmrtn.github.io/duckhaven/querying/use-python-data-tools/index.md): Query DuckHaven from Python and read results into pandas, Polars or a marimo notebook with duckhaven-sql-connector.
-- [Connect dbt](https://tamasmrtn.github.io/duckhaven/querying/connect-dbt/index.md): Run a dbt project on DuckHaven with the dbt-duckhaven adapter, so models build in your catalogs on DuckHaven's agents.
-- [Load data with dlt](https://tamasmrtn.github.io/duckhaven/querying/load-data-with-dlt/index.md): Load data from any dlt source into DuckHaven tables with the dlt-duckhaven destination.
-- [Read the session audit trail](https://tamasmrtn.github.io/duckhaven/querying/session-audit/index.md): Use the Connections view of History to see which SQL sessions are holding agents, what a dbt or dlt run did, and why a session ended.
-- [System catalog](https://tamasmrtn.github.io/duckhaven/querying/system-catalog/index.md): The duckhaven catalog lets you query, read-only in SQL, what you can see in your catalogs and DuckHaven's own records of access, queries, compute, storage and the assistant.
-- [Troubleshoot queries](https://tamasmrtn.github.io/duckhaven/querying/troubleshooting/index.md): Find the message you see in the results pane, in History, or in a tool's error, then follow what to do.
+- [Query execution](https://duckhaven.dev/querying/query-execution/index.md): A query is checked by the API, sent to an agent, waits until the agent has memory to start it, runs, and is kept as a result file read a page at a time.
+- [Run queries](https://duckhaven.dev/querying/run-queries/index.md): Write SQL in a worksheet, run it on an agent you choose, read the result, and find earlier runs in History.
+- [Saved queries](https://duckhaven.dev/querying/saved-queries/index.md): Save a worksheet's SQL under a name so everyone in the workspace can open it, run it and schedule it.
+- [Schedule queries](https://duckhaven.dev/querying/schedule-queries/index.md): Run a saved query automatically on a cron schedule, such as every night at 02:00, with every run recorded.
+- [Read query profiles](https://duckhaven.dev/querying/query-profiles/index.md): Open a query's profile to see where its time and memory went, and whether it was slow because it waited or because it worked.
+- [Result cache](https://duckhaven.dev/querying/result-cache/index.md): The result cache answers a repeated query from an earlier run's result when nothing it reads has changed, so it does not run again.
+- [Dashboards](https://duckhaven.dev/querying/dashboards/index.md): A dashboard is a page of widgets, each showing a number, a chart or a table, written as one dashboard file.
+- [Create and edit a dashboard](https://duckhaven.dev/querying/edit-dashboards/index.md): Make a dashboard in the web app, edit its file beside a live preview, and save drafts that a workspace owner publishes.
+- [Manage dashboards in git](https://duckhaven.dev/querying/manage-dashboards-in-git/index.md): Keep each dashboard's file in a git repository, review changes in pull requests, and let CI apply them to DuckHaven with dh.
+- [SQL sessions](https://duckhaven.dev/querying/sql-sessions/index.md): A SQL session is a database connection that DuckHaven holds open on one agent, so a tool can run many statements that share state.
+- [Use Python data tools](https://duckhaven.dev/querying/use-python-data-tools/index.md): Query DuckHaven from Python and read results into pandas, Polars or a marimo notebook with duckhaven-sql-connector.
+- [Connect dbt](https://duckhaven.dev/querying/connect-dbt/index.md): Run a dbt project on DuckHaven with the dbt-duckhaven adapter, so models build in your catalogs on DuckHaven's agents.
+- [Load data with dlt](https://duckhaven.dev/querying/load-data-with-dlt/index.md): Load data from any dlt source into DuckHaven tables with the dlt-duckhaven destination.
+- [Read the session audit trail](https://duckhaven.dev/querying/session-audit/index.md): Use the Connections view of History to see which SQL sessions are holding agents, what a dbt or dlt run did, and why a session ended.
+- [System catalog](https://duckhaven.dev/querying/system-catalog/index.md): The duckhaven catalog lets you query, read-only in SQL, what you can see in your catalogs and DuckHaven's own records of access, queries, compute, storage and the assistant.
+- [Troubleshoot queries](https://duckhaven.dev/querying/troubleshooting/index.md): Find the message you see in the results pane, in History, or in a tool's error, then follow what to do.
 
 ## Data & storage
 
-- [Catalogs](https://tamasmrtn.github.io/duckhaven/data/catalogs/index.md): A catalog is a collection of schemas and tables with its own metadata store and storage, which any number of workspaces can attach.
-- [Manage catalogs](https://tamasmrtn.github.io/duckhaven/data/manage-catalogs/index.md): Browse a workspace's catalogs, create, attach, detach and drop catalogs, and create and drop their schemas and tables.
-- [Tables & Iceberg](https://tamasmrtn.github.io/duckhaven/data/tables/index.md): A table in an Iceberg catalog is an Apache Iceberg table that Polaris manages, with snapshots, schema evolution and time travel.
-- [Snapshots & time travel](https://tamasmrtn.github.io/duckhaven/data/snapshots-time-travel/index.md): Query a table as it was at an earlier time or snapshot with AT (TIMESTAMP => …) or AT (VERSION => …), and browse its snapshot history.
-- [DuckLake](https://tamasmrtn.github.io/duckhaven/data/ducklake/index.md): A DuckLake catalog keeps its metadata in PostgreSQL and its data as Parquet in object storage; only DuckDB can read it, but DuckHaven can maintain it.
-- [Create a DuckLake catalog](https://tamasmrtn.github.io/duckhaven/data/create-a-ducklake-catalog/index.md): Create a DuckLake catalog, create and query its tables, and drop it when you are done with it.
-- [Storage backends](https://tamasmrtn.github.io/duckhaven/data/storage-backends/index.md): A storage backend is an object-storage location, such as a bucket and prefix, where the tables of one or more catalogs live.
-- [Configure storage](https://tamasmrtn.github.io/duckhaven/data/configure-storage/index.md): Register an AWS S3 or Azure ADLS Gen2 bucket as a storage backend, test it, and create catalogs on it.
-- [Migrate a catalog's storage](https://tamasmrtn.github.io/duckhaven/data/migrate-catalog-storage/index.md): Move a catalog to another storage backend, such as from the bundled object store to an S3 bucket, with all its data and snapshot history.
-- [Lakehouse maintenance](https://tamasmrtn.github.io/duckhaven/data/maintenance/index.md): The maintenance advisor scans every table, scores its health, and recommends compaction, snapshot expiry and cleanup; for DuckLake tables it can also run them.
+- [Catalogs](https://duckhaven.dev/data/catalogs/index.md): A catalog is a collection of schemas and tables with its own metadata store and storage, which any number of workspaces can attach.
+- [Manage catalogs](https://duckhaven.dev/data/manage-catalogs/index.md): Browse a workspace's catalogs, create, attach, detach and drop catalogs, and create and drop their schemas and tables.
+- [Tables & Iceberg](https://duckhaven.dev/data/tables/index.md): A table in an Iceberg catalog is an Apache Iceberg table that Polaris manages, with snapshots, schema evolution and time travel.
+- [Snapshots & time travel](https://duckhaven.dev/data/snapshots-time-travel/index.md): Query a table as it was at an earlier time or snapshot with AT (TIMESTAMP => …) or AT (VERSION => …), and browse its snapshot history.
+- [DuckLake](https://duckhaven.dev/data/ducklake/index.md): A DuckLake catalog keeps its metadata in PostgreSQL and its data as Parquet in object storage; only DuckDB can read it, but DuckHaven can maintain it.
+- [Create a DuckLake catalog](https://duckhaven.dev/data/create-a-ducklake-catalog/index.md): Create a DuckLake catalog, create and query its tables, and drop it when you are done with it.
+- [Storage backends](https://duckhaven.dev/data/storage-backends/index.md): A storage backend is an object-storage location, such as a bucket and prefix, where the tables of one or more catalogs live.
+- [Configure storage](https://duckhaven.dev/data/configure-storage/index.md): Register an AWS S3 or Azure ADLS Gen2 bucket as a storage backend, test it, and create catalogs on it.
+- [Migrate a catalog's storage](https://duckhaven.dev/data/migrate-catalog-storage/index.md): Move a catalog to another storage backend, such as from the bundled object store to an S3 bucket, with all its data and snapshot history.
+- [Lakehouse maintenance](https://duckhaven.dev/data/maintenance/index.md): The maintenance advisor scans every table, scores its health, and recommends compaction, snapshot expiry and cleanup; for DuckLake tables it can also run them.
 
 ## Metadata & lineage
 
-- [Metadata](https://tamasmrtn.github.io/duckhaven/metadata/table-metadata/index.md): Each catalog's own metastore owns its tables' structure; DuckHaven's database adds only facts the metastore does not track, such as owner and last write.
-- [Lineage](https://tamasmrtn.github.io/duckhaven/metadata/lineage/index.md): DuckHaven's lineage graph shows where a table's data came from and what depends on it, from the SQL it runs and from tools such as dbt.
-- [Import lineage from dbt](https://tamasmrtn.github.io/duckhaven/metadata/import-dbt-lineage/index.md): Publish your dbt project's manifest.json so DuckHaven's lineage graph shows the dependencies your models declare.
-- [Semantic layer](https://tamasmrtn.github.io/duckhaven/metadata/semantic-layer/index.md): A semantic model records what your business terms mean and how they are calculated, so the AI assistant answers metric questions from agreed definitions.
-- [Define metrics](https://tamasmrtn.github.io/duckhaven/metadata/define-metrics/index.md): Create a semantic model, define a metric on it, and publish it so the AI assistant answers from your definition.
-- [Import semantics from dbt](https://tamasmrtn.github.io/duckhaven/metadata/import-dbt-semantics/index.md): Publish the semantic models and metrics defined in your dbt project to DuckHaven, so the assistant answers from them.
+- [Metadata](https://duckhaven.dev/metadata/table-metadata/index.md): Each catalog's own metastore owns its tables' structure; DuckHaven's database adds only facts the metastore does not track, such as owner and last write.
+- [Lineage](https://duckhaven.dev/metadata/lineage/index.md): DuckHaven's lineage graph shows where a table's data came from and what depends on it, from the SQL it runs and from tools such as dbt.
+- [Import lineage from dbt](https://duckhaven.dev/metadata/import-dbt-lineage/index.md): Publish your dbt project's manifest.json so DuckHaven's lineage graph shows the dependencies your models declare.
+- [Semantic layer](https://duckhaven.dev/metadata/semantic-layer/index.md): A semantic model records what your business terms mean and how they are calculated, so the AI assistant answers metric questions from agreed definitions.
+- [Define metrics](https://duckhaven.dev/metadata/define-metrics/index.md): Create a semantic model, define a metric on it, and publish it so the AI assistant answers from your definition.
+- [Import semantics from dbt](https://duckhaven.dev/metadata/import-dbt-semantics/index.md): Publish the semantic models and metrics defined in your dbt project to DuckHaven, so the assistant answers from them.
 
 ## AI assistant & MCP
 
-- [AI assistant](https://tamasmrtn.github.io/duckhaven/ai/assistant/index.md): The AI data assistant is a chat panel that browses a workspace's catalogs, writes and runs SQL, and explains the results, with no more access than the service account it acts as.
-- [Use the AI assistant](https://tamasmrtn.github.io/duckhaven/ai/use-the-assistant/index.md): The AI data assistant lets you explore a workspace's data by chatting: ask a question in plain language and it will browse the catalog, run SQL, and explain what it found.
-- [Set up the assistant](https://tamasmrtn.github.io/duckhaven/ai/set-up-the-assistant/index.md): Turn on the AI assistant with a model of your choice, then give its service account access to the workspaces it should serve.
-- [MCP server](https://tamasmrtn.github.io/duckhaven/ai/mcp-server/index.md): DuckHaven speaks the Model Context Protocol, so an AI agent running somewhere else (Claude Code in your terminal, Claude Desktop, Cursor) can work with your data directly.
-- [Connect an MCP client](https://tamasmrtn.github.io/duckhaven/ai/connect-mcp-client/index.md): Connect Claude Code, Claude Desktop, Cursor or another MCP client to DuckHaven's /mcp endpoint with a token.
+- [AI assistant](https://duckhaven.dev/ai/assistant/index.md): The AI data assistant is a chat panel that browses a workspace's catalogs, writes and runs SQL, and explains the results, with no more access than the service account it acts as.
+- [Use the AI assistant](https://duckhaven.dev/ai/use-the-assistant/index.md): The AI data assistant lets you explore a workspace's data by chatting: ask a question in plain language and it will browse the catalog, run SQL, and explain what it found.
+- [Set up the assistant](https://duckhaven.dev/ai/set-up-the-assistant/index.md): Turn on the AI assistant with a model of your choice, then give its service account access to the workspaces it should serve.
+- [MCP server](https://duckhaven.dev/ai/mcp-server/index.md): DuckHaven speaks the Model Context Protocol, so an AI agent running somewhere else (Claude Code in your terminal, Claude Desktop, Cursor) can work with your data directly.
+- [Connect an MCP client](https://duckhaven.dev/ai/connect-mcp-client/index.md): Connect Claude Code, Claude Desktop, Cursor or another MCP client to DuckHaven's /mcp endpoint with a token.
 
 ## Access
 
-- [How access works](https://tamasmrtn.github.io/duckhaven/access/how-access-works/index.md): DuckHaven decides what you can do in four independent layers, and a request is allowed only if it clears every layer that applies to it.
-- [Scoped access](https://tamasmrtn.github.io/duckhaven/access/scoped-access/index.md): A scoped catalog shows each workspace member only the schemas and tables a grant gives them, down to a single table, instead of applying their workspace role to everything.
-- [Agent access](https://tamasmrtn.github.io/duckhaven/access/agent-access/index.md): Agent access decides who may run work on an agent and who may restart or administer it, so a team can reserve compute while the rest of the fleet stays open.
-- [Workspaces](https://tamasmrtn.github.io/duckhaven/access/workspaces/index.md): A workspace is where a team works: its members and their roles, the catalogs it uses, and the worksheets, saved queries and history of everything run in it.
-- [Manage users & access](https://tamasmrtn.github.io/duckhaven/access/manage-users/index.md): Add people to DuckHaven, give them a global role, and give them a role in the workspaces they work in.
-- [Grant access to data](https://tamasmrtn.github.io/duckhaven/access/grant-data-access/index.md): Scope a catalog so members see only what you grant, then give one person reader on a schema and check what they see.
-- [Service accounts & tokens](https://tamasmrtn.github.io/duckhaven/access/service-accounts/index.md): Create a service account, give it access to a workspace, and call the API with its token, for scripts, CI pipelines, schedulers and other unattended clients.
-- [Connect an IdP (SSO)](https://tamasmrtn.github.io/duckhaven/access/connect-idp/index.md): Let people sign in to DuckHaven through your OpenID Connect identity provider, such as Microsoft Entra ID, Okta, Keycloak, Authentik, AWS Cognito or Google Workspace.
-- [Connect LDAP / AD](https://tamasmrtn.github.io/duckhaven/access/connect-ldap/index.md): Let people sign in to DuckHaven with their LDAP or Active Directory credentials on the normal login form.
-- [Offboarding & break-glass](https://tamasmrtn.github.io/duckhaven/access/offboarding/index.md): Remove someone's access cleanly when they leave, and keep a way in when your identity provider is down.
-- [Access audit log](https://tamasmrtn.github.io/duckhaven/access/audit-log/index.md): DuckHaven records every change to who can reach what, every sign-in, and every request refused for lack of access, in an append-only log kept for a year.
-- [Review access changes](https://tamasmrtn.github.io/duckhaven/access/review-access-changes/index.md): Find who changed someone's access, and what they changed, by filtering the access audit log on the Audit page, through the REST API, or in SQL.
-- [Troubleshoot sign-in and access](https://tamasmrtn.github.io/duckhaven/access/troubleshooting/index.md): Find the message you see on the setup or login screen, in the results pane, or in an API response, then follow what to do.
+- [How access works](https://duckhaven.dev/access/how-access-works/index.md): DuckHaven decides what you can do in four independent layers, and a request is allowed only if it clears every layer that applies to it.
+- [Scoped access](https://duckhaven.dev/access/scoped-access/index.md): A scoped catalog shows each workspace member only the schemas and tables a grant gives them, down to a single table, instead of applying their workspace role to everything.
+- [Agent access](https://duckhaven.dev/access/agent-access/index.md): Agent access decides who may run work on an agent and who may restart or administer it, so a team can reserve compute while the rest of the fleet stays open.
+- [Workspaces](https://duckhaven.dev/access/workspaces/index.md): A workspace is where a team works: its members and their roles, the catalogs it uses, and the worksheets, saved queries and history of everything run in it.
+- [Manage users & access](https://duckhaven.dev/access/manage-users/index.md): Add people to DuckHaven, give them a global role, and give them a role in the workspaces they work in.
+- [Grant access to data](https://duckhaven.dev/access/grant-data-access/index.md): Scope a catalog so members see only what you grant, then give one person reader on a schema and check what they see.
+- [Service accounts & tokens](https://duckhaven.dev/access/service-accounts/index.md): Create a service account, give it access to a workspace, and call the API with its token, for scripts, CI pipelines, schedulers and other unattended clients.
+- [Connect an IdP (SSO)](https://duckhaven.dev/access/connect-idp/index.md): Let people sign in to DuckHaven through your OpenID Connect identity provider, such as Microsoft Entra ID, Okta, Keycloak, Authentik, AWS Cognito or Google Workspace.
+- [Connect LDAP / AD](https://duckhaven.dev/access/connect-ldap/index.md): Let people sign in to DuckHaven with their LDAP or Active Directory credentials on the normal login form.
+- [Offboarding & break-glass](https://duckhaven.dev/access/offboarding/index.md): Remove someone's access cleanly when they leave, and keep a way in when your identity provider is down.
+- [Access audit log](https://duckhaven.dev/access/audit-log/index.md): DuckHaven records every change to who can reach what, every sign-in, and every request refused for lack of access, in an append-only log kept for a year.
+- [Review access changes](https://duckhaven.dev/access/review-access-changes/index.md): Find who changed someone's access, and what they changed, by filtering the access audit log on the Audit page, through the REST API, or in SQL.
+- [Troubleshoot sign-in and access](https://duckhaven.dev/access/troubleshooting/index.md): Find the message you see on the setup or login screen, in the results pane, or in an API response, then follow what to do.
 
 ## Compute
 
-- [Agents](https://tamasmrtn.github.io/duckhaven/compute/agents/index.md): An agent is a container running DuckDB that DuckHaven starts on demand, which connects out to the control plane and runs the queries it is sent.
-- [Runtimes](https://tamasmrtn.github.io/duckhaven/compute/runtimes/index.md): A runtime is the DuckDB an agent runs, together with the extensions baked into its image.
-- [Elastic compute](https://tamasmrtn.github.io/duckhaven/compute/elastic-compute/index.md): Elastic compute starts agents when work arrives and none is running, and stops them after they sit idle, so nothing runs, or is billed, between queries.
-- [Elastic compute on a single Docker host](https://tamasmrtn.github.io/duckhaven/compute/elastic-docker/index.md): The bundled Docker Compose stack starts agent containers on the host running your stack when work arrives, and removes them when idle.
-- [Elastic compute on Azure](https://tamasmrtn.github.io/duckhaven/compute/elastic-azure/index.md): Run compute with the Azure Container Instances backend, so DuckHaven starts agents in your Azure subscription when work arrives and stops them when idle.
-- [Scaling compute](https://tamasmrtn.github.io/duckhaven/compute/scaling/index.md): Add agents for more capacity, give an agent more memory for heavier queries, or change how one agent shares its memory between queries.
-- [Agent monitoring](https://tamasmrtn.github.io/duckhaven/compute/agent-monitoring/index.md): An agent's Monitoring tab shows whether it was saturated, how its memory and CPU behaved, and which queries it ran, over up to a week.
-- [Troubleshoot compute](https://tamasmrtn.github.io/duckhaven/compute/troubleshooting/index.md): Find the message you see in an agent's log, on the Compute page, or in a query's error, then follow what to do.
+- [Agents](https://duckhaven.dev/compute/agents/index.md): An agent is a container running DuckDB that DuckHaven starts on demand, which connects out to the control plane and runs the queries it is sent.
+- [Runtimes](https://duckhaven.dev/compute/runtimes/index.md): A runtime is the DuckDB an agent runs, together with the extensions baked into its image.
+- [Elastic compute](https://duckhaven.dev/compute/elastic-compute/index.md): Elastic compute starts agents when work arrives and none is running, and stops them after they sit idle, so nothing runs, or is billed, between queries.
+- [Elastic compute on a single Docker host](https://duckhaven.dev/compute/elastic-docker/index.md): The bundled Docker Compose stack starts agent containers on the host running your stack when work arrives, and removes them when idle.
+- [Elastic compute on Azure](https://duckhaven.dev/compute/elastic-azure/index.md): Run compute with the Azure Container Instances backend, so DuckHaven starts agents in your Azure subscription when work arrives and stops them when idle.
+- [Scaling compute](https://duckhaven.dev/compute/scaling/index.md): Add agents for more capacity, give an agent more memory for heavier queries, or change how one agent shares its memory between queries.
+- [Agent monitoring](https://duckhaven.dev/compute/agent-monitoring/index.md): An agent's Monitoring tab shows whether it was saturated, how its memory and CPU behaved, and which queries it ran, over up to a week.
+- [Troubleshoot compute](https://duckhaven.dev/compute/troubleshooting/index.md): Find the message you see in an agent's log, on the Compute page, or in a query's error, then follow what to do.
 
 ## Deploy
 
-- [Docker Compose](https://tamasmrtn.github.io/duckhaven/deployment/install/index.md): Install DuckHaven on one Linux host with Docker Compose, create the first admin, and keep the install private.
-- [Reverse proxy & TLS](https://tamasmrtn.github.io/duckhaven/deployment/reverse-proxy-tls/index.md): Put DuckHaven behind a reverse proxy that terminates TLS, for any deployment reachable beyond a private network.
-- [Enable DuckLake](https://tamasmrtn.github.io/duckhaven/deployment/ducklake/index.md): DuckLake is a second catalog kind, available by default.
-- [Enable the system catalog](https://tamasmrtn.github.io/duckhaven/deployment/system-catalog/index.md): DuckHaven keeps a read-only copy of its own records and each catalog's metadata in a second Postgres database, duckhaven_system, refreshed every 10 seconds to 5 minutes.
-- [High availability](https://tamasmrtn.github.io/duckhaven/deployment/high-availability/index.md): The highly-available topology runs Postgres as a Patroni cluster and several API replicas, so the control plane survives losing a database node or an API container.
-- [Azure with Terraform](https://tamasmrtn.github.io/duckhaven/deployment/azure-terraform/index.md): The Terraform in deploy/terraform/ deploys DuckHaven to Azure as managed services, with elastic agents on Container Instances.
-- [Updating](https://tamasmrtn.github.io/duckhaven/deployment/updating/index.md): Pull new images and restart the stack; database migrations run on their own when the API starts.
-- [Backup & restore](https://tamasmrtn.github.io/duckhaven/deployment/backup-restore/index.md): Back up DuckHaven's Postgres databases and its secret key, restore them, and upgrade Postgres to a new major version without losing data.
+- [Docker Compose](https://duckhaven.dev/deployment/install/index.md): Install DuckHaven on one Linux host with Docker Compose, create the first admin, and keep the install private.
+- [Reverse proxy & TLS](https://duckhaven.dev/deployment/reverse-proxy-tls/index.md): Put DuckHaven behind a reverse proxy that terminates TLS, for any deployment reachable beyond a private network.
+- [Enable DuckLake](https://duckhaven.dev/deployment/ducklake/index.md): DuckLake is a second catalog kind, available by default.
+- [Enable the system catalog](https://duckhaven.dev/deployment/system-catalog/index.md): DuckHaven keeps a read-only copy of its own records and each catalog's metadata in a second Postgres database, duckhaven_system, refreshed every 10 seconds to 5 minutes.
+- [High availability](https://duckhaven.dev/deployment/high-availability/index.md): The highly-available topology runs Postgres as a Patroni cluster and several API replicas, so the control plane survives losing a database node or an API container.
+- [Azure with Terraform](https://duckhaven.dev/deployment/azure-terraform/index.md): The Terraform in deploy/terraform/ deploys DuckHaven to Azure as managed services, with elastic agents on Container Instances.
+- [Updating](https://duckhaven.dev/deployment/updating/index.md): Pull new images and restart the stack; database migrations run on their own when the API starts.
+- [Backup & restore](https://duckhaven.dev/deployment/backup-restore/index.md): Back up DuckHaven's Postgres databases and its secret key, restore them, and upgrade Postgres to a new major version without losing data.
 
 ## Operate
 
-- [Monitoring](https://tamasmrtn.github.io/duckhaven/operations/monitoring/index.md): DuckHaven exports Prometheus metrics for alerting, records every query in History and every access change in the audit log, and gives each agent a monitoring page.
-- [Distributed tracing](https://tamasmrtn.github.io/duckhaven/operations/tracing/index.md): DuckHaven emits OpenTelemetry traces alongside the Prometheus metrics.
-- [HA failover runbook](https://tamasmrtn.github.io/duckhaven/operations/ha-failover/index.md): Run three drills that prove the highly-available control plane survives losing its Postgres primary or an API replica, and never runs background work twice.
-- [Troubleshoot the deployment](https://tamasmrtn.github.io/duckhaven/operations/troubleshooting/index.md): Find what you see on the control-plane host, behind your proxy or on the network, then follow what to do.
+- [Monitoring](https://duckhaven.dev/operations/monitoring/index.md): DuckHaven exports Prometheus metrics for alerting, records every query in History and every access change in the audit log, and gives each agent a monitoring page.
+- [Distributed tracing](https://duckhaven.dev/operations/tracing/index.md): DuckHaven emits OpenTelemetry traces alongside the Prometheus metrics.
+- [HA failover runbook](https://duckhaven.dev/operations/ha-failover/index.md): Run three drills that prove the highly-available control plane survives losing its Postgres primary or an API replica, and never runs background work twice.
+- [Troubleshoot the deployment](https://duckhaven.dev/operations/troubleshooting/index.md): Find what you see on the control-plane host, behind your proxy or on the network, then follow what to do.
 
 ## Configuration
 
-- [Configuration reference](https://tamasmrtn.github.io/duckhaven/reference/configuration/index.md): Every DuckHaven setting is an environment variable, listed with its default and what it changes on the page for its area.
-- [Core configuration](https://tamasmrtn.github.io/duckhaven/reference/configuration/core/index.md): Settings for the control plane itself: images, secrets, its database, Polaris, the bundled object store, browser security, sign-in, the audit log, high availability and telemetry.
-- [Catalog configuration](https://tamasmrtn.github.io/duckhaven/reference/configuration/data/index.md): Settings for DuckLake catalogs, the system catalog, the maintenance advisor, lineage ageing and catalog storage migrations.
-- [Query configuration](https://tamasmrtn.github.io/duckhaven/reference/configuration/queries/index.md): Settings for SQL sessions, the result cache, the scheduler and how a dashboard's queries reach an agent.
-- [Compute configuration](https://tamasmrtn.github.io/duckhaven/reference/configuration/compute/index.md): Settings for the agent image each runtime runs, and for elastic compute on a Docker host or in Azure Container Instances.
-- [AI assistant & MCP configuration](https://tamasmrtn.github.io/duckhaven/reference/configuration/ai/index.md): Settings for the AI assistant's model and limits, and for the MCP server that lets an external AI agent work with DuckHaven.
+- [Configuration reference](https://duckhaven.dev/reference/configuration/index.md): Every DuckHaven setting is an environment variable, listed with its default and what it changes on the page for its area.
+- [Core configuration](https://duckhaven.dev/reference/configuration/core/index.md): Settings for the control plane itself: images, secrets, its database, Polaris, the bundled object store, browser security, sign-in, the audit log, high availability and telemetry.
+- [Catalog configuration](https://duckhaven.dev/reference/configuration/data/index.md): Settings for DuckLake catalogs, the system catalog, the maintenance advisor, lineage ageing and catalog storage migrations.
+- [Query configuration](https://duckhaven.dev/reference/configuration/queries/index.md): Settings for SQL sessions, the result cache, the scheduler and how a dashboard's queries reach an agent.
+- [Compute configuration](https://duckhaven.dev/reference/configuration/compute/index.md): Settings for the agent image each runtime runs, and for elastic compute on a Docker host or in Azure Container Instances.
+- [AI assistant & MCP configuration](https://duckhaven.dev/reference/configuration/ai/index.md): Settings for the AI assistant's model and limits, and for the MCP server that lets an external AI agent work with DuckHaven.
 
 ## Reference
 
-- [Metrics](https://tamasmrtn.github.io/duckhaven/reference/metrics/index.md): Every Prometheus metric the API serves at GET /api/metrics.
-- [SQL support](https://tamasmrtn.github.io/duckhaven/reference/sql-support/index.md): DuckHaven runs DuckDB SQL, checked against an allowlist before an agent runs it; statements such as ATTACH, INSTALL and SET are rejected.
-- [Dashboard files](https://tamasmrtn.github.io/duckhaven/reference/dashboard-spec/index.md): A dashboard is one YAML file, <name>.dashboard.yml, that lists parameters and rows of widgets.
-- [Dashboard parameters](https://tamasmrtn.github.io/duckhaven/reference/dashboard-parameters/index.md): A dashboard parameter is a filter above a dashboard's widgets, which they read as $name.
-- [Permissions](https://tamasmrtn.github.io/duckhaven/reference/permissions/index.md): Every global permission, workspace role, data-grant tier and agent tier in DuckHaven, and what each one allows.
-- [Audit events](https://tamasmrtn.github.io/duckhaven/reference/audit-events/index.md): Every action the access audit log records, the fields each event carries, and what each action puts in before, after and details.
-- [System catalog tables](https://tamasmrtn.github.io/duckhaven/reference/system-catalog/index.md): Every table of the duckhaven system catalog: what it holds, the permission it needs, how often it is refreshed and how long it keeps its rows.
-- [info_schema tables](https://tamasmrtn.github.io/duckhaven/reference/system-catalog-info-schema/index.md): Every column of the duckhaven.info_schema tables, which any member of a workspace queries in SQL to list its catalogs, schemas, tables, columns, macros and semantic models.
-- [Access and lineage tables](https://tamasmrtn.github.io/duckhaven/reference/system-catalog-access/index.md): Every column of the duckhaven.access and duckhaven.lineage tables: the audit log, current access, accounts, tokens, which tables each query used, and lineage.
-- [Operations tables](https://tamasmrtn.github.io/duckhaven/reference/system-catalog-operations/index.md): Every column of the duckhaven tables of queries, SQL sessions, schedules, compute, storage and the assistant: the query, jobs, compute, storage and ai schemas.
-- [Agent configuration](https://tamasmrtn.github.io/duckhaven/reference/agent-configuration/index.md): Every environment variable an agent reads; the compute backend sets the ones an agent needs to start, such as CONTROL_PLANE_URL and BOOTSTRAP_TOKEN.
-- [CLI reference](https://tamasmrtn.github.io/duckhaven/reference/cli/index.md): Every dh command, its summary and its flags.
+- [Metrics](https://duckhaven.dev/reference/metrics/index.md): Every Prometheus metric the API serves at GET /api/metrics.
+- [SQL support](https://duckhaven.dev/reference/sql-support/index.md): DuckHaven runs DuckDB SQL, checked against an allowlist before an agent runs it; statements such as ATTACH, INSTALL and SET are rejected.
+- [Dashboard files](https://duckhaven.dev/reference/dashboard-spec/index.md): A dashboard is one YAML file, <name>.dashboard.yml, that lists parameters and rows of widgets.
+- [Dashboard parameters](https://duckhaven.dev/reference/dashboard-parameters/index.md): A dashboard parameter is a filter above a dashboard's widgets, which they read as $name.
+- [Permissions](https://duckhaven.dev/reference/permissions/index.md): Every global permission, workspace role, data-grant tier and agent tier in DuckHaven, and what each one allows.
+- [Audit events](https://duckhaven.dev/reference/audit-events/index.md): Every action the access audit log records, the fields each event carries, and what each action puts in before, after and details.
+- [System catalog tables](https://duckhaven.dev/reference/system-catalog/index.md): Every table of the duckhaven system catalog: what it holds, the permission it needs, how often it is refreshed and how long it keeps its rows.
+- [info_schema tables](https://duckhaven.dev/reference/system-catalog-info-schema/index.md): Every column of the duckhaven.info_schema tables, which any member of a workspace queries in SQL to list its catalogs, schemas, tables, columns, macros and semantic models.
+- [Access and lineage tables](https://duckhaven.dev/reference/system-catalog-access/index.md): Every column of the duckhaven.access and duckhaven.lineage tables: the audit log, current access, accounts, tokens, which tables each query used, and lineage.
+- [Operations tables](https://duckhaven.dev/reference/system-catalog-operations/index.md): Every column of the duckhaven tables of queries, SQL sessions, schedules, compute, storage and the assistant: the query, jobs, compute, storage and ai schemas.
+- [Agent configuration](https://duckhaven.dev/reference/agent-configuration/index.md): Every environment variable an agent reads; the compute backend sets the ones an agent needs to start, such as CONTROL_PLANE_URL and BOOTSTRAP_TOKEN.
+- [CLI reference](https://duckhaven.dev/reference/cli/index.md): Every dh command, its summary and its flags.
 
 ## REST API
 
-- [REST API](https://tamasmrtn.github.io/duckhaven/reference/rest-api/index.md): DuckHaven's REST API, under /api, does everything the web UI does, so any task can be scripted with a token.
-- [Query endpoints](https://tamasmrtn.github.io/duckhaven/reference/rest-api/queries/index.md): Endpoints that run a query, describe it, read its results as JSON, Arrow or Parquet, list query history and save queries.
-- [Workspace content endpoints](https://tamasmrtn.github.io/duckhaven/reference/rest-api/workspace/index.md): Endpoints for a workspace's metadata tree, your worksheets, finding things by name, and semantic models.
-- [Dashboard endpoints](https://tamasmrtn.github.io/duckhaven/reference/rest-api/dashboards/index.md): Endpoints that store dashboard files, edit and publish drafts, apply a file from git, preview a file and propose changes.
-- [Dashboard run endpoint](https://tamasmrtn.github.io/duckhaven/reference/rest-api/dashboard-runs/index.md): Running a dashboard executes each of its data widgets as you and streams every widget's result back as a server-sent event.
-- [Lineage, migration & agent endpoints](https://tamasmrtn.github.io/duckhaven/reference/rest-api/lineage-and-agents/index.md): Endpoints for a table's lineage graph and lineage import, moving a catalog to another storage backend, and per-agent access and monitoring.
+- [REST API](https://duckhaven.dev/reference/rest-api/index.md): DuckHaven's REST API, under /api, does everything the web UI does, so any task can be scripted with a token.
+- [Query endpoints](https://duckhaven.dev/reference/rest-api/queries/index.md): Endpoints that run a query, describe it, read its results as JSON, Arrow or Parquet, list query history and save queries.
+- [Workspace content endpoints](https://duckhaven.dev/reference/rest-api/workspace/index.md): Endpoints for a workspace's metadata tree, your worksheets, finding things by name, and semantic models.
+- [Dashboard endpoints](https://duckhaven.dev/reference/rest-api/dashboards/index.md): Endpoints that store dashboard files, edit and publish drafts, apply a file from git, preview a file and propose changes.
+- [Dashboard run endpoint](https://duckhaven.dev/reference/rest-api/dashboard-runs/index.md): Running a dashboard executes each of its data widgets as you and streams every widget's result back as a server-sent event.
+- [Lineage, migration & agent endpoints](https://duckhaven.dev/reference/rest-api/lineage-and-agents/index.md): Endpoints for a table's lineage graph and lineage import, moving a catalog to another storage backend, and per-agent access and monitoring.
 
 ## Reference
 
-- [SQL sessions API](https://tamasmrtn.github.io/duckhaven/reference/sql-sessions-api/index.md): The endpoints a driver uses to open a SQL session, run statements in it, stage files and close it.
-- [API versions](https://tamasmrtn.github.io/duckhaven/reference/api-versions/index.md): GET /api/version reports api_version, an integer that changes only when a change breaks existing API clients.
-- [Errors](https://tamasmrtn.github.io/duckhaven/reference/errors/index.md): Every API error has an HTTP status and a stable error code; this page lists each code, what causes it and what to do.
-- [Operator scripts](https://tamasmrtn.github.io/duckhaven/reference/operator-scripts/index.md): The helper scripts under scripts/ back up Postgres, check DuckLake catalogs and stored SQL, review the assistant's answers and wait for the stack to start.
+- [SQL sessions API](https://duckhaven.dev/reference/sql-sessions-api/index.md): The endpoints a driver uses to open a SQL session, run statements in it, stage files and close it.
+- [API versions](https://duckhaven.dev/reference/api-versions/index.md): GET /api/version reports api_version, an integer that changes only when a change breaks existing API clients.
+- [Errors](https://duckhaven.dev/reference/errors/index.md): Every API error has an HTTP status and a stable error code; this page lists each code, what causes it and what to do.
+- [Operator scripts](https://duckhaven.dev/reference/operator-scripts/index.md): The helper scripts under scripts/ back up Postgres, check DuckLake catalogs and stored SQL, review the assistant's answers and wait for the stack to start.

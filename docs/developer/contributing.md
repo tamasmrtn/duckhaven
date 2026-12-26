@@ -107,6 +107,9 @@ Markdown:
 
 - `overrides/main.html` injects Schema.org JSON-LD (a site-wide `WebSite` entity and a
   `SoftwareApplication` entity on the homepage).
+- `zensical.toml` sets `site_url` to the canonical origin `https://duckhaven.dev/`, which the sitemap,
+  canonical URLs and assistant citations use. The site is published by the `Docs` workflow; the custom
+  domain is configured in the repository's GitHub Pages settings rather than in a `CNAME` file.
 - `docs/robots.txt` allows AI answer/search bots, disallows AI training crawlers, and points
   to the sitemap. The directives are advisory: only well-behaved crawlers honor them.
 - `docs/llms.txt` is the index of pages for LLM crawlers. It is generated, together with the assistant's page index,

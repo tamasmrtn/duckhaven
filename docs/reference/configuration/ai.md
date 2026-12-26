@@ -38,7 +38,7 @@ supplied here or via the provider's own standard environment variable (`ANTHROPI
 | `ASSISTANT_DOCS_DIR` | `/app/docs` | A file path | Where the documentation pages live. The image copies `docs/` here; point it at the repository's `docs/` when running from a source checkout (`make dev-api` does). If the directory is absent, the page list is left out of the assistant's instructions and the documentation tools are withheld, so it is never offered pages it cannot open. |
 | `ASSISTANT_DOCS_MAX_PAGE_CHARS` | `20000` | An integer | Largest page the assistant reads in one call (~5k tokens). The longest few pages exceed it and come back cut off, with a marker stating how much was withheld and a link to the full page, so the assistant does not report a truncated page as silence. |
 | `ASSISTANT_DOCS_SEARCH_LIMIT` | `5` | An integer | Default number of pages `search_docs` returns. The assistant may ask for between 1 and 10; anything outside that is clamped. |
-| `DOCS_SITE_URL` | `https://tamasmrtn.github.io/duckhaven` | A URL | Public documentation site, used when the assistant links a page it read. Change it if you host the docs yourself. |
+| `DOCS_SITE_URL` | `https://duckhaven.dev` | A URL | Public documentation site, used when the assistant links a page it read. Change it if you host the docs yourself. |
 
 ## MCP server
 

@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check the [documentation](https://tamasmrtn.github.io/duckhaven/) first; your answer may already be there.
+        Check the [documentation](https://duckhaven.dev/) first; your answer may already be there.
         Do **not** paste passwords, tokens, storage keys or private URLs.
   - type: textarea
     id: question

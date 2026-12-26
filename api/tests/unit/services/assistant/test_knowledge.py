@@ -305,9 +305,7 @@ def test_a_page_indexed_but_absent_from_the_build_is_reported(monkeypatch, tmp_p
 
 
 def test_pages_are_cited_at_the_published_url():
-    assert page_url("reference/sql-support.md") == (
-        "https://tamasmrtn.github.io/duckhaven/reference/sql-support/"
-    )
+    assert page_url("reference/sql-support.md") == ("https://duckhaven.dev/reference/sql-support/")
 
 
 def test_an_index_that_parses_but_lists_nothing_is_an_error(monkeypatch, tmp_path):

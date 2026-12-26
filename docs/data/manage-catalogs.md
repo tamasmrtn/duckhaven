@@ -138,9 +138,10 @@ extension version on the executing agent.
 
 ## Views
 
-Views are listed in the catalog tree with the tables, marked with an eye icon. Open one for its columns, a sample of its
-rows, its SQL under **Definition**, its lineage and its permissions. In a [scoped](../access/scoped-access.md) catalog,
-the SQL needs `reader` on the view.
+Views are listed in the catalog tree with the tables, marked with a table-and-glasses icon, and by name under
+**Details** on their schema's page. A view's page shows its owner, when it was created, its comment, its columns, a
+sample of its rows, its SQL under **Definition**, its lineage and its permissions. In a
+[scoped](../access/scoped-access.md) catalog, the SQL needs `reader` on the view.
 
 Create and drop a view with SQL:
 
@@ -150,6 +151,11 @@ SELECT order_id, amount FROM sales.analytics.orders WHERE amount > 100;
 DROP VIEW sales.analytics.large_orders;
 ```
 
+To drop one without SQL, right-click it in the tree and choose **Drop view**, or use **Drop** on its page. Dropping
+takes `writer`.
+
+- **The owner is whoever ran `CREATE VIEW` through DuckHaven.** A view created by another engine, or with
+  `IF NOT EXISTS`, has none.
 - **Columns come from an agent.** DuckHaven runs `DESCRIBE` to read them, so with no compute running the page shows the
   view without columns and says why. Reading columns starts no compute; the sample can, as for a table.
 - **A view over a table that has changed** may stop working. Its page shows the engine's error, and you can still drop
@@ -157,9 +163,24 @@ DROP VIEW sales.analytics.large_orders;
 - **Iceberg views need DuckDB 2.0** to create, describe, sample or drop (see
   [runtimes](../compute/runtimes.md#sql-on-duckdb-20)).
 - **A semantic model cannot bind a view.** Bind its tables.
+- **Renaming** is `ALTER VIEW … RENAME TO`, on a DuckLake catalog. Run through DuckHaven, it keeps the view's owner and
+  [lineage](../metadata/lineage.md#limits).
+
+## Comments
+
+The page of a table or a view shows its comment and its columns' comments. Set them with SQL:
+
+```sql
+COMMENT ON TABLE sales.analytics.orders IS 'One row per order';
+COMMENT ON COLUMN sales.analytics.orders.amount IS 'Order total, tax included';
+```
+
+A DuckLake catalog takes `COMMENT ON` for tables, views and their tables' columns. An Iceberg catalog takes it only
+for a table's column, on a DuckDB 2.0 agent; a comment that another engine set on a table or a view shows too.
 
 ## Drop
 
+- **Drop a view**: see [Views](#views). No data is removed.
 - **Drop a schema**: with cascade, the tables and views it contains are dropped too. Without it, a schema that holds
   either is refused.
 - **Drop a table**: on an Iceberg catalog, `DROP TABLE` purges the table's data and metadata files

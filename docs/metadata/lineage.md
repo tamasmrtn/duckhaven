@@ -67,7 +67,8 @@ These produce no edges:
 
 DuckHaven derives lineage by parsing the statement, not by inspecting the execution plan. The plan cannot supply it:
 DuckDB names the tables a statement *reads* but never the table it *writes*, and it dissolves a view into its base
-tables, so a view could never appear as a node. Parsing gives both sides, and a view appears as a node of its own.
+tables, so a view could never appear as a node. Parsing gives both sides, and a view appears as a node of its own,
+marked with the view icon.
 
 !!! note "Views in an Iceberg catalog need DuckDB 2.0"
     An agent on [DuckDB 1.5](../compute/runtimes.md#sql-on-duckdb-20) cannot create a view in an Iceberg catalog, so a
@@ -244,6 +245,9 @@ For tables and catalogs:
   arrives out of band, through `ALTER TABLE … RENAME TO` or another Iceberg client. It is recognised the next time
   DuckHaven loads that table's metadata, which happens as soon as anyone opens it in the catalog explorer, and the
   lineage moves to the new name then. Until that point the edges still sit under the old name.
+- **Renaming a view keeps its lineage** when `ALTER VIEW … RENAME TO` runs through DuckHaven. A view renamed by
+  another client starts with no lineage under its new name. A view renamed to end in `__dbt_backup`, as dbt does while
+  replacing it, leaves the lineage under its old name for the replacement.
 - **A table dropped and recreated under the same name is a different table**, and starts with no lineage. DuckHaven can
   tell the two cases apart because Iceberg gives every table an id that survives a rename and changes on recreation, so
   a rename keeps its history and a recreation does not inherit someone else's.

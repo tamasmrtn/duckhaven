@@ -86,7 +86,7 @@ including scheduled runs.
   or a macro, temporary ones included, must write each table as `catalog.schema.table`. DuckDB resolves a shorter name
   when the view or macro is used, which need not be where it was checked.
 - **A view's SQL needs `reader`.** With the `metadata` tier you see a view and its columns, but not the SQL that
-  defines it.
+  defines it, on its page or in `duckhaven.info_schema.views`.
 - **A view shows what its author could read.** Whoever may read a view over tables of its own catalog sees all of its
   rows, so grant on it as you would on those tables.
 - **Denied looks like missing.** A table you hold no grant on returns `404`, not `403`, so it is indistinguishable from

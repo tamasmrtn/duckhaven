@@ -62,6 +62,8 @@ import {
 import { StorageIcon } from "@/components/app/StorageIcon";
 import type { BackendKind } from "@/types/storage-backend";
 import { formatTableSize } from "@/features/catalog/tableSize";
+import { isView } from "@/features/catalog/relation";
+import { ViewIcon } from "@/features/catalog/ViewIcon";
 import { cn, formatRowCount } from "@/utils";
 import type { Catalog, CatalogTable } from "@/types/catalog";
 import type { SearchResult } from "@/types/search";
@@ -142,6 +144,7 @@ function TableHoverCard({
   // together once the detail fetch resolves, instead of "Rows" alone
   // flashing in ahead of the loading skeleton for the rest.
   const rows = detail ? displayRowCount(detail) : null;
+  const view = isView(table);
   return (
     <HoverCardContent side="right" align="start" className="w-64 text-xs">
       <div className="space-y-2">
@@ -153,7 +156,11 @@ function TableHoverCard({
             {catalog}.{schemaName}
           </p>
         </div>
-        {isLoading ? (
+        {view ? (
+          // Nothing more is known of a view without asking an engine, which
+          // hovering over it should not do.
+          <p className="text-text-secondary">View</p>
+        ) : isLoading ? (
           <div className="space-y-1.5">
             <Skeleton className="h-3 w-full animate-shimmer rounded" />
             <Skeleton className="h-3 w-2/3 animate-shimmer rounded" />
@@ -247,13 +254,15 @@ function TableNode({
     nodeId.table(catalog, schemaName, table.name),
   );
   const [hovered, setHovered] = useState(false);
+  const view = isView(table);
   // Columns are not in the table-list payload, so fetch detail lazily on expand
-  // or hover; the shared query key dedupes the two.
+  // or hover; the shared query key dedupes the two. A view's detail runs a query
+  // to describe it, so only expanding one asks.
   const { data, isLoading } = useTable(
     ws,
     catalog,
     schemaName,
-    open || hovered ? table.name : "",
+    open || (hovered && !view) ? table.name : "",
   );
   const columns = data?.columns ?? [];
 
@@ -263,7 +272,7 @@ function TableNode({
         <CatalogNodeMenu
           ws={ws}
           catalog={catalog}
-          node={{ kind: "table", schema: schemaName, table: table.name }}
+          node={{ kind: "table", schema: schemaName, table: table.name, view }}
         >
           {/* HoverCardTrigger's `asChild` must land directly on the real DOM
               node (CatalogNodeMenu doesn't forward extra props anywhere) —
@@ -301,7 +310,14 @@ function TableNode({
                 }}
                 className="flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pr-1.5 text-sm cursor-grab focus-visible:outline-2 focus-visible:outline-[var(--brand-slate-blue)] active:cursor-grabbing"
               >
-                <Table2 className="size-3.5 shrink-0 text-text-tertiary" />
+                {view ? (
+                  <ViewIcon
+                    className="size-3.5 shrink-0 text-text-tertiary"
+                    aria-label="View"
+                  />
+                ) : (
+                  <Table2 className="size-3.5 shrink-0 text-text-tertiary" />
+                )}
                 <span className="truncate">
                   <Highlight text={table.name} needle={highlight} />
                 </span>
@@ -335,7 +351,7 @@ function TableNode({
             ))
           ) : columns.length === 0 ? (
             <p className="px-1.5 py-1 text-2xs text-text-tertiary">
-              No columns.
+              {data?.columns_unavailable_reason ?? "No columns."}
             </p>
           ) : (
             columns.map((col) => (
@@ -961,7 +977,10 @@ function SearchResultsTree({
   const grouped = useMemo(() => {
     const byCatalog = new Map<
       string,
-      Map<string, { name: string; tables: string[] }>
+      Map<
+        string,
+        { name: string; tables: Pick<CatalogTable, "name" | "table_type">[] }
+      >
     >();
     const schemasOf = (catalog: string) => {
       let schemas = byCatalog.get(catalog);
@@ -986,7 +1005,10 @@ function SearchResultsTree({
           schema = { name: schemaName, tables: [] };
           schemas.set(schemaName, schema);
         }
-        if (r.type === "table") schema.tables.push(r.name);
+        if (r.type === "table") {
+          const table_type = r.table_type as CatalogTable["table_type"];
+          schema.tables.push({ name: r.name, table_type });
+        }
       }
     }
     return byCatalog;
@@ -1023,7 +1045,7 @@ function SearchResultsTree({
                 </div>
                 {schema.tables.length > 0 && (
                   <div className="ml-3 border-l border-[var(--border-subtle)] pl-2">
-                    {schema.tables.map((table) => {
+                    {schema.tables.map(({ name: table, table_type }) => {
                       const systemTable =
                         catalog === system?.catalog
                           ? system.tables.find(
@@ -1048,7 +1070,11 @@ function SearchResultsTree({
                           // The list payload is not fetched in search mode; the
                           // hover card and columns load the detail on demand.
                           table={
-                            { name: table, row_count: null } as CatalogTable
+                            {
+                              name: table,
+                              table_type,
+                              row_count: null,
+                            } as CatalogTable
                           }
                           onTableClick={onTableClick}
                           highlight={needle}

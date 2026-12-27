@@ -103,11 +103,16 @@ export function useDropSchema(ws: string, catalog: string) {
   });
 }
 
-export function useDeleteTable(ws: string, catalog: string, schema: string) {
+// Dropping a table or a view takes it out of its schema's list.
+function useDropRelation(
+  ws: string,
+  catalog: string,
+  schema: string,
+  drop: (name: string) => Promise<unknown>,
+) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (table: string) =>
-      schemasApi.deleteTable(ws, catalog, schema, table),
+    mutationFn: drop,
     onSuccess: () => {
       qc.invalidateQueries({
         queryKey: [
@@ -125,4 +130,16 @@ export function useDeleteTable(ws: string, catalog: string, schema: string) {
       });
     },
   });
+}
+
+export function useDeleteTable(ws: string, catalog: string, schema: string) {
+  return useDropRelation(ws, catalog, schema, (table) =>
+    schemasApi.deleteTable(ws, catalog, schema, table),
+  );
+}
+
+export function useDeleteView(ws: string, catalog: string, schema: string) {
+  return useDropRelation(ws, catalog, schema, (view) =>
+    schemasApi.deleteView(ws, catalog, schema, view),
+  );
 }

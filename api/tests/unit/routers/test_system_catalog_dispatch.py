@@ -52,6 +52,7 @@ INFO = ",".join(
             "semantic_models",
             "semantic_relationships",
             "tables",
+            "views",
         ]
     )
 )

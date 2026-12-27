@@ -1,5 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { schemasApi } from "@/api/schemas";
+import { isView } from "@/features/catalog/relation";
 
 // Schemas/tables are scoped to a catalog. The catalog slug is part of every
 // query key so a workspace's catalogs never share cache entries, and it is
@@ -13,11 +14,35 @@ export function useSchemas(ws: string, catalog: string) {
   });
 }
 
-export function useTables(ws: string, catalog: string, schema: string) {
-  return useQuery({
+function tablesQuery(ws: string, catalog: string, schema: string) {
+  return {
     queryKey: ["workspace", ws, "catalog", catalog, "schema", schema, "tables"],
     queryFn: () => schemasApi.listTables(ws, catalog, schema),
     enabled: !!ws && !!catalog && !!schema,
+  };
+}
+
+export function useTables(ws: string, catalog: string, schema: string) {
+  return useQuery(tablesQuery(ws, catalog, schema));
+}
+
+/** `catalog.schema.name`, lowercased, of every view in the schemas asked for. */
+export function useViewNames(
+  ws: string,
+  schemas: { catalog: string; schema: string }[],
+) {
+  return useQueries({
+    queries: schemas.map((s) => tablesQuery(ws, s.catalog, s.schema)),
+    combine: (results) =>
+      new Set(
+        results.flatMap((result, i) =>
+          (result.data ?? [])
+            .filter(isView)
+            .map((v) =>
+              `${schemas[i].catalog}.${schemas[i].schema}.${v.name}`.toLowerCase(),
+            ),
+        ),
+      ),
   });
 }
 

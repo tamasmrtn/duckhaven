@@ -151,8 +151,8 @@ Known limits:
   reads, so the table-health probes work. For an external store that fallback is minted in the background, so the
   first dispatch after the API starts can lack it, and that probe gets a 403.
 - **More memory for wide joins.** See the benchmark. A statement that just fits in memory on 1.5 can spill on 2.0.
-- **Iceberg views.** 2.0 creates views in an Iceberg catalog, and 1.5 does not see them. The catalog tree and the schema
-  listing show tables only.
+- **Iceberg views.** 2.0 creates views in an Iceberg catalog, and 1.5 does not see them: its `DROP VIEW IF EXISTS`
+  succeeds without dropping one. The API lists them from Polaris, so only reading one depends on the agent.
 
 Checked on 2.0.1 and unchanged from 1.5: `information_schema.columns` still returns a placeholder for an Iceberg table
 that the connection has not read, and DuckHaven still has to use `DESCRIBE`. Changed from 1.5: the profile has

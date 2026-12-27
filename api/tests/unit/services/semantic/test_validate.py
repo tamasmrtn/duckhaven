@@ -373,7 +373,7 @@ async def test_a_ducklake_bound_model_validates(db_session, fake_polaris, monkey
 
     def _cols(names):
         return [
-            (name, "int64" if name.endswith("id") else "varchar", True, i)
+            (name, "int64" if name.endswith("id") else "varchar", True, i, None)
             for i, name in enumerate(names)
         ]
 
@@ -388,7 +388,7 @@ async def test_a_ducklake_bound_model_validates(db_session, fake_polaris, monkey
             return _cols(names)
         if "ducklake_table" in sql:
             _seen["table"] = params.get("name")
-            return [(1, "uuid-1", 10, 100)]
+            return [(1, "uuid-1", 10, 100, None, None)]
         return []
 
     _seen: dict[str, str] = {}

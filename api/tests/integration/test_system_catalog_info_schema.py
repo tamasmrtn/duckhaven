@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from urllib.parse import urlsplit, urlunsplit
 
 import asyncpg
@@ -22,6 +23,7 @@ from api.models.storage_backend import StorageBackend
 from api.models.table_metadata import TableMetadata
 from api.models.user import User
 from api.models.workspace import Workspace, WorkspaceMember
+from api.services import query as query_service
 from api.services.catalog_backends import (
     CatalogBackendNotFound,
     CatalogColumnInfo,
@@ -127,8 +129,9 @@ MODEL_IDS = {slug: uuid.uuid4() for slug in MODELS}
 @pytest.fixture
 async def seeded(system_store):
     """Two catalogs in one workspace, one open and one scoped, and these grants on
-    the scoped one: Ana `orders` and `a`.`b.c`, Bob all of it, Cy all of it but no
-    membership, and the assistant schema `analytics`."""
+    the scoped one: Ana `orders` (reader) and `a`.`b.c` (metadata), Bob all of it
+    (reader), Cy all of it but no membership, and the assistant schema `analytics`
+    (writer)."""
     assert await store.ensure(system_store)
     now = datetime.now(UTC)
     rows = {
@@ -143,15 +146,35 @@ async def seeded(system_store):
                 "catalog_id": SCOPED,
                 "schema_name": "analytics",
                 "table_name": "orders",
+                "tier": "reader",
             },
-            {"user_id": ANA, "catalog_id": SCOPED, "schema_name": "a", "table_name": "b.c"},
-            {"user_id": BOB, "catalog_id": SCOPED, "schema_name": None, "table_name": None},
-            {"user_id": CY, "catalog_id": SCOPED, "schema_name": None, "table_name": None},
+            {
+                "user_id": ANA,
+                "catalog_id": SCOPED,
+                "schema_name": "a",
+                "table_name": "b.c",
+                "tier": "metadata",
+            },
+            {
+                "user_id": BOB,
+                "catalog_id": SCOPED,
+                "schema_name": None,
+                "table_name": None,
+                "tier": "reader",
+            },
+            {
+                "user_id": CY,
+                "catalog_id": SCOPED,
+                "schema_name": None,
+                "table_name": None,
+                "tier": "reader",
+            },
             {
                 "user_id": ASSISTANT,
                 "catalog_id": SCOPED,
                 "schema_name": "analytics",
                 "table_name": None,
+                "tier": "writer",
             },
         ],
         store.INFO_CATALOGS: [
@@ -195,6 +218,19 @@ async def seeded(system_store):
                 "is_nullable": "NO",
             }
             for c, n, s, t in TABLES
+        ],
+        store.INFO_VIEWS: [
+            {
+                "catalog_id": c,
+                "catalog_name": n,
+                "schema_name": s,
+                "table_name": t,
+                "definition_visible": shown,
+                "view_definition": "SELECT 1" if shown else None,
+                "refreshed_at": now,
+            }
+            for c, n, s, t in TABLES
+            for shown in (True, False)
         ],
         store.INFO_ROUTINES: [
             {
@@ -292,6 +328,40 @@ async def test_a_query_run_for_someone_shows_only_what_both_may_see(seeded):
 
     assert seen["tables"] == {("open_cat", "raw", "events"), ("scoped_cat", "analytics", "orders")}
     assert seen["schemata"] == {("open_cat", "raw"), ("scoped_cat", "analytics")}
+
+
+async def _definitions(factory, *principals: uuid.UUID) -> list[tuple]:
+    reader = await _reader(factory, readable=INFO)
+    try:
+        await reader.execute(f"SET duckhaven.workspace = '{WS}'")
+        await reader.execute(f"SET duckhaven.principals = '{','.join(map(str, principals))}'")
+        rows = await reader.fetch(
+            "SELECT schema_name, table_name, view_definition FROM info_schema.views"
+        )
+        return sorted(tuple(r) for r in rows)
+    finally:
+        await reader.close()
+
+
+@pytest.mark.parametrize(
+    ("principals", "expected"),
+    [
+        # Reader on `orders`, metadata on `b.c`: that one is listed without its SQL.
+        (
+            (ANA,),
+            [
+                ("a", "b.c", None),
+                ("analytics", "orders", "SELECT 1"),
+                ("raw", "events", "SELECT 1"),
+            ],
+        ),
+        # Run for someone, the SQL takes both: the assistant's writer on `analytics`
+        # and Ana's reader on `orders`.
+        ((ASSISTANT, ANA), [("analytics", "orders", "SELECT 1"), ("raw", "events", "SELECT 1")]),
+    ],
+)
+async def test_a_views_sql_takes_reader_where_its_row_takes_metadata(seeded, principals, expected):
+    assert await _definitions(seeded, *principals) == expected
 
 
 @pytest.mark.parametrize(
@@ -459,6 +529,10 @@ def _table(
     )
 
 
+def _view(schema: str, name: str) -> CatalogTableInfo:
+    return CatalogTableInfo(name=name, catalog_name="x", schema_name=schema, table_type="VIEW")
+
+
 class _FakeBackend:
     """A catalog's metadata as a test sets it, counting each read."""
 
@@ -466,6 +540,7 @@ class _FakeBackend:
         self.tables: dict[tuple[str, str], CatalogTableInfo] = {}
         self.schemas: set[str] = set()
         self.routines: list[CatalogRoutineInfo] = []
+        self.views: set[tuple[str, str]] = set()
         self.whole_reads = 0
         self.table_reads: list[tuple[str, str]] = []
 
@@ -477,7 +552,16 @@ class _FakeBackend:
             ],
             tables=list(self.tables.values()),
             routines=self.routines,
+            views=[_view(*v) for v in sorted(self.views)],
         )
+
+    async def list_views(self, catalog, schema) -> list[CatalogTableInfo]:
+        return [_view(*v) for v in sorted(self.views) if v[0] == schema]
+
+    async def get_view(self, catalog, schema, name) -> CatalogTableInfo:
+        if (schema, name) not in self.views:
+            raise CatalogBackendNotFound(f"{schema}.{name}")
+        return _view(schema, name)
 
     async def get_table(self, catalog, schema, name) -> CatalogTableInfo:
         self.table_reads.append((schema, name))
@@ -582,6 +666,163 @@ async def test_a_table_a_statement_creates_or_drops_is_read_alone(crawled):
     assert {r.table_name for r in await rows(store.INFO_TABLES)} == {"refunds", "t"}
     assert {r.table_name for r in await rows(store.INFO_COLUMNS)} == {"refunds", "t"}
     assert await rows(store.METADATA_CHANGES) == []
+
+
+async def test_a_view_is_listed_with_no_columns(crawled):
+    backends, iceberg, _lake, tick, _finished, rows = crawled
+    # `orders` was a table DuckHaven recorded figures for; a view holds no figures.
+    del backends[iceberg.id].tables[("analytics", "orders")]
+    backends[iceberg.id].views = {("analytics", "orders"), ("only_views", "daily")}
+
+    await tick()
+
+    listed = {r.table_name: r for r in await rows(store.INFO_TABLES)}
+    orders = listed["orders"]
+    assert (orders.table_type, orders.column_count, orders.row_count, orders.table_owner) == (
+        "VIEW",
+        None,
+        None,
+        None,
+    )
+    assert listed["daily"].table_type == "VIEW"
+    assert "only_views" in {r.schema_name for r in await rows(store.INFO_SCHEMATA)}
+    assert {r.table_name for r in await rows(store.INFO_COLUMNS)} == {"t"}
+
+
+async def test_a_view_a_statement_creates_or_drops_is_read_alone(crawled):
+    backends, iceberg, _lake, tick, finished, rows = crawled
+    await tick()
+    ice = backends[iceberg.id]
+    ice.views = {("analytics", "daily")}
+
+    await finished("CREATE VIEW analytics.daily AS SELECT 1;")
+    await tick()
+
+    assert ice.whole_reads == 1
+    listed = {(r.table_name, r.table_type) for r in await rows(store.INFO_TABLES)}
+    assert ("daily", "VIEW") in listed
+
+    ice.views = set()
+    await finished("DROP VIEW ANALYTICS.DAILY;")
+    await tick()
+
+    assert ice.whole_reads == 1
+    assert {r.table_name for r in await rows(store.INFO_TABLES)} == {"orders", "t"}
+    assert await rows(store.METADATA_CHANGES) == []
+
+
+def _answering(monkeypatch, *, connected: list[bool]) -> list[str]:
+    """Compute that describes every view as one column, while ``connected``."""
+    ran: list[str] = []
+
+    async def pick(db, workspace, **_):
+        return SimpleNamespace(id=uuid.uuid4()) if connected[0] else None
+
+    async def run(db, *, sql, user_id, platform, **_):
+        assert user_id is None and platform
+        ran.append(sql)
+        return SimpleNamespace(status="done", error=None)
+
+    async def page(db, query, *, limit, offset=0, activity=True):
+        assert not activity
+        rows = [{"i": 0, "column_name": "day", "column_type": "DATE", "nullable": "YES"}]
+        return SimpleNamespace(rows=rows, cursor=None)
+
+    monkeypatch.setattr(query_service, "pick_agent_for", pick)
+    monkeypatch.setattr(query_service, "run_sync_query", run)
+    monkeypatch.setattr(query_service, "fetch_result_page", page)
+    return ran
+
+
+async def test_a_views_columns_are_described_on_compute_already_running(crawled, monkeypatch):
+    backends, iceberg, _lake, tick, finished, rows = crawled
+    connected = [False]
+    ran = _answering(monkeypatch, connected=connected)
+    backends[iceberg.id].views = {("analytics", "daily")}
+
+    async def daily() -> tuple[int | None, list[str]]:
+        (table,) = [r for r in await rows(store.INFO_TABLES) if r.table_name == "daily"]
+        columns = [r for r in await rows(store.INFO_COLUMNS) if r.table_name == "daily"]
+        return table.column_count, [c.column_name for c in columns]
+
+    started = datetime.now(UTC)
+    await tick(started)
+    assert await daily() == (None, [])
+    assert ran == []
+
+    connected[0] = True
+    await tick(started)
+    assert await daily() == (1, ["day"])
+    assert len(ran) == 1 and "DESCRIBE" in ran[0]
+
+    # A whole read replaces the rows: the columns stay, and are asked for again.
+    connected[0] = False
+    later = started + timedelta(hours=1)
+    await tick(later)
+    assert await daily() == (1, ["day"])
+    connected[0] = True
+    await tick(later)
+    assert len(ran) == 2
+
+    # Rows written to a table ask nothing of its views; a new column does.
+    await finished("INSERT INTO analytics.orders SELECT 1, 2;")
+    await tick(later + timedelta(minutes=2))
+    assert len(ran) == 2
+    backends[iceberg.id].tables[("analytics", "orders")] = _table(
+        "analytics", "orders", ("id", "long", "BIGINT"), ("note", "string", "VARCHAR")
+    )
+    await finished("ALTER TABLE analytics.orders ADD COLUMN note VARCHAR;")
+    await tick(later + timedelta(minutes=4))
+    assert len(ran) == 3
+
+    # Each view is two rows, one of them with the SQL.
+    stored = await rows(store.INFO_VIEWS)
+    assert sorted((r.table_name, r.definition_visible) for r in stored) == [
+        ("daily", False),
+        ("daily", True),
+    ]
+
+
+async def test_a_write_that_reads_a_catalog_whole_asks_nothing_of_its_views(crawled, monkeypatch):
+    """A DuckLake catalog is read whole after any change, rows written included."""
+    backends, _iceberg, lake, tick, finished, _rows = crawled
+    ran = _answering(monkeypatch, connected=[True])
+    backend = backends[lake.id]
+    backend.views = {("main", "daily")}
+    started = datetime.now(UTC)
+    await tick(started)
+    assert len(ran) == 1
+
+    await finished("INSERT INTO lake.main.t SELECT 1;")
+    await tick(started + timedelta(minutes=2))
+    assert backend.whole_reads == 2
+    assert len(ran) == 1
+
+    backend.tables[("main", "t")] = _table("main", "t", ("y", "int32", "INTEGER"), fmt="DUCKLAKE")
+    await finished("ALTER TABLE lake.main.t RENAME COLUMN x TO y;")
+    await tick(started + timedelta(minutes=4))
+    assert len(ran) == 2
+
+
+async def test_a_store_from_before_views_gains_room_for_them(system_store):
+    """``column_count`` was NOT NULL, and a view has none."""
+    assert await store.ensure(system_store)
+    async with store.get_engine().begin() as conn:
+        await conn.execute(
+            sa.text("ALTER TABLE info_schema.tables ALTER COLUMN column_count SET NOT NULL")
+        )
+    store.mark_stale()
+
+    assert await store.ensure(system_store)
+
+    async with store.get_engine().connect() as conn:
+        nullable = await conn.scalar(
+            sa.text(
+                "SELECT is_nullable FROM information_schema.columns WHERE table_schema = "
+                "'info_schema' AND table_name = 'tables' AND column_name = 'column_count'"
+            )
+        )
+    assert nullable == "YES"
 
 
 async def test_a_schema_change_or_a_ducklake_change_reads_the_catalog_whole(crawled):

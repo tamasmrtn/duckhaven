@@ -15,7 +15,8 @@ any member can read, [Access and lineage tables](system-catalog-access.md) and
 | [`duckhaven.info_schema.catalogs`](system-catalog-info-schema.md#info_schemacatalogs) | The catalogs attached to the query's workspace, with their kind and access mode | Nothing | After each access change, and every 5 minutes | Current rows |
 | [`duckhaven.info_schema.schemata`](system-catalog-info-schema.md#info_schemaschemata) | The schemas you can see | Nothing | As its catalog is read | Current rows |
 | [`duckhaven.info_schema.tables`](system-catalog-info-schema.md#info_schematables) | The tables you can see, with their format, row count, size, owner and last write | Nothing | As its catalog is read | Current rows |
-| [`duckhaven.info_schema.columns`](system-catalog-info-schema.md#info_schemacolumns) | The columns of those tables, with the type a query sees | Nothing | As its catalog is read | Current rows |
+| [`duckhaven.info_schema.columns`](system-catalog-info-schema.md#info_schemacolumns) | The columns of those tables and views, with the type a query sees | Nothing | As its catalog is read; a view's, once compute is connected | Current rows |
+| [`duckhaven.info_schema.views`](system-catalog-info-schema.md#info_schemaviews) | The views you can see, with the SQL of those you can read | Nothing | As its catalog is read | Current rows |
 | [`duckhaven.info_schema.routines`](system-catalog-info-schema.md#info_schemaroutines) | The macros of the DuckLake schemas you can see | Nothing | As its catalog is read | Current rows |
 | [`duckhaven.info_schema.semantic_models`](system-catalog-info-schema.md#info_schemasemantic_models) | The workspace's [semantic models](../metadata/semantic-layer.md) whose tables you can see | Nothing | Every minute | Current rows |
 | [`duckhaven.info_schema.semantic_datasets`](system-catalog-info-schema.md#info_schemasemantic_datasets) | The datasets of those models | Nothing | Every minute | Current rows |

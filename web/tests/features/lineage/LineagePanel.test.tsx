@@ -38,6 +38,21 @@ describe("LineagePanel", () => {
     expect(await canvas.findByText("funnel")).toBeVisible();
   });
 
+  it("marks the nodes that are views", async () => {
+    server.use(
+      http.get(
+        "/api/workspaces/:ws/catalogs/:catalog/schemas/:schema/tables",
+        () => HttpResponse.json([{ name: "funnel", table_type: "VIEW" }]),
+      ),
+    );
+    renderWithProviders({ initialRoute: TABLE_ROUTE });
+    await openLineageTab();
+
+    const canvas = await graph();
+    const mark = await canvas.findByLabelText("View");
+    expect(mark.closest("button")).toHaveTextContent("funnel");
+  });
+
   it("labels a node the viewer has no access to without naming it", async () => {
     renderWithProviders({ initialRoute: TABLE_ROUTE });
     await openLineageTab();

@@ -1119,6 +1119,28 @@ async def test_describe_table_carries_what_the_author_said_and_only_that():
 
 
 @respx.mock
+async def test_describe_table_says_when_it_is_a_view_and_what_it_selects():
+    respx.get("http://assistant.internal/workspaces/ws/catalogs/c/schemas/s/tables/v").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "name": "v",
+                "table_type": "VIEW",
+                "view_definition": "SELECT 1 AS one",
+                "columns_unavailable_reason": "No compute is running.",
+                "columns": [],
+            },
+        )
+    )
+    async with httpx.AsyncClient(base_url="http://assistant.internal") as client:
+        described = await _gateway(client).describe_table("c", "s", "v")
+
+    assert described["table_type"] == "VIEW"
+    assert described["view_definition"] == "SELECT 1 AS one"
+    assert described["columns_unavailable_reason"] == "No compute is running."
+
+
+@respx.mock
 async def test_describe_table_has_no_comment_key_when_the_table_has_none():
     respx.get("http://assistant.internal/workspaces/ws/catalogs/c/schemas/s/tables/t").mock(
         return_value=httpx.Response(

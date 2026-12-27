@@ -514,10 +514,50 @@ class DuckLakeCatalogBackend:
             for r in rows
         ]
 
+    async def list_views(self, catalog: Catalog, schema: str) -> list[CatalogTableInfo]:
+        rows = await self._rows(
+            catalog,
+            "SELECT v.view_name, v.view_uuid "
+            "FROM {schema}.ducklake_view v "
+            "JOIN {schema}.ducklake_schema sc ON sc.schema_id = v.schema_id "
+            "WHERE v.end_snapshot IS NULL AND sc.end_snapshot IS NULL "
+            "AND sc.schema_name = :schema ORDER BY v.view_name",
+            {"schema": schema},
+            operation="list_views",
+        )
+        return [_view_info(catalog, schema, name=r[0], view_uuid=r[1]) for r in rows]
+
+    async def get_view(self, catalog: Catalog, schema: str, name: str) -> CatalogTableInfo:
+        rows = await self._rows(
+            catalog,
+            f"SELECT v.view_uuid, v.sql, {_comment_sql('v.view_id')}, "
+            f"{_created_sql('view', 'v')}, {_time_sql('v.begin_snapshot')} "
+            "FROM {schema}.ducklake_view v "
+            "JOIN {schema}.ducklake_schema sc ON sc.schema_id = v.schema_id "
+            "WHERE v.end_snapshot IS NULL AND sc.end_snapshot IS NULL "
+            "AND sc.schema_name = :schema AND v.view_name = :name",
+            {"schema": schema, "name": name},
+            operation="get_view",
+        )
+        if not rows:
+            raise CatalogBackendNotFound(f"View {schema}.{name} does not exist")
+        view_uuid, sql, comment, created, altered = rows[0]
+        return _view_info(
+            catalog,
+            schema,
+            name=name,
+            view_uuid=view_uuid,
+            sql=sql,
+            comment=comment,
+            created=created,
+            altered=altered,
+        )
+
     async def get_table(self, catalog: Catalog, schema: str, name: str) -> CatalogTableInfo:
         rows = await self._rows(
             catalog,
-            "SELECT t.table_id, t.table_uuid, st.record_count, st.file_size_bytes "
+            "SELECT t.table_id, t.table_uuid, st.record_count, st.file_size_bytes, "
+            f"{_comment_sql('t.table_id')}, {_created_sql('table', 't')} "
             "FROM {schema}.ducklake_table t "
             "JOIN {schema}.ducklake_schema sc ON sc.schema_id = t.schema_id "
             "LEFT JOIN {schema}.ducklake_table_stats st ON st.table_id = t.table_id "
@@ -528,14 +568,15 @@ class DuckLakeCatalogBackend:
         )
         if not rows:
             raise CatalogBackendNotFound(f"Table {schema}.{name} does not exist")
-        table_id, table_uuid, record_count, size_bytes = rows[0]
+        table_id, table_uuid, record_count, size_bytes, comment, created = rows[0]
 
         column_rows = await self._rows(
             catalog,
-            "SELECT column_name, column_type, nulls_allowed, column_order "
-            "FROM {schema}.ducklake_column "
-            "WHERE table_id = :table_id AND end_snapshot IS NULL AND parent_column IS NULL "
-            "ORDER BY column_order",
+            "SELECT col.column_name, col.column_type, col.nulls_allowed, col.column_order, "
+            "ct.value FROM {schema}.ducklake_column col "
+            + _COLUMN_COMMENT_JOIN
+            + "WHERE col.table_id = :table_id AND col.end_snapshot IS NULL "
+            "AND col.parent_column IS NULL ORDER BY col.column_order",
             {"table_id": table_id},
             operation="get_table_columns",
         )
@@ -546,6 +587,7 @@ class DuckLakeCatalogBackend:
                 type_name=_DUCKLAKE_TYPE_DISPLAY.get(str(c[1]).lower(), str(c[1]).upper()),
                 position=int(c[3] or idx),
                 nullable=bool(c[2]),
+                description=c[4],
             )
             for idx, c in enumerate(column_rows)
         ]
@@ -557,6 +599,8 @@ class DuckLakeCatalogBackend:
             record_count=record_count,
             size_bytes=size_bytes,
             columns=columns,
+            comment=comment,
+            created=created,
         )
 
     async def list_snapshots(self, catalog: Catalog, schema: str, name: str) -> list[SnapshotInfo]:
@@ -728,14 +772,15 @@ class DuckLakeCatalogBackend:
         return f"macros:{rows[0][0] if rows else 0}"
 
     async def describe_catalog(self, catalog: Catalog) -> CatalogDescription:
-        """Four reads, whatever the catalog's size: its schemas, its tables, all
-        their columns, a nested column's children among them, and its macros; a
-        fifth for their parameters when it has any."""
+        """Five reads, whatever the catalog's size: its schemas, its tables, all
+        their columns, a nested column's children among them, its views with their
+        SQL and its macros; a sixth for the macros' parameters when it has any."""
         schemas = await self.list_schemas(catalog)
         table_rows = await self._rows(
             catalog,
             "SELECT sc.schema_name, t.table_id, t.table_name, t.table_uuid, "
-            "st.record_count, st.file_size_bytes "
+            "st.record_count, st.file_size_bytes, "
+            f"{_comment_sql('t.table_id')}, {_created_sql('table', 't')} "
             "FROM {schema}.ducklake_table t "
             "JOIN {schema}.ducklake_schema sc ON sc.schema_id = t.schema_id "
             "LEFT JOIN {schema}.ducklake_table_stats st ON st.table_id = t.table_id "
@@ -746,14 +791,41 @@ class DuckLakeCatalogBackend:
         )
         column_rows = await self._rows(
             catalog,
-            "SELECT table_id, column_id, parent_column, column_name, column_type, "
-            "nulls_allowed FROM {schema}.ducklake_column "
-            "WHERE end_snapshot IS NULL ORDER BY table_id, column_order",
+            "SELECT col.table_id, col.column_id, col.parent_column, col.column_name, "
+            "col.column_type, col.nulls_allowed, ct.value "
+            "FROM {schema}.ducklake_column col "
+            + _COLUMN_COMMENT_JOIN
+            + "WHERE col.end_snapshot IS NULL ORDER BY col.table_id, col.column_order",
             {},
             operation="describe_catalog_columns",
         )
         columns = _columns_by_table(column_rows)
+        view_rows = await self._rows(
+            catalog,
+            "SELECT sc.schema_name, v.view_name, v.view_uuid, v.sql, "
+            f"{_comment_sql('v.view_id')}, {_created_sql('view', 'v')}, "
+            f"{_time_sql('v.begin_snapshot')} "
+            "FROM {schema}.ducklake_view v "
+            "JOIN {schema}.ducklake_schema sc ON sc.schema_id = v.schema_id "
+            "WHERE v.end_snapshot IS NULL AND sc.end_snapshot IS NULL "
+            "ORDER BY sc.schema_name, v.view_name",
+            {},
+            operation="describe_catalog_views",
+        )
         return CatalogDescription(
+            views=[
+                _view_info(
+                    catalog,
+                    schema_name,
+                    name=name,
+                    view_uuid=view_uuid,
+                    sql=sql,
+                    comment=comment,
+                    created=created,
+                    altered=altered,
+                )
+                for schema_name, name, view_uuid, sql, comment, created, altered in view_rows
+            ],
             routines=await self._routines(catalog),
             schemas=schemas,
             tables=[
@@ -765,8 +837,19 @@ class DuckLakeCatalogBackend:
                     record_count=record_count,
                     size_bytes=size_bytes,
                     columns=columns.get(table_id, []),
+                    comment=comment,
+                    created=created,
                 )
-                for schema_name, table_id, name, table_uuid, record_count, size_bytes in table_rows
+                for (
+                    schema_name,
+                    table_id,
+                    name,
+                    table_uuid,
+                    record_count,
+                    size_bytes,
+                    comment,
+                    created,
+                ) in table_rows
             ],
         )
 
@@ -891,6 +974,16 @@ class DuckLakeCatalogBackend:
         # Read back for the catalog-assigned table_uuid.
         return await self.get_table(catalog, schema, name)
 
+    async def delete_view(
+        self, catalog: Catalog, schema: str, name: str, ctx: WriteContext
+    ) -> None:
+        await self._run_ddl(
+            catalog,
+            f"DROP VIEW {_quote(catalog.slug)}.{_quote(schema)}.{_quote(name)}",
+            ctx,
+            what=f"drop view {schema}.{name}",
+        )
+
     async def delete_table(
         self, catalog: Catalog, schema: str, name: str, ctx: WriteContext
     ) -> None:
@@ -903,6 +996,39 @@ class DuckLakeCatalogBackend:
             ctx,
             what=f"drop table {schema}.{name}",
         )
+
+
+def _comment_sql(object_id: str) -> str:
+    """The `COMMENT ON` of the table or view with that id, or null."""
+    return (
+        "(SELECT c.value FROM {schema}.ducklake_tag c WHERE c.object_id = "
+        f"{object_id} AND c.key = 'comment' AND c.end_snapshot IS NULL)"
+    )
+
+
+def _time_sql(snapshot_id: str) -> str:
+    """When the snapshot with that id was committed."""
+    return (
+        "(SELECT n.snapshot_time FROM {schema}.ducklake_snapshot n "
+        f"WHERE n.snapshot_id = {snapshot_id})"
+    )
+
+
+def _created_sql(kind: str, alias: str) -> str:
+    """When a table or view was made. Each rename starts a new row under the same
+    id, so it is the first of them."""
+    first = (
+        f"(SELECT min(f.begin_snapshot) FROM {{schema}}.ducklake_{kind} f "
+        f"WHERE f.{kind}_id = {alias}.{kind}_id)"
+    )
+    return _time_sql(first)
+
+
+# A column's `COMMENT ON`, beside its `ducklake_column` row aliased `col`.
+_COLUMN_COMMENT_JOIN = (
+    "LEFT JOIN {schema}.ducklake_column_tag ct ON ct.table_id = col.table_id "
+    "AND ct.column_id = col.column_id AND ct.key = 'comment' AND ct.end_snapshot IS NULL "
+)
 
 
 def _columns_by_table(rows: list[Any]) -> dict[Any, list[CatalogColumnInfo]]:
@@ -930,6 +1056,7 @@ def _columns_by_table(rows: list[Any]) -> dict[Any, list[CatalogColumnInfo]]:
                 position=position,
                 nullable=bool(row[5]),
                 duckdb_type=duckdb_type(row),
+                description=row[6],
             )
             for position, row in enumerate(table_rows)
         ]
@@ -946,6 +1073,8 @@ def _table_info(
     record_count: Any,
     size_bytes: Any = None,
     columns: list[CatalogColumnInfo] | None = None,
+    comment: str | None = None,
+    created: datetime | None = None,
 ) -> CatalogTableInfo:
     return CatalogTableInfo(
         name=name,
@@ -963,6 +1092,35 @@ def _table_info(
             # Approximate per the spec, like Iceberg's estimate.
             {"total-records": str(int(record_count))} if record_count is not None else None
         ),
+        comment=comment,
+        created=created,
+    )
+
+
+def _view_info(
+    catalog: Catalog,
+    schema: str,
+    *,
+    name: str,
+    view_uuid: Any,
+    sql: str | None = None,
+    comment: str | None = None,
+    created: datetime | None = None,
+    altered: datetime | None = None,
+) -> CatalogTableInfo:
+    return CatalogTableInfo(
+        name=name,
+        catalog_name=catalog.slug,
+        schema_name=schema,
+        table_id=str(view_uuid) if view_uuid is not None else None,
+        table_type="VIEW",
+        data_source_format="DUCKLAKE",
+        properties={},
+        # DuckLake stores a reference to the view's own catalog as a placeholder.
+        view_definition=None if sql is None else sql.replace("{DUCKLAKE_CATALOG}", catalog.slug),
+        comment=comment,
+        created=created,
+        last_modified=altered,
     )
 
 

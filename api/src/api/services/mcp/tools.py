@@ -110,7 +110,7 @@ async def list_schemas(ctx: Context, workspace: Workspace, catalog: str) -> list
 
 
 async def list_tables(ctx: Context, workspace: Workspace, catalog: str, schema: str) -> list[str]:
-    """List the tables in a schema.
+    """List the tables and views in a schema.
 
     Args:
         catalog: The catalog slug.
@@ -126,6 +126,9 @@ async def describe_table(
     ctx: Context, workspace: Workspace, catalog: str, schema: str, table: str
 ) -> dict:
     """Describe a table: its columns (name, type, nullability), row count, and size.
+
+    It describes a view too, saying `table_type: VIEW` and, where you may read it,
+    the SQL in `view_definition`.
 
     This is how you read an Iceberg table's columns. Do not query
     `information_schema.columns` — it does not report them.

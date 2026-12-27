@@ -1,7 +1,7 @@
 """Cross-catalog search for the command palette (⌘K).
 
 Fans out over every catalog attached to the workspace, matching catalog,
-schema and table names by substring and reusing the exact grant redaction the
+schema, table and view names by substring and reusing the exact grant redaction the
 schema/table list endpoints already apply (`schemas.py`'s `list_schemas` /
 `list_tables`) so a scoped-catalog grant can't be bypassed by searching
 instead of browsing. Also matches saved queries, dashboards and semantic
@@ -74,6 +74,8 @@ async def search_workspace(
     polaris: PolarisClient = Depends(get_polaris_client),
 ) -> SearchResultsOut:
     """Find catalogs, schemas, tables, saved queries, dashboards and semantic models by name.
+
+    A view is a `table` result with `table_type` `VIEW`.
 
     Prefix and substring matching over names only, not contents. Results are
     filtered by grant, so a caller never sees an object they could not open.
@@ -210,7 +212,13 @@ async def search_workspace(
                 matched_tables = [t for t in matched_tables if t.name in visible]
             for t in matched_tables:
                 results.append(
-                    SearchResultOut(type="table", catalog=cat.slug, schema_name=s.name, name=t.name)
+                    SearchResultOut(
+                        type="table",
+                        catalog=cat.slug,
+                        schema_name=s.name,
+                        name=t.name,
+                        table_type=t.table_type,
+                    )
                 )
 
     return SearchResultsOut(items=results[:limit], has_more=len(results) > limit)

@@ -36,24 +36,27 @@ One row per schema you can see.
 
 ## info_schema.tables
 
-One row per table you can see.
+One row per table and view you can see.
 
 | Column | Type | Meaning |
 |---|---|---|
 | `catalog_id`, `catalog_name` | `UUID`, `VARCHAR` | Its catalog |
 | `schema_name`, `table_name` | `VARCHAR` | Its schema and name |
-| `table_type` | `VARCHAR` | `BASE TABLE` |
+| `table_type` | `VARCHAR` | `BASE TABLE` or `VIEW` |
 | `table_format` | `VARCHAR` | `ICEBERG` or `DUCKLAKE` |
-| `column_count` | `INTEGER` | Its top-level columns |
+| `column_count` | `INTEGER` | Its top-level columns; empty for a view until its columns have been read |
 | `row_count` | `BIGINT` | Its rows, as its page in the catalog tree shows them |
 | `bytes` | `BIGINT` | The size of its data files, as its page shows it |
-| `table_owner` | `VARCHAR` | The email of whoever created it on the **Catalog** page; empty for a table created any other way |
+| `table_owner` | `VARCHAR` | The email of who made it: for a table, on the **Catalog** page; for a view, with `CREATE VIEW` through DuckHaven. Otherwise empty |
 | `last_altered` | `TIMESTAMP WITH TIME ZONE` | Its last change: for an Iceberg table, by any engine; for a DuckLake table, the last DuckHaven saw after a write |
 | `refreshed_at` | `TIMESTAMP WITH TIME ZONE` | When it was last read from the catalog |
+| `created` | `TIMESTAMP WITH TIME ZONE` | When it was created; empty for an Iceberg table |
+| `comment` | `VARCHAR` | Its comment |
 
 ## info_schema.columns
 
-One row per top-level column of each table you can see. A nested column's fields are in its `data_type`.
+One row per top-level column of each table and view you can see. A nested column's fields are in its `data_type`. A
+view's rows appear once [compute has read them](../querying/system-catalog.md#what-info_schema-shows).
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -64,6 +67,22 @@ One row per top-level column of each table you can see. A nested column's fields
 | `data_type` | `VARCHAR` | Its type as `DESCRIBE` shows it to a query, such as `BIGINT` or `STRUCT(x INTEGER, y VARCHAR)` |
 | `source_type` | `VARCHAR` | Its type as the catalog stores it, such as Iceberg's `long` or DuckLake's `int64` |
 | `is_nullable` | `VARCHAR` | `YES` or `NO` |
+| `comment` | `VARCHAR` | Its comment; empty for a view's column |
+
+## info_schema.views
+
+One row per view you can see.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `catalog_id`, `catalog_name` | `UUID`, `VARCHAR` | Its catalog |
+| `schema_name`, `table_name` | `VARCHAR` | Its schema and name |
+| `view_definition` | `VARCHAR` | Its SQL, as the catalog stores it; empty without `reader` on the view in a scoped catalog |
+| `table_owner` | `VARCHAR` | The email of who created it through DuckHaven, or empty |
+| `created`, `last_altered` | `TIMESTAMP WITH TIME ZONE` | When it was created and last changed |
+| `comment` | `VARCHAR` | Its comment |
+| `definition_visible` | `BOOLEAN` | Whether this row carries the SQL for you |
+| `refreshed_at` | `TIMESTAMP WITH TIME ZONE` | When it was last read from the catalog |
 
 ## info_schema.routines
 

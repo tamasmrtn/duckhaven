@@ -6,6 +6,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTableLineage } from "@/queries/lineage";
+import { useViewNames } from "@/queries/schemas";
 import type {
   LineageDirection,
   LineageEdge,
@@ -50,6 +51,16 @@ function edgeLabel(operation: string | null, isIncoming: boolean): string {
   const map = isIncoming ? INCOMING_LABEL : OUTGOING_LABEL;
   if (!operation) return isIncoming ? "Built using" : "Used to build";
   return map[operation] ?? operation;
+}
+
+function schemasIn(nodes: LineageNode[]) {
+  const found = new Map<string, { catalog: string; schema: string }>();
+  for (const { kind, catalog, schema_name: schema } of nodes) {
+    if (kind === "table" && catalog && schema) {
+      found.set(`${catalog}.${schema}`, { catalog, schema });
+    }
+  }
+  return [...found.values()];
 }
 
 function nodeName(node: LineageNode | undefined): string {
@@ -255,6 +266,9 @@ export function LineagePanel({
     setSelectedColumn((current) => (current?.key === key ? null : current));
   }
 
+  // The graph does not say which of its relations are views; their schemas do.
+  const viewNames = useViewNames(ws, schemasIn(data?.nodes ?? []));
+
   if (isLoading) {
     return (
       <div className="flex flex-col gap-2 p-4">
@@ -339,6 +353,7 @@ export function LineagePanel({
             <LineageGraph
               layout={layout}
               rootKey={graph.root}
+              viewNames={viewNames}
               selectedId={selected}
               onSelect={setSelected}
               expanded={expanded}

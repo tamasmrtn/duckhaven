@@ -166,6 +166,20 @@ function makeHandlers(prefix: string) {
       return new HttpResponse(null, { status: 204 });
     }),
 
+    http.delete(`${prefix}/:schema/views/:view`, ({ params }) => {
+      const ws = findWorkspace(params.ws as string);
+      if (!ws) return httpError(404, "Workspace not found");
+      const { list } = store(ws.id, params.catalog as string | undefined);
+      const schema = list.find((s) => s.name === params.schema);
+      if (!schema) return httpError(404, "Schema not found");
+      const idx = schema.tables.findIndex(
+        (t) => t.name === params.view && t.table_type === "VIEW",
+      );
+      if (idx === -1) return httpError(404, "View not found");
+      schema.tables.splice(idx, 1);
+      return new HttpResponse(null, { status: 204 });
+    }),
+
     http.get(`${prefix}/:schema/tables/:table/sample`, ({ params }) => {
       const ws = findWorkspace(params.ws as string);
       if (!ws) return httpError(404, "Workspace not found");

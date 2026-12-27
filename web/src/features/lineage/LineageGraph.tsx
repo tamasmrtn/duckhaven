@@ -8,6 +8,7 @@ import {
   Table2,
   ExternalLink,
 } from "lucide-react";
+import { ViewIcon } from "@/features/catalog/ViewIcon";
 import { cn } from "@/utils";
 import type { LineageNode } from "@/types/lineage";
 import {
@@ -47,6 +48,7 @@ function nodeSublabel(node: LineageNode): string {
 export function LineageGraph({
   layout,
   rootKey,
+  viewNames,
   selectedId,
   onSelect,
   expanded,
@@ -56,6 +58,8 @@ export function LineageGraph({
 }: {
   layout: LineageGraphLayout;
   rootKey: string;
+  /** `catalog.schema.name`, lowercased, of the nodes that are views. */
+  viewNames: ReadonlySet<string>;
   selectedId: string | null;
   onSelect: (id: string) => void;
   expanded: ReadonlySet<string>;
@@ -218,12 +222,19 @@ export function LineageGraph({
               const isRoot = gn.id === rootKey;
               const isOpen = expanded.has(gn.id);
               const expandable = gn.openable;
+              const isView =
+                gn.node.kind === "table" &&
+                viewNames.has(
+                  `${gn.node.catalog}.${gn.node.schema_name}.${gn.node.table}`.toLowerCase(),
+                );
               const Icon =
                 gn.node.kind === "redacted"
                   ? EyeOff
                   : gn.node.kind === "external"
                     ? ExternalLink
-                    : Table2;
+                    : isView
+                      ? ViewIcon
+                      : Table2;
               return (
                 <div
                   key={gn.id}
@@ -253,7 +264,10 @@ export function LineageGraph({
                     style={{ height: NODE_HEIGHT }}
                   >
                     <div className="flex items-center gap-1.5">
-                      <Icon className="size-3 shrink-0 text-text-tertiary" />
+                      <Icon
+                        className="size-3 shrink-0 text-text-tertiary"
+                        aria-label={isView ? "View" : undefined}
+                      />
                       <span className="min-w-0 flex-1 truncate font-mono text-xs font-medium text-text-primary">
                         {nodeLabel(gn.node)}
                       </span>

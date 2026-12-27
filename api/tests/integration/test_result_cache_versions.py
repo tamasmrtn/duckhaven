@@ -21,7 +21,7 @@ from testkit.iceberg import attach_catalog
 
 from api.config import settings
 from api.models.catalog import KIND_DUCKLAKE, Catalog
-from api.services.catalog_backends import TableVersion, backend_for
+from api.services.catalog_backends import CatalogBackendNotFound, TableVersion, backend_for
 from api.services.catalog_backends.ducklake import (
     dispose_engine,
     metadata_schema_for,
@@ -232,3 +232,44 @@ async def test_a_macro_change_moves_the_routines_version(ducklake) -> None:
     assert after != before
     writer.execute("DROP MACRO upper")
     assert await backend.routines_version(catalog) not in (before, after)
+
+
+# --- Views ---------------------------------------------------------------------
+
+
+async def test_an_iceberg_view_is_listed_apart_from_tables(iceberg) -> None:
+    backend, catalog, writer, ns = iceberg
+    writer.execute(f"CREATE VIEW doubled AS SELECT id * 2 AS twice FROM {ns}.events")
+
+    assert [(v.name, v.table_type) for v in await backend.list_views(catalog, ns)] == [
+        ("doubled", "VIEW")
+    ]
+    assert [t.name for t in await backend.list_tables(catalog, ns)] == ["events"]
+    view = await backend.get_view(catalog, ns, "doubled")
+    assert f"FROM {ns}.events" in view.view_definition
+    assert await backend.table_versions(catalog, [(ns, "doubled")]) == {}
+    with pytest.raises(CatalogBackendNotFound):
+        await backend.get_table(catalog, ns, "doubled")
+
+
+async def test_a_ducklake_view_is_listed_until_it_is_dropped(ducklake) -> None:
+    backend, catalog, writer = ducklake
+    writer.execute("CREATE TABLE lk.main.events (id INTEGER)")
+    writer.execute("CREATE VIEW lk.main.doubled AS SELECT id * 2 AS twice FROM lk.main.events")
+    writer.execute(
+        "CREATE OR REPLACE VIEW lk.main.doubled AS SELECT id AS once FROM lk.main.events"
+    )
+
+    assert [(v.name, v.table_type) for v in await backend.list_views(catalog, "main")] == [
+        ("doubled", "VIEW")
+    ]
+    assert [t.name for t in await backend.list_tables(catalog, "main")] == ["events", "t"]
+    view = await backend.get_view(catalog, "main", "doubled")
+    assert "once" in view.view_definition and "DUCKLAKE_CATALOG" not in view.view_definition
+    description = await backend.describe_catalog(catalog)
+    assert [v.name for v in description.views] == ["doubled"]
+
+    writer.execute("ALTER VIEW lk.main.doubled RENAME TO renamed")
+    assert [v.name for v in await backend.list_views(catalog, "main")] == ["renamed"]
+    writer.execute("DROP VIEW lk.main.renamed")
+    assert await backend.list_views(catalog, "main") == []

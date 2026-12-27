@@ -1,3 +1,5 @@
+import { http, HttpResponse } from 'msw'
+import { server } from '@tests/mock/server'
 import { describe, it, expect, afterEach } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -105,6 +107,33 @@ describe('CommandPalette', () => {
       )
     ).closest('[cmdk-item]') as HTMLElement
     expect(tableItem).toHaveTextContent('events')
+  })
+
+  it('groups a view apart from the tables', async () => {
+    server.use(
+      http.get('/api/workspaces/:ws/search', () =>
+        HttpResponse.json({
+          items: [
+            {
+              type: 'table',
+              table_type: 'VIEW',
+              catalog: 'acme_analytics',
+              schema_name: 'raw',
+              name: 'daily_events',
+            },
+          ],
+          has_more: false,
+        }),
+      ),
+    )
+    renderWithProviders({ initialRoute: WS_ROUTE })
+    const dialog = await openPalette()
+
+    await userEvent.type(within(dialog).getByPlaceholderText(/search commands/i), 'daily')
+
+    const views = await within(dialog).findByText('Views')
+    expect(views.closest('[cmdk-group]')).toHaveTextContent('daily_events')
+    expect(within(dialog).queryByText('Tables')).not.toBeInTheDocument()
   })
 
   it('navigates directly to a table result\'s object-detail page', async () => {

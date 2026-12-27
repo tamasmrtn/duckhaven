@@ -22,6 +22,7 @@ import {
 import { ApiError } from "@/api/client";
 import { useCatalogs } from "@/queries/catalogs";
 import { useSchemas, useTables } from "@/queries/schemas";
+import { isView } from "@/features/catalog/relation";
 import {
   useAddDataset,
   useAddDimension,
@@ -160,7 +161,9 @@ export function AddDatasetDialog({
 
   const { data: catalogs } = useCatalogs(ws);
   const { data: schemas } = useSchemas(ws, catalog);
-  const { data: tables } = useTables(ws, catalog, schema);
+  const { data: relations } = useTables(ws, catalog, schema);
+  // A dataset binds to a table: validation does not resolve a view.
+  const tables = relations?.filter((t) => !isView(t));
 
   const submit = () => {
     setError(null);

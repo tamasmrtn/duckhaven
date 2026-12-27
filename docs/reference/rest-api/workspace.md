@@ -8,8 +8,8 @@ Endpoints for a workspace's metadata tree, your worksheets, finding things by na
 
 ## `GET /api/workspaces/{workspace}/metadata` {#workspace-metadata}
 
-Returns everything you may see in a workspace as one tree: catalogs with their kind and access mode, schemas, tables,
-and with `columns=true`, each table's columns. Drivers and BI tools answer their catalog listings from it.
+Returns everything you may see in a workspace as one tree: catalogs with their kind and access mode, schemas, tables
+and views, and with `columns=true`, the columns of each. Drivers and BI tools answer their catalog listings from it.
 
 **Requires:** any member of the workspace. What it returns is filtered by your grants.
 
@@ -35,12 +35,13 @@ curl -s -H "Authorization: Bearer $DH_TOKEN" "$DH/api/workspaces/analytics/metad
 ```
 
 - **Filtered by grant.** In a scoped catalog you see only what you hold a tier on, as in the catalog tree.
+- **Views are listed with tables**, with `table_type` `VIEW`.
 - **Narrowed by `catalog`, `schema` and `table`.** An unknown `catalog` is a **404**. A catalog whose listing fails is
   left out instead of failing the report.
 - **Names need no compute.** They come from each catalog's metastore.
-- **Columns come from the engine.** With `columns=true` an agent runs `DESCRIBE` on each table, so types are in
-  DuckDB's spelling (`BIGINT`, not Iceberg's `long`). A table that cannot be described, such as one dropped since it
-  was listed, has `columns: null`.
+- **Columns come from the engine.** With `columns=true` an agent runs `DESCRIBE` on each table and view, so types are in
+  DuckDB's spelling (`BIGINT`, not Iceberg's `long`). A table or view that cannot be described, such as one dropped
+  since it was listed, has `columns: null`.
 - **Columns are capped** at `METADATA_COLUMNS_MAX_TABLES` tables (1000) per request; more is a **422**
   `too_many_tables`.
 - **Columns may start compute.** With no agent running and elastic compute on, the call starts compute and waits, and
@@ -102,8 +103,8 @@ The search returns `{"items": […], "has_more": …}`. `limit` (default 20, at 
 
 You find only what you could open:
 
-- Schemas, tables and semantic models are filtered by your grants. A model is hidden unless you can see every table it
-  is built on.
+- Schemas, tables, views and semantic models are filtered by your grants. A model is hidden unless you can see every
+  table it is built on.
 - A reader finds only published dashboards; a writer also finds dashboards that were never published.
 
 A dashboard matches on its name or its title, and a semantic model on its slug or its name. Their results carry the key
@@ -111,6 +112,8 @@ their page is addressed by in `name` (the dashboard's name, the model's slug) an
 
 Saved queries, dashboards and semantic models come first, so a term that matches many tables still returns them when
 `has_more` is true.
+
+A view is a `table` result whose `table_type` is `VIEW`.
 
 `types` (repeatable: `catalog`, `schema`, `table`, `saved_query`, `dashboard`, `semantic_model`) limits the kinds
 returned and skips the work the others need: asking for catalogs and schemas only never lists tables.

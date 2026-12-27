@@ -27,7 +27,7 @@ export function ConfirmDropDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  kind: "table" | "schema" | "workspace";
+  kind: "table" | "view" | "schema" | "workspace";
   name: string;
   onConfirm: (cascade: boolean) => Promise<void>;
   pending: boolean;

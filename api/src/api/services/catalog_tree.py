@@ -1,4 +1,4 @@
-"""Listing a workspace's catalogs, schemas and tables across every backend at once.
+"""Listing a workspace's catalogs, schemas, tables and views across every backend.
 
 The fan-out search and the metadata report share: each catalog's backend is asked
 concurrently, and a catalog that is stale or unreachable is skipped (and logged)
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 class ListedCatalog:
     catalog: Catalog
     schemas: list[CatalogSchemaInfo]
-    # Tables per schema name, filled only when tables were asked for.
+    # Tables and views per schema name, filled only when tables were asked for.
     tables: dict[str, list[CatalogTableInfo]] = field(default_factory=dict)
 
 
@@ -39,9 +39,10 @@ async def list_catalogs(
     with_tables: bool,
     schema: str | None = None,
 ) -> list[ListedCatalog]:
-    """Each reachable catalog with its schemas, and their tables if ``with_tables``.
+    """Each reachable catalog with its schemas, and their tables and views if
+    ``with_tables``.
 
-    ``schema`` narrows the listing to that one schema (and its tables). The
+    ``schema`` narrows the listing to that one schema (and what it holds). The
     listing calls hold no shared state, so they run concurrently; a backend error
     for one catalog or schema leaves it out instead of failing the rest.
     """
@@ -65,16 +66,33 @@ async def list_catalogs(
     if not with_tables:
         return listed
 
-    lookups = [(entry, s) for entry in listed for s in entry.schemas]
-    tables_per_schema = await asyncio.gather(
-        *(backend_by_slug[e.catalog.slug].list_tables(e.catalog, s.name) for e, s in lookups),
+    lookups = [
+        (entry, s, list_relations)
+        for entry in listed
+        for s in entry.schemas
+        for list_relations in (
+            backend_by_slug[entry.catalog.slug].list_tables,
+            backend_by_slug[entry.catalog.slug].list_views,
+        )
+    ]
+    results = await asyncio.gather(
+        *(list_relations(e.catalog, s.name) for e, s, list_relations in lookups),
         return_exceptions=True,
     )
-    for (entry, s), tables in zip(lookups, tables_per_schema, strict=True):
-        if isinstance(tables, CatalogBackendError):
-            logger.warning("Listing skipped schema=%s.%s: %s", entry.catalog.slug, s.name, tables)
-            tables = []
-        elif isinstance(tables, BaseException):
-            raise tables
-        entry.tables[s.name] = tables
+    for (entry, s, list_relations), found in zip(lookups, results, strict=True):
+        if isinstance(found, CatalogBackendError):
+            logger.warning(
+                "Listing skipped %s of schema=%s.%s: %s",
+                list_relations.__name__,
+                entry.catalog.slug,
+                s.name,
+                found,
+            )
+            found = []
+        elif isinstance(found, BaseException):
+            raise found
+        entry.tables.setdefault(s.name, []).extend(found)
+    for entry in listed:
+        for relations in entry.tables.values():
+            relations.sort(key=lambda t: t.name)
     return listed

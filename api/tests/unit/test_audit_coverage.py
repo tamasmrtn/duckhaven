@@ -44,6 +44,9 @@ AUDITED: dict[tuple[str, str], set[str]] = {
     ("DELETE", "/workspaces/{workspace}/catalogs/{catalog}/schemas/{schema}/tables/{table}"): {
         "catalog_grant.delete"
     },
+    ("DELETE", "/workspaces/{workspace}/catalogs/{catalog}/schemas/{schema}/views/{view}"): {
+        "catalog_grant.delete"
+    },
     ("PATCH", "/admin/agents/{agent_id}/access-mode"): {"agent.access_mode_change"},
     ("PUT", "/admin/agents/{agent_id}/grants"): {"agent_grant.create", "agent_grant.tier_change"},
     ("DELETE", "/admin/agents/{agent_id}/grants/{grant_id}"): {"agent_grant.delete"},

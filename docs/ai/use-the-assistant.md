@@ -121,8 +121,8 @@ answer stands. Nothing that changes data runs without your approval.
   asks a short clarifying question instead of guessing.
 - Results shown to the model are a capped sample. For large outputs, trust the reported total row count and open the
   full result in the grid.
-- Describe your data where you keep it. When an Iceberg table's columns carry descriptions and the table a comment, the
-  assistant reads them and uses what they say. DuckLake catalogs do not pass these on.
+- Describe your data where you keep it. The assistant reads the [comments](../data/manage-catalogs.md#comments) on a
+  table and its columns and uses what they say.
 - If the assistant says something is not accessible, that reflects your grants or its service account's, not a bug.
   Ask your administrator if you need broader access.
 

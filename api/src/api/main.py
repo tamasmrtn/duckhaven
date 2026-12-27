@@ -120,7 +120,7 @@ def _configure_logging() -> None:
     handler, so module-level logs (scanner leadership, cross-replica dispatch
     warnings, Polaris errors) need one here; uvicorn's loggers don't propagate, so
     this won't double-log access. ``force=True`` is load-bearing: the MCP SDK
-    installs its own ``%(message)s`` root handler when the server is built at
+    installs its own message-only root handler when the server is built at
     import time, and without it this call would find that handler and do nothing,
     leaving the API with no timestamp, level or trace id, and LOG_LEVEL ignored.
     """

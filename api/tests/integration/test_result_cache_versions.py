@@ -273,3 +273,31 @@ async def test_a_ducklake_view_is_listed_until_it_is_dropped(ducklake) -> None:
     assert [v.name for v in await backend.list_views(catalog, "main")] == ["renamed"]
     writer.execute("DROP VIEW lk.main.renamed")
     assert await backend.list_views(catalog, "main") == []
+
+
+# --- Comments ------------------------------------------------------------------
+
+
+async def test_ducklake_comments_are_read_as_the_extension_writes_them(ducklake) -> None:
+    backend, catalog, writer = ducklake
+    writer.execute("CREATE TABLE lk.main.events (id INTEGER, name VARCHAR)")
+    writer.execute("COMMENT ON TABLE lk.main.events IS 'first'")
+    writer.execute("COMMENT ON TABLE lk.main.events IS 'a table'")
+    writer.execute("COMMENT ON COLUMN lk.main.events.id IS 'the id'")
+    writer.execute("ALTER TABLE lk.main.events RENAME COLUMN id TO event_id")
+
+    table = await backend.get_table(catalog, "main", "events")
+
+    assert table.properties == {"comment": "a table"}
+    assert table.comment == "a table"
+    assert [(c.name, c.description) for c in table.columns] == [
+        ("event_id", "the id"),
+        ("name", None),
+    ]
+
+    writer.execute("COMMENT ON TABLE lk.main.events IS NULL")
+    writer.execute("COMMENT ON COLUMN lk.main.events.event_id IS NULL")
+    table = await backend.get_table(catalog, "main", "events")
+
+    assert (table.comment, table.properties) == (None, {})
+    assert [c.description for c in table.columns] == [None, None]

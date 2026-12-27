@@ -1006,6 +1006,11 @@ def _comment_sql(object_id: str) -> str:
     )
 
 
+def _comment_properties(comment: str | None) -> dict[str, str]:
+    """A comment as an Iceberg table carries it too, in its `comment` property."""
+    return {} if comment is None else {"comment": comment}
+
+
 def _time_sql(snapshot_id: str) -> str:
     """When the snapshot with that id was committed."""
     return (
@@ -1086,7 +1091,7 @@ def _table_info(
         storage_location=None,
         size_bytes=int(size_bytes) if size_bytes is not None else None,
         columns=columns or [],
-        properties={},
+        properties=_comment_properties(comment),
         format_version=None,
         current_snapshot_summary=(
             # Approximate per the spec, like Iceberg's estimate.
@@ -1115,7 +1120,7 @@ def _view_info(
         table_id=str(view_uuid) if view_uuid is not None else None,
         table_type="VIEW",
         data_source_format="DUCKLAKE",
-        properties={},
+        properties=_comment_properties(comment),
         # DuckLake stores a reference to the view's own catalog as a placeholder.
         view_definition=None if sql is None else sql.replace("{DUCKLAKE_CATALOG}", catalog.slug),
         comment=comment,

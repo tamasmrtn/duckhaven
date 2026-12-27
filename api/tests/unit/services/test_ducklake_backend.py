@@ -282,6 +282,38 @@ async def test_a_views_definition_names_its_own_catalog():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("comment", "properties"), [("a table", {"comment": "a table"}), (None, {})]
+)
+async def test_a_tables_comment_is_also_a_property_as_icebergs_is(comment, properties):
+    backend = DuckLakeCatalogBackend()
+
+    async def rows(catalog, sql, params, *, operation="read"):
+        if operation == "get_table":
+            return [(3, "uuid-1", 1, 100, comment, _MADE)]
+        return [("id", "int32", True, 1, "the id")]
+
+    backend._rows = rows  # type: ignore[method-assign]
+
+    table = await backend.get_table(_catalog(), "s", "t")
+
+    assert (table.comment, table.properties) == (comment, properties)
+    assert [c.description for c in table.columns] == ["the id"]
+
+
+@pytest.mark.asyncio
+async def test_a_views_comment_is_also_a_property():
+    backend = DuckLakeCatalogBackend()
+    backend._rows = _FakeRows(  # type: ignore[method-assign]
+        [("uuid-9", "SELECT 1", "per day", _MADE, _ALTERED)]
+    )
+
+    view = await backend.get_view(_catalog(), "s", "daily")
+
+    assert view.properties == {"comment": "per day"}
+
+
+@pytest.mark.asyncio
 async def test_a_missing_view_is_not_found():
     backend = DuckLakeCatalogBackend()
     backend._rows = _FakeRows([])  # type: ignore[method-assign]

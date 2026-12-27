@@ -1,6 +1,6 @@
 """The API's root logger after startup: LOG_FORMAT, LOG_LEVEL and trace ids.
 
-The MCP SDK installs a ``%(message)s`` root handler when the server is built at
+The MCP SDK installs a message-only root handler when the server is built at
 import time, which made the lifespan's ``logging.basicConfig`` a no-op. These
 tests run the real sequence: import ``api.main`` (building the server), then the
 lifespan's logging setup.
@@ -45,7 +45,8 @@ def test_the_mcp_sdk_handler_is_in_place_before_the_lifespan_runs(root_logger):
     installing a handler, this fails and the comment on `_configure_logging` is
     due a second look."""
     formats = [h.formatter._fmt for h in root_logger.handlers if h.formatter]
-    assert "%(message)s" in formats
+    # The SDK's format is "%(message)s" up to 2.3 and "%(message).4096s" from 2.4.
+    assert any(f.startswith("%(message)") for f in formats)
 
 
 def test_the_lifespan_replaces_it_with_log_format(root_logger):

@@ -62,8 +62,8 @@ name              Admin
 role              admin
 workspace         analytics
 token_expires_at  2027-03-12T15:37:46.398248Z
-server_version    0.11.0
-api_version       4
+server_version    0.12.0
+api_version       5
 ```
 
 ## 3. Run a query

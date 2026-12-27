@@ -43,8 +43,8 @@ There is no `/v1/` path prefix. One server serves one version, and `GET /api/ver
 
 | `api_version` | Servers |
 |---|---|
-| 5 | The `:latest` image |
-| 4 | v0.11.0 and later releases |
+| 5 | v0.12.0 and later releases |
+| 4 | v0.11.0 |
 | 3 | v0.9.0 – v0.10.0 |
 | 2 | v0.8.0 |
 | 1 | v0.5.0 – v0.7.0 |

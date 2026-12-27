@@ -10,6 +10,8 @@ Pull new images and restart the stack; database migrations run on their own when
 
 - **You need:** shell access to the control-plane host.
 - **Back up first:** take a [backup](backup-restore.md) of the databases and the secret key.
+- **Updating from v0.11 or earlier:** follow
+  [the one-time steps](#one-time-updating-a-stack-that-ran-its-own-agent) instead of the commands below.
 - **Check the API version:** if the update changes `api_version`, upgrade API clients first; see
   [below](#upgrade-api-clients-first).
 - **Allow time for migrations:** a migration that builds an index on History's `queries` table holds up the API's
@@ -44,6 +46,19 @@ Tags published per release: `:X.Y.Z`, `:X.Y`, `:X` (without the Git tag's `v`). 
 also published per [runtime](../compute/runtimes.md), as `:X.Y.Z-duckdb<runtime>`, and agents run the image of their
 runtime at the control plane's tag.
 
+## Update the compose files
+
+A release can change `docker-compose.yml` and the files beside it, and a new image tag does not update them. Before
+you move to a release, take its files. In the stack's directory:
+
+```bash
+curl -fsSL https://github.com/tamasmrtn/duckhaven/archive/refs/tags/v0.12.0.tar.gz \
+  | tar xz --strip-components=2 duckhaven-0.12.0/deploy
+```
+
+This overwrites the shipped files and keeps `.env`, so re-apply any edit you made to a shipped file. If you track
+`:latest`, use `refs/heads/main.tar.gz` and `duckhaven-main/deploy`. Then pull and start as above.
+
 ## Upgrade API clients first
 
 Before an update that changes the API's `api_version`, upgrade the tools that call it: scripts, dbt, dlt and BI
@@ -55,9 +70,9 @@ Moving to `api_version` 4 (v0.11.0 and later, and `:latest`) changes one status 
 **403** for an account with the `user` role. A script that creates workspaces needs an `admin` account. Clients that
 never call that route need no upgrade.
 
-Moving to `api_version` 5 (`:latest`) removes `POST /api/admin/agents/bootstrap`, which `dh admin agent bootstrap`
-called, and the `enabled` field of `GET /api/admin/agents/compute-options`. A query that finds no compute is refused
-with **503** `no_compute_available`. Scripts that minted bootstrap tokens create compute instead; see
+Moving to `api_version` 5 (v0.12.0 and later, and `:latest`) removes `POST /api/admin/agents/bootstrap`, which `dh admin
+agent bootstrap` called, and the `enabled` field of `GET /api/admin/agents/compute-options`. A query that finds no
+compute is refused with **503** `no_compute_available`. Scripts that minted bootstrap tokens create compute instead; see
 [Creating compute manually](../compute/elastic-compute.md#creating-compute-manually).
 
 ## List the hosts agents advertise
@@ -164,36 +179,79 @@ Polaris once its current token expires, so do the steps together.
 
 ## One-time: updating a stack that ran its own agent
 
-Compose stacks from before `api_version` 5 ran an always-on `agent` service. The control plane starts every agent
-itself, so on the first start after the update a migration deletes the records of agents it did not start, along with
-unused bootstrap tokens. Their query history stays, without an agent. A workspace whose default compute was one of
-them falls back to starting compute on demand; the API log gives the count. Agents you ran on other hosts can no
-longer connect.
+Compose stacks of v0.11 and earlier ran an always-on `agent` service. The control plane starts every agent itself, so
+on the first start after the update a migration deletes the records of agents it did not start, along with unused
+bootstrap tokens. Their query history stays, without an agent. A workspace whose default compute was one of them falls
+back to starting compute on demand; the API log gives the count. Agents you ran on other hosts cannot connect.
 
-If `COMPOSE_FILE` in `.env`, or a `-f` flag you pass, names `docker-compose.elastic.yml`, remove that file from it
-first: the base `docker-compose.yml` runs compute on its own, and the file is gone from the release.
+v0.12.0 also moves the bundled Postgres from 18 to 19. The update needs the new compose files and a dump and restore
+of the databases. Changing only `DUCKHAVEN_IMAGE_TAG` leaves a stack that looks healthy and runs no query.
 
-Then update with a full stop and start. `--remove-orphans` removes the old `agent` container, and `docker volume rm`
-its volumes; skip that line for a stack that already ran the elastic overlay, which never created them:
+1. **Dump the databases** from the running stack with step 1 of
+   [the Postgres upgrade](backup-restore.md#base-stack), and
+   [back up the secret key](backup-restore.md#back-up-the-secret-key).
+2. **Leave the elastic overlay**, if `COMPOSE_FILE` in `.env` or a `-f` flag you pass names
+   `docker-compose.elastic.yml`. Remove it there, and remove its agent containers:
 
-```bash
-docker compose pull
-docker compose down --remove-orphans
-docker volume rm ⟨project⟩_agent_results ⟨project⟩_agent_state
-docker compose up -d
-```
+    ```bash
+    docker ps -aq --filter label=duckhaven-managed=true | xargs -r docker rm -fv
+    ```
 
-The agents' network gets a fixed name, `duckhaven_internal`, so every service has to be created again on it; a plain
-`docker compose up -d` without the `down` leaves some of them unreachable by name from the agents. Statements still
-running on the old agent fail with "agent disconnected", and its SQL sessions close, so clients open new ones.
+3. **Get the new files** as in [Update the compose files](#update-the-compose-files). In `.env`, set
+   `DUCKHAVEN_IMAGE_TAG=0.12.0` if you pin releases, and delete `AGENT_BOOTSTRAP_TOKEN`, `AGENT_MEM_LIMIT` and
+   `ELASTIC_COMPUTE_ENABLED`; nothing reads them.
+4. **Remove the old containers and volumes.** Skip the last line on a stack that ran the elastic overlay, which has no
+   agent volumes:
 
-Delete `AGENT_BOOTSTRAP_TOKEN`, `AGENT_MEM_LIMIT` and `ELASTIC_COMPUTE_ENABLED` from `.env`; nothing reads them. Stop
-any agent you run on another host.
+    ```bash
+    docker compose pull
+    docker compose down --remove-orphans
+    docker volume rm ⟨project⟩_postgres_data
+    docker volume rm ⟨project⟩_agent_results ⟨project⟩_agent_state
+    ```
+
+5. **Restore the databases** into Postgres 19, then start the stack:
+
+    ```bash
+    docker compose up -d --wait postgres
+    gunzip -c duckhaven-preupgrade.sql.gz | docker compose exec -T postgres psql -U duckhaven duckhaven
+    gunzip -c polaris-preupgrade.sql.gz | docker compose exec -T postgres psql -U duckhaven polaris
+    gunzip -c ducklake-preupgrade.sql.gz | docker compose exec -T postgres psql -U duckhaven ducklake
+    gunzip -c duckhaven_system-preupgrade.sql.gz | docker compose exec -T postgres psql -U duckhaven duckhaven_system
+    docker compose up -d
+    ```
+
+    `role "dl_⟨catalog⟩" does not exist` and `role "dh_system_reader" does not exist` are expected while loading.
+
+6. **Recreate the DuckLake logins**, if you have DuckLake catalogs, with an admin's token in `DH_TOKEN`. Until then,
+   queries on them fail with `password authentication failed`:
+
+    ```bash
+    curl -s -X POST "http://localhost:8000/api/admin/catalogs/ducklake/reconcile-roles" \
+      -H "Authorization: Bearer $DH_TOKEN"
+    ```
+
+    ```json
+    {"catalogs": 1, "reconciled": 1}
+    ```
+
+The agents' network has the fixed name `duckhaven_internal`, so every service has to be created again on it; a plain
+`docker compose up -d` without the `down` leaves some of them unreachable by name from the agents. Statements running
+on the old agent fail with "agent disconnected", and its SQL sessions close, so clients open new ones. Stop any agent
+you run on another host.
+
+On the [HA stack](high-availability.md), Postgres stays on the same version, so nothing is dumped or restored and no
+Postgres volume is removed. Back up, take steps 2 to 4 without the `⟨project⟩_postgres_data` line, then run
+`docker compose -f deploy/docker-compose.ha.yml up -d`. Pass the same `-f` to each `docker compose` command.
 
 ## Roll back
 
 If a release breaks you, set `DUCKHAVEN_IMAGE_TAG` in `.env` to the previous
 known-good tag and `docker compose up -d`.
+
+An older API cannot start on a database that a newer release has migrated, and v0.12.0 runs migrations. To go back
+across a migration, take that release's [compose files](#update-the-compose-files) and
+[restore the backup](backup-restore.md#restore) you took before the update into an empty Postgres volume.
 
 ## Agents
 
@@ -228,6 +286,9 @@ your agents show `healthy` under **Compute**.
 
 - **The API keeps restarting after the update.** Read `docker compose logs api`; a failed migration says so there.
   [Roll back](#roll-back) to the previous tag and restore the backup you took.
+- **Queries stay `queued` after the update, and the `agent` container logs `Invalid token`.** The image tag moved but
+  the compose files did not; follow
+  [updating a stack that ran its own agent](#one-time-updating-a-stack-that-ran-its-own-agent).
 - **Postgres keeps restarting.** The image moved to a new Postgres major version; see
   [Upgrade Postgres to a new major version](backup-restore.md#upgrade-postgres-to-a-new-major-version).
 - **Agents are refused work after the update.** They run a runtime the control plane does not know, or an image that

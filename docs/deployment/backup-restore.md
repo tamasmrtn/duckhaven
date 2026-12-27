@@ -106,8 +106,10 @@ warning, and the mount options decide who can read the dumps: mount it owner-onl
 
 Each DuckLake catalog's login role (`dl_⟨catalog⟩`) is a Postgres role, which `pg_dump` does not include. On a fresh
 Postgres, loading the `ducklake` dump prints `ERROR:  role "dl_⟨catalog⟩" does not exist` for each of the catalog's
-grants, hundreds of times for a large catalog; the tables and rows still load. The role is recreated when the catalog
-is next used, or for every catalog at once with the `reconcile-roles` call in [Enable DuckLake](ducklake.md).
+grants, hundreds of times for a large catalog; the tables and rows still load. Once the API is up, run the
+`reconcile-roles` call in [Enable DuckLake](ducklake.md#on-an-existing-install) to recreate every catalog's login.
+Running a query does not recreate it: the query fails with
+`password authentication failed for user "dl_⟨catalog⟩"`.
 
 The system catalog's reader login, `dh_system_reader`, is left out the same way. On a fresh Postgres, loading the
 `duckhaven_system` dump prints `ERROR:  role "dh_system_reader" does not exist` for its grants; that is harmless, as the
@@ -170,6 +172,9 @@ gunzip -c duckhaven_system-preupgrade.sql.gz | docker compose exec -T postgres p
 # 5. Start the rest. Migrations and the Polaris bootstrap find their work done.
 docker compose up -d
 ```
+
+If you have DuckLake catalogs, then recreate their logins with the `reconcile-roles` call in
+[Enable DuckLake](ducklake.md#on-an-existing-install).
 
 ### HA stack
 

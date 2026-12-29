@@ -27,7 +27,7 @@ const VERB_POOLS: Record<string, string[]> = {
     "Paddling upstream…",
     "Quacking through joins…",
     "Dunking for numbers…",
-    "Churning up the pond…",
+    "Skimming the pond…",
     "Paddling across the cove…",
   ],
   list_catalogs: LIST_VERBS,
@@ -65,7 +65,7 @@ const VERB_POOLS: Record<string, string[]> = {
   propose_sql_edit: [
     "Drafting a nest…",
     "Nesting the answer…",
-    "Arranging the nest twigs…",
+    "Gathering nest twigs…",
     "Smoothing some feathers…",
   ],
   search_semantic: [
@@ -122,7 +122,7 @@ const VERB_POOLS: Record<string, string[]> = {
     "Fluffing the chart's feathers…",
   ],
   propose_dashboard_changes: [
-    "Rearranging the nest…",
+    "Sketching a new nest…",
     "Getting the ducks in a row…",
     "Preening the layout…",
   ],
@@ -141,13 +141,13 @@ const FALLBACK_POOL = [
   "Paddling furiously underneath…",
   "Taking a duck's-eye view…",
   "Getting the ducks in a row…",
-  "Ruffling some feathers…",
+  "Fluffing up some feathers…",
   "Docking at the haven…",
   "Warming up the duck eggs…",
   "Settling into the nest…",
   "Shaking off the pond water…",
   "Flapping into formation…",
-  "Dropping anchor in the cove…",
+  "Paddling into the cove…",
 ];
 
 function poolFor(tool: string | null): string[] {

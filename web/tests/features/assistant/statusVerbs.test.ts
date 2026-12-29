@@ -11,7 +11,7 @@ describe("pickVerb", () => {
   });
 
   it("never interpolates a table or column name", () => {
-    for (let tick = 0; tick < 12; tick++) {
+    for (let tick = 0; tick < 30; tick++) {
       for (const tool of [
         "run_sql",
         "describe_table",
@@ -34,7 +34,9 @@ describe("pickVerb", () => {
   it("wraps around once the tick exceeds the pool size", () => {
     const first = pickVerb("describe_table", 0);
     let size = 1;
-    while (pickVerb("describe_table", size) !== first) size++;
+    // Bounded, so a rotation that stops wrapping fails instead of hanging.
+    while (size < 50 && pickVerb("describe_table", size) !== first) size++;
+    expect(size).toBeLessThan(50);
     expect(pickVerb("describe_table", size + 1)).toBe(
       pickVerb("describe_table", 1),
     );

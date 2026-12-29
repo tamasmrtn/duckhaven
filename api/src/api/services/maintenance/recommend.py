@@ -166,14 +166,14 @@ def _cleanup_orphans(metrics: dict[str, Any], t: dict[str, float]) -> dict[str, 
         severity,
         "low",
         f"~{_human_bytes(orphan_bytes)} of files under the table location are not "
-        "referenced by the current metadata. Verify before removing — in-flight "
-        "writes can look orphaned.",
+        "referenced by the current metadata. Verify before removing, because "
+        "in-flight writes can look orphaned.",
         {"orphan_bytes": orphan_bytes, "orphan_file_count": metrics.get("orphan_file_count")},
         {
             "summary": "Investigate and remove confirmed orphan files.",
             "command": "CALL <catalog>.system.remove_orphan_files('<schema>.<table>')",
             "tool": "Spark / external Iceberg engine",
-            "warning": "Estimate only — confirm files are unreferenced before deleting.",
+            "warning": "This is an estimate. Confirm files are unreferenced before deleting.",
         },
     )
 

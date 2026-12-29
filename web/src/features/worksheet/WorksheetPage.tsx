@@ -431,7 +431,7 @@ export function WorksheetPage() {
               <span className="truncate text-text-primary">
                 Assistant proposed changes
                 {bridge.proposal.explanation
-                  ? ` — ${bridge.proposal.explanation}`
+                  ? `: ${bridge.proposal.explanation}`
                   : ""}
               </span>
               {bridge.proposal.note && (

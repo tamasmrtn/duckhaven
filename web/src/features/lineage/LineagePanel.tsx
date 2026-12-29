@@ -95,7 +95,7 @@ function ColumnDetails({ edge }: { edge: LineageEdge }) {
   if (edge.columns.length === 0) {
     return (
       <p className="text-2xs text-text-tertiary">
-        No columns flow along this relationship — the source was read but none
+        No columns flow along this relationship. The source was read, but none
         of its values reached the target.
       </p>
     );
@@ -325,16 +325,16 @@ export function LineagePanel({
       {graph.truncated && (
         <Banner className="mx-4 mb-2">
           <TriangleAlert className="size-3.5 shrink-0" />
-          This graph is larger than we render at once — some nodes are not
-          shown. Narrow the direction or reduce the depth.
+          This graph is too large to show in full, so some nodes are hidden.
+          Narrow the direction or reduce the depth.
         </Banner>
       )}
 
       {graph.columns_truncated && (
         <Banner className="mx-4 mb-2">
           <TriangleAlert className="size-3.5 shrink-0" />
-          There is more column detail here than we show at once — some column
-          relationships are not listed. Collapse a table to narrow it down.
+          Some column relationships are not listed because there are too many to
+          show. Collapse a table to narrow them down.
         </Banner>
       )}
 
@@ -386,7 +386,7 @@ export function LineagePanel({
         <EmptyState
           icon={EyeOff}
           title="This table's lineage is outside this workspace"
-          description="There are relationships here, but every one of them reaches a catalog this workspace does not attach. Nothing about them can be shown."
+          description="Every relationship here reaches a catalog that is not attached to this workspace, so none can be shown."
         />
       ) : (
         <EmptyState
@@ -399,7 +399,7 @@ export function LineagePanel({
           description={
             direction === "both"
               ? "Lineage appears once a query builds this table from another one, or once you import it from the tool that does."
-              : "Nothing in this direction. The other direction may still have lineage — try the Direction toggle above."
+              : "Nothing in this direction. The other direction may still have lineage. Try the Direction toggle above."
           }
         />
       )}

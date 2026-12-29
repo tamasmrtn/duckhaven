@@ -139,7 +139,7 @@ function RuntimeNotice({ agent }: { agent: Agent }) {
     <Banner>
       {agent.runtime.display_name} is deprecated
       {eol ? ` (upstream support ended ${eol})` : ""}. It keeps running, but new
-      compute can't use it — move this workload to a current runtime.
+      compute can't use it. Move this workload to a current runtime.
     </Banner>
   );
 }
@@ -147,7 +147,7 @@ function RuntimeNotice({ agent }: { agent: Agent }) {
 const SANDBOX_LABEL = {
   verified: "locked",
   disabled: "lock off (operator)",
-  failed: "lock failed — no SQL sessions",
+  failed: "lock failed, no SQL sessions",
 } as const;
 
 function OverviewTab({ agent }: { agent: Agent }) {
@@ -281,7 +281,7 @@ function OverviewTab({ agent }: { agent: Agent }) {
             </div>
           ) : (
             <p className="text-sm text-text-tertiary">
-              Not yet reported — the agent has not registered.
+              Not reported yet. The agent has not registered.
             </p>
           )}
         </section>
@@ -393,7 +393,8 @@ function OverviewTab({ agent }: { agent: Agent }) {
               </li>
             )}
             <li>
-              It cannot be restarted afterwards — you would create a new agent.
+              It cannot be restarted afterwards. You would need to create a new
+              agent.
             </li>
             <li>
               Past queries stay in history but lose their link to this agent.

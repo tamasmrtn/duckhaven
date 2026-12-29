@@ -275,7 +275,7 @@ export function QueriesPanel({ ctx }: { ctx: PanelContext }) {
       }
       subtitle={
         <>
-          {`Finished per ${ctx.bucketLabel} bucket. "SQL error" is a mistake in the query itself; "Failed" is the platform's.`}
+          {`Finished per ${ctx.bucketLabel} bucket. "SQL error" means the query was wrong. "Failed" means the platform failed.`}
           {causes.length > 0 && (
             <span className="ml-1 text-text-secondary">
               Failed by cause:{" "}

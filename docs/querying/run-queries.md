@@ -34,7 +34,7 @@ The agent chip at the left of the toolbar shows where the next run goes. Open it
 | Shown as | Meaning |
 |---|---|
 | **Running** | Connected and able to serve every catalog in the workspace; a run starts at once |
-| **Stopped — starts on run** | A stopped [elastic agent](../compute/elastic-compute.md). **Run** becomes **Start & run**: DuckHaven starts it, then runs your query |
+| **Stopped, starts on run** | A stopped [elastic agent](../compute/elastic-compute.md). **Run** becomes **Start & run**: DuckHaven starts it, then runs your query |
 | **Can't serve this workspace** | Up, but missing an extension a catalog needs, or on a [runtime](../compute/runtimes.md) DuckHaven does not send work to. The reason is shown |
 | **Unavailable** | Offline or failed, folded under **Show N unavailable** |
 

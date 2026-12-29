@@ -260,9 +260,9 @@ function WorkspaceTimeZone({ ws, isOwner }: { ws: string; isOwner: boolean }) {
 const NO_DEFAULT = "";
 
 function availabilityHint(kind: string): string {
-  if (kind === "startable") return " — stopped, starts on use";
+  if (kind === "startable") return " (stopped, starts on use)";
   if (kind === "running") return "";
-  return " — unavailable";
+  return " (unavailable)";
 }
 
 function DefaultCompute({ ws, isOwner }: { ws: string; isOwner: boolean }) {
@@ -322,7 +322,7 @@ function DefaultCompute({ ws, isOwner }: { ws: string; isOwner: boolean }) {
         onChange={(e) => void change(e.target.value)}
         className="h-7 w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-sm text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <option value={NO_DEFAULT}>None — pick automatically</option>
+        <option value={NO_DEFAULT}>None (pick automatically)</option>
         {currentMissing && workspace.default_agent && (
           <option value={workspace.default_agent.id}>
             {workspace.default_agent.name}

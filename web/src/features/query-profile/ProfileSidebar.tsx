@@ -274,8 +274,8 @@ function Diagnostics({
     const reserved = summary.reserved_memory_bytes;
     const detail =
       reserved != null
-        ? `${formatBytes(summary.spill_bytes)} spilled over a ${formatBytes(reserved)} reservation — the agent could not spare more memory when this ran. A larger agent, or less running at once, would avoid it.`
-        : `${formatBytes(summary.spill_bytes)} spilled — the agent could not spare enough memory for this query.`;
+        ? `${formatBytes(summary.spill_bytes)} spilled over a ${formatBytes(reserved)} reservation because the agent had no more memory available. Use a larger agent or run fewer queries at once.`
+        : `${formatBytes(summary.spill_bytes)} spilled because the agent did not have enough memory for this query.`;
     issues.push({ id: null, label: BADGE_LABELS.spill, detail });
   }
   for (const gn of layout.nodes) {

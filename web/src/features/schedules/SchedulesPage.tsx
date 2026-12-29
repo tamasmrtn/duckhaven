@@ -498,8 +498,8 @@ function ScheduleDialog({
             <p className="text-2xs text-text-tertiary">
               The chosen agent runs each execution. Elastic compute that has
               stopped is started again for the run, which is billed from then
-              until its idle timeout. A regular agent that is offline records
-              the run as failed — nothing can start it.
+              until its idle timeout. A regular agent that is offline cannot be
+              started, so the run is recorded as failed.
             </p>
           </div>
 

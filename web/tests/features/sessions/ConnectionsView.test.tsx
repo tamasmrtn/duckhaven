@@ -54,7 +54,7 @@ describe("ConnectionsView", () => {
     await user.click(screen.getByRole("tab", { name: "All" }));
 
     expect(await screen.findByText("closed by client")).toBeInTheDocument();
-    expect(screen.getByText("reaped — idle")).toBeInTheDocument();
+    expect(screen.getByText("reaped (idle)")).toBeInTheDocument();
     expect(screen.getByText("agent disconnected")).toBeInTheDocument();
     expect(screen.queryByText("max_lifetime")).not.toBeInTheDocument();
     expect(screen.queryByText("agent_disconnect")).not.toBeInTheDocument();

@@ -245,8 +245,7 @@ export function SemanticModelDetail() {
         {imported && (
           <Banner className="mx-6 mt-3">
             Imported from <strong>{model.provider}</strong>. Edit it at the
-            source and import again — a model has one owner, which is what keeps
-            the two from disagreeing.
+            source and import it again.
           </Banner>
         )}
 
@@ -287,7 +286,7 @@ export function SemanticModelDetail() {
             <EmptyState
               icon={Ruler}
               title="No metrics yet"
-              description="A metric is the authoritative answer to a business question — what revenue means here, and how it is calculated."
+              description="A metric defines a business number, such as revenue, and how to calculate it."
             />
           ) : (
             <div className="space-y-4">
@@ -348,7 +347,7 @@ export function SemanticModelDetail() {
                         // unbound metric is the setup for a time filter landing
                         // on the wrong column.
                         <span className="text-text-tertiary">
-                          not bound — time filters cannot use this metric
+                          not bound, so time filters cannot use this metric
                         </span>
                       )}
                     </dd>

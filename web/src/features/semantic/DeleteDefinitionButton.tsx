@@ -91,7 +91,7 @@ export function DeleteDefinitionButton({
             <DialogTitle>Remove {noun}?</DialogTitle>
             <DialogDescription>
               <code className="font-mono">{name}</code>
-              {consequence ? ` — ${consequence}` : "."} The table it reads is
+              {consequence ? `: ${consequence}.` : "."} The table it reads is
               not touched.
             </DialogDescription>
           </DialogHeader>

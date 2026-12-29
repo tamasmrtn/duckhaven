@@ -28,8 +28,8 @@ const dots: Record<SqlSessionStatus, string> = {
 // becomes prose. Never show the raw enum.
 const CLOSE_REASONS: Record<SessionCloseReason, string> = {
   client: "closed by client",
-  idle: "reaped — idle",
-  max_lifetime: "reaped — max lifetime",
+  idle: "reaped (idle)",
+  max_lifetime: "reaped (max lifetime)",
   open_timeout: "open timed out",
   compute_timeout: "compute did not start in time",
   provisioning_timeout: "no compute became available",

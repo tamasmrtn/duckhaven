@@ -284,7 +284,7 @@ export function ResultsTable({
           className="text-xs text-text-secondary font-tabular"
           title={
             isPartialSort
-              ? "Sort only applies to the rows loaded so far — load the rest to sort the full result."
+              ? "Sort only applies to the rows loaded so far. Load the rest to sort the full result."
               : undefined
           }
         >

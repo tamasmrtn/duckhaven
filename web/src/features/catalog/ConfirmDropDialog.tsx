@@ -97,10 +97,10 @@ export function ConfirmDropDialog({
             {kind === "workspace" ? (
               <>
                 This permanently deletes{" "}
-                <span className="font-mono">{name}</span> — its queries, saved
-                queries, schedules, and assistant history all go with it. This
-                cannot be undone. Attached catalogs are not affected and remain
-                available to any other workspace they're attached to.
+                <span className="font-mono">{name}</span>, along with its
+                queries, saved queries, schedules, and assistant history. This
+                cannot be undone. Attached catalogs stay available to the other
+                workspaces that use them.
               </>
             ) : (
               <>

@@ -184,7 +184,7 @@ function PatModal({
     <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Access tokens — {account.name}</DialogTitle>
+          <DialogTitle>Access tokens for {account.name}</DialogTitle>
           <DialogDescription>
             Issue a personal access token for this service account. Present it
             as

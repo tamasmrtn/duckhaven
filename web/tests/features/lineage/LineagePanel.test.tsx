@@ -225,7 +225,7 @@ describe("LineagePanel", () => {
     renderWithProviders({ initialRoute: TABLE_ROUTE });
     await openLineageTab();
 
-    expect(await screen.findByText(/larger than we render/i)).toBeVisible();
+    expect(await screen.findByText(/too large to show in full/i)).toBeVisible();
   });
 
   it("surfaces a failed request instead of rendering an empty graph", async () => {
@@ -478,7 +478,7 @@ describe("LineagePanel column detail", () => {
     await openLineageTab();
 
     expect(
-      await screen.findByText(/more column detail here than we show/i),
+      await screen.findByText(/column relationships are not listed/i),
     ).toBeVisible();
   });
 

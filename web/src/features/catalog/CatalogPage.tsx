@@ -372,7 +372,7 @@ function TableDetail({
                 <div className="flex h-full items-center justify-center p-6 text-center">
                   <p className="max-w-sm text-sm text-text-tertiary">
                     You have <strong>metadata</strong> access to this{" "}
-                    {view ? "view" : "table"} — you can see its structure, but
+                    {view ? "view" : "table"}. You can see its structure, but
                     previewing rows requires <strong>reader</strong> access. Ask
                     a workspace owner to grant it.
                   </p>

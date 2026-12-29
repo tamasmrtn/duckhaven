@@ -94,7 +94,7 @@ const GROUP_ORDER: Group[] = [
 
 const GROUP_HEADING: Record<Group, string> = {
   running: "Running",
-  startable: "Stopped — starts on run",
+  startable: "Stopped, starts on run",
   incompatible: "Can't serve this workspace",
   unavailable: "Unavailable",
 };

@@ -61,7 +61,8 @@ describe("SessionDetailPage", () => {
       initialRoute: "/acme-analytics/sessions/sess-expired",
     });
 
-    expect(await screen.findByText("reaped — idle")).toBeInTheDocument();
+    const label = await screen.findByText("Ended because");
+    expect(label.parentElement).toHaveTextContent("reaped (idle)");
     expect(screen.getByRole("status", { name: "expired" })).toBeInTheDocument();
   });
 

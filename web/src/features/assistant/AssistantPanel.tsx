@@ -294,8 +294,8 @@ export function AssistantPanel({ ws }: { ws: string }) {
         dismissedTruncationFor !== effectiveId && (
           <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-1.5">
             <p className="text-sm text-text-tertiary" role="status">
-              This conversation is long — earlier messages are no longer part of
-              its context.
+              This conversation is long, so earlier messages are no longer part
+              of its context.
             </p>
             <Button
               size="icon"

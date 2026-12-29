@@ -149,7 +149,7 @@ function RegisterWizard({
           <DialogTitle>
             {step === 4
               ? "Backend registered"
-              : `Register storage backend — Step ${step} of 3`}
+              : `Register storage backend (step ${step} of 3)`}
           </DialogTitle>
           <DialogDescription>
             Configure a storage location (object storage, S3, or ADLS) that
@@ -236,8 +236,9 @@ function RegisterWizard({
             {kind === "s3" && (
               <div className="space-y-3">
                 <p className="text-sm text-text-secondary">
-                  Polaris assumes this IAM role via STS to vend short-lived
-                  scoped credentials. No access keys are stored.
+                  Polaris (for Iceberg catalogs) and the DuckHaven API (for
+                  DuckLake catalogs) assume this IAM role through STS to get
+                  short-lived, scoped credentials. No access keys are stored.
                 </p>
                 <Field label="Role ARN" required>
                   <Input
@@ -283,8 +284,10 @@ function RegisterWizard({
             {kind === "adls_gen2" && (
               <div className="space-y-3">
                 <p className="text-sm text-text-secondary">
-                  Polaris vends a scoped SAS token through the consented Entra
-                  app. No account key is stored.
+                  Queries get short-lived SAS tokens. Polaris issues them for
+                  Iceberg catalogs through the consented Entra app, and the
+                  DuckHaven API issues them for DuckLake catalogs with its own
+                  Azure identity. No account key is stored.
                 </p>
                 <Field label="Tenant ID" required>
                   <Input
@@ -323,8 +326,8 @@ function RegisterWizard({
 
             {kind === "object_store" && (
               <p className="text-sm text-text-secondary">
-                No credential needed — this is the bundled object store, which
-                Polaris accesses with the stack&apos;s configured credentials.
+                No credential needed. This is the bundled object store, which
+                DuckHaven accesses with the stack&apos;s configured credentials.
                 The Root URI is a prefix label within that bucket.
               </p>
             )}
@@ -358,12 +361,12 @@ function RegisterWizard({
               {isExternal ? (
                 <p className="text-text-secondary text-xs">
                   {kind === "s3"
-                    ? "Make sure the IAM role’s trust policy lets the Polaris principal assume it (with the external id, if set), then run Test access to confirm credential vending reaches the bucket."
-                    : "Grant admin consent to the Entra app and assign it the Storage Blob Data Contributor role on the account, then run Test access to confirm credential vending reaches the container."}
+                    ? "Make sure the IAM role’s trust policy lets the Polaris principal (Iceberg catalogs) and the DuckHaven API’s AWS identity (DuckLake catalogs) assume it, with the external id if set. Then run Test access to confirm credential vending reaches the bucket."
+                    : "Grant admin consent to the Entra app. Assign the Storage Blob Data Contributor role on the account to it, and to the DuckHaven API’s Azure identity for DuckLake catalogs. Then run Test access to confirm credential vending reaches the container."}
                 </p>
               ) : (
                 <p className="text-text-secondary text-xs">
-                  Ready to use — workspaces can create catalogs on it.
+                  Ready to use. Workspaces can create catalogs on it.
                 </p>
               )}
             </div>
@@ -502,8 +505,9 @@ export function StorageBackendsPage() {
           <ShieldAlert className="size-3.5 text-[var(--brand-orange)]" />
           <span>
             Object storage backends are stored in the bundled object store on
-            the control-plane host — no off-box disaster recovery by default.
-            Ensure off-box backups (see Backup and restore in the docs).
+            the control-plane host, so there is no off-box disaster recovery by
+            default. Set up off-box backups (see Backup and restore in the
+            docs).
           </span>
         </Banner>
       )}

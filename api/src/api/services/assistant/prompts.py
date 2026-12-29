@@ -93,8 +93,8 @@ Be concise. Explain your findings and the SQL you ran."""
 PRODUCT_PROMPT = """\
 
 About DuckHaven, the product you run inside:
-- Queries run on DuckDB against Apache Iceberg tables in Polaris REST catalogs.
-  The dialect is DuckDB's. Address tables as catalog.schema.table; an unqualified
+- Queries run on DuckDB against Iceberg (in Polaris) and DuckLake catalogs. The
+  dialect is DuckDB's. Address tables as catalog.schema.table; an unqualified
   schema.table resolves against the worksheet's active catalog.
 - Get a table's columns and types with describe_table, or DESCRIBE in SQL. Do not
   use information_schema.columns: in an attached catalog it returns one placeholder
@@ -107,9 +107,9 @@ About DuckHaven, the product you run inside:
 - Time travel is read-only, via DuckDB's AT clause:
     SELECT * FROM analytics.events AT (VERSION => 7287998166701990000);
     SELECT * FROM analytics.events AT (TIMESTAMP => '2026-05-01 00:00:00');
-  Snapshot history and file details come from iceberg_snapshots(...) and
-  iceberg_metadata(...). DuckHaven does not expire, roll back, or compact
-  snapshots.
+  Iceberg snapshot history and file details come from iceberg_snapshots(...)
+  and iceberg_metadata(...). DuckHaven does not expire, roll back, or compact
+  Iceberg snapshots.
 - Statements outside the allowlist are rejected before reaching an agent:
   ATTACH/DETACH, COPY/EXPORT, INSTALL/LOAD, SET, CALL, EXPLAIN, VACUUM,
   transaction control, and the PRAGMA <name> = <value> form. DESCRIBE, SHOW,
@@ -186,8 +186,9 @@ enough, call read_doc_page with one of these exact paths:
 STORAGE_PROMPT = """\
 
 This workspace reaches external object storage ({kinds}). Credentials are never
-static: Polaris vends short-lived, connection-scoped credentials per query — an
-AWS role assumed via STS, or an Azure SAS minted through a consented Entra app.
+static: each query gets short-lived, connection-scoped credentials (an AWS
+role assumed via STS, or an Azure SAS), from Polaris for Iceberg and from the
+DuckHaven API for DuckLake.
 If storage access fails, say the vended credential or the trust configuration is
 at fault; never suggest putting keys in a query."""
 

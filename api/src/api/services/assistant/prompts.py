@@ -186,9 +186,8 @@ enough, call read_doc_page with one of these exact paths:
 STORAGE_PROMPT = """\
 
 This workspace reaches external object storage ({kinds}). Credentials are never
-static: each query gets short-lived, connection-scoped credentials (an AWS
-role assumed via STS, or an Azure SAS), from Polaris for Iceberg and from the
-DuckHaven API for DuckLake.
+static: they are short-lived (an AWS role assumed via STS, or an Azure SAS).
+Polaris vends them for Iceberg and the DuckHaven API mints them for DuckLake.
 If storage access fails, say the vended credential or the trust configuration is
 at fault; never suggest putting keys in a query."""
 

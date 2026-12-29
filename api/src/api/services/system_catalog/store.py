@@ -966,7 +966,7 @@ TABLES: tuple[SystemTable, ...] = (
     ),
     SystemTable(
         STORAGE_BACKENDS,
-        "Every storage backend, never its credentials",
+        "Every storage backend, without credentials",
         Permission.STORAGE_MANAGE.value,
     ),
     SystemTable(

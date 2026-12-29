@@ -1881,7 +1881,7 @@
     {
       "schema_name": "storage",
       "name": "backends",
-      "description": "Every storage backend, never its credentials",
+      "description": "Every storage backend, without credentials",
       "permission": "storage:manage",
       "columns": [
         {

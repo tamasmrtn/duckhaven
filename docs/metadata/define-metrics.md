@@ -425,12 +425,10 @@ remove it, and the delete succeeds. With the binding cleared, the metric would l
 axis, and the compiler would measure it on the dataset's default date: the same question would return a different
 number, with no error. The metric is never deleted as a side effect either way.
 
-<!-- vale DuckHaven.Dashes = NO -->
 **Deleting a dataset is refused while anything still binds it.** The 409, with the error code `dataset_in_use`, names
 every dimension, metric and relationship in the way, and lists them again in `details.dependents`: "'orders' still has
-dimension 'ordered_on', metric 'revenue', relationship 'orders_to_customers'. Remove them first — deleting the dataset
+dimension 'ordered_on', metric 'revenue', relationship 'orders_to_customers'. Remove them first. Deleting the dataset
 would delete them too."
-<!-- vale DuckHaven.Dashes = YES -->
 
 The bindings cascade in the database, so allowing this would quietly destroy every definition on the dataset.
 
@@ -467,7 +465,7 @@ The model is published but the metric is not. Publish it as in [step 8](#8-publi
 You tried to delete a dimension a metric is measured on. Point the metric at another time dimension first, or delete
 the metric.
 
-### "'sales' was imported from 'duckhaven' and is edited there, not here."
+### "'sales' was imported from 'duckhaven', so it can only be edited there."
 
 The model came from an import, so every edit and every definition delete is refused with 409. Edit it where it came
 from, then import again; a model has one owner.

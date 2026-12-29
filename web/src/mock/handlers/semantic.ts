@@ -177,7 +177,7 @@ export const semanticHandlers = [
       if (model.provider !== "native") {
         return validationError(
           "imported_model",
-          `'${model.slug}' was imported from '${model.provider}' and is edited there, not here.`,
+          `'${model.slug}' was imported from '${model.provider}', so it can only be edited there.`,
           409,
         );
       }
@@ -224,7 +224,7 @@ export const semanticHandlers = [
       if (dependents.length > 0) {
         return validationError(
           "dataset_in_use",
-          `'${name}' still has ${dependents.join(", ")}. Remove them first — deleting the dataset would delete them too.`,
+          `'${name}' still has ${dependents.join(", ")}. Remove them first. Deleting the dataset would delete them too.`,
           409,
           { dependents },
         );

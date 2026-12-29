@@ -134,7 +134,7 @@ async def test_provision_fails_once_the_quiesce_window_has_elapsed(monkeypatch, 
 
     db_session.get = _get  # type: ignore[method-assign]
 
-    with pytest.raises(RuntimeError, match="never went quiet"):
+    with pytest.raises(RuntimeError, match="could not be copied safely"):
         await dl.provision(db_session, migration, _noop_log)
 
 

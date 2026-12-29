@@ -153,8 +153,8 @@ def _immutable(model: SemanticModel) -> HTTPException:
         detail={
             "error": "imported_model",
             "detail": (
-                f"{model.slug!r} was imported from {model.provider!r} and is edited there, "
-                "not here. Change it at the source and import again."
+                f"{model.slug!r} was imported from {model.provider!r}, so it can only be "
+                "edited there. Change it at the source and import it again."
             ),
         },
     )

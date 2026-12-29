@@ -236,9 +236,9 @@ function RegisterWizard({
             {kind === "s3" && (
               <div className="space-y-3">
                 <p className="text-sm text-text-secondary">
-                  Polaris (for Iceberg catalogs) and the DuckHaven API (for
-                  DuckLake catalogs) assume this IAM role through STS to get
-                  short-lived, scoped credentials. No access keys are stored.
+                  Polaris and the DuckHaven API assume this IAM role through STS
+                  to get short-lived, scoped credentials. No access keys are
+                  stored.
                 </p>
                 <Field label="Role ARN" required>
                   <Input
@@ -284,10 +284,9 @@ function RegisterWizard({
             {kind === "adls_gen2" && (
               <div className="space-y-3">
                 <p className="text-sm text-text-secondary">
-                  Queries get short-lived SAS tokens. Polaris issues them for
-                  Iceberg catalogs through the consented Entra app, and the
-                  DuckHaven API issues them for DuckLake catalogs with its own
-                  Azure identity. No account key is stored.
+                  Polaris and the DuckHaven API issue short-lived SAS tokens,
+                  Polaris through the consented Entra app and the API with its
+                  own Azure identity. No account key is stored.
                 </p>
                 <Field label="Tenant ID" required>
                   <Input
@@ -361,8 +360,8 @@ function RegisterWizard({
               {isExternal ? (
                 <p className="text-text-secondary text-xs">
                   {kind === "s3"
-                    ? "Make sure the IAM role’s trust policy lets the Polaris principal (Iceberg catalogs) and the DuckHaven API’s AWS identity (DuckLake catalogs) assume it, with the external id if set. Then run Test access to confirm credential vending reaches the bucket."
-                    : "Grant admin consent to the Entra app. Assign the Storage Blob Data Contributor role on the account to it, and to the DuckHaven API’s Azure identity for DuckLake catalogs. Then run Test access to confirm credential vending reaches the container."}
+                    ? "Make sure the IAM role’s trust policy lets both the DuckHaven API’s AWS identity and, if you use Iceberg catalogs, the Polaris principal assume it, with the external id if set. Then run Test access. It checks Polaris if any Iceberg catalog exists, and the DuckHaven API’s identity otherwise."
+                    : "Give the DuckHaven API’s Azure identity the Storage Blob Data Contributor role on the account. If you use Iceberg catalogs, also grant admin consent to the Entra app and give it the same role. Then run Test access. It checks Polaris if any Iceberg catalog exists, and the DuckHaven API’s identity otherwise."}
                 </p>
               ) : (
                 <p className="text-text-secondary text-xs">

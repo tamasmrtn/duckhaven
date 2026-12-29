@@ -325,7 +325,7 @@ export function LineagePanel({
       {graph.truncated && (
         <Banner className="mx-4 mb-2">
           <TriangleAlert className="size-3.5 shrink-0" />
-          This graph is too large to show in full, so some nodes are hidden.
+          This graph is too large to show in full, so some nodes are not shown.
           Narrow the direction or reduce the depth.
         </Banner>
       )}

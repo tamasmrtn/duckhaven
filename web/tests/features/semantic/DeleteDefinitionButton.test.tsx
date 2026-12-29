@@ -40,6 +40,18 @@ describe("removing a definition", () => {
     ).toBeVisible();
   });
 
+  it("states what removing a metric changes, as whole sentences", async () => {
+    const user = userEvent.setup();
+    renderWithProviders({ initialRoute: SALES });
+    await user.click(
+      await screen.findByRole("button", { name: /remove metric revenue/i }),
+    );
+
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "This removes revenue. Questions this metric answers today will fall back to hand-written SQL. The table it reads is not touched.",
+    );
+  });
+
   it("says a time axis in use will be refused, before the click", async () => {
     // Allowing it would leave a metric that looks merely unbound, which the
     // compiler answers on the dataset's default date instead.
@@ -54,7 +66,7 @@ describe("removing a definition", () => {
     );
 
     expect(
-      await screen.findByText(/refused until .* rebound or removed/i),
+      await screen.findByText(/removal is refused while .* measured on this dimension/i),
     ).toBeVisible();
   });
 

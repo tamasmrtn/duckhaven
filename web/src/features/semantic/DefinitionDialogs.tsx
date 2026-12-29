@@ -320,7 +320,7 @@ export function AddDimensionDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Add a dimension"
-      description="A category or time column to group a metric by."
+      description="A category or time attribute to group or filter a metric by."
       error={error}
       pending={add.isPending}
       disabled={!name || !dataset}

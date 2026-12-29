@@ -76,7 +76,7 @@ describe("SemanticModelDetail", () => {
     renderWithProviders({ initialRoute: MARKETING });
 
     expect(
-      await screen.findByText(/time filters cannot use this metric/i),
+      await screen.findByText(/time filters use the dataset's default time axis/i),
     ).toBeVisible();
   });
 

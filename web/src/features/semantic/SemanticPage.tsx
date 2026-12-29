@@ -74,7 +74,7 @@ export function SemanticPage() {
     <div className="flex h-full flex-col">
       <PageHeader
         title="Semantic models"
-        description="Definitions of this workspace's business terms and how to calculate them. The assistant answers from published models."
+        description="Definitions of this workspace's business terms and how to calculate them. The assistant only uses published models."
         actions={
           <Button
             variant="brand"

@@ -15,7 +15,6 @@ function agent(id: string, over: Partial<Agent> = {}): Agent {
       cores: 6,
       cpu_model: null,
       cpu_cores_physical: null,
-      tailscale_ip: null,
       host: `${id}-host`,
     },
     last_ping_at: null,

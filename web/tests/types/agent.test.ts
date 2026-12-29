@@ -19,7 +19,6 @@ function makeAgent(extensions: string[]): Agent {
       extensions,
       memory_limit_gb: 6,
       cores: 4,
-      tailscale_ip: null,
       host: null,
     },
     last_ping_at: null,

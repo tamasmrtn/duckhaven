@@ -11,7 +11,6 @@ export interface AgentCapabilities {
   cores: number;
   cpu_model: string | null;
   cpu_cores_physical: number | null;
-  tailscale_ip: string | null;
   host: string | null;
   protocol_features?: string[];
   // What the agent reports about its runtime; absent on images built before

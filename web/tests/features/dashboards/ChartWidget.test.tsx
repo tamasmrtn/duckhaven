@@ -1,68 +1,15 @@
-import {
-  cloneElement,
-  createElement,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@tests/utils";
+import { axisLabels, chartIn, chartsIn, type FakeChart } from "@tests/charts";
 import { contrast, legible } from "@/components/charts/chartColors";
+import { THEMES } from "@/features/dashboards/charts/theme";
 import { ChartWidget } from "@/features/dashboards/widgets/ChartWidget";
 import type { Cell, RunWidget } from "@/types/dashboard";
 
-type Props = Record<string, unknown>;
-type Handler = (state: { activeTooltipIndex?: string }) => void;
-
-/** Each line chart's latest props, by its title, and the latest tooltip's. */
-const drawn = vi.hoisted(() => ({
-  charts: new Map<string, Record<string, unknown>>(),
-  tooltip: null as Record<string, unknown> | null,
-}));
-
-// jsdom lays nothing out, so a responsive chart never learns its size and
-// draws no axis. Give it one. Nor does a pointer ever land on a point, so a
-// test drags by calling a chart's own handlers with the points a drag would
-// reach, and reads a tooltip by drawing its content.
-vi.mock("recharts", async (importOriginal) => {
-  const recharts = await importOriginal<typeof import("recharts")>();
-  return {
-    ...recharts,
-    ResponsiveContainer: ({ children }: { children: ReactElement }) =>
-      cloneElement(children as ReactElement<Record<string, unknown>>, {
-        width: 400,
-        height: 224,
-      }),
-    LineChart: (props: Record<string, unknown>) => {
-      drawn.charts.set(String(props.title), props);
-      return createElement(recharts.LineChart, props);
-    },
-    Tooltip: (props: Record<string, unknown>) => {
-      drawn.tooltip = props;
-      return createElement(recharts.Tooltip, props);
-    },
-  };
-});
-
-/** Drags across a chart from one point to another, by their index in view. */
-function drag(title: string, from: number, to: number) {
-  const on = (name: string, at?: number) =>
-    act(() =>
-      (drawn.charts.get(title)![name] as Handler)({
-        activeTooltipIndex: at === undefined ? undefined : String(at),
-      }),
-    );
-  on("onMouseDown", from);
-  on("onMouseMove", to);
-  on("onMouseUp");
-}
-
-/** The tooltip as it shows over a chart's point, by its index in view. */
-function tooltipAt(title: string, index: number) {
-  const datum = (drawn.charts.get(title)!.data as Props[])[index];
-  const content = drawn.tooltip!.content as (p: Props) => ReactNode;
-  return render(<>{content({ active: true, payload: [{ payload: datum }] })}</>)
-    .container;
-}
+/** The one chart of a widget drawn without panels. */
+const chart = () => chartIn(screen.getByTestId("widget-chart"));
 
 /** An SQL line over a number axis: a week, or a year. */
 function numbered(type: string, data: Cell[][]): RunWidget {
@@ -117,16 +64,10 @@ function stores(data: Cell[][]): RunWidget {
   return event;
 }
 
-function ticks(container: HTMLElement, side: "bottom" | "left"): string[] {
-  return [
-    // Recharts draws tick labels in a layer of their own, outside the axis.
-    ...container.querySelectorAll(
-      `text.recharts-cartesian-axis-tick-value[orientation="${side}"]`,
-    ),
-  ].map((tick) => tick.textContent ?? "");
-}
+const ticks = (within: Element, side: "bottom" | "left") =>
+  axisLabels(chartIn(within).option, side);
 
-const xTicks = (container: HTMLElement) => ticks(container, "bottom");
+const xTicks = (within: Element) => ticks(within, "bottom");
 
 /** Three stores over three weeks, a panel per region. */
 function regions(codes = false, weeks = 3): RunWidget {
@@ -158,12 +99,11 @@ function regions(codes = false, weeks = 3): RunWidget {
   return event;
 }
 
-/** Each line a panel draws: its stroke and width, context lines first. */
-function lines(panel: HTMLElement): [string | null, string | null][] {
-  return [...panel.querySelectorAll("path.recharts-line-curve")].map((p) => [
-    p.getAttribute("stroke"),
-    p.getAttribute("stroke-width"),
-  ]);
+/** Each line a panel draws: its colour and width, context lines first. */
+function lines(panel: Element): [string, number][] {
+  return chartIn(panel)
+    .lines()
+    .map((line) => [line.lineStyle.color, line.lineStyle.width]);
 }
 
 function weekly(partial: string[]): RunWidget {
@@ -235,20 +175,18 @@ describe("ChartWidget", () => {
       <ChartWidget event={numbered("BIGINT", weeks)} label="Wait times" />,
     );
     expect(xTicks(container)[0]).toBe("2");
-    const chart = () => drawn.charts.get("Wait times")!;
 
     // A drag in flight shades the weeks it would zoom to.
-    act(() => (chart().onMouseDown as Handler)({ activeTooltipIndex: "4" }));
-    act(() => (chart().onMouseMove as Handler)({ activeTooltipIndex: "11" }));
-    expect(container.querySelectorAll(".recharts-reference-area")).toHaveLength(
-      1,
-    );
+    chart().pointer("mousedown", 5);
+    chart().pointer("mousemove", 12);
+    expect(screen.getByTestId("zoom-shade")).toBeInTheDocument();
     // The tooltip stands aside, so it does not cover the stretch.
-    expect(tooltipAt("Wait times", 6).textContent).toBe("");
-    act(() => (chart().onMouseUp as Handler)({}));
+    expect(chart().option.tooltip.showContent).toBe(false);
+    chart().pointer("mouseup", 12);
 
     expect(screen.getByText("Zoomed to week 5–12")).toBeVisible();
-    expect(container.querySelector(".recharts-reference-area")).toBeNull();
+    expect(screen.queryByTestId("zoom-shade")).toBeNull();
+    expect(chart().option.tooltip.showContent).not.toBe(false);
     expect(xTicks(container)[0]).toBe("5");
     // The value axis fits the weeks in view, 84 to 91 seconds, with a step
     // below the lowest so that point does not lie on the axis.
@@ -261,17 +199,76 @@ describe("ChartWidget", () => {
       "92",
     ]);
 
-    // A second drag zooms further, counting from the weeks in view.
-    drag("Wait times", 0, 3);
-    expect(screen.getByText("Zoomed to week 5–8")).toBeVisible();
-
     fireEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
     expect(screen.queryByText(/Zoomed to/)).toBeNull();
     expect(xTicks(container)[0]).toBe("2");
 
     // A double-click shows it all too.
-    drag("Wait times", 2, 9);
-    fireEvent.doubleClick(screen.getByTestId("widget-chart"));
+    chart().drag(3, 10);
+    fireEvent.doubleClick(
+      screen.getByRole("group", { name: /^Wait times: arrow keys/ }),
+    );
+    expect(screen.queryByText(/Zoomed to/)).toBeNull();
+  });
+
+  it("zooms and pans by button, so nothing needs a drag", () => {
+    const weeks = Array.from({ length: 12 }, (_, i): Cell[] => [
+      String(i + 1),
+      80 + i,
+    ]);
+    render(
+      <ChartWidget event={numbered("BIGINT", weeks)} label="Wait times" />,
+    );
+    const press = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+
+    press("Zoom in");
+    expect(screen.getByText("Zoomed to week 4–10")).toBeVisible();
+    press("Later");
+    expect(screen.getByText("Zoomed to week 6–12")).toBeVisible();
+    press("Earlier");
+    expect(screen.getByText("Zoomed to week 4–10")).toBeVisible();
+    press("Zoom out");
+    expect(screen.queryByText(/Zoomed to/)).toBeNull();
+  });
+
+  it("follows a wheel or pinch zoom, and pans by drag only once zoomed", () => {
+    const weeks = Array.from({ length: 12 }, (_, i): Cell[] => [
+      String(i + 1),
+      80,
+    ]);
+    render(
+      <ChartWidget event={numbered("BIGINT", weeks)} label="Wait times" />,
+    );
+    const zoom = () => chart().option.dataZoom[0];
+    // The wheel alone scrolls the page.
+    expect(zoom().zoomOnMouseWheel).toBe("ctrl");
+    expect(zoom().moveOnMouseMove).toBe(false);
+
+    chart().zoomedTo(2.6, 8.2);
+
+    expect(screen.getByText("Zoomed to week 3–8")).toBeVisible();
+    expect(zoom().moveOnMouseMove).toBe(true);
+    // Where the gesture stopped is kept, so a pan can move by part of a week.
+    expect([zoom().startValue, zoom().endValue]).toEqual([2.6, 8.2]);
+    // A drag now pans, and picks no new stretch.
+    chart().drag(4, 7);
+    expect(screen.getByText("Zoomed to week 3–8")).toBeVisible();
+  });
+
+  it("leaves a finger's drag to scroll the page", () => {
+    const weeks = Array.from({ length: 12 }, (_, i): Cell[] => [
+      String(i + 1),
+      80,
+    ]);
+    render(
+      <ChartWidget event={numbered("BIGINT", weeks)} label="Wait times" />,
+    );
+
+    chart().pointer("mousedown", 2, 0, { type: "touchstart" });
+    chart().pointer("mousemove", 9);
+    chart().pointer("mouseup", 9);
+
     expect(screen.queryByText(/Zoomed to/)).toBeNull();
   });
 
@@ -280,17 +277,46 @@ describe("ChartWidget", () => {
       String(i + 1),
       80,
     ]);
-    render(<ChartWidget event={numbered("BIGINT", weeks)} label="Wait times" />);
+    render(
+      <ChartWidget event={numbered("BIGINT", weeks)} label="Wait times" />,
+    );
 
-    drag("Wait times", 3, 3);
-    drag("Wait times", 3, 4);
+    chart().drag(3, 3);
+    chart().drag(3, 4);
     expect(screen.queryByText(/Zoomed to/)).toBeNull();
   });
 
   it("does not zoom a line of 10 points or fewer", () => {
     const ten = Array.from({ length: 10 }, (_, i): Cell[] => [String(i), 80]);
     render(<ChartWidget event={numbered("BIGINT", ten)} label="Wait times" />);
-    expect(drawn.charts.get("Wait times")!.onMouseDown).toBeUndefined();
+
+    chart().drag(1, 8);
+
+    expect(screen.queryByText(/Zoomed to/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Zoom in" })).toBeNull();
+    expect(chart().option.dataZoom[0].disabled).toBe(true);
+  });
+
+  it("reads one point after another with the arrow keys", () => {
+    const event = numbered("BIGINT", [
+      ["1", 80],
+      ["2", 90],
+    ]);
+    render(<ChartWidget event={event} label="Wait times" />);
+    const plot = screen.getByRole("group", { name: /arrow keys read/ });
+
+    fireEvent.keyDown(plot, { key: "ArrowRight" });
+    expect(screen.getByText("1: 80")).toBeInTheDocument();
+    fireEvent.keyDown(plot, { key: "ArrowRight" });
+    expect(screen.getByText("2: 90")).toBeInTheDocument();
+    expect(chart().dispatchAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "showTip" }),
+    );
+    fireEvent.keyDown(plot, { key: "Escape" });
+    expect(screen.queryByText("2: 90")).toBeNull();
+    expect(chart().dispatchAction).toHaveBeenLastCalledWith({
+      type: "hideTip",
+    });
   });
 
   it("lists the lines in its tooltip as they stack at that week, under the week's name", () => {
@@ -303,7 +329,7 @@ describe("ChartWidget", () => {
     event.chart = { ...event.chart!, x: { ...event.chart!.x!, title: "Week" } };
     render(<ChartWidget event={event} label="Wait times" />);
 
-    const tip = tooltipAt("Wait times", 1);
+    const tip = chart().tooltip(2);
     expect(tip.querySelector("p")?.textContent).toBe("Week 2");
     // MAD's 80.6 is the higher line at week 2, so it is listed first.
     expect(
@@ -321,8 +347,8 @@ describe("ChartWidget", () => {
     ]);
     const [central, redBull] = panels.map(lines);
     // South's store is context in Central's panel, and the other way.
-    expect(central.map(([, w]) => w)).toEqual(["1", "2", "2"]);
-    expect(redBull.map(([, w]) => w)).toEqual(["1", "1", "2"]);
+    expect(central.map(([, w]) => w)).toEqual([1, 2, 2]);
+    expect(redBull.map(([, w]) => w)).toEqual([1, 1, 2]);
     expect(central[0][0]).toBe(redBull[0][0]);
     expect(central[1][0]).not.toBe(central[0][0]);
     // One value axis for all, and one legend.
@@ -330,25 +356,27 @@ describe("ChartWidget", () => {
     expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(
       ["LIS", "PAR", "ROM"],
     );
+    // Turned off in the legend, a line leaves every panel.
+    fireEvent.click(screen.getByRole("button", { name: "PAR" }));
+    expect(lines(panels[0])).toHaveLength(2);
+    expect(lines(panels[1])).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "PAR" }));
     expect(screen.getByTestId("widget-chart")).toHaveAccessibleName(
       /In 2 panels, one per region: Central, South\.$/,
     );
     // The other regions' lines recede behind a panel's own.
-    expect(
-      panels[0]
-        .querySelector("path.recharts-line-curve")
-        ?.getAttribute("stroke-opacity"),
-    ).toBe("0.4");
+    expect(chartIn(panels[0]).lines()[0].lineStyle.opacity).toBe(0.4);
   });
 
   it("zooms every panel together, from a drag across any one of them", () => {
     render(<ChartWidget event={regions(false, 12)} label="Wait times" />);
 
-    drag("Wait times, South", 5, 10);
+    chartIn(screen.getAllByTestId("facet-panel")[1]).drag(6, 11);
 
     expect(screen.getByText("Zoomed to week 6–11")).toBeVisible();
     for (const panel of screen.getAllByTestId("facet-panel")) {
       expect(ticks(panel, "bottom")[0]).toBe("6");
+      expect(chartsIn(panel)).toHaveLength(1);
     }
   });
 
@@ -460,12 +488,10 @@ describe("ChartWidget", () => {
     };
     document.documentElement.classList.add("dark");
     try {
-      const { container } = render(
-        <ChartWidget event={event} label="Wait times" />,
-      );
-      const [mad, rom] = [
-        ...container.querySelectorAll("path.recharts-line-curve"),
-      ].map((path) => path.getAttribute("stroke")!);
+      render(<ChartWidget event={event} label="Wait times" />);
+      const [mad, rom] = chart()
+        .lines()
+        .map((line) => line.lineStyle.color as string);
 
       expect(mad).not.toBe("#1e3a8a");
       expect(contrast(mad, "#111827")).toBeGreaterThanOrEqual(3);
@@ -497,13 +523,11 @@ describe("ChartWidget", () => {
       colors: { MAD: 0 },
       styles: { ROM: { color: "#3671c6" } },
     };
-    const { container } = render(
-      <ChartWidget event={event} label="Wait times" />,
-    );
+    render(<ChartWidget event={event} label="Wait times" />);
 
-    const strokes = [
-      ...container.querySelectorAll("path.recharts-line-curve"),
-    ].map((path) => path.getAttribute("stroke"));
+    const strokes = chart()
+      .lines()
+      .map((line) => line.lineStyle.color);
     expect(strokes).toEqual(["#2a78d6", "#3671c6"]);
   });
 
@@ -516,16 +540,16 @@ describe("ChartWidget", () => {
       ["2", "MAD", 80.6, false, null, "MAD"],
       ["3", "MAD", 98.8, true, 3.1, "MAD"],
     ]);
-    const { container } = render(
-      <ChartWidget event={event} label="Wait times" />,
-    );
+    render(<ChartWidget event={event} label="Wait times" />);
 
     // One mark each, in its line's colour inside an ink ring, the deeper
     // discount larger.
-    const marks = [...container.querySelectorAll("circle")].map((c) => [
-      c.getAttribute("fill"),
-      Number(c.getAttribute("r")),
-    ]);
+    const marks = ["s0Marks", "s1Marks"].flatMap((id) =>
+      (chart().series(id).data as FakeChart["option"][]).map((mark) => [
+        mark.itemStyle.color,
+        mark.symbolSize / 2,
+      ]),
+    );
     expect(marks).toEqual([
       ["#2a78d6", 6],
       ["#3671c6", 3],
@@ -559,9 +583,7 @@ describe("ChartWidget", () => {
       ["1", "MAD", 80.9, false, null, "MAD"],
       ["2", "MAD", 80.6, true, 2.4, "MAD"],
     ]);
-    const { container } = render(
-      <ChartWidget event={event} label="Wait times" />,
-    );
+    render(<ChartWidget event={event} label="Wait times" />);
     const names = [
       ...screen
         .getByTestId("widget-chart")
@@ -573,16 +595,15 @@ describe("ChartWidget", () => {
       ["ROM", legible("#3671c6", false)],
     ]);
     const faded = () =>
-      [...container.querySelectorAll("g.recharts-line")]
-        .filter((g) => g.classList.contains("opacity-15"))
-        .map((g) => g.querySelector("path")?.getAttribute("stroke"));
+      chart()
+        .lines()
+        .filter((line) => line.lineStyle.opacity === 0.15)
+        .map((line) => line.lineStyle.color);
 
     fireEvent.mouseEnter(names[1].parentElement!);
     expect(faded()).toEqual(["#2a78d6"]);
     // MAD's promotion fades with its line.
-    expect(container.querySelector("circle")?.parentElement).toHaveClass(
-      "opacity-15",
-    );
+    expect(chart().series("s0Marks").data[0].itemStyle.opacity).toBe(0.15);
 
     fireEvent.mouseLeave(names[1].parentElement!.parentElement!);
     expect(faded()).toEqual([]);
@@ -603,14 +624,12 @@ describe("ChartWidget", () => {
       },
       markers: [],
     };
-    const { container } = render(
-      <ChartWidget event={event} label="Wait times" />,
-    );
+    render(<ChartWidget event={event} label="Wait times" />);
 
-    const dashes = [
-      ...container.querySelectorAll("path.recharts-line-curve"),
-    ].map((path) => path.getAttribute("stroke-dasharray"));
-    expect(dashes).toEqual(["0 4", null]);
+    const dashes = chart()
+      .lines()
+      .map((line) => line.lineStyle.type);
+    expect(dashes).toEqual([[0.1, 4], "solid"]);
     // Without end labels, the legend keys the dotted line as dotted.
     const keys = [...screen.getByRole("list").querySelectorAll("li")].map(
       (li) =>
@@ -696,7 +715,7 @@ describe("ChartWidget", () => {
 
     // No value at each bar's tip; an axis from zero to the pinned 100.
     expect(xTicks(container)).toEqual(["0", "25", "50", "75", "100"]);
-    expect(container.querySelector(".recharts-label-list")).toBeNull();
+    expect(chart().bars()[0].label.show).toBe(false);
   });
 
   it("adds a bar to a list selection on a Ctrl or Cmd click", () => {
@@ -720,21 +739,22 @@ describe("ChartWidget", () => {
           selection={{ label: "Regions", value, multiple: true, onSelect }}
         />,
       );
-    const bands = (container: HTMLElement) =>
-      container.querySelectorAll(".recharts-bar-background-rectangle");
+    // A bar's band runs across the plot; a horizontal chart's by its height.
+    const click = (index: number, event = {}) =>
+      chart().pointer("click", 0, index, event);
 
     const one = draw(["Central"]);
     expect(
       screen.getByRole("figure", { name: /Central is selected\.$/ }),
     ).toBeInTheDocument();
-    fireEvent.click(bands(one.container)[1], { ctrlKey: true });
+    click(1, { ctrlKey: true });
     expect(onSelect).toHaveBeenLastCalledWith(["Central", "East"]);
-    fireEvent.click(bands(one.container)[1], { metaKey: true });
+    click(1, { metaKey: true });
     expect(onSelect).toHaveBeenLastCalledWith(["Central", "East"]);
     // A plain click picks that bar alone; on the only one chosen, it clears.
-    fireEvent.click(bands(one.container)[1]);
+    click(1);
     expect(onSelect).toHaveBeenLastCalledWith(["East"]);
-    fireEvent.click(bands(one.container)[0]);
+    click(0);
     expect(onSelect).toHaveBeenLastCalledWith(null);
     one.unmount();
 
@@ -744,14 +764,66 @@ describe("ChartWidget", () => {
         name: /Central and East are selected\.$/,
       }),
     ).toBeInTheDocument();
-    fireEvent.click(bands(two.container)[0], { ctrlKey: true });
+    click(0, { ctrlKey: true });
     expect(onSelect).toHaveBeenLastCalledWith(["East"]);
     two.unmount();
 
     // Taking out the last one chooses every value again.
-    const last = draw(["West"]);
-    fireEvent.click(bands(last.container)[2], { ctrlKey: true });
+    draw(["West"]);
+    click(2, { ctrlKey: true });
     expect(onSelect).toHaveBeenLastCalledWith(null);
+  });
+
+  it("filters by a bar from the keyboard", () => {
+    const event = numbered("VARCHAR", [
+      ["Central", 120],
+      ["East", 90],
+    ]);
+    event.chart = {
+      ...event.chart!,
+      type: "bar",
+      x: { field: "week", kind: "category" },
+      orientation: "horizontal",
+    };
+    const onSelect = vi.fn();
+    render(
+      <ChartWidget
+        event={event}
+        label="Points"
+        selection={{ label: "Regions", value: null, onSelect }}
+      />,
+    );
+    const plot = screen.getByRole("group", { name: /arrow keys read/ });
+
+    fireEvent.keyDown(plot, { key: "End" });
+    fireEvent.keyDown(plot, { key: "Enter" });
+
+    expect(onSelect).toHaveBeenLastCalledWith("East");
+  });
+
+  it("draws a chart only once it is scrolled near", () => {
+    let near: (entries: { isIntersecting: boolean }[]) => void = () => {};
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: typeof near) {
+          near = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      render(<ChartWidget event={weekly([])} label="Revenue by week" />);
+      const figure = screen.getByTestId("widget-chart");
+      expect(chartsIn(figure)).toHaveLength(0);
+
+      act(() => near([{ isIntersecting: true }]));
+
+      expect(chartsIn(figure)).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("reads an integer axis without thousands separators", () => {
@@ -793,5 +865,91 @@ describe("ChartWidget", () => {
         name: "Revenue by week. A line chart of Revenue by week.",
       }),
     ).toBeInTheDocument();
+  });
+
+  it("hides a series from its legend entry, and isolates one", () => {
+    const event = stores([
+      ["1", "ROM", 80.1, false, null, "ROM"],
+      ["2", "ROM", 80.0, false, null, "ROM"],
+      ["1", "MAD", 80.9, false, null, "MAD"],
+      ["2", "MAD", 80.6, false, null, "MAD"],
+    ]);
+    event.chart = { ...event.chart!, markers: [] };
+    render(<ChartWidget event={event} label="Wait times" />);
+    const entry = (name: string) => screen.getByRole("button", { name });
+    const drawn = () =>
+      chart()
+        .lines()
+        .map((line) => line.name);
+
+    fireEvent.click(entry("MAD"));
+    expect(drawn()).toEqual(["ROM"]);
+    expect(entry("MAD")).toHaveAttribute("aria-pressed", "false");
+    // What is hidden stays out of the tooltip too.
+    expect(chart().tooltip(1).querySelectorAll("li")).toHaveLength(1);
+    fireEvent.click(entry("MAD"));
+    expect(drawn()).toEqual(["MAD", "ROM"]);
+
+    fireEvent.click(entry("MAD"), { ctrlKey: true });
+    expect(drawn()).toEqual(["MAD"]);
+    // Asked for alone again, it brings the others back.
+    fireEvent.doubleClick(entry("MAD"));
+    expect(drawn()).toEqual(["MAD", "ROM"]);
+  });
+
+  it("puts a cell's markup in the tooltip as text", () => {
+    const hostile = '<img src=x onerror="alert(1)">';
+    const event = stores([
+      ["1", "ROM", 80.1, true, 2.4, hostile],
+      ["1", hostile, 80.9, true, 2.4, hostile],
+    ]);
+    event.chart = {
+      ...event.chart!,
+      series: { field: "store", keys: [hostile, "ROM"] },
+      markers: [{ type: "point", when: "promo", label: "code" }],
+    };
+    render(<ChartWidget event={event} label="Wait times" />);
+
+    const tip = chart().tooltip(1);
+
+    expect(tip.querySelector("img")).toBeNull();
+    expect(tip.textContent).toContain(hostile);
+  });
+
+  it("dashes the part of a line the window cuts, with a hollow point", () => {
+    render(
+      <ChartWidget event={weekly(["2026-11-09"])} label="Revenue by week" />,
+    );
+
+    expect(chart().series("s0Partial").lineStyle.type).toEqual([4, 4]);
+    expect(chart().series("s0Cut").data).toEqual([["2026-11-09", 40]]);
+    expect(chart().series("s0").data).toEqual([
+      ["2026-08-17", 50],
+      ["2026-08-24", 100],
+      ["2026-11-09", null],
+    ]);
+    expect(chart().tooltip("2026-11-09").textContent).toContain("(partial)");
+  });
+
+  it("draws with the theme's tokens, which a canvas cannot read itself", () => {
+    const css = readFileSync(resolve("src/styles/tokens.css"), "utf8");
+    const block = (selector: string) =>
+      css.slice(css.indexOf(selector), css.indexOf("}", css.indexOf(selector)));
+    for (const [selector, theme] of [
+      [":root {", THEMES.light],
+      [".dark {", THEMES.dark],
+    ] as const) {
+      for (const [token, value] of [
+        ["--bg-surface", theme.surface],
+        ["--bg-elevated", theme.elevated],
+        ["--text-primary", theme.textPrimary],
+        ["--text-secondary", theme.textSecondary],
+        ["--text-tertiary", theme.textTertiary],
+        ["--border-subtle", theme.borderSubtle],
+        ["--border-strong", theme.borderStrong],
+      ]) {
+        expect(block(selector)).toContain(`${token}: ${value};`);
+      }
+    }
   });
 });

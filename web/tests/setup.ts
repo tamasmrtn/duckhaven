@@ -3,6 +3,8 @@ import { beforeAll, afterEach, afterAll, vi } from 'vitest'
 import { server } from './mock/server'
 import { resetMockState } from '@/mock/reset'
 import { dismissComputeRequest } from '@/features/compute/computeRequest'
+import { loadEngine } from '@/features/dashboards/charts/loadEngine'
+import { created } from './charts'
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'warn' }))
 afterEach(() => {
@@ -26,6 +28,14 @@ vi.mock('@/features/worksheet/monacoLoader', () => ({
   loadMonaco: () => Promise.resolve(),
   useMonacoReady: () => true,
 }))
+
+// ECharts draws on a canvas, which jsdom lacks. Every chart is a recorder,
+// loaded before the first test so a chart draws as it mounts.
+vi.mock('@/features/dashboards/charts/engine', async () => (await import('./charts')).fakeEngine)
+beforeAll(() => loadEngine())
+afterEach(() => {
+  created.length = 0
+})
 
 // Radix menus rely on Pointer Capture + scrollIntoView, unimplemented in jsdom.
 if (!Element.prototype.hasPointerCapture) {

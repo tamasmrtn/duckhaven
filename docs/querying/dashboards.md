@@ -112,8 +112,24 @@ Each widget's menu shows its rows as a table, shows the SQL it ran or opens it i
 as CSV. **Copy link** copies a link that opens the dashboard at that widget. The info button beside the menu shows how
 the widget's metrics are defined. **Ask about this widget** opens the
 [assistant](../ai/assistant.md#dashboards-and-charts) to ask about that widget, which it runs as you, with the filters
-the page shows. Drag across a line of more than 10 points to zoom in; **Reset zoom** or a double-click zooms
-out.
+the page shows.
+
+### Reading a chart
+
+Point at a chart to list every series' value at that point. From the keyboard, Tab to the chart, then read one point
+after another with the arrow keys; Home and End jump to the first and last, and Enter on a bar filters by it.
+
+**Legend.** Click a name to hide its series, and click it again to show it. Ctrl+click (⌘+click on a Mac) or
+double-click a name to show that series alone; do it again to show them all. Lines named at their ends have no legend.
+
+**Zoom.** A line of more than 10 points zooms. Drag across it, press **Zoom in**, pinch on a touch screen, or hold Ctrl
+(⌘ on a Mac) and turn the mouse wheel. The wheel alone scrolls the page. While zoomed:
+
+- Drag the chart, or press **Earlier** and **Later**, to pan.
+- Press **Zoom out** to widen the view.
+- Press **Reset zoom**, or double-click the chart, to show every point.
+
+Zoom and hidden series apply to your view only and are not part of the page's address.
 
 ### Filtering by clicking a bar
 

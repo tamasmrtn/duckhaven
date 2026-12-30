@@ -42,7 +42,7 @@ describe("authoring definitions", () => {
     const dialog = await openDialog(/^dataset$/i);
 
     expect(
-      within(dialog).getByText(/would multiply every total that crosses it/i),
+      within(dialog).getByText(/a join can match several rows and inflate totals/i),
     ).toBeVisible();
   });
 
@@ -51,7 +51,7 @@ describe("authoring definitions", () => {
     const dialog = await openDialog(/^metric$/i);
 
     expect(
-      within(dialog).getByText(/may silently measure on the wrong column/i),
+      within(dialog).getByText(/can use the wrong date column/i),
     ).toBeVisible();
   });
 
@@ -59,7 +59,7 @@ describe("authoring definitions", () => {
     renderWithProviders({ initialRoute: SALES });
     const dialog = await openDialog(/^metric$/i);
 
-    expect(within(dialog).getByText(/can never be forgotten/i)).toBeVisible();
+    expect(within(dialog).getByText(/Applied every time this metric is computed/i)).toBeVisible();
   });
 
   it("will not submit a metric without a name and dataset", async () => {
@@ -113,7 +113,7 @@ describe("authoring definitions", () => {
     const dialog = await openDialog(/^join$/i);
 
     expect(
-      within(dialog).getByText(/multiplies rows and inflates every metric/i),
+      within(dialog).getByText(/duplicates rows and inflates metrics/i),
     ).toBeVisible();
   });
 
@@ -131,7 +131,7 @@ describe("authoring definitions", () => {
     const dialog = await openDialog(/^dimension$/i);
 
     expect(
-      within(dialog).getByText(/instead of returning nothing/i),
+      within(dialog).getByText(/can match 'United States'/i),
     ).toBeVisible();
   });
 });

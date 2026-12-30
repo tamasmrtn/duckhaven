@@ -97,7 +97,7 @@ function RuntimeSelect({
           <SelectItem key={r.id} value={r.id}>
             {r.display_name}
             {r.status === "beta" ? " (Beta)" : ""}
-            {r.default ? " — default" : ""}
+            {r.default ? " (default)" : ""}
           </SelectItem>
         ))}
       </SelectContent>
@@ -173,9 +173,8 @@ function CreateComputeModal({ open, onClose }: CreateComputeModalProps) {
         <DialogHeader>
           <DialogTitle>New compute</DialogTitle>
           <DialogDescription>
-            Choose vCPU and memory — you pay the resulting hourly rate only
-            while it runs, and it terminates automatically after the idle
-            timeout.
+            Choose vCPU and memory. You pay the resulting hourly rate only while
+            it runs, and it terminates automatically after the idle timeout.
           </DialogDescription>
         </DialogHeader>
 

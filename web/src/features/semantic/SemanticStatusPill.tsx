@@ -9,15 +9,15 @@ const statusStyles: Record<ModelStatus, string> = {
 
 const statusTitles: Record<"model" | "metric", Record<ModelStatus, string>> = {
   model: {
-    draft: "Not yet authoritative — the assistant will not use it.",
+    draft: "Draft. The assistant will not use it.",
     published:
-      "Authoritative. The assistant uses its published metrics; each metric is published on its own.",
+      "The assistant uses its published metrics. Each metric is published separately.",
     deprecated: "Retired. Still readable, but excluded from new answers.",
   },
   metric: {
     draft:
-      "Not yet authoritative — the assistant and dashboards will not use it until it is published.",
-    published: "Authoritative. The assistant and dashboards can use it.",
+      "Draft. The assistant and dashboards will not use it until it is published.",
+    published: "Published. The assistant and dashboards can use it.",
     deprecated: "Retired. Still readable, but excluded from new answers.",
   },
 };

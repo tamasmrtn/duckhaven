@@ -36,7 +36,7 @@ function CatalogAccessRow({ ws, catalog }: { ws: string; catalog: Catalog }) {
             setMode.mutate(v as AccessMode, {
               onError: () =>
                 toast.error(
-                  "Couldn't change access mode — you must be a workspace owner.",
+                  "Couldn't change access mode. You must be a workspace owner.",
                 ),
             })
           }
@@ -67,8 +67,8 @@ export function CatalogAccessPage() {
         <p className="text-xs text-text-tertiary">
           Choose whether each catalog is <strong>open</strong> (the workspace
           role governs everything) or <strong>scoped</strong> (access is
-          narrowed by per-object grants). Grants themselves are managed from the
-          catalog view — right-click a catalog, schema, or table → Permissions.
+          narrowed by per-object grants). To manage grants, right-click a
+          catalog, schema, or table in the catalog view and choose Permissions.
         </p>
       </PageToolbar>
 

@@ -153,8 +153,8 @@ def _immutable(model: SemanticModel) -> HTTPException:
         detail={
             "error": "imported_model",
             "detail": (
-                f"{model.slug!r} was imported from {model.provider!r} and is edited there, "
-                "not here. Change it at the source and import again."
+                f"{model.slug!r} was imported from {model.provider!r}, so it can only be "
+                "edited there. Change it at the source and import it again."
             ),
         },
     )
@@ -1049,7 +1049,7 @@ async def delete_dataset(
                 "error": "dataset_in_use",
                 "detail": (
                     f"{name!r} still has {', '.join(dependents)}. "
-                    "Remove them first — deleting the dataset would delete them too."
+                    "Remove them first. Deleting the dataset would delete them too."
                 ),
                 "dependents": dependents,
             },
@@ -1109,8 +1109,8 @@ async def delete_dimension(
                     + ("is" if len(metrics) == 1 else "are")
                     + f" measured on {name!r}. Rebind or remove "
                     + ("it" if len(metrics) == 1 else "them")
-                    + " first — without a time axis they would be measured on "
-                    "whichever date the dataset defaults to."
+                    + " first. Without a time axis, the dataset's default date "
+                    "would be used."
                 ),
                 "dependents": [f"metric {m!r}" for m in metrics],
             },

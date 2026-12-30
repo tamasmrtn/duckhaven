@@ -152,7 +152,7 @@ describe("AssistantPanel", () => {
     await screen.findByText("There are 42 events in the events table.");
 
     const notice = screen.getByText(
-      "This conversation is long — earlier messages are no longer part of its context.",
+      "This conversation is long, so earlier messages are no longer part of its context.",
     );
     expect(notice).toBeInTheDocument();
 
@@ -168,7 +168,7 @@ describe("AssistantPanel", () => {
 
     expect(
       screen.queryByText(
-        "This conversation is long — earlier messages are no longer part of its context.",
+        "This conversation is long, so earlier messages are no longer part of its context.",
       ),
     ).not.toBeInTheDocument();
   });

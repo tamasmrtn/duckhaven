@@ -152,8 +152,7 @@ export function LakehouseHealthPage() {
                 <SectionLabel>Recommendations</SectionLabel>
                 {recommendations.length === 0 ? (
                   <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-sm text-text-tertiary">
-                    No open recommendations. Your lakehouse looks well
-                    maintained.
+                    No open recommendations.
                   </p>
                 ) : (
                   recommendations.map((rec) => (

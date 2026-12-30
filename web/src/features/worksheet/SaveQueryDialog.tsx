@@ -111,7 +111,7 @@ export function SaveQueryDialog({
               onChange={(e) => setAgentId(e.target.value)}
               className="h-7 w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-sm text-text-primary"
             >
-              <option value={NO_AGENT}>None — schedules pick one</option>
+              <option value={NO_AGENT}>None (schedules pick one)</option>
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}

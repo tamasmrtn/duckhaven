@@ -288,7 +288,7 @@ describe('AgentsPage', () => {
 
       await user.click(await screen.findByRole('button', { name: /new compute/i }))
       const runtime = await screen.findByRole('combobox', { name: /runtime/i })
-      expect(runtime).toHaveTextContent('DuckDB 2.0 — default')
+      expect(runtime).toHaveTextContent('DuckDB 2.0 (default)')
 
       await user.click(runtime)
       await user.click(await screen.findByRole('option', { name: /duckdb 2\.1 \(beta\)/i }))

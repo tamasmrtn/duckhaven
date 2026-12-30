@@ -43,8 +43,8 @@ export function BrokenByDropWarning({
         ))}
       </ul>
       <p className="mt-1 text-text-tertiary">
-        They stay defined and become repairable by rebinding — they are not
-        deleted.
+        They are not deleted, but the assistant cannot use them until they
+        resolve again.
       </p>
     </div>
   );

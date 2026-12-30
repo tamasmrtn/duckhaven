@@ -354,7 +354,7 @@ describe('AgentDetailPage', () => {
       expect(within(section).getByText('Runtime').nextSibling).toHaveTextContent('DuckDB 1.5')
       expect(within(section).getByText('DuckDB').nextSibling).toHaveTextContent('v1.5.5')
       expect(within(section).getByText('Sandbox').nextSibling).toHaveTextContent(
-        'lock failed — no SQL sessions',
+        'lock failed, no SQL sessions',
       )
     })
 

@@ -15,7 +15,6 @@ const CAPS = {
   cores: 2,
   cpu_model: null,
   cpu_cores_physical: null,
-  tailscale_ip: null,
   host: 'aci',
 }
 

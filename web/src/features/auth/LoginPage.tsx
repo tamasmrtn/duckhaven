@@ -85,8 +85,8 @@ export function LoginPage() {
             alt="DuckHaven"
             className="w-40 h-auto hidden dark:block"
           />
-          <p className="text-sm text-text-secondary">
-            SQL workspace over Apache Iceberg
+          <p className="text-center text-balance text-sm text-text-secondary">
+            SQL workspace over Apache Iceberg and DuckLake
           </p>
         </div>
 

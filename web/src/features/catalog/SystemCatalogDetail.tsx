@@ -115,7 +115,7 @@ export function SystemCatalogDetail({ system }: { system: SystemCatalog }) {
               />
               <MetaRow
                 label="Freshness"
-                value="A copy. Audit events and query history arrive within about 10 seconds by default; the other tables are replaced every minute to every 15 minutes."
+                value="These tables are copies. Audit events and query history arrive within about 10 seconds by default; the other tables are replaced every minute to every 15 minutes."
               />
               <MetaRow
                 label="Status"

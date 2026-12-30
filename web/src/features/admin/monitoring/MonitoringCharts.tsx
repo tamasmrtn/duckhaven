@@ -275,7 +275,7 @@ export function QueriesPanel({ ctx }: { ctx: PanelContext }) {
       }
       subtitle={
         <>
-          {`Finished per ${ctx.bucketLabel} bucket. "SQL error" is a mistake in the query itself; "Failed" is the platform's.`}
+          {`Finished per ${ctx.bucketLabel} bucket. "SQL error" means there was a mistake in the query. "Failed" means DuckHaven or the agent could not run it.`}
           {causes.length > 0 && (
             <span className="ml-1 text-text-secondary">
               Failed by cause:{" "}

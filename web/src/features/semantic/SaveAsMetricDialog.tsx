@@ -110,7 +110,7 @@ export function SaveAsMetricDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Save as metric"
-      description="Turn this expression into the authoritative answer, so everyone — and the assistant — computes it the same way."
+      description="Save this expression as a metric so people and the assistant calculate it the same way."
       error={error}
       pending={add.isPending}
       disabled={!name || !modelSlug || !dataset || (agg !== "count" && !expr)}
@@ -120,7 +120,7 @@ export function SaveAsMetricDialog({
       {editable.length === 0 ? (
         <p className="text-xs text-text-secondary">
           {native.length === 0
-            ? "There is no model to save into yet. Create one under Semantic first — a metric belongs to a subject area, which is also what binds it to a table."
+            ? "There is no model to save into yet. Create one under Semantic first. Each metric belongs to a model, which links it to a table."
             : "Only a workspace owner can add to a published model. Create a draft model under Semantic, or ask an owner to add it."}
         </p>
       ) : (
@@ -196,7 +196,7 @@ export function SaveAsMetricDialog({
           <Field
             label="Expression"
             htmlFor="save-metric-expr"
-            hint="What the aggregation is applied to — read out of the selection, so check it."
+            hint="The expression to aggregate, taken from your selection. Check that it is right."
           >
             <Input
               id="save-metric-expr"
@@ -209,7 +209,7 @@ export function SaveAsMetricDialog({
           <Field
             label="Filter"
             htmlFor="save-metric-filter"
-            hint="Applied every time the metric is used — this is where 'excludes test orders' belongs."
+            hint="Applied every time the metric is used, for conditions such as excluding test orders."
           >
             <Input
               id="save-metric-filter"

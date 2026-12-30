@@ -197,8 +197,7 @@ export function CreateCatalogDialog({
                     {k.available &&
                       !k.capabilities.external_engine_readable && (
                         <span className="mt-1 block text-2xs text-[var(--text-warning,#b45309)]">
-                          Readable by DuckDB only — other engines cannot open
-                          these tables.
+                          Only DuckDB can read these tables.
                           {k.capabilities.supports_iceberg_export &&
                             " You can export the catalog to Iceberg later, which copies the data and its current state but not its snapshot history."}
                         </span>

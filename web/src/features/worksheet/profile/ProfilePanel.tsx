@@ -69,8 +69,8 @@ export function ProfilePanel({
           spilled
           {profile.summary.reserved_memory_bytes != null
             ? ` over a ${formatBytes(profile.summary.reserved_memory_bytes)} reservation`
-            : ""}{" "}
-          — give it more memory or reduce intermediate result size.
+            : ""}
+          . Give it more memory or reduce intermediate result size.
         </div>
       )}
       <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-1 text-2xs uppercase tracking-wide text-text-tertiary">

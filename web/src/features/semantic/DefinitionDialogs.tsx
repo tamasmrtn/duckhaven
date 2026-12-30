@@ -192,7 +192,7 @@ export function AddDatasetDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Bind a dataset"
-      description="A logical table, named in business terms, pointing at a physical one."
+      description="A business name for a physical table."
       error={error}
       pending={add.isPending}
       disabled={!name || !catalog || !schema || !table}
@@ -255,7 +255,7 @@ export function AddDatasetDialog({
       <Field
         label="Primary key"
         htmlFor="dataset-key"
-        hint="Comma-separated. Required if anything will join TO this dataset — a join without a key cannot promise one match per row, and would multiply every total that crosses it."
+        hint="Comma-separated. Required if anything joins to this dataset. Without a key, a join can match several rows and inflate totals."
       >
         <Input
           id="dataset-key"
@@ -320,7 +320,7 @@ export function AddDimensionDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Add a dimension"
-      description="A way to slice a number: a categorical attribute, or a time axis."
+      description="A category or time attribute to group or filter a metric by."
       error={error}
       pending={add.isPending}
       disabled={!name || !dataset}
@@ -377,7 +377,7 @@ export function AddDimensionDialog({
       <Field
         label="Synonyms"
         htmlFor="dimension-synonyms"
-        hint="Comma-separated. The words people actually use — 'nation', 'market'."
+        hint="Comma-separated other names for it, such as 'nation' or 'market'."
       >
         <Input
           id="dimension-synonyms"
@@ -397,7 +397,7 @@ export function AddDimensionDialog({
         <Field
           label="Sample values"
           htmlFor="dimension-samples"
-          hint="Comma-separated. Lets a question about 'the US' find rows stored as 'United States' instead of returning nothing."
+          hint="Comma-separated values as they are stored, so a question about 'the US' can match 'United States'."
         >
           <Input
             id="dimension-samples"
@@ -469,7 +469,7 @@ export function AddMetricDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Define a metric"
-      description="The authoritative answer to a business question, and how it is calculated."
+      description="A business number and how to calculate it."
       error={error}
       pending={add.isPending}
       disabled={!name || !dataset || (agg !== "count" && !expr)}
@@ -525,7 +525,7 @@ export function AddMetricDialog({
         htmlFor="metric-expr"
         hint={
           agg === "count"
-            ? "Optional for count — leave empty to count rows."
+            ? "Optional for count. Leave it empty to count rows."
             : "The column or expression to aggregate."
         }
       >
@@ -539,7 +539,7 @@ export function AddMetricDialog({
       <Field
         label="Filter"
         htmlFor="metric-filter"
-        hint="Applied every single time this metric is computed. This is where 'excluding test orders' belongs, so it can never be forgotten."
+        hint="Applied every time this metric is computed, for conditions such as excluding test orders."
       >
         <Input
           id="metric-filter"
@@ -550,7 +550,7 @@ export function AddMetricDialog({
       </Field>
       <Field
         label="Measured on"
-        hint="Which date a time filter uses. Without it, a question about 'last month' may silently measure on the wrong column — the most expensive kind of wrong answer, because nothing errors."
+        hint="The date that time filters use. Without one, a question such as 'last month' can use the wrong date column without any error."
       >
         <Select
           value={timeDimension}
@@ -578,7 +578,7 @@ export function AddMetricDialog({
       <Field
         label="Synonyms"
         htmlFor="metric-synonyms"
-        hint="Comma-separated — 'turnover', 'GMV'."
+        hint="Comma-separated, such as 'turnover' or 'GMV'."
       >
         <Input
           id="metric-synonyms"
@@ -589,7 +589,7 @@ export function AddMetricDialog({
       <Field
         label="Caveat"
         htmlFor="metric-caveat"
-        hint="Shown with every answer this metric produces, at the moment somebody reads the number."
+        hint="Shown with every answer that uses this metric."
       >
         <Input
           id="metric-caveat"
@@ -647,7 +647,7 @@ export function AddRelationshipDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Declare a join"
-      description="Always from the fact table toward something unique. There is no other direction: joining toward a non-unique side multiplies rows and inflates every metric that crosses it."
+      description="Join from the fact table to a table with a unique key. Joining to a non-unique table duplicates rows and inflates metrics."
       error={error}
       pending={add.isPending}
       disabled={!name || !left || !right || !leftColumn || !rightColumn}
@@ -663,7 +663,7 @@ export function AddRelationshipDialog({
       </Field>
       <Field
         label="From (the many side)"
-        hint="The fact table. Traversal starts here."
+        hint="The fact table, where the join starts."
       >
         <Select value={left} onValueChange={setLeft}>
           <SelectTrigger aria-label="From (the many side)">

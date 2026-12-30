@@ -149,8 +149,8 @@ export function PermissionsPanel({
             <p className="text-sm font-medium">Access mode</p>
             <p className="text-xs text-text-tertiary">
               {scoped
-                ? "Scoped — members see only what they are granted below."
-                : "Open — the workspace role governs everything; grants are not enforced."}
+                ? "Scoped: members see only what they are granted below."
+                : "Open: the workspace role governs everything; grants are not enforced."}
             </p>
           </div>
           <Select

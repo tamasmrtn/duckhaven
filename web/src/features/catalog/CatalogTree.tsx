@@ -577,9 +577,7 @@ function CatalogNode({
       await drop.mutateAsync(catalog.id);
       toast.success(`Dropped catalog ${catalog.slug}`);
     } catch {
-      toast.error(
-        `Couldn't drop ${catalog.slug} — detach it everywhere first.`,
-      );
+      toast.error(`Couldn't drop ${catalog.slug}. Detach it everywhere first.`);
     }
   }
 
@@ -654,7 +652,7 @@ function CatalogNode({
           </ContextMenuItem>
           <ContextMenuItem destructive disabled={shared} onSelect={handleDrop}>
             <Table2 />
-            {shared ? "Drop (shared — detach first)" : "Drop catalog"}
+            {shared ? "Drop (shared, detach first)" : "Drop catalog"}
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
@@ -769,7 +767,7 @@ function SystemCatalogNode({
           onClick={() =>
             onCatalogClick ? onCatalogClick(system.catalog) : toggleOpen()
           }
-          title="Built-in and read-only: DuckHaven's own records, the tables you may read"
+          title="Built-in, read-only records kept by DuckHaven. You see only the tables you may read."
           className="flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pr-2 focus-visible:outline-2 focus-visible:outline-[var(--brand-slate-blue)]"
         >
           <Book className="size-3.5 shrink-0 text-[var(--brand-slate-blue)]" />
@@ -1090,7 +1088,7 @@ function SearchResultsTree({
       ))}
       {hasMore && (
         <p className="px-2 py-2 text-2xs text-text-tertiary">
-          Showing the first {results.length} matches — refine the search to see
+          Showing the first {results.length} matches. Refine the search to see
           the rest.
         </p>
       )}

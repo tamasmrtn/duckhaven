@@ -23,7 +23,7 @@ agent** is optional; a [schedule](schedule-queries.md) without an agent of its o
 
     1. In a worksheet, press ++ctrl+s++, or click **Save…**.
     2. Enter a name.
-    3. Optionally choose a **default agent**. It starts on the worksheet's agent; choose *None — schedules pick one* to
+    3. Optionally choose a **default agent**. It starts on the worksheet's agent; choose *None (schedules pick one)* to
        leave it to the schedule.
     4. Click **Save**. If the name is taken, DuckHaven says so and the button becomes **Replace**: click it only if you
        mean to overwrite that query, which others and their schedules may rely on.

@@ -74,7 +74,7 @@ export function SemanticPage() {
     <div className="flex h-full flex-col">
       <PageHeader
         title="Semantic models"
-        description="What this workspace's business terms mean, and how they are calculated. Published models are what the assistant answers from."
+        description="Definitions of this workspace's business terms and how to calculate them. The assistant only uses published models."
         actions={
           <Button
             variant="brand"
@@ -98,7 +98,7 @@ export function SemanticPage() {
           <EmptyState
             icon={Ruler}
             title="No semantic models yet"
-            description="Define what revenue, orders or customers mean here, and the assistant will use those definitions instead of working them out from column names."
+            description="Define business terms such as revenue so the assistant uses your definitions instead of guessing from column names."
             action={
               <Button
                 size="sm"
@@ -179,9 +179,8 @@ export function SemanticPage() {
           <DialogHeader>
             <DialogTitle>New semantic model</DialogTitle>
             <DialogDescription>
-              One subject area — sales, marketing, support. Keeping a model
-              focused is what makes the assistant reliable with it; around ten
-              tables is where accuracy starts to suffer.
+              One subject area, such as sales or support. The assistant is less
+              reliable with large models, so keep to about ten tables or fewer.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">

@@ -72,7 +72,7 @@ describe("catalog kind choice", () => {
     renderDialog();
 
     expect(
-      await screen.findByText(/Readable by DuckDB only/i),
+      await screen.findByText(/Only DuckDB can read these tables/i),
     ).toBeInTheDocument();
   });
 
@@ -82,7 +82,7 @@ describe("catalog kind choice", () => {
 
     await screen.findByLabelText("Name");
     expect(
-      screen.queryByText(/Readable by DuckDB only/i),
+      screen.queryByText(/Only DuckDB can read these tables/i),
     ).not.toBeInTheDocument();
   });
 

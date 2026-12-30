@@ -52,7 +52,7 @@ export function CreateWorkspaceDialog({
         <DialogHeader>
           <DialogTitle>Create workspace</DialogTitle>
           <DialogDescription>
-            Name your workspace. It starts empty — create or attach a catalog
+            Name your workspace. It starts empty. Create or attach a catalog
             afterward to choose its storage and start querying.
           </DialogDescription>
         </DialogHeader>

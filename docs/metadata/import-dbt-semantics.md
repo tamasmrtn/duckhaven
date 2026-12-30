@@ -197,7 +197,7 @@ The body is not a dbt `manifest.json`, such as a YAML file or an empty body. Sen
 `This model cannot be published until its definitions resolve.` A binding names a table or column the catalog does
 not have. Run `dh semantic validate`, fix the definition in dbt, and import again.
 
-### "'shop' was imported from 'dbt' and is edited there, not here."
+### "'shop' was imported from 'dbt', so it can only be edited there."
 
 Every edit to an imported model is refused with 409: it is edited at its source, dbt. Change the dbt project and
 import again.

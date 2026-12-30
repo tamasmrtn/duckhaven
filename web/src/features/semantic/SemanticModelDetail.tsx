@@ -59,11 +59,11 @@ export function SemanticModelDetail() {
       (m) => m.time_dimension === name,
     );
     if (affected.length === 0) return undefined;
-    return `${affected.map((m) => m.name).join(", ")} ${
+    return `Removal is refused while ${affected.map((m) => m.name).join(", ")} ${
       affected.length === 1 ? "is" : "are"
-    } measured on it, so this is refused until ${
-      affected.length === 1 ? "it is" : "they are"
-    } rebound or removed`;
+    } measured on this dimension. Rebind or remove ${
+      affected.length === 1 ? "it" : "them"
+    } first.`;
   };
 
   if (isLoading) {
@@ -244,9 +244,10 @@ export function SemanticModelDetail() {
 
         {imported && (
           <Banner className="mx-6 mt-3">
-            Imported from <strong>{model.provider}</strong>. Edit it at the
-            source and import again — a model has one owner, which is what keeps
-            the two from disagreeing.
+            <span>
+              Imported from <strong>{model.provider}</strong>. Edit it at the
+              source and import it again.
+            </span>
           </Banner>
         )}
 
@@ -287,7 +288,7 @@ export function SemanticModelDetail() {
             <EmptyState
               icon={Ruler}
               title="No metrics yet"
-              description="A metric is the authoritative answer to a business question — what revenue means here, and how it is calculated."
+              description="A metric defines a business number, such as revenue, and how to calculate it."
             />
           ) : (
             <div className="space-y-4">
@@ -321,7 +322,7 @@ export function SemanticModelDetail() {
                           slug={slug}
                           kind="metrics"
                           name={metric.name}
-                          consequence="questions it answers today fall back to hand-written SQL"
+                          consequence="Questions this metric answers today will fall back to hand-written SQL."
                         />
                       </div>
                     )}
@@ -348,7 +349,8 @@ export function SemanticModelDetail() {
                         // unbound metric is the setup for a time filter landing
                         // on the wrong column.
                         <span className="text-text-tertiary">
-                          not bound — time filters cannot use this metric
+                          not bound, so time filters use the dataset's default
+                          time axis, if it has one
                         </span>
                       )}
                     </dd>
@@ -511,7 +513,7 @@ export function SemanticModelDetail() {
                           slug={slug}
                           kind="relationships"
                           name={rel.name}
-                          consequence="dimensions only reachable through it stop being available to metrics on the other side"
+                          consequence="Dimensions reachable only through this join stop being available to metrics on the other side."
                         />
                       </div>
                     )}

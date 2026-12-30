@@ -38,7 +38,7 @@ export function applyScopedEdit(
     // full replacement was expected and nothing changed.
     note:
       scoped && anchor !== null
-        ? "Applied as a full replacement — the document changed since this was requested."
+        ? "Applied as a full replacement because the document changed since this was requested."
         : undefined,
   };
 }

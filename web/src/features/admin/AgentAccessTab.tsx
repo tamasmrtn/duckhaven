@@ -130,8 +130,8 @@ export function AgentAccessTab({ agent }: { agent: Agent }) {
           <p className="text-sm font-medium">Access mode</p>
           <p className="text-xs text-text-tertiary">
             {restricted
-              ? "Restricted — only the users and workspaces granted below can see or use this agent."
-              : "Open — anyone signed in can run work on this agent. Grants below still add operate and admin access."}
+              ? "Restricted: only the users and workspaces granted below can see or use this agent."
+              : "Open: anyone signed in can run work on this agent. Grants below still add operate and admin access."}
           </p>
         </div>
         <Select
@@ -209,7 +209,7 @@ export function AgentAccessTab({ agent }: { agent: Agent }) {
               <SelectContent>
                 {tierOptions.map((t) => (
                   <SelectItem key={t.value} value={t.value}>
-                    {t.label} — {t.hint}
+                    {t.label}: {t.hint}
                   </SelectItem>
                 ))}
               </SelectContent>

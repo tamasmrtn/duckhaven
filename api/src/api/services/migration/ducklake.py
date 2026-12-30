@@ -154,8 +154,8 @@ async def provision(db: AsyncSession, migration: CatalogMigration, log) -> None:
         elapsed = (datetime.now(tz=UTC) - migration.started_at).total_seconds()
         if elapsed > QUIESCE_TIMEOUT_S:
             raise RuntimeError(
-                f"{busy} statement(s) were still running after {int(elapsed)}s; "
-                "the catalog never went quiet enough to copy safely."
+                f"{busy} statement(s) were still running after {int(elapsed)}s,  "
+                "so the catalog could not be copied safely."
             )
         await log(db, migration.id, "info", f"Waiting for {busy} in-flight statement(s)")
         await db.commit()

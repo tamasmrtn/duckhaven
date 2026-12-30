@@ -83,7 +83,7 @@ export function MetaRow({
   return (
     <div className="flex items-start gap-3 py-1.5 text-sm">
       <span className="w-40 shrink-0 text-text-tertiary">{label}</span>
-      <span className="min-w-0 break-all text-text-secondary">{value}</span>
+      <span className="min-w-0 break-words text-text-secondary">{value}</span>
     </div>
   );
 }

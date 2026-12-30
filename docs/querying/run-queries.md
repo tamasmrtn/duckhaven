@@ -23,7 +23,7 @@ its own agent, catalog and last result.
    closed, last edited first, and the workspace's [saved queries](saved-queries.md).
 3. Double-click a tab to rename it.
 
-The status beside **Run** reads "Saving…", "Saved", or "Offline — retrying"; an edit made offline is sent when the
+The status beside **Run** reads "Saving…", "Saved", or "Offline, retrying"; an edit made offline is sent when the
 connection returns. Closing a tab keeps the worksheet, except a blank, unnamed one, which is discarded. Worksheets are
 private; to share SQL, [save it as a saved query](saved-queries.md).
 
@@ -34,7 +34,7 @@ The agent chip at the left of the toolbar shows where the next run goes. Open it
 | Shown as | Meaning |
 |---|---|
 | **Running** | Connected and able to serve every catalog in the workspace; a run starts at once |
-| **Stopped — starts on run** | A stopped [elastic agent](../compute/elastic-compute.md). **Run** becomes **Start & run**: DuckHaven starts it, then runs your query |
+| **Stopped, starts on run** | A stopped [elastic agent](../compute/elastic-compute.md). **Run** becomes **Start & run**: DuckHaven starts it, then runs your query |
 | **Can't serve this workspace** | Up, but missing an extension a catalog needs, or on a [runtime](../compute/runtimes.md) DuckHaven does not send work to. The reason is shown |
 | **Unavailable** | Offline or failed, folded under **Show N unavailable** |
 

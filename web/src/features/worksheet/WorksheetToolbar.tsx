@@ -48,7 +48,7 @@ function SaveStatusText({
     </>
   ) : status === "error" ? (
     <>
-      <CloudOff className="size-3 text-[var(--status-running)]" /> Offline —
+      <CloudOff className="size-3 text-[var(--status-running)]" /> Offline,
       retrying
     </>
   ) : status === "conflict" ? (

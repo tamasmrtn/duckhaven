@@ -107,7 +107,7 @@ function SessionsTable({ ws, live = false }: { ws: string; live?: boolean }) {
       <EmptyState
         icon={Plug}
         title="No live connections"
-        description="An open connection holds an agent slot for its whole life; none are held right now."
+        description="Each open connection holds an agent slot, even while idle. None are open right now."
       />
     ) : (
       <EmptyState

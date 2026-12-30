@@ -100,9 +100,13 @@ test("a published dashboard opens from the list and shows its widgets' data", as
 
     const weeks = page.getByRole("region", { name: "Amount by week" });
     await expect(weeks.getByRole("figure", { name: /A line chart of amount by week/ })).toBeVisible();
-    const weekTicks = weeks.locator('text.recharts-cartesian-axis-tick-value[orientation="bottom"]');
-    await expect(weekTicks.first()).toHaveText("1");
-    await expect(weekTicks.last()).toHaveText("5");
+    // The canvas has no elements to find; the arrow keys read its points.
+    await expect(weeks.locator("canvas")).toBeVisible();
+    const points = weeks.getByRole("group", { name: /arrow keys read each point/ });
+    await points.press("Home");
+    await expect(weeks.getByText("1: 10", { exact: true })).toBeAttached();
+    await points.press("End");
+    await expect(weeks.getByText("5: 50", { exact: true })).toBeAttached();
     expect(violations).toEqual([]);
   } finally {
     await page.request.delete(`/api/workspaces/${WS_SLUG}/dashboards/${name}`);
@@ -192,15 +196,24 @@ test("a click on a bar filters the other widgets, and a second click restores th
 
     // Bars rank largest first: odd (1 + 3 + 5) then even (2 + 4).
     const bars = page.getByRole("region", { name: "Amount by parity" });
-    const even = bars.locator(".recharts-bar-rectangle").nth(1);
-    await even.click();
+    // The second bar's band, which holds this point whichever way bars run.
+    const plot = bars.locator("canvas");
+    const clickEven = async () => {
+      const box = (await plot.boundingBox())!;
+      await plot.click({ position: { x: box.width * 0.75, y: box.height * 0.7 } });
+    };
+    await clickEven();
     await expect(page).toHaveURL(/p\.parity=even/);
     await expect(total).toHaveText("60", { timeout: 60_000 });
     // The chart keeps both bars and says which is chosen.
     await expect(bars.getByRole("figure", { name: /even is selected/ })).toBeVisible();
-    await expect(bars.locator(".recharts-bar-rectangle")).toHaveCount(2);
+    const points = bars.getByRole("group", { name: /arrow keys read each point/ });
+    await points.press("Home");
+    await expect(bars.getByText("odd: 90", { exact: true })).toBeAttached();
+    await points.press("End");
+    await expect(bars.getByText("even: 60", { exact: true })).toBeAttached();
 
-    await even.click();
+    await clickEven();
     await expect(page).not.toHaveURL(/p\.parity/);
     await expect(total).toHaveText("150", { timeout: 60_000 });
   } finally {

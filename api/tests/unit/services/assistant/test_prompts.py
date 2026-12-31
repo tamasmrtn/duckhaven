@@ -319,8 +319,9 @@ def test_each_resident_block_is_within_budget():
     # 5,600 for the dashboard editing how-to split out of the dashboards concept,
     # which sat at the read_doc_page cap. Raised from 5,650 for the how-to that
     # grants data access, which no page walked through. Raised from 5,700 for the
-    # chart styling how-to and the chart options reference.
-    assert len(DOCS_INDEX_PROMPT.format(index=load_index().prompt_block)) <= 5_800
+    # chart styling how-to and the chart options reference. Raised from 5,800 for
+    # the reference of the other chart types.
+    assert len(DOCS_INDEX_PROMPT.format(index=load_index().prompt_block)) <= 5_900
 
 
 def test_the_ducklake_block_is_injected_only_where_ducklake_exists():
@@ -432,8 +433,9 @@ def test_the_assembled_instructions_are_within_budget():
     # 19,200 for the three pages its reference was split into, and from 19,400
     # for the ten the configuration and REST API references were split into, and
     # from 20,100 for the dashboard editing how-to, and from 20,150 for the data
-    # grant how-to, and from 20,200 for the chart how-to and chart options pages.
-    assert len(everything) <= 20_300
+    # grant how-to, and from 20,200 for the chart how-to and chart options pages,
+    # and from 20,300 for the reference of the other chart types.
+    assert len(everything) <= 20_400
 
 
 def test_a_dashboard_page_names_where_the_user_is_and_what_they_chose():

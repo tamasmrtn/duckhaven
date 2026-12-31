@@ -104,7 +104,7 @@ under the widget shows what ran. Set `top: 4` and a fourth product bar appears.
 
 ## Related
 
-- [Chart options](../reference/dashboard-chart-options.md): every key a chart takes.
+- [Chart options](../reference/dashboard-chart-options.md): every key a line, area, bar or combo takes.
+- [Pie, scatter and other chart types](../reference/dashboard-chart-types.md): an example of each.
 - [Dashboard files](../reference/dashboard-spec.md): the rest of the file.
 - [Dashboards](dashboards.md#reading-a-chart): tooltips, the legend and zoom for readers.
-- [Create and edit a dashboard](edit-dashboards.md): the editor and its preview.

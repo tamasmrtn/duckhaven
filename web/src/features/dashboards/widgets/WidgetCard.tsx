@@ -29,6 +29,9 @@ const ChartWidget = lazy(() =>
 const ShapeWidget = lazy(() =>
   import("./ShapeWidget").then((m) => ({ default: m.ShapeWidget })),
 );
+const PivotWidget = lazy(() =>
+  import("./PivotWidget").then((m) => ({ default: m.PivotWidget })),
+);
 
 const drawnAs = (types: readonly string[], type: string | undefined) =>
   types.includes(type ?? "");
@@ -118,13 +121,35 @@ export function Answer({
       </Suspense>
     );
   }
+  if (!asTable && event.pivot) {
+    return (
+      <Suspense fallback={<Loading type={spec.type} />}>
+        <PivotWidget
+          grid={event.pivot}
+          columns={event.rows!.columns}
+          label={filled(spec.title ?? spec.id, context.texts)}
+          scale={event.chart?.color_scale}
+          rules={event.chart?.color_rules}
+        />
+      </Suspense>
+    );
+  }
   const shown = shownRows(event.rows!.columns, event.rows!.data);
+  // A table's own view: its columns as its file shows them, its pages and totals.
+  const own = spec.type === "table";
+  const { onView } = context;
   return (
     <TableWidget
       columns={shown.columns}
       data={shown.rows}
       truncated={event.rows!.truncated}
       label={filled(spec.title ?? spec.id, context.texts)}
+      options={own ? spec.column_options : undefined}
+      rules={own ? event.chart?.color_rules : undefined}
+      pageSize={own ? spec.page_size : undefined}
+      table={event.table}
+      view={own ? context.views?.[spec.id] : undefined}
+      onView={own && onView ? (view) => onView(spec.id, view) : undefined}
     />
   );
 }

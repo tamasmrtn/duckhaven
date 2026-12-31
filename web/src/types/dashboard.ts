@@ -53,6 +53,7 @@ export type WidgetType =
   | (typeof CARTESIAN_TYPES)[number]
   | (typeof SHAPE_TYPES)[number]
   | "table"
+  | "pivot"
   | "text";
 
 /** One widget of a file, as far as the page lays it out. */
@@ -67,6 +68,62 @@ export interface WidgetSpec {
   markdown?: string;
   /** A metric widget's query, as far as the page reads it. */
   query?: { model: string; dimensions?: string[] } | null;
+  /** How a table's columns show, by name. */
+  column_options?: Record<string, ColumnOption>;
+  /** A table's rows to a page. */
+  page_size?: number | null;
+}
+
+/** How a table shows one column. */
+export interface ColumnOption {
+  width?: number | null;
+  align?: "left" | "center" | "right" | null;
+  pin?: boolean;
+  hidden?: boolean;
+  bar?: boolean;
+  color_scale?: ColorScale | null;
+  sparkline?: boolean;
+  link?: string | null;
+}
+
+/** The order, search and page a viewer chose for a table. */
+export interface TableView {
+  sort?: { column: string; descending: boolean } | null;
+  search?: string;
+  page?: number;
+}
+
+/** What a table says beyond the rows it was given. */
+export interface TablePage {
+  /** The rows that match the search, all of them without one. */
+  matched: number;
+  total: number;
+  page: number;
+  page_size: number;
+  /** A view's sort, search or page shaped these rows. */
+  viewed: boolean;
+  totals: Record<string, Cell> | null;
+  /** The lowest and highest value of each column with bars or shades. */
+  stats: Record<string, [Cell, Cell]>;
+}
+
+/** One line of a pivot's grid: a row, a group's subtotal or the totals. */
+export interface PivotLine {
+  /** The row's values; fewer than the row columns on a subtotal. */
+  keys: Cell[];
+  /** By column across, then by value column; null where there is no data. */
+  cells: (Cell[] | null)[];
+  total: Cell[] | null;
+}
+
+export interface PivotGrid {
+  rows: string[];
+  across: string[];
+  values: string[];
+  /** Each column across, by its value in each of `across`. */
+  columns: Cell[][];
+  lines: PivotLine[];
+  totals: { cells: (Cell[] | null)[]; total: Cell[] | null } | null;
 }
 
 export interface RowSpec {
@@ -268,6 +325,8 @@ export interface DashboardRunRequest {
   widgets?: string[];
   /** Whether a run of named widgets also reads what fills the filters. */
   list_parameters?: boolean;
+  /** How the viewer looks at each table, by widget id. */
+  view?: Record<string, TableView>;
   use_cache?: boolean;
 }
 
@@ -623,6 +682,10 @@ export interface RunWidget {
     query_id: string;
   };
   chart?: ChartSpec;
+  /** A table's counts, totals and ranges. */
+  table?: TablePage;
+  /** A pivot's grid. */
+  pivot?: PivotGrid;
   compare?: WidgetCompare;
   /** What a kpi is measured against, and how far it is there. */
   target?: { value: number; share: number | null };

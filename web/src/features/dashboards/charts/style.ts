@@ -32,7 +32,7 @@ export function slotColour(
 }
 
 /** Two cells in order: as numbers where both are numbers, else as text. */
-function compare(a: Cell, b: Cell): number {
+export function compare(a: Cell, b: Cell): number {
   const x = toNumber(a);
   const y = toNumber(b);
   if (x !== null && y !== null) return x - y;

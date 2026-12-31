@@ -30,6 +30,7 @@ import {
   type RunWidget,
   type RunWindow,
   type WidgetSpec,
+  TableView,
 } from "@/types/dashboard";
 import { shownRows, toCsv } from "../chartData";
 import { filled } from "../interpolate";
@@ -65,6 +66,10 @@ export interface WidgetContext {
    * or clears it with null. Absent where a click filters nothing.
    */
   select?: (parameter: string, value: Cell | Exclude<Cell, null>[]) => void;
+  /** The order, search and page the viewer chose for each table, by widget id. */
+  views?: Record<string, TableView>;
+  /** Asks for a table ordered, searched or paged over all of its rows. */
+  onView?: (widget: string, view: TableView) => void;
   /** Asks the assistant about a widget. Absent where there is no assistant to ask. */
   ask?: (widget: string, title: string) => void;
   /** Off for a chart in the chat, which has no page of its own to link to. */
@@ -218,7 +223,8 @@ export function WidgetMenu({
   const openInWorksheet = useOpenInWorksheet(context.ws);
   const title = filled(spec.title ?? spec.id, context.texts);
   const charts: readonly string[] = [...CARTESIAN_TYPES, ...SHAPE_TYPES];
-  const chartable = charts.includes(spec.type) && !!event?.rows;
+  const chartable =
+    (charts.includes(spec.type) || spec.type === "pivot") && !!event?.rows;
   const sql = event?.sql;
   const rows = event?.rows;
 
@@ -272,7 +278,7 @@ export function WidgetMenu({
                 );
               }}
             >
-              Download CSV
+              {rows.truncated ? "Download shown rows" : "Download CSV"}
             </DropdownMenuItem>
           )}
           {context.linkable !== false && (

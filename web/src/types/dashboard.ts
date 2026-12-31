@@ -69,6 +69,7 @@ export interface WidgetSpec {
   /** A metric widget's query, as far as the page reads it. */
   query?: {
     model: string;
+    metrics?: string[];
     dimensions?: string[];
     grain?: string;
     /** `$name`, or a window of its own, which the page does not read. */
@@ -83,6 +84,14 @@ export interface WidgetSpec {
   } | null;
   /** The dimensions a query widget's first one breaks down into, in order. */
   drill_down?: string[];
+  /** What lies behind a widget's marks: its records and links. */
+  drill_through?: {
+    records?: boolean;
+    columns?: string[];
+    sql?: string | null;
+    params?: Record<string, string>;
+    links?: DrillLink[];
+  } | null;
   /** How a table's columns show, by name. */
   column_options?: Record<string, ColumnOption>;
   /** A table's rows to a page. */
@@ -103,6 +112,22 @@ export interface ColumnOption {
 
 /** The order, search and page a viewer chose for a table. */
 /** One step into a widget: what was picked, and what to break it down by. */
+/** A way from one mark to another dashboard or to an address. */
+export interface DrillLink {
+  label: string;
+  dashboard?: string | null;
+  /** The other dashboard's parameters, each from a column or a `$parameter`. */
+  params?: Record<string, string>;
+  /** An https address or a DuckHaven path, with `{column}` where a value goes. */
+  url?: string | null;
+}
+
+/** The mark whose records are asked for. */
+export interface RecordsMark {
+  values: Record<string, string | number | boolean | null>;
+  metric?: string;
+}
+
 export interface DrillStep {
   value: string | number | boolean | null;
   by?: string;
@@ -129,6 +154,7 @@ export interface RunDrill {
 
 export interface TableView {
   drill?: DrillStep[];
+  records?: RecordsMark;
   sort?: { column: string; descending: boolean } | null;
   search?: string;
   page?: number;
@@ -718,6 +744,8 @@ export type WidgetState = "ok" | "empty" | "error" | "no_access";
 
 export interface RunWidget {
   drill?: RunDrill;
+  /** The records behind a mark can be asked for, or the rows here are them. */
+  records?: boolean;
   type: "widget";
   id: string;
   state: WidgetState;

@@ -48,7 +48,10 @@ export function TableWidget({
   view,
   onView,
   selection,
+  height = VIEW_PX,
 }: {
+  /** How tall the rows may grow before they scroll. */
+  height?: number;
   columns: RunColumn[];
   data: Cell[][];
   truncated: boolean;
@@ -181,7 +184,7 @@ export function TableWidget({
       : rows.slice((page - 1) * size, page * size);
 
   const first = Math.max(0, Math.floor(top / ROW_PX) - OVERSCAN);
-  const count = Math.ceil(VIEW_PX / ROW_PX) + 2 * OVERSCAN;
+  const count = Math.ceil(height / ROW_PX) + 2 * OVERSCAN;
   const drawn = onPage.slice(first, first + count);
   const after = Math.max(0, onPage.length - first - drawn.length);
   const totals = table?.totals;
@@ -233,7 +236,7 @@ export function TableWidget({
         ref={scroller}
         className="overflow-auto rounded border border-[var(--border-subtle)]"
         // The totals take a row of their own, not one of the rows'.
-        style={{ maxHeight: VIEW_PX + (totals ? ROW_PX : 0) }}
+        style={{ maxHeight: height + (totals ? ROW_PX : 0) }}
         onScroll={(e) => setTop(e.currentTarget.scrollTop)}
         role="region"
         aria-label={`Rows of ${label}`}
@@ -319,6 +322,9 @@ export function TableWidget({
                       selection={selection}
                       column={column.name}
                       value={value}
+                      row={Object.fromEntries(
+                        columns.map((c, k) => [c.name, row[k] ?? null]),
+                      )}
                     >
                       {read}
                     </Pickable>

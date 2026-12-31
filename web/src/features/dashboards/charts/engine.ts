@@ -11,8 +11,13 @@ import {
   GaugeChart,
   RadarChart,
   CustomChart,
+  BoxplotChart,
+  TreemapChart,
+  SunburstChart,
+  SankeyChart,
 } from "echarts/charts";
 import {
+  CalendarComponent,
   DataZoomInsideComponent,
   GridComponent,
   MarkAreaComponent,
@@ -40,6 +45,11 @@ register([
   RadarChart,
   CustomChart,
   RadarComponent,
+  BoxplotChart,
+  TreemapChart,
+  SunburstChart,
+  SankeyChart,
+  CalendarComponent,
   CanvasRenderer,
 ]);
 

@@ -1,6 +1,6 @@
 /**
- * What the pie, funnel, waterfall, scatter, gauge and radar charts share: what
- * each is given, what each returns, and how a mark is coloured and worded.
+ * What the charts drawn from shapes share: what each is given, what each
+ * returns, and how a mark is coloured and worded.
  */
 import type { EChartsCoreOption } from "echarts/core";
 import type { ReactNode } from "react";
@@ -25,6 +25,14 @@ export interface Drawing {
   note?: string;
   /** The values run across, so the two axis titles trade places. */
   sideways?: boolean;
+  /** The colours values read as, shown under the plot. */
+  scale?: { gradient: string; min: string; max: string };
+  /** The plot's height where the file asks for none. */
+  height?: number;
+  /** The names down to the part stepped into, as the breadcrumb writes them. */
+  crumbs?: string[];
+  /** The path a mark steps into, or null where it holds nothing further. */
+  opens?: (dataIndex: number) => string[] | null;
 }
 
 export interface Context {
@@ -36,6 +44,8 @@ export interface Context {
   rows: Cell[][];
   hidden: Set<string>;
   view: { x: Stretch; y: Stretch } | null;
+  /** The part of a treemap or sunburst stepped into, outermost name first. */
+  path: string[];
 }
 
 export const number = (cell: Cell | undefined) => toNumber(cell ?? null);

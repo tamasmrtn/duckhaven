@@ -1,15 +1,21 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Legend } from "@/components/charts/ChartFrame";
+import { Button } from "@/components/ui/button";
 import { useIsDark } from "@/hooks/useIsDark";
 import type { ChartMeasure, RunWidget } from "@/types/dashboard";
 import { ZoomControls } from "../charts/ZoomControls";
 import { EChart, type ChartInstance } from "../charts/EChart";
 import type { Stretch } from "../charts/options/shapes";
-import type { Context } from "../charts/shapes/common";
+import { boxplot } from "../charts/shapes/boxplot";
+import type { Context, Drawing } from "../charts/shapes/common";
 import { funnel } from "../charts/shapes/funnel";
 import { gauge } from "../charts/shapes/gauge";
+import { heatmap } from "../charts/shapes/heatmap";
+import { hierarchy } from "../charts/shapes/hierarchy";
+import { histogram } from "../charts/shapes/histogram";
 import { pie } from "../charts/shapes/pie";
 import { radar } from "../charts/shapes/radar";
+import { sankey } from "../charts/shapes/sankey";
 import { scatter } from "../charts/shapes/scatter";
 import { waterfall } from "../charts/shapes/waterfall";
 import { chartTheme } from "../charts/theme";
@@ -21,6 +27,25 @@ const ZOOM_POINTS = 10;
 /** A zoom spans at least this many percent of an axis. */
 const ZOOM_MIN = 5;
 const WHOLE: Stretch = [0, 100];
+
+/** The drawing each type makes of its rows. */
+const DRAW: Record<
+  string,
+  (ctx: Context, columns: Map<string, ChartMeasure>) => Drawing
+> = {
+  pie,
+  funnel,
+  waterfall,
+  scatter,
+  gauge,
+  radar,
+  histogram,
+  boxplot,
+  heatmap,
+  treemap: hierarchy,
+  sunburst: hierarchy,
+  sankey,
+};
 
 /** A stretch made `by` times as long about its middle, inside the axis. */
 function scaled([from, to]: Stretch, by: number): Stretch {
@@ -40,13 +65,14 @@ function moved([from, to]: Stretch, direction: 1 | -1): Stretch {
 }
 
 /**
- * A pie, funnel, waterfall, scatter, gauge or radar widget, drawn from the chart
- * spec and rows the server sent.
+ * A widget drawn as points, slices or a shape of its own, from the chart spec
+ * and rows the server sent.
  *
  * The chart is a picture with a text alternative, and the arrow keys read it
  * mark by mark. Every value is also in the widget's table view. The legend
  * hides and shows slices, series and shapes; a scatter zooms with its buttons,
- * Ctrl or Cmd with the wheel, or a pinch, and pans by drag.
+ * Ctrl or Cmd with the wheel, or a pinch, and pans by drag. A click on a part
+ * of a treemap or sunburst, or Enter, steps into it, and Escape steps out.
  */
 export function ShapeWidget({
   event,
@@ -69,6 +95,8 @@ export function ShapeWidget({
   }
 
   const [stretch, setStretch] = useState({ x: WHOLE, y: WHOLE });
+  // The part of a treemap or sunburst stepped into.
+  const [path, setPath] = useState<string[]>([]);
   // New rows start unzoomed, with nothing pointed at.
   const [from, setFrom] = useState(rows);
   const [active, setActive] = useState<number | null>(null);
@@ -76,6 +104,7 @@ export function ShapeWidget({
     setFrom(rows);
     setStretch({ x: WHOLE, y: WHOLE });
     setActive(null);
+    setPath([]);
   }
   const zoomable =
     chart.type === "scatter" && (chart.zoom ?? rows.data.length > ZOOM_POINTS);
@@ -85,38 +114,31 @@ export function ShapeWidget({
     stretch.y[0] > 0 ||
     stretch.y[1] < 100;
 
-  const columns = new Map<string, ChartMeasure>(
-    rows.columns.map((c) => [
-      c.name,
-      { ...c, field: c.name, label: c.label ?? c.name },
-    ]),
-  );
-  const at = new Map(rows.columns.map((c, i) => [c.name, i]));
-  const context: Context = {
-    chart,
-    theme: chartTheme(dark),
-    dark,
-    cell: (row, name) => {
-      const i = name == null ? undefined : at.get(name);
-      return i === undefined ? undefined : row[i];
-    },
-    rows: rows.data,
-    hidden,
-    view: zoomable ? stretch : null,
-  };
-  const height = chart.height ?? CHART_HEIGHT;
-  const drawing =
-    chart.type === "pie"
-      ? pie(context, columns)
-      : chart.type === "funnel"
-        ? funnel(context, columns)
-        : chart.type === "waterfall"
-          ? waterfall(context, columns)
-          : chart.type === "scatter"
-            ? scatter(context, columns)
-            : chart.type === "gauge"
-              ? gauge(context)
-              : radar(context);
+  // Made once for its rows: an option set again would step a treemap back out.
+  const drawing = useMemo(() => {
+    const columns = new Map<string, ChartMeasure>(
+      rows.columns.map((c) => [
+        c.name,
+        { ...c, field: c.name, label: c.label ?? c.name },
+      ]),
+    );
+    const at = new Map(rows.columns.map((c, i) => [c.name, i]));
+    const context: Context = {
+      chart,
+      theme: chartTheme(dark),
+      dark,
+      cell: (row, name) => {
+        const i = name == null ? undefined : at.get(name);
+        return i === undefined ? undefined : row[i];
+      },
+      rows: rows.data,
+      hidden,
+      view: zoomable ? stretch : null,
+      path,
+    };
+    return DRAW[chart.type](context, columns);
+  }, [chart, rows, dark, hidden, zoomable, stretch, path]);
+  const height = chart.height ?? drawing.height ?? CHART_HEIGHT;
 
   const instance = useRef<ChartInstance | null>(null);
   const shownActive =
@@ -130,20 +152,38 @@ export function ShapeWidget({
         : { type: "hideTip" },
     );
   };
+  const step = (to: string[]) => {
+    show(null);
+    setPath(to);
+  };
+  const open = (dataIndex: number) => {
+    const to = drawing.opens?.(dataIndex);
+    if (to) step(to);
+  };
   const onKeyDown = (e: KeyboardEvent) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[
+    if (e.key === "Enter" && shownActive !== null && drawing.opens) {
+      e.preventDefault();
+      open(drawing.items[shownActive].data);
+      return;
+    }
+    if (e.key === "Escape" && shownActive === null && path.length) {
+      e.preventDefault();
+      step(path.slice(0, -1));
+      return;
+    }
+    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[
       e.key
     ];
     const last = drawing.items.length - 1;
     if (last < 0) return;
     let next: number | null;
-    if (step !== undefined) {
+    if (by !== undefined) {
       next =
         shownActive === null
-          ? step > 0
+          ? by > 0
             ? 0
             : last
-          : Math.min(last, Math.max(0, shownActive + step));
+          : Math.min(last, Math.max(0, shownActive + by));
     } else if (e.key === "Home") next = 0;
     else if (e.key === "End") next = last;
     else if (e.key === "Escape") next = null;
@@ -215,6 +255,31 @@ export function ShapeWidget({
           </div>
         </div>
       )}
+      {!!drawing.crumbs?.length && (
+        <nav aria-label={`Where in ${label}`}>
+          <ol className="flex flex-wrap items-center gap-1 text-2xs text-text-tertiary">
+            {["All", ...drawing.crumbs].map((name, i, all) => (
+              <li key={i} className="flex items-center gap-1">
+                {i > 0 && <span aria-hidden>›</span>}
+                {i === all.length - 1 ? (
+                  <span aria-current="location" className="text-text-primary">
+                    {name}
+                  </span>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-6 px-2 text-2xs"
+                    onClick={() => step(path.slice(0, i))}
+                  >
+                    {name}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
       <div
         className={
           legend && legendAt === "right"
@@ -240,7 +305,9 @@ export function ShapeWidget({
                   // An application, so a screen reader passes the arrow keys on.
                   role: "application",
                   "aria-roledescription": "chart",
-                  "data-reading": shownActive !== null || undefined,
+                  // Escape has something to do here before it leaves present mode.
+                  "data-reading":
+                    shownActive !== null || path.length > 0 || undefined,
                   "aria-label": `${label}: read with the arrow keys`,
                   onKeyDown,
                   onBlur: () => show(null),
@@ -253,6 +320,7 @@ export function ShapeWidget({
               option={drawing.option}
               onReady={(made) => (instance.current = made)}
               events={{
+                onItem: open,
                 onZoom: (made) => {
                   const zooms = (
                     made.getOption() as {
@@ -277,6 +345,17 @@ export function ShapeWidget({
           <div className="shrink-0 sm:w-28">{legend}</div>
         )}
       </div>
+      {drawing.scale && (
+        <p className="flex items-center justify-center gap-2 text-2xs text-text-tertiary">
+          <span>{drawing.scale.min}</span>
+          <span
+            aria-hidden
+            className="h-2 w-32 rounded-[2px]"
+            style={{ background: drawing.scale.gradient }}
+          />
+          <span>{drawing.scale.max}</span>
+        </p>
+      )}
       {baseTitle && (
         <p className="text-center text-2xs text-text-tertiary">{baseTitle}</p>
       )}

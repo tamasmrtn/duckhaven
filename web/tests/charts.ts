@@ -9,7 +9,11 @@
  */
 import {
   BarChart,
+  BoxplotChart,
   CustomChart,
+  SankeyChart,
+  SunburstChart,
+  TreemapChart,
   FunnelChart,
   GaugeChart,
   LineChart,
@@ -18,6 +22,7 @@ import {
   ScatterChart,
 } from "echarts/charts";
 import {
+  CalendarComponent,
   DataZoomInsideComponent,
   GridComponent,
   MarkAreaComponent,
@@ -47,6 +52,11 @@ register([
   RadarChart,
   CustomChart,
   RadarComponent,
+  BoxplotChart,
+  TreemapChart,
+  SunburstChart,
+  SankeyChart,
+  CalendarComponent,
   SVGRenderer,
 ]);
 
@@ -127,6 +137,10 @@ export class FakeChart {
         event: { type: name, ...event },
       }),
     );
+  }
+  /** A click on a mark, by its index in its series' data. */
+  clickItem(dataIndex: number) {
+    act(() => this.own.get("click")?.({ dataIndex }));
   }
   /** A wheel, pinch or drag that left this stretch in view. */
   zoomedTo(startValue: number, endValue: number) {

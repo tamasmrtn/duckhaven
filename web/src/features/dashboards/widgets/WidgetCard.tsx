@@ -13,6 +13,7 @@ import { filled } from "../interpolate";
 import type { WidgetSlot } from "../useDashboardRun";
 import { KpiWidget } from "./KpiWidget";
 import { TableWidget } from "./TableWidget";
+import { shownRows } from "../chartData";
 import { TextWidget } from "./TextWidget";
 import {
   Definitions,
@@ -117,10 +118,11 @@ export function Answer({
       </Suspense>
     );
   }
+  const shown = shownRows(event.rows!.columns, event.rows!.data);
   return (
     <TableWidget
-      columns={event.rows!.columns}
-      data={event.rows!.data}
+      columns={shown.columns}
+      data={shown.rows}
       truncated={event.rows!.truncated}
       label={filled(spec.title ?? spec.id, context.texts)}
     />

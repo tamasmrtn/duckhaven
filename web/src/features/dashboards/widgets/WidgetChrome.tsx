@@ -31,7 +31,7 @@ import {
   type RunWindow,
   type WidgetSpec,
 } from "@/types/dashboard";
-import { toCsv } from "../chartData";
+import { shownRows, toCsv } from "../chartData";
 import { filled } from "../interpolate";
 import { SKIP_REASONS } from "../params";
 
@@ -264,12 +264,13 @@ export function WidgetMenu({
           )}
           {rows && (
             <DropdownMenuItem
-              onSelect={() =>
+              onSelect={() => {
+                const shown = shownRows(rows.columns, rows.data);
                 download(
                   `${context.dashboard}-${spec.id}.csv`,
-                  toCsv(rows.columns, rows.data),
-                )
-              }
+                  toCsv(shown.columns, shown.rows),
+                );
+              }}
             >
               Download CSV
             </DropdownMenuItem>

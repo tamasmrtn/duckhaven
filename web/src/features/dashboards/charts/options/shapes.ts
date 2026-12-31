@@ -11,6 +11,8 @@ import type { ChartTheme } from "../theme";
 export interface Pointed {
   dataIndex: number;
   seriesIndex: number;
+  /** A sankey says whether it is a node or a flow. */
+  dataType?: string;
 }
 
 /** A tooltip that floats over the page, built from DOM nodes. */

@@ -105,6 +105,8 @@ class CompiledQuery:
     warnings: list[str] = field(default_factory=list)
     #: The same question over the comparison window: its kind, start, end and sql.
     compare: dict | None = None
+    #: In a detail query, the column that holds each row's time.
+    time_column: str | None = None
 
 
 def _scalar(sql: str, *, alias: str, what: str) -> exp.Expression:
@@ -291,36 +293,12 @@ def time_grains(model: LoadedModel, metric_names: Sequence[str]) -> tuple[str, .
     return tuple(time_dim.time_grains) if time_dim is not None else ()
 
 
-def compile_metric_query(
-    model: LoadedModel,
-    query: MetricQuery,
-    *,
-    today: date | None = None,
-    bounded: bool = True,
-    grouping_sets: Sequence[Sequence[str]] | None = None,
-) -> CompiledQuery:
-    """Compile a semantic request into DuckDB SQL.
-
-    Without ``bounded``, the statement has no row limit, for a caller that wraps
-    it in one of its own after reading every group.
-
-    ``grouping_sets`` groups by each of those sets of dimension names and the grain
-    instead, the first holding all of them, and adds a column ``_dh_grouping``: the
-    GROUPING() of the first set's columns, which says what a row is summed over.
-
-    Raises :class:`SemanticError` rather than producing an approximation. Every
-    refusal names what would have worked instead.
-    """
-    if not query.metrics:
+def _metrics(model: LoadedModel, names: Sequence[str]) -> tuple[list[Metric], str]:
+    """The metrics ``names`` asks for, and the one dataset they are defined on."""
+    if not names:
         raise SemanticError("No metric was requested.", alternatives=sorted(model.metrics))
-    if query.compare is not None and query.time_range is None:
-        raise SemanticError(
-            "A comparison needs a time range to compare against; add one to the request."
-        )
-    today = today or date.today()
-
     metrics: list[Metric] = []
-    for name in query.metrics:
+    for name in names:
         metric = model.metrics.get(name)
         if metric is None:
             broken = model.why_missing("metric", name)
@@ -345,7 +323,121 @@ def compile_metric_query(
             + "), so combining them in one query would change what each one counts. "
             "Ask for them separately."
         )
-    base = next(iter(bases))
+    return metrics, next(iter(bases))
+
+
+def _within(time_expr: exp.Expression, start: date, end: date) -> list[exp.Expression]:
+    """``time_expr`` from ``start``, up to and not including ``end``."""
+    day = lambda d: exp.cast(exp.Literal.string(d.isoformat()), "DATE")  # noqa: E731
+    return [
+        exp.GTE(this=time_expr.copy(), expression=day(start)),
+        exp.LT(this=time_expr.copy(), expression=day(end)),
+    ]
+
+
+def _filtered(model: LoadedModel, base: str, filt: DimensionFilter, paths: list) -> exp.Expression:
+    """The condition ``filt`` puts on the rows, adding the joins it needs to ``paths``."""
+    dim = model.dimensions.get(filt.dimension)
+    if dim is None:
+        broken = model.why_missing("dimension", filt.dimension)
+        if broken:
+            raise SemanticError(broken)
+        raise SemanticError(
+            f"{model.slug!r} has no dimension called {filt.dimension!r} to filter on.",
+            alternatives=sorted(model.dimensions),
+        )
+    paths.append(resolve_path(model, base, dim.dataset))
+    node = _scalar(dim.expr, alias=dim.dataset, what=f"dimension {dim.name!r} expression")
+    return _predicate(node, filt)
+
+
+def compile_detail_query(
+    model: LoadedModel,
+    query: MetricQuery,
+    *,
+    columns: Sequence[str] = (),
+    today: date | None = None,
+) -> CompiledQuery:
+    """The rows behind a metric query: its metrics' table, with the query's filters and
+    window and the metrics' own filters, so that they add up to the query's numbers.
+
+    ``columns`` are the table's columns to read, all of them when empty. The rows come
+    in no order; where they have a time axis it is read as ``time_column``."""
+    metrics, base = _metrics(model, query.metrics)
+    try:
+        time_dim = _time_dimension(model, metrics, base)
+    except SemanticError:
+        if query.time_range is not None:
+            raise
+        time_dim = None
+    if time_dim is not None and time_dim.kind != "time":
+        time_dim = None
+    if query.time_range is not None and time_dim is None:
+        raise SemanticError(f"No time dimension is defined for {base!r}.")
+
+    selected: list[exp.Expression] = [
+        exp.column(name, table=base, quoted=True) for name in columns
+    ] or [exp.Column(this=exp.Star(), table=exp.to_identifier(base))]
+    paths: list = []
+    conditions: list[exp.Expression] = []
+    time_column = None
+    if time_dim is not None:
+        paths.append(resolve_path(model, base, time_dim.dataset))
+        time_expr = _scalar(
+            time_dim.expr, alias=time_dim.dataset, what=f"dimension {time_dim.name!r} expression"
+        )
+        time_column = "_dh_time"
+        selected.append(exp.alias_(time_expr.copy(), exp.to_identifier(time_column)))
+        if query.time_range is not None:
+            start, end = resolve_window(query.time_range, today=today or date.today())
+            conditions.extend(_within(time_expr, start, end))
+    conditions.extend(_filtered(model, base, f, paths) for f in query.filters)
+
+    # A row counts when any of the metrics counts it: all of them must be choosy.
+    if all(m.filter for m in metrics):
+        counted: dict[str, exp.Expression] = {}
+        for metric in metrics:
+            condition = _scalar(metric.filter, alias=base, what=f"metric {metric.name!r} filter")
+            counted[condition.sql(dialect="duckdb")] = exp.Paren(this=condition)
+        either = list(counted.values())
+        any_of = either[0]
+        for extra in either[1:]:
+            any_of = exp.Or(this=any_of, expression=extra)
+        conditions.append(exp.Paren(this=any_of))
+
+    statement = exp.Select(expressions=selected).from_(_table(model, base))
+    statement = _joined(statement, model, paths)
+    if conditions:
+        statement = statement.where(_all(conditions))
+    return CompiledQuery(sql=statement.sql(dialect="duckdb", pretty=True), time_column=time_column)
+
+
+def compile_metric_query(
+    model: LoadedModel,
+    query: MetricQuery,
+    *,
+    today: date | None = None,
+    bounded: bool = True,
+    grouping_sets: Sequence[Sequence[str]] | None = None,
+) -> CompiledQuery:
+    """Compile a semantic request into DuckDB SQL.
+
+    Without ``bounded``, the statement has no row limit, for a caller that wraps
+    it in one of its own after reading every group.
+
+    ``grouping_sets`` groups by each of those sets of dimension names and the grain
+    instead, the first holding all of them, and adds a column ``_dh_grouping``: the
+    GROUPING() of the first set's columns, which says what a row is summed over.
+
+    Raises :class:`SemanticError` rather than producing an approximation. Every
+    refusal names what would have worked instead.
+    """
+    if query.compare is not None and query.time_range is None:
+        raise SemanticError(
+            "A comparison needs a time range to compare against; add one to the request."
+        )
+    today = today or date.today()
+    metrics, base = _metrics(model, query.metrics)
 
     select_exprs: list[exp.Expression] = []
     group_exprs: list[exp.Expression] = []
@@ -443,18 +535,7 @@ def compile_metric_query(
 
     if query.time_range is not None:
         start, end = resolve_window(query.time_range, today=today)
-        conditions.append(
-            exp.GTE(
-                this=time_expr.copy(),
-                expression=exp.cast(exp.Literal.string(start.isoformat()), "DATE"),
-            )
-        )
-        conditions.append(
-            exp.LT(
-                this=time_expr.copy(),
-                expression=exp.cast(exp.Literal.string(end.isoformat()), "DATE"),
-            )
-        )
+        conditions.extend(_within(time_expr, start, end))
         definitions.append(
             {
                 "kind": "time_range",
@@ -465,19 +546,7 @@ def compile_metric_query(
             }
         )
 
-    for filt in query.filters:
-        dim = model.dimensions.get(filt.dimension)
-        if dim is None:
-            broken = model.why_missing("dimension", filt.dimension)
-            if broken:
-                raise SemanticError(broken)
-            raise SemanticError(
-                f"{model.slug!r} has no dimension called {filt.dimension!r} to filter on.",
-                alternatives=sorted(model.dimensions),
-            )
-        paths.append(resolve_path(model, base, dim.dataset))
-        node = _scalar(dim.expr, alias=dim.dataset, what=f"dimension {dim.name!r} expression")
-        conditions.append(_predicate(node, filt))
+    conditions.extend(_filtered(model, base, f, paths) for f in query.filters)
 
     if grouping_sets is not None:
         keys = [grouped[name].copy() for name in grouping_sets[0]]

@@ -12,8 +12,8 @@ model has are passed in.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import date
 
 from api.services.dashboards.spec import (
@@ -149,14 +149,37 @@ def apply(
             return done(f"This widget already breaks down by {by!r}.")
         if any(by not in reachable(query.model, metric) for metric in query.metrics):
             return done(f"This widget's metrics cannot be broken down by {by!r}.")
-        filters.append(
-            DimensionFilter(dimension=current, op="is_null")
-            if step.value is None
-            else DimensionFilter(dimension=current, op="eq", values=(step.value,))
-        )
+        filters.append(_is(current, step.value))
         trail.append(Crumb(on=current, value=step.value))
         widget = _regrouped(widget, current, by, {"dimensions": [by, *query.dimensions[1:]]})
     return done()
+
+
+def picked(drilled: Drilled, values: Mapping[str, object]) -> Drilled:
+    """``drilled`` narrowed to what one mark stands for: its value in each result
+    column it breaks down by, a dimension's or the grain."""
+    query = drilled.widget.query
+    dimensions = {d.rsplit(".", 1)[-1]: d for d in query.dimensions}
+    filters, periods = list(drilled.filters), list(drilled.periods)
+    error = drilled.error
+    for column, value in values.items():
+        if column == query.grain:
+            try:
+                periods.append(period_of(date.fromisoformat(str(value)[:10]), query.grain))
+            except ValueError, OverflowError:
+                error = error or f"{value!r} is not a {query.grain}."
+        elif column in dimensions:
+            filters.append(_is(dimensions[column], value))
+        else:
+            error = error or f"{column!r} is not a column this widget breaks down by."
+    return replace(drilled, filters=tuple(filters), periods=tuple(periods), error=error)
+
+
+def _is(dimension: str, value: object) -> DimensionFilter:
+    """Keeps the rows whose ``dimension`` is ``value``, or is missing."""
+    if value is None:
+        return DimensionFilter(dimension=dimension, op="is_null")
+    return DimensionFilter(dimension=dimension, op="eq", values=(value,))
 
 
 def _regrouped(widget: DataWidget, old: str, new: str, changes: dict) -> DataWidget:

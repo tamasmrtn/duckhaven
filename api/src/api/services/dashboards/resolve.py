@@ -187,12 +187,15 @@ def resolve(
     filters: Sequence[CrossFilter] = (),
     drills: Mapping[str, Sequence[drill.DrillStep]] | None = None,
     grains: drill.Grains = lambda model, metrics: (),
+    records: Mapping[str, Mapping[str, object]] | None = None,
 ) -> Resolved:
     """Resolve every data widget of ``spec`` for one view.
 
     ``compare``, when set, is the comparison every number (kpi) widget makes in
     place of the one its file sets. ``drills`` breaks widgets down further, by
-    id, and ``grains`` says which time grains a model offers for some metrics."""
+    id, and ``grains`` says which time grains a model offers for some metrics.
+    ``records`` asks for the rows behind one mark of a widget instead of what it
+    draws: the mark's value by result column, by widget id."""
     unknown = sorted(set(values) - set(spec.parameters))
     if unknown:
         raise ParameterError(
@@ -208,9 +211,17 @@ def resolve(
     for _, widget in spec.widgets():
         if isinstance(widget, TextWidget):
             continue
+        mark = (records or {}).get(widget.id)
+        through = widget.drill_through
         if widget.query is not None:
             drilled = drill.apply(widget, (drills or {}).get(widget.id, ()), reachable, grains)
+            if mark is not None:
+                drilled = drill.picked(drilled, mark)
+                if through is not None and not through.records:
+                    drilled = replace(drilled, error=NO_RECORDS)
             resolved = _query_widget(spec, drilled, parameters, today, reachable, compare, filters)
+        elif mark is not None:
+            resolved = _sql_records(spec, widget, parameters, mark)
         else:
             resolved = _sql_widget(spec, widget, parameters)
         widgets[widget.id] = resolved
@@ -218,6 +229,8 @@ def resolve(
 
 
 _DEFAULT = object()
+
+NO_RECORDS = "This widget has no records to read."
 
 
 def _parameter(name: str, param, value: object, today: date) -> ResolvedParameter:
@@ -590,6 +603,29 @@ def _sql_widget(
         applied=tuple(applied),
         skipped=skipped,
     )
+
+
+def _sql_records(
+    spec: DashboardSpec,
+    widget: DataWidget,
+    parameters: dict[str, ResolvedParameter],
+    mark: Mapping[str, object],
+) -> ResolvedWidget:
+    """An SQL widget's ``drill_through.sql``, bound to one mark."""
+    through = widget.drill_through
+    resolved = _sql_widget(spec, widget, parameters)
+    if through is None or through.sql is None:
+        return replace(resolved, sql=None, sql_params=None, error=NO_RECORDS)
+    named = {k: v for k, v in through.params.items() if v.startswith("$")}
+    bound, _ = bind(spec, named, parameters)
+    error = None
+    for placeholder, column in through.params.items():
+        if column.startswith("$"):
+            continue
+        if column not in mark:
+            error = f"Nothing was picked for {column!r}, which these records need."
+        bound[placeholder] = mark.get(column)
+    return replace(resolved, sql=through.sql, sql_params=bound, error=error)
 
 
 def bind(

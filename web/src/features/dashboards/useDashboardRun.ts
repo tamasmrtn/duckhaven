@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer } from "react";
+import { useCallback, useEffect, useReducer, useRef } from "react";
 import { ApiError } from "@/api/client";
 import { dashboardsApi } from "@/api/dashboards";
 import type {
@@ -15,6 +15,8 @@ export interface WidgetSlot {
   event: RunWidget | null;
   /** A run is under way for it. With an `event`, what shows is stale. */
   pending: boolean;
+  /** The request whose run answered it. */
+  key?: string;
 }
 
 export interface RunView {
@@ -33,10 +35,15 @@ export interface RunView {
   done: RunDone | null;
   /** Why the view could not run, or stopped. */
   error: { message: string; code?: string } | null;
+  /** The latest run's request: whether it named its widgets or listed filters. */
+  asked?: { key?: string; some: boolean; lists: boolean };
+  /** The request whose run last listed what fills the filters. */
+  listsKey?: string;
 }
 
 type Action =
-  | { kind: "begin" }
+  | { kind: "begin"; key?: string; widgets?: string[]; lists?: boolean }
+  | { kind: "idle" }
   | { kind: "event"; event: RunEvent }
   | { kind: "fail"; message: string; code?: string }
   | { kind: "closed" };
@@ -64,27 +71,46 @@ function settle(widgets: Record<string, WidgetSlot>) {
 export function reduce(view: RunView, action: Action): RunView {
   switch (action.kind) {
     case "begin":
-      // What the last run answered stays on screen, marked stale, until the
-      // new run answers it again.
+      // What an earlier run answered stays on screen, marked stale while this
+      // one is to answer it again.
       return {
         ...INITIAL,
         running: true,
         parameters: view.parameters,
+        listsKey: view.listsKey,
+        asked: {
+          key: action.key,
+          some: action.widgets !== undefined,
+          lists: action.lists ?? true,
+        },
         widgets: Object.fromEntries(
           Object.entries(view.widgets).map(([id, slot]) => [
             id,
-            { ...slot, pending: true },
+            { ...slot, pending: action.widgets?.includes(id) ?? true },
           ]),
         ),
+      };
+    case "idle":
+      // Everything on screen is answered already, such as a tab seen before.
+      return {
+        ...view,
+        running: false,
+        waiting: [],
+        widgets: settle(view.widgets),
+        error: null,
       };
     case "event": {
       const event = action.event;
       switch (event.type) {
         case "start": {
-          const widgets: Record<string, WidgetSlot> = {};
+          // A run of some widgets, as a tab's is, keeps the others' answers.
+          const widgets: Record<string, WidgetSlot> = view.asked?.some
+            ? { ...view.widgets }
+            : {};
           for (const id of event.widgets) {
             widgets[id] = {
               event: view.widgets[id]?.event ?? null,
+              key: view.widgets[id]?.key,
               pending: true,
             };
           }
@@ -108,12 +134,18 @@ export function reduce(view: RunView, action: Action): RunView {
             ...view,
             widgets: {
               ...view.widgets,
-              [event.id]: { event, pending: false },
+              [event.id]: { event, pending: false, key: view.asked?.key },
             },
             waiting: view.waiting.filter((id) => id !== event.id),
           };
         case "done":
-          return { ...view, running: false, done: event, waiting: [] };
+          return {
+            ...view,
+            running: false,
+            done: event,
+            waiting: [],
+            listsKey: view.asked?.lists ? view.asked.key : view.listsKey,
+          };
         case "error":
           return {
             ...view,
@@ -163,12 +195,17 @@ export interface PreviewTarget {
  * preview's file does; `refresh` runs it once more. Leaving the page, or
  * starting another run, closes the stream, which cancels the server's queries
  * still running.
+ *
+ * `visible` names the widgets on screen, for a dashboard with tabs, and null
+ * runs them all. Only those not yet answered for this request run, so going
+ * back to a tab runs nothing.
  */
 export function useDashboardRun(
   ws: string,
   target: string | PreviewTarget | null,
   request: DashboardRunRequest,
   enabled = true,
+  visible: string[] | null = null,
 ) {
   const [view, dispatch] = useReducer(reduce, INITIAL);
   const [generation, rerun] = useReducer((n: number) => n + 1, 0);
@@ -176,17 +213,42 @@ export function useDashboardRun(
   const name = typeof target === "string" ? target : null;
   const preview = target && typeof target !== "string" ? target.preview : null;
   const hash = target && typeof target !== "string" ? target.hash : null;
+  const shown = visible === null ? null : JSON.stringify(visible);
+  // Read by the effect below, which a change of tab runs and an answer must
+  // not; this effect comes first, so it holds the view as rendered.
+  const held = useRef(view);
+  useEffect(() => {
+    held.current = view;
+  });
 
   useEffect(() => {
     if (!enabled || !ws || !(name || preview)) return;
-    const abort = new AbortController();
+    const key = JSON.stringify([ws, name, preview, hash, body, generation]);
     const request = JSON.parse(body) as DashboardRunRequest;
-    dispatch({ kind: "begin" });
+    let widgets: string[] | undefined;
+    let lists = true;
+    if (shown !== null) {
+      const { widgets: slots, listsKey } = held.current;
+      widgets = (JSON.parse(shown) as string[]).filter(
+        (id) => slots[id]?.key !== key,
+      );
+      lists = listsKey !== key;
+      if (widgets.length === 0 && !lists) {
+        dispatch({ kind: "idle" });
+        return;
+      }
+      request.widgets = widgets;
+      request.list_parameters = lists;
+    }
+    const abort = new AbortController();
+    dispatch({ kind: "begin", key, widgets, lists });
     void (async () => {
       try {
         for await (const event of preview
           ? dashboardsApi.runPreview(ws, preview, request, abort.signal)
           : dashboardsApi.run(ws, name!, request, abort.signal)) {
+          // A stream closed for a newer run may still hand over what it read.
+          if (abort.signal.aborted) return;
           dispatch({ kind: "event", event });
         }
         if (!abort.signal.aborted) dispatch({ kind: "closed" });
@@ -200,7 +262,7 @@ export function useDashboardRun(
       }
     })();
     return () => abort.abort();
-  }, [ws, name, preview, hash, body, enabled, generation]);
+  }, [ws, name, preview, hash, body, enabled, generation, shown]);
 
   const refresh = useCallback(() => rerun(), []);
   return { ...view, refresh };

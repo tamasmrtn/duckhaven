@@ -21,7 +21,7 @@ describe("dashboard search", () => {
       "p.store": 12,
       "p.": "nameless",
       "p.nested": { a: 1 },
-      tab: "x",
+      nav: "x",
     });
     expect(search).toEqual({
       "p.period": "last_7_days",
@@ -33,6 +33,15 @@ describe("dashboard search", () => {
       country: null,
       store: 12,
     });
+  });
+
+  it("keeps the open tab, apart from the parameters", () => {
+    const search = parseDashboardSearch({ tab: "detail", "p.country": "NL" });
+
+    expect(search).toEqual({ tab: "detail", "p.country": "NL" });
+    expect(runParams(search)).toEqual({ country: "NL" });
+    expect(parseDashboardSearch({ tab: 3 })).toEqual({});
+    expect(parseDashboardSearch({ tab: "Not an id" })).toEqual({});
   });
 
   it("keeps present mode and a refresh it offers, apart from the parameters", () => {

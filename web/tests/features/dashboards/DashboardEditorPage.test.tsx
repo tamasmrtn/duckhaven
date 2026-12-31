@@ -403,6 +403,55 @@ describe("DashboardEditorPage", SLOW, () => {
     );
   });
 
+  it("moves a row and takes a handed chart on the tab the preview has open", async () => {
+    const { router } = renderWithProviders({
+      initialRoute: `${ROUTE}/sales-overview/edit`,
+    });
+    await screen.findByRole("textbox", { name: "Dashboard file" });
+    const sales = DASHBOARDS.find((d) => d.name === "sales-overview")!;
+    const note = (id: string) => ({ id, type: "text", markdown: id });
+    const spec = {
+      ...sales.spec,
+      rows: undefined,
+      tabs: [
+        { id: "figures", title: "Figures", rows: [{ widgets: [note("a")] }] },
+        {
+          id: "detail",
+          title: "Detail",
+          rows: [{ widgets: [note("b")] }, { widgets: [note("c")] }],
+        },
+      ],
+    };
+    type(JSON.stringify(spec, null, 2));
+    // Text widgets alone, so there is nothing to wait for but the preview.
+    const preview = await screen.findByRole("region", { name: "Preview" });
+    await userEvent.click(
+      await within(preview).findByRole("tab", { name: "Detail" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Move row 2 up" }),
+      ).toBeEnabled(),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Move row 2 up" }),
+    );
+    expect(value().indexOf('"id": "c"')).toBeLessThan(
+      value().indexOf('"id": "b"'),
+    );
+
+    await router.navigate({
+      to: "/$ws/dashboards/$dashboard/edit",
+      params: { ws: "acme-analytics", dashboard: "sales-overview" },
+      state: { addWidget: { key: "k3", widget: CHAT_CHART.widget } },
+    });
+    await waitFor(() => expect(value()).toContain("by_country"));
+    expect(value().indexOf("by_country")).toBeGreaterThan(
+      value().indexOf("detail"),
+    );
+  });
+
   it("only reads a dashboard managed in git", async () => {
     renderWithProviders({ initialRoute: `${ROUTE}/finance-weekly/edit` });
 

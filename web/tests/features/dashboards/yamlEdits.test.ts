@@ -7,7 +7,10 @@ import {
   moveWidget,
   setWidth,
 } from "@/features/dashboards/editor/yamlEdits";
-import { nameFrom, starterFile } from "@/features/dashboards/NewDashboardDialog";
+import {
+  nameFrom,
+  starterFile,
+} from "@/features/dashboards/NewDashboardDialog";
 
 const FILE = `version: 1
 name: sales
@@ -150,5 +153,71 @@ describe("a new dashboard", () => {
         ],
       },
     ]);
+  });
+});
+
+const TABBED = `version: 1
+name: sales
+title: Sales
+tabs:
+  - id: figures
+    title: Figures
+    rows:
+      - widgets:
+          - id: revenue
+            type: kpi
+  - id: detail
+    title: Detail
+    rows:
+      # The breakdowns.
+      - widgets:
+          - id: orders
+            type: kpi
+          - id: refunds
+            type: kpi
+      - widgets:
+          - id: notes
+            type: text
+            markdown: Read me.
+`;
+
+const tabIds = (text: string) =>
+  Object.fromEntries(
+    (
+      parse(text) as {
+        tabs: { id: string; rows: { widgets: { id: string }[] }[] }[];
+      }
+    ).tabs.map((t) => [t.id, t.rows.map((r) => r.widgets.map((w) => w.id))]),
+  );
+
+describe("arranging a file with tabs", () => {
+  it("moves and sizes a widget on whichever tab holds it", () => {
+    const next = moveWidget(TABBED, "orders", 1)!;
+
+    expect(tabIds(next).detail).toEqual([["refunds", "orders"], ["notes"]]);
+    expect(next).toContain("# The breakdowns.");
+    expect(setWidth(TABBED, "refunds", 6)).toContain(
+      "- id: refunds\n            type: kpi\n            width: 6",
+    );
+  });
+
+  it("moves a row within its tab", () => {
+    expect(tabIds(moveRow(TABBED, 1, -1, "detail")!)).toEqual({
+      figures: [["revenue"]],
+      detail: [["notes"], ["orders", "refunds"]],
+    });
+    expect(moveRow(TABBED, 1, -1, "figures")).toBeNull();
+  });
+
+  it("adds to the tab named, or the first, with an id no tab uses", () => {
+    const added = addRow(TABBED, { id: "orders" }, "figures")!;
+
+    expect(added.id).toBe("orders_2");
+    expect(tabIds(added.text).figures).toEqual([["revenue"], ["orders_2"]]);
+    expect(tabIds(addRow(TABBED, { id: "more" })!.text).figures).toEqual([
+      ["revenue"],
+      ["more"],
+    ]);
+    expect(addRow(TABBED, { id: "more" })!.text).not.toMatch(/^rows:/m);
   });
 });

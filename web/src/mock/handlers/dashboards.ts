@@ -1,3 +1,4 @@
+import { allRows } from "@/features/dashboards/layout";
 import { http, HttpResponse } from "msw";
 import { parseDocument } from "yaml";
 import {
@@ -93,7 +94,9 @@ function load(
     };
   }
   const spec = doc.toJS() as Partial<DashboardFile> | null;
-  const absent = ["version", "name", "title", "rows"].filter(
+  // A file writes rows, or tabs that hold them.
+  const layout = spec?.tabs ? "tabs" : "rows";
+  const absent = ["version", "name", "title", layout].filter(
     (key) => spec?.[key as keyof DashboardFile] == null,
   );
   if (absent.length) {
@@ -223,7 +226,7 @@ function runEvents(
   });
   // A dimension lists the values its model samples; one it samples none of
   // stands for a list the viewer may not read, which is typed instead.
-  const lists: RunParameter[] = body.widgets
+  const lists: RunParameter[] = !(body.list_parameters ?? !body.widgets)
     ? []
     : Object.entries(spec.parameters ?? {}).flatMap(([name, p]) => {
         if (p.type !== "dimension") return [];
@@ -285,7 +288,7 @@ function runEvents(
 /** What a preview's data widgets answer: the fixture with the same id, or nothing. */
 function previewAnswers(spec: DashboardFile): RunWidget[] {
   const known = Object.values(RUNS).flatMap((r) => r.widgets);
-  return spec.rows
+  return allRows(spec)
     .flatMap((row) => row.widgets)
     .filter((w) => w.type !== "text")
     .map(

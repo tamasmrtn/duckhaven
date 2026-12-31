@@ -73,6 +73,13 @@ export interface RowSpec {
   widgets: WidgetSpec[];
 }
 
+/** One page of a dashboard. Its widgets run when it is opened. */
+export interface TabSpec {
+  id: string;
+  title: string;
+  rows: RowSpec[];
+}
+
 export interface TimeRangeParameterSpec {
   type: "time_range";
   label?: string | null;
@@ -142,7 +149,9 @@ export interface DashboardFile {
   description?: string | null;
   labels?: string[];
   parameters?: Record<string, ParameterSpec>;
-  rows: RowSpec[];
+  /** A file has `rows`, or `tabs` that hold rows. */
+  rows?: RowSpec[];
+  tabs?: TabSpec[];
 }
 
 export interface Diagnostic {
@@ -257,6 +266,8 @@ export interface DashboardValidation {
 export interface DashboardRunRequest {
   params?: Record<string, unknown>;
   widgets?: string[];
+  /** Whether a run of named widgets also reads what fills the filters. */
+  list_parameters?: boolean;
   use_cache?: boolean;
 }
 

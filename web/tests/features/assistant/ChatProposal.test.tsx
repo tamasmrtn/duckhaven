@@ -89,6 +89,7 @@ describe("describeChange", () => {
     ],
     [{ path: "parameters.region", change: "removed" }, "Filter region removed"],
     [{ path: "layout", change: "changed" }, "Layout changed"],
+    [{ path: "tabs.detail", change: "added" }, "Tab detail added"],
   ] as const)("reads %o as %s", (change, text) => {
     expect(describeChange(change)).toBe(text);
   });

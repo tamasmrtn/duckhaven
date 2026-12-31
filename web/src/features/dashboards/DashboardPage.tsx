@@ -29,6 +29,7 @@ import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAssistant } from "@/features/assistant/AssistantContext";
 import { useDashboard } from "@/queries/dashboards";
@@ -43,8 +44,9 @@ import type {
 import { plural } from "@/utils";
 import { DashboardBadges } from "./DashboardBadges";
 import { DashboardFilters } from "./DashboardFilters";
+import { TabStrip } from "./TabStrip";
 import { interpolate, parameterText, PENDING } from "./interpolate";
-import { rowLayout } from "./layout";
+import { dataWidgetIds, openTab, rowLayout } from "./layout";
 import {
   pruned,
   runParams,
@@ -125,6 +127,8 @@ export function RunStatus({ run }: { run: RunView }) {
     (a, b) => a + (b ?? 0),
     0,
   );
+  // A run that only listed the filters answered nothing worth counting.
+  if (answered === 0) return null;
   const seconds = (run.done.elapsed_ms / 1000).toFixed(1);
   const { cache_hits: hits, statements } = run.done;
   const cached =
@@ -351,8 +355,14 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
   const navigate = useNavigate();
   // Present mode is not part of the request, so entering it runs nothing.
   const request = useMemo(() => ({ params: runParams(search) }), [search]);
-  const run = useDashboardRun(ws, dashboard.name, request);
   const spec = dashboard.spec;
+  // A link to one widget opens its tab; choosing a tab then puts it in the address.
+  const [linked] = useState(() =>
+    window.location.hash.replace(/^#widget-/, ""),
+  );
+  const tab = openTab(spec.tabs, search.tab, linked);
+  const visible = useMemo(() => (tab ? dataWidgetIds(tab.rows) : null), [tab]);
+  const run = useDashboardRun(ws, dashboard.name, request, true, visible);
   const present = search.present === true;
   const minutes =
     typeof search.refresh === "number" ? search.refresh : undefined;
@@ -444,6 +454,20 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
     setSearch(next);
   }
 
+  const banners = present ? (
+    <RunBanners run={run} />
+  ) : (
+    <Banners ws={ws} dashboard={dashboard} run={run} />
+  );
+  const content = (rows: RowSpec[]) => (
+    <div className="flex flex-col gap-4 p-4 md:p-6">
+      {banners}
+      {rows.map((row, i) => (
+        <Row key={i} row={row} run={run} context={context} />
+      ))}
+    </div>
+  );
+
   const page = (
     <div className="flex h-full flex-col">
       <PageHeader
@@ -524,18 +548,30 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
         search={search}
         onChange={setSearch}
       />
-      <div className="min-h-0 flex-1 overflow-auto">
-        <div className="flex flex-col gap-4 p-4 md:p-6">
-          {present ? (
-            <RunBanners run={run} />
-          ) : (
-            <Banners ws={ws} dashboard={dashboard} run={run} />
-          )}
-          {spec.rows.map((row, i) => (
-            <Row key={i} row={row} run={run} context={context} />
+      {tab ? (
+        <Tabs
+          value={tab.id}
+          // Opening a tab runs its queries, so arrows move focus and Enter opens.
+          activationMode="manual"
+          onValueChange={(id) => setSearch({ ...search, tab: id })}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <TabStrip tabs={spec.tabs!} open={tab.id} texts={context.texts} />
+          {spec.tabs!.map((t) => (
+            <TabsContent
+              key={t.id}
+              value={t.id}
+              className="mt-0 min-h-0 flex-1 overflow-auto focus-visible:ring-inset focus-visible:ring-offset-0"
+            >
+              {content(t.rows)}
+            </TabsContent>
           ))}
+        </Tabs>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-auto">
+          {content(spec.rows ?? [])}
         </div>
-      </div>
+      )}
     </div>
   );
 

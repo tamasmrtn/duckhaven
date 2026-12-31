@@ -19,7 +19,6 @@ import { WelcomePage } from "@/features/auth/WelcomePage";
 import { WorksheetPage } from "@/features/worksheet/WorksheetPage";
 import { CatalogPage } from "@/features/catalog/CatalogPage";
 import { DashboardsPage } from "@/features/dashboards/DashboardsPage";
-import { DashboardPage } from "@/features/dashboards/DashboardPage";
 import {
   parseDashboardSearch,
   type DashboardSearch,
@@ -157,7 +156,11 @@ const dashboardsRoute = createRoute({
 const dashboardRoute = createRoute({
   getParentRoute: () => wsRoute,
   path: "/dashboards/$dashboard",
-  component: DashboardPage,
+  // Its own chunk, with the filters and the run that only a dashboard needs.
+  component: lazyRouteComponent(
+    () => import("@/features/dashboards/DashboardPage"),
+    "DashboardPage",
+  ),
   // The dashboard's parameters, `?p.period=last_7_days`, so a filtered view
   // can be bookmarked and shared.
   validateSearch: (search: Record<string, unknown>): DashboardSearch =>

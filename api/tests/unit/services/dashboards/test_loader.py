@@ -159,7 +159,8 @@ def test_an_unknown_widget_type_points_at_its_type():
             "rows[0].widgets[0].type",
             13,
             15,
-            "Unknown type 'pie'; use one of 'kpi', 'line', 'bar', 'table', 'text'.",
+            "Unknown type 'pie'; use one of 'kpi', 'line', 'area', 'bar', 'combo', "
+            "'table', 'text'.",
             None,
         )
     ]

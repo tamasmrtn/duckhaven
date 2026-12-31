@@ -39,8 +39,10 @@ from api.services.dashboards.spec import (
     MAX_VALUES,
     TABLE_LIMIT,
     TIME_PRESETS,
+    AreaWidget,
     BarWidget,
     BooleanParameter,
+    ComboWidget,
     DashboardSpec,
     DashboardTimeRange,
     DataWidget,
@@ -388,12 +390,16 @@ def _query_widget(
     order_by = tuple(OrderTerm(field=o.field, descending=o.descending) for o in query.order_by)
     limit = query.limit
     if isinstance(widget, BarWidget):
-        limit = limit or BAR_LIMIT
+        # A split bar has a row per category and series, and top reads them all.
+        limit = limit or (TABLE_LIMIT if len(query.dimensions) > 1 or widget.top else BAR_LIMIT)
         # Ranked bars read best largest first.
         order_by = order_by or (OrderTerm(field=query.metrics[0], descending=True),)
     elif isinstance(widget, TableWidget):
         limit = limit or TABLE_LIMIT
-    elif isinstance(widget, LineWidget):
+    elif isinstance(widget, ComboWidget) and query.grain is None:
+        limit = limit or BAR_LIMIT
+        order_by = order_by or (OrderTerm(field=query.metrics[0], descending=True),)
+    elif isinstance(widget, LineWidget | AreaWidget | ComboWidget):
         limit = limit or LINE_LIMIT
         # Without an order, a limit keeps any rows at all. Newest first, a cut
         # leaves out the oldest periods; the run draws them oldest first.

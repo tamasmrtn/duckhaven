@@ -61,14 +61,23 @@ def delta_e(a: str, b: str) -> float:
     return sum((x - y) ** 2 for x, y in zip(oklab(a), oklab(b), strict=True)) ** 0.5
 
 
-def colour_problems(styles: Mapping[str, tuple[str, str]]) -> list[str]:
+def _on(colour: object, theme: str) -> str:
+    """A colour's value on one theme: a named pair's own, or the one given."""
+    if isinstance(colour, str):
+        return colour
+    return colour[theme] if isinstance(colour, Mapping) else getattr(colour, theme)
+
+
+def colour_problems(styles: Mapping[str, tuple[object, str]]) -> list[str]:
     """What makes the series in ``styles`` (key to colour and line style) hard to
     see or to tell apart: a colour under 3:1 on either theme's surface, and two
     series in nearly one colour and the same line style. Two stores in one colour,
     one solid and one dotted, are told apart by their line."""
     notes = []
     for theme, surface in SURFACES.items():
-        faint = sorted((contrast(colour, surface), key) for key, (colour, _) in styles.items())
+        faint = sorted(
+            (contrast(_on(colour, theme), surface), key) for key, (colour, _) in styles.items()
+        )
         faint = [(ratio, key) for ratio, key in faint if ratio < MIN_CONTRAST]
         if faint:
             named = few(f"{key} ({ratio:.1f}:1)" for ratio, key in faint)
@@ -81,7 +90,8 @@ def colour_problems(styles: Mapping[str, tuple[str, str]]) -> list[str]:
         f"{a} and {b}"
         for i, a in enumerate(keys)
         for b in keys[i + 1 :]
-        if styles[a][1] == styles[b][1] and delta_e(styles[a][0], styles[b][0]) < MIN_DELTA_E
+        if styles[a][1] == styles[b][1]
+        and delta_e(_on(styles[a][0], "light"), _on(styles[b][0], "light")) < MIN_DELTA_E
     ]
     if alike:
         notes.append(

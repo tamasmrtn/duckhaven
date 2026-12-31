@@ -1222,6 +1222,45 @@ async def test_a_metric_line_at_its_row_limit_says_it_may_be_cut(as_owner, ws, a
     ) in trend["warnings"]
 
 
+def _top(source: dict) -> dict:
+    return {"id": "top", "type": "bar", "title": "Top", "top": 1, **source}
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        {
+            "query": {
+                "model": "sales",
+                "metrics": ["revenue"],
+                "dimensions": ["country"],
+                "time_range": "$period",
+            }
+        },
+        {
+            "sql": "SELECT * FROM (VALUES ('NL', 100.0), ('DE', 30.0), ('BE', 20.0)) "
+            "t(country, revenue);",
+            "columns": {"x": "country", "y": ["revenue"]},
+            "other": True,
+        },
+    ],
+    ids=["metric", "sql"],
+)
+async def test_a_top_n_bar_is_cut_where_the_data_is(as_owner, ws, agent, source):
+    await _publish(as_owner, ws, spec(_top(source)))
+
+    events = await _view(as_owner, ws)
+
+    top = _widgets(events)["top"]
+    assert top["state"] == "ok", top
+    assert [c["name"] for c in top["rows"]["columns"]] == ["country", "revenue"]
+    assert [(c, float(v)) for c, v in top["rows"]["data"]] == [("NL", 100.0), ("Other", 50.0)]
+    rest = "Showing the 1 largest of "
+    assert [w for w in top["warnings"] if w.startswith(rest)]
+    # The viewer can read what was asked, cut and all.
+    assert "_dh_ranked" in top["sql"]
+
+
 def _week(value: str) -> str:
     from api.services.dashboards.resolve import Window
 
@@ -1362,6 +1401,8 @@ def test_a_lines_axes_reach_its_chart():
         "tick_interval": 5,
         "min": 75,
         "max": 125,
+        "scale": "linear",
+        "grid": True,
     }
     assert notes == []
 

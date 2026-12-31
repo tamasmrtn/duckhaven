@@ -21,6 +21,45 @@ function swatch(color: string, dash: "solid" | "dotted"): HTMLElement {
   return node;
 }
 
+const CARD =
+  "rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs shadow-[var(--shadow-e2)]";
+
+/** A tooltip over one mark: what it is, then each thing it measures. */
+export function itemTooltip({
+  title,
+  color,
+  lines,
+  hint,
+}: {
+  title: string;
+  color?: string;
+  lines: { label?: string; value: string }[];
+  hint?: string;
+}): HTMLElement {
+  const root = element("div", CARD);
+  const head = element("p", "mb-1 flex items-center gap-2 text-text-secondary");
+  if (color) {
+    const key = element("span", "size-2 shrink-0 rounded-[2px]");
+    key.setAttribute("aria-hidden", "true");
+    key.style.backgroundColor = color;
+    head.append(key);
+  }
+  head.append(title);
+  root.append(head);
+  for (const line of lines) {
+    const row = element("p", "text-text-secondary");
+    if (line.label) row.append(`${line.label} `);
+    row.append(
+      element("span", "font-medium tabular-nums text-text-primary", line.value),
+    );
+    root.append(row);
+  }
+  if (hint) {
+    root.append(element("p", "mt-1.5 text-2xs text-text-tertiary", hint));
+  }
+  return root;
+}
+
 export function seriesTooltip({
   datum,
   series,
@@ -59,10 +98,7 @@ export function seriesTooltip({
     });
   }
 
-  const root = element(
-    "div",
-    "rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs shadow-[var(--shadow-e2)]",
-  );
+  const root = element("div", CARD);
   root.append(element("p", "mb-1 text-text-secondary", title));
   // Every series at this x, so the pointer never has to find a line.
   const list = element("ul", "space-y-0.5");

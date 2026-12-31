@@ -156,6 +156,7 @@ export function overlaySeries({
   side,
   theme,
   colour,
+  outside = false,
 }: {
   chart: ChartSpec;
   lines: Reference[];
@@ -166,6 +167,8 @@ export function overlaySeries({
   side: "y" | "y2";
   theme: ChartTheme;
   colour: (chosen: Colour | null | undefined) => string;
+  /** Name a line across the plot past its end, clear of labels inside. */
+  outside?: boolean;
 }): object | null {
   const position = horizontal ? "yAxis" : "xAxis";
   const value = horizontal ? "xAxis" : "yAxis";
@@ -186,7 +189,11 @@ export function overlaySeries({
   const placed = (along: boolean) => ({
     ...label,
     position:
-      along === horizontal ? "insideEndTop" : horizontal ? "start" : "end",
+      along === horizontal && !outside
+        ? "insideEndTop"
+        : horizontal && !along
+          ? "start"
+          : "end",
   });
 
   const markLines: object[] = lines

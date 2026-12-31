@@ -954,6 +954,8 @@ describe("ChartWidget", () => {
         ["--text-tertiary", theme.textTertiary],
         ["--border-subtle", theme.borderSubtle],
         ["--border-strong", theme.borderStrong],
+        ["--status-success", theme.success],
+        ["--status-failed", theme.failed],
       ]) {
         expect(block(selector)).toContain(`${token}: ${value};`);
       }

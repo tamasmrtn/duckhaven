@@ -253,9 +253,9 @@ a title or more than 12 bars. This uses [dashboard
 previews](../reference/rest-api/dashboards.md#previewing-a-dashboard-file), so both you and its service account need
 `writer`.
 
-To change a dashboard, it proposes operations on the newest file, such as adding, moving or removing a widget. The
-server checks the file they make as a save does, and the panel shows a card that links to a
-[review page](../querying/edit-dashboards.md#changes-the-assistant-proposes). Accepting saves the file as the draft, and
+To change a dashboard, it proposes operations on the newest file, such as adding, moving or removing a widget or a
+tab. The server checks the file they make as a save does, and the panel shows a card that links to a [review
+page](../querying/edit-dashboards.md#changes-the-assistant-proposes). Accepting saves the file as the draft, and
 nothing is published. Proposing needs `writer` for both you and its service account.
 
 It draws a chart from a query it ran in the conversation, as any dashboard widget type but `text`, `histogram` or

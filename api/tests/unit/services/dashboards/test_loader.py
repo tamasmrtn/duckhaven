@@ -280,6 +280,17 @@ def test_the_reference_page_example_loads_cleanly():
     ]
 
 
+def test_the_reference_page_tabs_example_loads_and_runs():
+    page = Path(__file__).parents[5] / "docs" / "reference" / "dashboard-spec.md"
+    blocks = re.findall(r"```yaml\n(.*?)```", page.read_text(encoding="utf-8"), flags=re.DOTALL)
+    loaded = load(next(b for b in blocks if "\ntabs:\n" in b))
+
+    assert loaded.warnings == []
+    assert [t.id for t in loaded.spec.tabs] == ["orders", "returns"]
+    for _, widget in loaded.spec.widgets():
+        duckdb.connect().execute(widget.sql)
+
+
 @pytest.mark.parametrize(
     ("page", "types"),
     [

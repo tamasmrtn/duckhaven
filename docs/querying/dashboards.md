@@ -41,7 +41,12 @@ rows](#showing-an-aggregate-to-people-who-may-not-read-the-rows).
 5. **Results stream back.** A result the cache holds comes back at once. The rest go to an agent, and each widget is
    sent the moment its queries finish, so the first numbers appear before the slowest table.
 
-Closing the page, or the request, cancels every query of that view still waiting or running.
+A dashboard with [tabs](../reference/dashboard-spec.md#tabs) does this for the open tab's widgets. Opening another tab
+runs its widgets, and going back to one shows what it answered. A changed filter or **Refresh** runs the open tab at
+once, and each other tab when you open it.
+
+Closing the page, or the request, cancels every query of that view still waiting or running. Opening another tab does
+the same for the tab you leave.
 
 ### Where the queries run
 
@@ -106,7 +111,8 @@ A dashboard's [parameters](../reference/dashboard-parameters.md) appear as filte
 
 Every choice is kept in the page's address, such as `?p.period=last_7_days&p.amount=[0,200]`, so a filtered view can
 be bookmarked or shared. Whoever opens the link sees the numbers their own access allows. Signed out, the link opens
-after sign-in.
+after sign-in. On a dashboard with tabs, the address holds the open tab too. From the keyboard, the arrow keys move
+between tabs and Enter opens one.
 
 Each widget's menu shows its rows as a table, shows the SQL it ran or opens it in a worksheet, and downloads its rows
 as CSV. **Copy link** copies a link that opens the dashboard at that widget. The info button beside the menu shows how
@@ -224,7 +230,8 @@ dimension, is refused, and the refusal names the dashboards. Change them first, 
 
 ## Limits
 
-- A dashboard holds at most 40 widgets, and opens slowly above 16.
+- A dashboard holds at most 40 widgets, or 100 across [tabs](../reference/dashboard-spec.md#tabs), and a view of more
+  than 16 opens slowly.
 - A timestamp with a time zone is truncated to its day, week or month in the agent's time zone, while windows are
   worked out in the workspace's. Where the two differ, a row near midnight can fall in a neighbouring period.
 - A run waits for each query up to its 10-minute timeout, plus 5 minutes for compute to start.

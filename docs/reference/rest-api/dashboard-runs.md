@@ -30,7 +30,9 @@ Every field is optional:
   `["acme", "globex"]`, where `[]` means every value. A `range` takes `[low, high]`, both inclusive. An end past the
   file's `min` or `max` is moved to it, and `[high, low]` is refused. A `boolean` takes `true` or `false`. A `select`
   takes one value as its options return them, or with `multiple: true` a list of up to 100.
-- `widgets` runs only these widgets, by id.
+- `widgets` runs only these widgets, by id, such as those of one [tab](../dashboard-spec.md#tabs).
+- `list_parameters` says whether to read what fills the filters, in `parameter` events. Left out, a run of every widget
+  does and a run of named `widgets` does not. A required `select` with no value is read either way.
 - `draft: true` runs the draft, and needs `writer`.
 - `use_cache: false` runs every query even when the [result cache](../../querying/result-cache.md) holds its answer.
 - `compare` is `previous_period` or `previous_year`. Every `kpi` widget with a `query` and a time window then makes

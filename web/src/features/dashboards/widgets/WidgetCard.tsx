@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { AlertTriangle, Inbox, Info, Lock } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/utils";
@@ -6,7 +6,6 @@ import type { RunWidget, WidgetSpec } from "@/types/dashboard";
 import { crossFilterParameter } from "../crossFilter";
 import { filled } from "../interpolate";
 import type { WidgetSlot } from "../useDashboardRun";
-import { ChartWidget } from "./ChartWidget";
 import { KpiWidget } from "./KpiWidget";
 import { TableWidget } from "./TableWidget";
 import { TextWidget } from "./TextWidget";
@@ -16,6 +15,11 @@ import {
   WidgetMenu,
   type WidgetContext,
 } from "./WidgetChrome";
+
+/** Charts load with the first widget that draws one, not with the app. */
+const ChartWidget = lazy(() =>
+  import("./ChartWidget").then((m) => ({ default: m.ChartWidget })),
+);
 
 function Message({
   icon: Icon,
@@ -77,20 +81,22 @@ export function Answer({
       ? crossFilterParameter(spec, event.chart, parameters)
       : null;
     return (
-      <ChartWidget
-        event={event}
-        label={filled(spec.title ?? spec.id, context.texts)}
-        selection={
-          parameter && select
-            ? {
-                label: parameters[parameter].label,
-                value: parameters[parameter].value,
-                multiple: parameters[parameter].multiple,
-                onSelect: (value) => select(parameter, value),
-              }
-            : undefined
-        }
-      />
+      <Suspense fallback={<Loading type={spec.type} />}>
+        <ChartWidget
+          event={event}
+          label={filled(spec.title ?? spec.id, context.texts)}
+          selection={
+            parameter && select
+              ? {
+                  label: parameters[parameter].label,
+                  value: parameters[parameter].value,
+                  multiple: parameters[parameter].multiple,
+                  onSelect: (value) => select(parameter, value),
+                }
+              : undefined
+          }
+        />
+      </Suspense>
     );
   }
   return (

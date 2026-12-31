@@ -57,7 +57,7 @@ describe("dashboard widgets", () => {
     const trend = await widget("Revenue by month");
 
     expect(
-      within(trend).getByRole("figure", {
+      await within(trend).findByRole("figure", {
         name: "Revenue by month. A line chart of Revenue by month, one line per channel: Retail, Web.",
       }),
     ).toBeInTheDocument();

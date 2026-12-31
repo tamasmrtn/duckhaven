@@ -190,6 +190,18 @@
           "title": "Ignore",
           "type": "array"
         },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
+        },
         "labels": {
           "anyOf": [
             {
@@ -607,6 +619,18 @@
           "maxItems": 8,
           "title": "Ignore",
           "type": "array"
+        },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
         },
         "labels": {
           "anyOf": [
@@ -1177,6 +1201,18 @@
           "maxItems": 8,
           "title": "Ignore",
           "type": "array"
+        },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
         },
         "labels": {
           "anyOf": [
@@ -1854,6 +1890,18 @@
           "maxItems": 8,
           "title": "Ignore",
           "type": "array"
+        },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
         },
         "labels": {
           "anyOf": [
@@ -2734,6 +2782,18 @@
           "title": "Ignore",
           "type": "array"
         },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
+        },
         "labels": {
           "anyOf": [
             {
@@ -3040,6 +3100,18 @@
           "title": "Ignore",
           "type": "array"
         },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
+        },
         "max": {
           "description": "Where the scale ends.",
           "title": "Max",
@@ -3266,6 +3338,18 @@
           "maxItems": 8,
           "title": "Ignore",
           "type": "array"
+        },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
         },
         "labels": {
           "anyOf": [
@@ -3576,6 +3660,18 @@
           "title": "Ignore",
           "type": "array"
         },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
+        },
         "labels": {
           "anyOf": [
             {
@@ -3766,6 +3862,38 @@
       "title": "HistogramXAxis",
       "type": "object"
     },
+    "Interactions": {
+      "additionalProperties": false,
+      "description": "What a click on one of a widget's marks or cells does.",
+      "properties": {
+        "click": {
+          "default": "filter",
+          "description": "filter narrows the dashboard to what was clicked; none does nothing.",
+          "enum": [
+            "filter",
+            "none"
+          ],
+          "title": "Click",
+          "type": "string"
+        },
+        "set": {
+          "description": "On an SQL widget, the dimension or select parameters a click sets, each from the clicked result column: {store: store_name}.",
+          "maxProperties": 8,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Set",
+          "type": "object"
+        }
+      },
+      "title": "Interactions",
+      "type": "object"
+    },
     "KpiColumns": {
       "additionalProperties": false,
       "properties": {
@@ -3870,6 +3998,18 @@
           "maxItems": 8,
           "title": "Ignore",
           "type": "array"
+        },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
         },
         "params": {
           "description": "SQL placeholders and the parameters they take: $region, $period.start.",
@@ -4236,6 +4376,18 @@
           "maxItems": 8,
           "title": "Ignore",
           "type": "array"
+        },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
         },
         "labels": {
           "anyOf": [
@@ -4752,6 +4904,18 @@
           "title": "Ignore",
           "type": "array"
         },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
+        },
         "labels": {
           "anyOf": [
             {
@@ -5093,6 +5257,18 @@
           "title": "Ignore",
           "type": "array"
         },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
+        },
         "params": {
           "description": "SQL placeholders and the parameters they take: $region, $period.start.",
           "maxProperties": 20,
@@ -5376,6 +5552,18 @@
           "maxItems": 8,
           "title": "Ignore",
           "type": "array"
+        },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
         },
         "labels": {
           "anyOf": [
@@ -6067,6 +6255,18 @@
           "title": "Ignore",
           "type": "array"
         },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
+        },
         "labels": {
           "anyOf": [
             {
@@ -6377,6 +6577,18 @@
           "maxItems": 8,
           "title": "Ignore",
           "type": "array"
+        },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
         },
         "labels": {
           "anyOf": [
@@ -6963,6 +7175,18 @@
           "title": "Ignore",
           "type": "array"
         },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
+        },
         "labels": {
           "anyOf": [
             {
@@ -7185,6 +7409,18 @@
           "maxItems": 8,
           "title": "Ignore",
           "type": "array"
+        },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
         },
         "page_size": {
           "anyOf": [
@@ -7629,6 +7865,18 @@
           "title": "Ignore",
           "type": "array"
         },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
+        },
         "labels": {
           "anyOf": [
             {
@@ -7913,6 +8161,18 @@
           "maxItems": 8,
           "title": "Ignore",
           "type": "array"
+        },
+        "interactions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interactions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a click on the widget's marks does."
         },
         "labels": {
           "anyOf": [

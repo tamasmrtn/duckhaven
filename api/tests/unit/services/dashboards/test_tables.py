@@ -2,6 +2,8 @@
 
 import pytest
 
+from api.services.dashboards.loader import DashboardInvalid, load
+
 from .test_chart_options import drawn, query, refused
 
 
@@ -80,3 +82,58 @@ def test_a_name_the_sql_does_not_return_is_pointed_out():
     *_, notes = drawn(widget, [[1]], ["a"])
 
     assert notes == ["column_options or color_rules name nope, which the result does not have."]
+
+
+def bar(**more) -> dict:
+    return {**query("bar", metrics=["revenue"], dimensions=["region"]), **more}
+
+
+@pytest.mark.parametrize(
+    ("widget", "message"),
+    [
+        (bar(interactions={"click": "drill"}), "Input should be"),
+        (bar(interactions={"set": {"store": "region"}}), "for SQL widgets"),
+        (
+            {**query("kpi", metrics=["revenue"]), "interactions": {"click": "none"}},
+            "nothing to click",
+        ),
+    ],
+)
+def test_a_file_is_told_what_a_click_cannot_do(widget, message):
+    assert message in refused(widget), refused(widget)
+
+
+def test_a_column_a_click_names_but_the_sql_does_not_return_is_pointed_out():
+    widget = sql("table", interactions={"set": {"store": "nope"}})
+
+    *_, notes = drawn(widget, [[1]], ["a"])
+
+    assert notes == ["interactions.set names nope, which the result does not have."]
+
+
+def test_a_click_sets_only_a_dimension_or_a_select_that_is_declared():
+    source = """
+version: 1
+name: d
+title: D
+parameters:
+  flag: {type: boolean}
+rows:
+  - widgets:
+      - id: w
+        type: table
+        title: W
+        sql: SELECT 1 AS a;
+        interactions:
+          set: {flag: a, nope: a}
+"""
+
+    with pytest.raises(DashboardInvalid) as caught:
+        load(source)
+
+    said = [(d.path, d.message) for d in caught.value.diagnostics]
+    assert [path for path, _ in said] == [
+        "rows[0].widgets[0].interactions.set.flag",
+        "rows[0].widgets[0].interactions.set.nope",
+    ]
+    assert "needs a dimension or select parameter" in said[0][1]

@@ -41,6 +41,7 @@ from .options import (
     HierarchyColumns,
     HistogramColumns,
     HistogramXAxis,
+    Interactions,
     KpiColumns,
     LineColumns,
     LineXAxis,
@@ -114,11 +115,24 @@ class _DataWidget(_Widget):
         "{wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, "
         "in place of the metric's own format.",
     )
+    interactions: Interactions | None = Field(
+        default=None, description="What a click on the widget's marks does."
+    )
 
     @model_validator(mode="after")
     def _check_source(self) -> _DataWidget:
         if (self.query is None) == (self.sql is None):
             raise ValueError("A widget reads from exactly one of query (a metric query) or sql.")
+        if self.interactions is not None:
+            if self.type in ("kpi", "gauge", "histogram"):
+                raise ValueError(
+                    f"A {self.type} has nothing to click, so it takes no interactions."
+                )
+            if self.query is not None and self.interactions.set:
+                raise ValueError(
+                    "interactions.set is for SQL widgets; a query widget's clicks filter the "
+                    "dimensions it breaks down by."
+                )
         if self.query is not None:
             if self.params:
                 raise ValueError(

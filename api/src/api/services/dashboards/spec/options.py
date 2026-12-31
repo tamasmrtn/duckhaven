@@ -10,7 +10,7 @@ from pydantic import Discriminator, Field, Tag, field_validator, model_validator
 from api.schemas.semantic import TimeGrain
 from api.services.semantic.model import presentation_problem
 
-from .base import _allowed_link, _Strict
+from .base import MAX_PARAMETERS, Identifier, _allowed_link, _Strict
 from .style import ColorScale, Colour
 
 
@@ -382,6 +382,21 @@ class ColumnOption(_Strict):
         if self.sparkline and (self.bar or self.color_scale is not None or self.link):
             raise ValueError("A sparkline draws a list, so it takes no bar, color_scale or link.")
         return self
+
+
+class Interactions(_Strict):
+    """What a click on one of a widget's marks or cells does."""
+
+    click: Literal["filter", "none"] = Field(
+        default="filter",
+        description="filter narrows the dashboard to what was clicked; none does nothing.",
+    )
+    set: dict[Identifier, str] = Field(
+        default_factory=dict,
+        max_length=MAX_PARAMETERS,
+        description="On an SQL widget, the dimension or select parameters a click sets, each "
+        "from the clicked result column: {store: store_name}.",
+    )
 
 
 class PivotColumns(_Strict):

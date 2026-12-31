@@ -1,13 +1,25 @@
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StringConstraints,
+    model_validator,
+)
 
 from api.schemas.query import NO_CONTROL_CHARACTERS
 from api.services.dashboards.loader import MAX_BYTES
 from api.services.dashboards.proposals import MAX_OPERATIONS, Operation
-from api.services.dashboards.spec import MAX_FILE_WIDGETS
+from api.services.dashboards.spec import MAX_FILE_WIDGETS, MAX_VALUE_LENGTH, MAX_VALUES
+
+#: Dimensions one view can be cross-filtered on at once.
+MAX_CROSS_FILTERS = 10
 
 
 class DashboardIn(BaseModel):
@@ -69,6 +81,23 @@ class TableViewIn(BaseModel):
     page: int = Field(default=1, ge=1, le=1_000_000)
 
 
+class CrossFilterIn(BaseModel):
+    """Values chosen on a dimension that no parameter filters, such as by clicking a chart."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model: str = Field(min_length=1, max_length=255, pattern=NO_CONTROL_CHARACTERS)
+    dimension: str = Field(min_length=1, max_length=255, pattern=NO_CONTROL_CHARACTERS)
+    values: list[
+        StrictBool
+        | StrictInt
+        | Annotated[StrictFloat, Field(allow_inf_nan=False)]
+        | Annotated[str, StringConstraints(strict=True, max_length=MAX_VALUE_LENGTH)]
+    ] = Field(
+        min_length=1, max_length=MAX_VALUES, description="Keep the rows holding any of these."
+    )
+
+
 class DashboardPreviewRunIn(BaseModel):
     """One view of a preview: the parameter values to run it with."""
 
@@ -78,7 +107,8 @@ class DashboardPreviewRunIn(BaseModel):
         default_factory=dict,
         description=(
             "Values by parameter name; one left out takes its default. A `time_range` "
-            "takes a preset name such as `last_30_days` or a window; a `dimension` takes "
+            "takes a preset name such as `last_30_days`, two dates such as "
+            "`2026-01-01..2026-01-31` with both days in it, or a window; a `dimension` takes "
             "one value, or with `multiple: true` a list of up to 100, and null for every "
             "value; a `range` takes `[low, high]`, both inclusive; a `boolean` takes true "
             "or false."
@@ -107,6 +137,14 @@ class DashboardPreviewRunIn(BaseModel):
             "its rows."
         ),
     )
+    filters: list[CrossFilterIn] = Field(
+        default_factory=list,
+        max_length=MAX_CROSS_FILTERS,
+        description=(
+            "Narrows every query widget on each filter's model whose metrics reach the "
+            "dimension, apart from a widget that breaks down by it. One per dimension."
+        ),
+    )
     use_cache: bool = Field(default=True, description="Answer from the result cache when it can.")
     compare: Literal["previous_period", "previous_year"] | None = Field(
         default=None,
@@ -115,6 +153,13 @@ class DashboardPreviewRunIn(BaseModel):
             "the one its file sets. Other widgets are unchanged."
         ),
     )
+
+    @model_validator(mode="after")
+    def _one_filter_each(self):
+        dimensions = [(f.model, f.dimension) for f in self.filters]
+        if len(set(dimensions)) < len(dimensions):
+            raise ValueError("Send one filter for each dimension, with all of its values.")
+        return self
 
 
 class DashboardRunIn(DashboardPreviewRunIn):

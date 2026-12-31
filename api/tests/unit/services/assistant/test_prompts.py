@@ -410,8 +410,9 @@ def test_the_assembled_instructions_are_within_budget():
     # the dashboard editing how-to, and from 13,000 for the data grant how-to, and
     # from 13,050 for the compute block, which every workspace gets now that all
     # compute is elastic. Raised from 13,350 for the two chart pages in the index,
-    # and from 13,450 for the third, and from 13,550 for the tables and pivots page.
-    assert len(build_instructions(ctx())) <= 13_650
+    # and from 13,450 for the third, and from 13,550 for the tables and pivots page,
+    # and from 13,650 for the drill-through reference.
+    assert len(build_instructions(ctx())) <= 13_750
 
     everything = build_instructions(
         ctx(
@@ -444,8 +445,9 @@ def test_the_assembled_instructions_are_within_budget():
     # grant how-to, and from 20,200 for the chart how-to and chart options pages,
     # and from 20,300 for the reference of the other chart types, and from 20,400
     # for that of the distribution, grid and flow charts, and from 20,500 for
-    # the how-to on exploring a dashboard.
-    assert len(everything) <= 20_600
+    # the how-to on exploring a dashboard, and from 20,600 for the drill-through
+    # reference.
+    assert len(everything) <= 20_700
 
 
 def test_a_dashboard_page_names_where_the_user_is_and_what_they_chose():

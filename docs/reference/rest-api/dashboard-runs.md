@@ -44,6 +44,10 @@ Every field is optional:
   `[{"value": "NL"}, {"value": "Utrecht", "by": "channel"}]`. `value` is the category picked, `null` for a missing one,
   or a period's first day. `by` names the dimension to break down by in place of the next `drill_down` level. A step
   that cannot be taken fails that widget.
+- `view.<id>.records` asks for the [rows behind a mark](../dashboard-drill-through.md#records) in place of the widget:
+  `{"values": {"country": "NL"}, "metric": "revenue"}`. `values` holds up to 20 values by breakdown column (or, for an
+  SQL widget, by the columns `drill_through.params` names), and `{}` asks for every row. `metric` narrows to one of the
+  widget's metrics. `sort`, `search` and `page` apply to the records, 100 to a page.
 - `list_parameters` says whether to read what fills the filters, in `parameter` events. Left out, a run of every widget
   does and a run of named `widgets` does not. A required `select` with no value is read either way.
 - `draft: true` runs the draft, and needs `writer`.
@@ -130,6 +134,10 @@ An entry of `filters` appears as `x.<model>.<dimension>`: in `applied` where it 
 
 A parameter that filters nothing is not listed in `skipped`: a dimension or select left unset, or a range or boolean at
 its default.
+
+A widget event has `records: true` when `view.<id>.records` can be asked of it. The answer to that request is a
+`widget` event with `records: true`, `rows`, `table`, `cache`, the `sql` of the records without the page's limit, and no
+`chart`. Records that match nothing have `state` `ok` and no rows.
 
 An answered widget also has:
 

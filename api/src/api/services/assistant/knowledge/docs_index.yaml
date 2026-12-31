@@ -73,7 +73,7 @@ pages:
   title: Explore a dashboard's data
   section: Querying
   summary: Click a dashboard's marks to filter by them, drag to select several, or drill into one
-    to see what it is made of.
+    and read the records behind it.
 - path: querying/dashboard-charts.md
   title: Style a dashboard's charts
   section: Querying
@@ -453,6 +453,11 @@ pages:
   section: Reference
   summary: A table widget lists rows that readers sort, search and page, and a pivot widget adds metrics
     up in a grid of rows and columns.
+- path: reference/dashboard-drill-through.md
+  title: Drill through
+  section: Reference
+  summary: 'A data widget''s drill_through sets what lies behind its marks: the records that add up
+    to one, and links to other dashboards or addresses.'
 - path: reference/dashboard-parameters.md
   title: Dashboard parameters
   section: Reference

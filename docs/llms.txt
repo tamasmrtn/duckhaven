@@ -36,7 +36,7 @@ Notes for language models:
 - [Read query profiles](https://duckhaven.dev/querying/query-profiles/index.md): Open a query's profile to see where its time and memory went, and whether it was slow because it waited or because it worked.
 - [Result cache](https://duckhaven.dev/querying/result-cache/index.md): The result cache answers a repeated query from an earlier run's result when nothing it reads has changed, so it does not run again.
 - [Dashboards](https://duckhaven.dev/querying/dashboards/index.md): A dashboard is a page of widgets, each showing a number, a chart or a table, written as one dashboard file.
-- [Explore a dashboard's data](https://duckhaven.dev/querying/explore-dashboards/index.md): Click a dashboard's marks to filter by them, drag to select several, or drill into one to see what it is made of.
+- [Explore a dashboard's data](https://duckhaven.dev/querying/explore-dashboards/index.md): Click a dashboard's marks to filter by them, drag to select several, or drill into one and read the records behind it.
 - [Style a dashboard's charts](https://duckhaven.dev/querying/dashboard-charts/index.md): A chart's colours, stacking, overlays and axes are keys of its widget in the dashboard file.
 - [Create and edit a dashboard](https://duckhaven.dev/querying/edit-dashboards/index.md): Make a dashboard in the web app, edit its file beside a live preview, and save drafts that a workspace owner publishes.
 - [Manage dashboards in git](https://duckhaven.dev/querying/manage-dashboards-in-git/index.md): Keep each dashboard's file in a git repository, review changes in pull requests, and let CI apply them to DuckHaven with dh.
@@ -141,6 +141,7 @@ Notes for language models:
 - [Other chart types](https://duckhaven.dev/reference/dashboard-chart-types/index.md): A pie, scatter, funnel, waterfall, gauge or radar widget draws what a line or a bar does not, and a kpi can add a target and its history.
 - [Distribution and flow charts](https://duckhaven.dev/reference/dashboard-distribution-charts/index.md): A histogram or boxplot widget shows how values spread, a heatmap colours a grid or a calendar, a treemap or sunburst nests parts in a whole, and a sankey draws flows.
 - [Tables and pivots](https://duckhaven.dev/reference/dashboard-tables/index.md): A table widget lists rows that readers sort, search and page, and a pivot widget adds metrics up in a grid of rows and columns.
+- [Drill through](https://duckhaven.dev/reference/dashboard-drill-through/index.md): A data widget's drill_through sets what lies behind its marks: the records that add up to one, and links to other dashboards or addresses.
 - [Dashboard parameters](https://duckhaven.dev/reference/dashboard-parameters/index.md): A dashboard parameter is a filter above a dashboard's widgets, which they read as $name.
 - [Permissions](https://duckhaven.dev/reference/permissions/index.md): Every global permission, workspace role, data-grant tier and agent tier in DuckHaven, and what each one allows.
 - [Audit events](https://duckhaven.dev/reference/audit-events/index.md): Every action the access audit log records, the fields each event carries, and what each action puts in before, after and details.

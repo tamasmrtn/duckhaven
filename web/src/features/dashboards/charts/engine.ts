@@ -6,6 +6,9 @@ import { LineChart, BarChart, ScatterChart } from "echarts/charts";
 import {
   DataZoomInsideComponent,
   GridComponent,
+  MarkAreaComponent,
+  MarkLineComponent,
+  MarkPointComponent,
   TooltipComponent,
 } from "echarts/components";
 import { init, use as register } from "echarts/core";
@@ -18,6 +21,9 @@ register([
   GridComponent,
   TooltipComponent,
   DataZoomInsideComponent,
+  MarkLineComponent,
+  MarkAreaComponent,
+  MarkPointComponent,
   CanvasRenderer,
 ]);
 

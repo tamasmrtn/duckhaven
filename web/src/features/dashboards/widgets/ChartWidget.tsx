@@ -1,11 +1,6 @@
 import type { EChartsCoreOption } from "echarts/core";
 import { useMemo, useState, type CSSProperties } from "react";
-import {
-  NEUTRAL,
-  resolve,
-  SERIES,
-  visible,
-} from "@/components/charts/chartColors";
+import { NEUTRAL, resolve } from "@/components/charts/chartColors";
 import { Legend } from "@/components/charts/ChartFrame";
 import { useIsDark } from "@/hooks/useIsDark";
 import { useWidth } from "@/hooks/useWidth";
@@ -27,10 +22,17 @@ import {
 import {
   cartesianOption,
   categoryLabel,
+  markOf,
   type PlotGrid,
   type ValueAxis,
 } from "../charts/options/cartesian";
+import {
+  references,
+  valueAt,
+  type Reference,
+} from "../charts/options/overlays";
 import { ZoomControls } from "../charts/ZoomControls";
+import { colourOf, formatDate, matches, slotColour } from "../charts/style";
 import { chartTheme } from "../charts/theme";
 import { seriesTooltip } from "../charts/tooltip";
 import { categoryValues } from "../crossFilter";
@@ -116,21 +118,28 @@ function lastValues(data: Datum[], series: ChartSeries[]) {
 
 /**
  * The value range a chart draws, on round steps: a line's lowest to highest
- * value, and a bar's from zero, to the top of its stack when stacked.
+ * value; where marks are filled, from zero, to the top of a stack when
+ * stacked. `include` holds the values of reference lines, which would
+ * otherwise sit outside the plot.
  */
 function fitted(
   data: Datum[],
   series: ChartSeries[],
-  { clock = false, bar = false, stacked = false } = {},
+  {
+    clock = false,
+    zero = false,
+    stacked = false,
+    include = [] as number[],
+  } = {},
 ) {
-  let lo = bar ? 0 : Infinity;
-  let hi = bar ? 0 : -Infinity;
+  let lo = zero ? 0 : Infinity;
+  let hi = zero ? 0 : -Infinity;
   for (const d of data) {
     let up = 0;
     let down = 0;
     for (const s of series) {
-      const v = d[s.key];
-      if (typeof v !== "number" || !Number.isFinite(v)) continue;
+      const v = valueAt(d, s.key);
+      if (v === null) continue;
       if (v > 0) up += v;
       else down += v;
       lo = Math.min(lo, v);
@@ -141,6 +150,10 @@ function fitted(
       hi = Math.max(hi, up);
     }
   }
+  for (const v of include) {
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
   return lo <= hi ? niceDomain(lo, hi, { clock }) : null;
 }
 
@@ -150,19 +163,22 @@ function describe(
   chosen: Set<string>,
   partial: string[],
   panels: Panel[] | null,
+  lines: Reference[],
 ): string {
   const measures =
-    chart.y_axis?.title ??
+    (!chart.y2_axis && chart.y_axis?.title) ||
     [...new Set(chart.y.map((m) => m.label))].join(" and ");
   const by =
     chart.x?.title ??
     (chart.x?.kind === "time" && chart.x.grain
       ? chart.x.grain
       : (chart.x?.field ?? ""));
+  const mark = chart.type === "bar" ? "bar" : chart.type;
   const split =
     chart.series && series.length > 1
-      ? `, one ${chart.type === "line" ? "line" : "bar"} per ${chart.series.field}: ${[...new Set(series.map((s) => s.label))].join(", ")}`
+      ? `, one ${mark} per ${chart.series.field}: ${[...new Set(series.map((s) => s.label))].join(", ")}`
       : "";
+  const shares = chart.percent ? ", as shares of each " + by : "";
   const faceted = panels
     ? ` In ${panels.length} panels, one per ${chart.facet!.field}: ${panels.map((p) => p.label).join(", ")}.`
     : "";
@@ -174,13 +190,20 @@ function describe(
     partial.length === 0
       ? ""
       : ` The window holds only part of ${partial.join(" and ")}.`;
-  return `A ${chart.type} chart of ${measures} by ${by}${split}.${faceted}${marked}${cut}`;
+  const article = chart.type === "area" ? "An" : "A";
+  const drawn = lines.map((line) => line.text);
+  const referred =
+    drawn.length === 0 ? "" : ` Reference lines: ${drawn.join(", ")}.`;
+  const noted = (chart.annotations ?? []).map((n) => `${n.label} at ${n.x}`);
+  const notes = noted.length === 0 ? "" : ` Notes: ${noted.join(", ")}.`;
+  return `${article} ${chart.type} chart of ${measures} by ${by}${split}${shares}.${faceted}${referred}${notes}${marked}${cut}`;
 }
 
 /**
- * A line or bar widget, drawn from the chart spec the server sent with its
- * rows. The server decided the encoding (axes, series, stacking, orientation
- * and each series' colour slot); this only draws it.
+ * A line, area, bar or combo widget, drawn from the chart spec the server sent
+ * with its rows. The server decided the encoding (axes, series, stacking,
+ * orientation and each series' colour slot); this draws it, with what the file
+ * says about colour, overlays, the legend and the tooltip.
  *
  * The chart is a picture with a text alternative, and the arrow keys read it
  * point by point. Every value it shows is also in the widget's table view, so
@@ -194,7 +217,7 @@ function describe(
  * chosen ones, or takes it out. The filter bar sets the same parameter, for
  * anyone not using a pointer.
  *
- * A long line zooms: drag across it, or use the buttons, Ctrl or Cmd with the
+ * A long line or area zooms: drag across it, or use the buttons, Ctrl or Cmd with the
  * wheel, or a pinch; zoomed, a drag pans. The legend hides and shows series.
  * Both are the reader's own and stay out of the address.
  */
@@ -210,7 +233,9 @@ export function ChartWidget({
   const dark = useIsDark();
   const chart = event.chart!;
   const rows = event.rows!;
-  const line = chart.type === "line";
+  const bar = chart.type === "bar";
+  // A line or an area joins its points along x.
+  const line = chart.type === "line" || chart.type === "area";
   const faceted = line && !!chart.facet;
   const { data, series, partial, marks, panels } = useMemo(
     () =>
@@ -222,7 +247,10 @@ export function ChartWidget({
 
   // Every panel of a faceted line zooms together. The zoom resets when the
   // rows change.
-  const zoomable = line && data.length > ZOOM_POINTS;
+  const zoomable =
+    data.length > 2 &&
+    (chart.zoom ??
+      (!bar && data.length > ZOOM_POINTS && chart.x?.kind !== "category"));
   const [zoom, setZoom] = useState<Zoom | null>(null);
   const [zoomed, setZoomed] = useState(data);
   if (zoomed !== data) {
@@ -230,7 +258,8 @@ export function ChartWidget({
     setZoom(null);
   }
   const last = Math.max(0, data.length - 1);
-  const numeric = chart.x?.kind === "number";
+  // A combo's numbers sit in bands like categories.
+  const numeric = chart.type !== "combo" && chart.x?.kind === "number";
   /** Where a point sits on the position axis. */
   const position = (i: number) => (numeric ? (data[i]?.xn ?? 0) : i);
   const from = zoomable && zoom ? Math.min(zoom.view[0], last) : 0;
@@ -267,8 +296,26 @@ export function ChartWidget({
     setView([start, start + (to - from)]);
   };
 
-  // The series whose legend entry the reader turned off.
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  // The series whose legend entry is off: those the file starts hidden, then
+  // as the reader leaves them.
+  const startHidden = (chart.legend?.hidden ?? []).join("\u0000");
+  const initially = () => {
+    const names = new Set(chart.legend?.hidden ?? []);
+    return new Set(
+      series
+        .filter(
+          (s) =>
+            names.has(s.label) || (!chart.series && names.has(s.measure.field)),
+        )
+        .map((s) => s.label),
+    );
+  };
+  const [hidden, setHidden] = useState<Set<string>>(initially);
+  const [hiddenFrom, setHiddenFrom] = useState(startHidden);
+  if (hiddenFrom !== startHidden) {
+    setHiddenFrom(startHidden);
+    setHidden(initially());
+  }
   // Panels share one legend, a line per label, unless each names its own.
   const keyed = useMemo(
     () =>
@@ -338,21 +385,73 @@ export function ChartWidget({
       new Map(
         series.map((s) => [
           s.key,
-          (s.color && visible(s.color, dark)) ||
-            resolve(
-              s.slot === null ? NEUTRAL : SERIES[s.slot % SERIES.length],
-              dark,
-            ),
+          s.color
+            ? colourOf(s.color, dark)
+            : slotColour(s.slot, chart.palette, dark),
         ]),
       ),
-    [series, dark],
+    [series, chart.palette, dark],
   );
+  // The row behind each point, for a rule's column and the tooltip's extras.
+  const rowAt = useMemo(() => {
+    const at = (name?: string) =>
+      rows.columns.findIndex((c) => c.name === name);
+    const [facet, split, x] = [
+      at(chart.facet?.field),
+      at(chart.series?.field),
+      at(chart.x?.field),
+    ];
+    const text = (cell: Cell | undefined) =>
+      cell === null || cell === undefined ? "" : String(cell);
+    const found = new Map<string, Cell[]>();
+    for (const row of rows.data) {
+      found.set(
+        JSON.stringify([text(row[facet]), text(row[split]), text(row[x])]),
+        row,
+      );
+    }
+    return (s: ChartSeries, d: Datum) => {
+      // A faceted series is keyed `f<panel>s<series>`.
+      const panel = /^f(\d+)s/.exec(s.key)?.[1];
+      return found.get(
+        JSON.stringify([
+          panel === undefined ? "" : chart.facet!.keys[Number(panel)],
+          chart.series && s.label !== "(none)" ? s.label : "",
+          d.x,
+        ]),
+      );
+    };
+  }, [chart, rows]);
+  const columnAt = (name: string) =>
+    rows.columns.findIndex((c) => c.name === name);
+  /** A rule's colour for this point, else the colour named for its category. */
+  const pointColor = (s: ChartSeries, d: Datum): string | null => {
+    for (const rule of chart.color_rules ?? []) {
+      const at = columnAt(rule.when.column);
+      const cell =
+        rule.when.column === s.measure.field
+          ? valueAt(d, s.key)
+          : at < 0
+            ? null
+            : (rowAt(s, d)?.[at] ?? null);
+      if (matches(rule.when, cell)) return colourOf(rule.color, dark);
+    }
+    const own = chart.points?.[d.x]?.color;
+    return own ? colourOf(own, dark) : null;
+  };
 
   // Every line named at its end takes the legend's place, and the plot grows
   // until the names fit a line apart. A facet panel names its own lines.
   const shown = data.slice(from, to + 1);
   const endsOf = (own: ChartSeries[]): End[] | null => {
-    if (!line || own.length === 0 || !own.every((s) => s.endLabel !== null)) {
+    // A stacked area's lines sit above their values, so they take the legend.
+    if (
+      !line ||
+      chart.stack ||
+      chart.y_axis?.scale === "log" ||
+      own.length === 0 ||
+      !own.every((s) => s.endLabel !== null)
+    ) {
       return null;
     }
     const drawn = own.filter((s) => !hidden.has(s.label));
@@ -377,10 +476,9 @@ export function ChartWidget({
     allEnds?.length ?? 0,
     ...allPanelEnds.map((e) => e?.length ?? 0),
   );
-  const base = panels ? PANEL_HEIGHT : CHART_HEIGHT;
-  const height = labelled ? Math.max(base, 12 * (tallest - 1) + 48) : base;
   // One plot's width: the chart's, or a facet panel's.
   const [measure, plotWidth] = useWidth();
+  const base = chart.height ?? (panels ? PANEL_HEIGHT : CHART_HEIGHT);
   const wantedWidth = labelled
     ? Math.max(0, ...named.map((e) => textWidth(e.text))) + LEADER + 6
     : 0;
@@ -397,50 +495,82 @@ export function ChartWidget({
   const ends = fitting(allEnds);
   const panelEnds = allPanelEnds.map(fitting);
 
-  const format = sharedFormat(series);
-  const extreme = data.reduce(
-    (most, d) =>
-      series.reduce((held, s) => {
-        const v = d[s.key];
-        return typeof v === "number" && Math.abs(v) > Math.abs(held) ? v : held;
-      }, most),
-    0,
-  );
-  // One style per axis: compact throughout once it reaches 10,000.
-  const compact = Math.abs(extreme) >= 10_000 ? ("always" as const) : false;
-  const tick = (value: unknown) =>
-    formatValue(typeof value === "number" ? value : null, format, {
-      compact,
-      trim: true,
-    });
-  // A line's value axis fits its data: wait times near 80 seconds drawn from
-  // zero would be flat lines. A bar's length is its value, so bars keep zero.
-  // Wait times read as a clock step in seconds and minutes, never 25 s.
-  const clock = format.format === "duration" && format.style === "clock";
-  const fit = fitted(shown, seen, {
-    clock,
-    bar: !line,
-    stacked: chart.stack,
-  });
-  // The file may pin an end or the step. A pinned end cuts off what lies
-  // past it; the run says how many values that is.
-  const pin = chart.y_axis ?? {};
-  const pinned =
-    pin.min != null || pin.max != null || pin.tick_interval != null;
-  const valueAxis: ValueAxis | null = !fit
-    ? null
-    : pinned
-      ? pinnedAxis(fit, pin, clock)
-      : { domain: fit.domain, ticks: stepTicks(fit.domain, fit.step) };
-  const valueWidth = Math.min(
-    80,
-    Math.max(
-      32,
-      ...(valueAxis?.ticks ?? [extreme]).map(
-        (v) => textWidth(tick(v)) + TICK_GUTTER,
+  const log = chart.y_axis?.scale === "log";
+  const refs = references(chart, shown, seen);
+  /** One value axis: its range, ticks, labels and width. */
+  const axisFor = (side: "left" | "right") => {
+    const own = series.filter((s) => (s.measure.axis ?? "left") === side);
+    const drawn = seen.filter((s) => (s.measure.axis ?? "left") === side);
+    const format = chart.percent
+      ? { format: "percent" as const }
+      : sharedFormat(own);
+    const extreme = chart.percent
+      ? 1
+      : data.reduce(
+          (most, d) =>
+            own.reduce((held, s) => {
+              const v = valueAt(d, s.key);
+              return v !== null && Math.abs(v) > Math.abs(held) ? v : held;
+            }, most),
+          0,
+        );
+    // One style per axis: compact throughout once it reaches 10,000.
+    const compact = Math.abs(extreme) >= 10_000 ? ("always" as const) : false;
+    const tick = (value: unknown) =>
+      formatValue(typeof value === "number" ? value : null, format, {
+        compact,
+        trim: true,
+      });
+    // A line's value axis fits its data: wait times near 80 seconds drawn from
+    // zero would be flat lines. A bar's length and an area's fill are their
+    // values, so those keep zero. Wait times read as a clock step in seconds
+    // and minutes, never 25 s.
+    const clock = format.format === "duration" && format.style === "clock";
+    const lines = refs.flatMap((r) =>
+      r.axis === (side === "right" ? "y2" : "y") && typeof r.value === "number"
+        ? [r.value]
+        : [],
+    );
+    const fit = chart.percent
+      ? { domain: [0, 1] as [number, number], step: 0.25 }
+      : fitted(shown, drawn, {
+          clock,
+          zero: own.some((s) => markOf(chart, s) !== "line"),
+          stacked: chart.stack,
+          include: lines,
+        });
+    // The file may pin an end or the step. A pinned end cuts off what lies
+    // past it; the run says how many values that is.
+    const pin = (side === "right" ? chart.y2_axis : chart.y_axis) ?? {};
+    const pinned =
+      pin.min != null || pin.max != null || pin.tick_interval != null;
+    const axis: ValueAxis | null = !fit
+      ? null
+      : pinned
+        ? pinnedAxis(fit, pin, clock)
+        : { domain: fit.domain, ticks: stepTicks(fit.domain, fit.step) };
+    const width = Math.min(
+      80,
+      Math.max(
+        32,
+        // A log axis runs to the next power of ten.
+        ...(log
+          ? [10 ** Math.ceil(Math.log10(Math.max(1, Math.abs(extreme))))]
+          : (axis?.ticks ?? [extreme])
+        ).map((v) => textWidth(tick(v)) + TICK_GUTTER),
       ),
-    ),
-  );
+    );
+    return { axis, tick, width, pin, pinned, format };
+  };
+  const left = axisFor("left");
+  const right = series.some((s) => s.measure.axis === "right")
+    ? axisFor("right")
+    : null;
+  const valueAxis = left.axis;
+  const valueWidth = left.width;
+  const pin = left.pin;
+  const tick = left.tick;
+  const labels = chart.labels?.show ?? false;
 
   const grain = chart.x?.kind === "time" ? (chart.x.grain ?? null) : null;
   // A week or a year names a thing, and 2,024 would read as an amount.
@@ -455,42 +585,106 @@ export function ChartWidget({
         : x || "(none)";
   const cut = data.filter((d) => partial.has(d.x)).map((d) => xLabel(d.x));
 
-  const horizontal = !line && chart.orientation === "horizontal";
+  const horizontal = bar && chart.orientation === "horizontal";
   // A single series of a few bars carries each value at its tip, so the value
-  // axis has nothing left to say and is dropped, unless the file pins it.
+  // axis has nothing left to say and is dropped, unless the file pins it or
+  // says what the bars carry.
   const labelledBars =
-    !line && series.length === 1 && data.length <= LABELLED_BARS && !pinned;
+    bar &&
+    chart.labels == null &&
+    !chart.percent &&
+    !log &&
+    series.length === 1 &&
+    data.length <= LABELLED_BARS &&
+    !left.pinned;
+  const totals = bar && chart.stack && !chart.percent && !!chart.labels?.totals;
+  /** A measure as a label writes it: short, to sit on its mark. */
+  const worth = (s: ChartSeries, d: Datum) =>
+    formatValue(d[s.key] ?? null, s.measure, { compact: true, trim: true });
+  /** A value's share: of its x where series split it, else of the whole series. */
+  const share = (s: ChartSeries, d: Datum) => {
+    const v = valueAt(d, s.key);
+    const whole =
+      seen.length > 1
+        ? seen.reduce((sum, one) => sum + Math.abs(valueAt(d, one.key) ?? 0), 0)
+        : data.reduce(
+            (sum, one) => sum + Math.abs(valueAt(one, s.key) ?? 0),
+            0,
+          );
+    return v === null || whole === 0
+      ? null
+      : formatValue(v / whole, { format: "percent" });
+  };
+  const written = (s: ChartSeries, d: Datum) => {
+    // Bars labelled of their own accord read as the axis they replace.
+    if (!chart.labels) return tick(valueAt(d, s.key));
+    if (chart.labels.content === "name") return s.label;
+    if (chart.labels.content === "percent") return share(s, d) ?? "";
+    return valueAt(d, s.key) === null ? "" : worth(s, d);
+  };
+  const stackTotal = (d: Datum) =>
+    formatValue(
+      seen.reduce((sum, s) => sum + (valueAt(d, s.key) ?? 0), 0),
+      left.format,
+      { compact: true, trim: true },
+    );
+  const rotate = chart.x?.rotate ?? 0;
+  /** A position as its axis names it. */
+  const along = (x: string) =>
+    chart.x?.kind !== "time"
+      ? categoryLabel(x)
+      : chart.x.date_format
+        ? formatDate(x, chart.x.date_format)
+        : formatPeriod(x, grain);
+  const widestCategory = Math.max(
+    0,
+    ...data.map((d) => textWidth(numeric ? d.x : along(d.x))),
+  );
+  const turned = (Math.abs(rotate) * Math.PI) / 180;
   const categoryWidth = Math.min(
     120,
-    Math.max(
-      32,
-      ...data.map((d) => textWidth(categoryLabel(d.x)) + TICK_GUTTER),
-    ),
+    Math.max(32, widestCategory + TICK_GUTTER),
   );
+  // Turned labels reach further down, and the first of them further left.
+  const below =
+    BELOW + Math.round(Math.min(100, widestCategory * Math.sin(turned)));
+  const reach =
+    rotate > 0
+      ? Math.min(100, Math.round(widestCategory * Math.cos(turned)))
+      : 0;
   // The last label of a line sits centred on the plot's right edge.
   const lastLabel =
-    line && !numeric && data[to] ? formatPeriod(data[to].x, grain) : "";
+    line && !numeric && !rotate && data[to] ? along(data[to].x) : "";
   const overhang = Math.ceil(textWidth(lastLabel) / 2) + 2;
+  // Room over the plot for point labels, and for the names of upright lines.
+  const upright =
+    !!chart.annotations?.length ||
+    refs.some((r) => (r.axis === "x") !== horizontal);
+  const headroom = labels || totals || upright ? 18 : 8;
   const grid: PlotGrid = line
     ? {
-        left: valueWidth,
+        left: Math.max(valueWidth, reach),
         right: Math.max(12, overhang) + labelWidth,
-        top: 8,
-        bottom: BELOW,
+        top: headroom,
+        bottom: below,
       }
     : horizontal
       ? {
           left: categoryWidth,
-          right: labelledBars ? valueWidth : 12,
-          top: 8,
-          bottom: labelledBars ? 8 : BELOW,
+          right:
+            labelledBars || labels || totals ? Math.max(48, valueWidth) : 12,
+          top: upright ? 18 : 8,
+          bottom: labelledBars && !upright ? 8 : BELOW,
         }
       : {
-          left: labelledBars ? 8 : valueWidth,
-          right: 12,
-          top: labelledBars ? 18 : 8,
-          bottom: BELOW,
+          left: Math.max(labelledBars ? 8 : valueWidth, reach),
+          right: right ? right.width : 12,
+          top: labelledBars ? 18 : headroom,
+          bottom: below,
         };
+  const height =
+    (labelled ? Math.max(base, 12 * (tallest - 1) + 48) : base) +
+    (below - BELOW);
 
   // A number names what it counts: Week 44, not 44.
   const title = (x: string) => {
@@ -515,6 +709,33 @@ export function ChartWidget({
   };
 
   const context = resolve(NEUTRAL, dark);
+  /** The tooltip over one point: every series there, or the one pointed at. */
+  const tooltip = (own: ChartSeries[]) => (d: Datum, only?: string) => {
+    const listed = only ? own.filter((s) => s.key === only) : own;
+    const extras = chart.tooltip?.columns ?? [];
+    return seriesTooltip({
+      datum: d,
+      series: listed,
+      colors: listed.map((s) => colors.get(s.key)!),
+      title: title(d.x),
+      hint: hint(d),
+      marks,
+      stacked: chart.tooltip?.sort ? chart.tooltip.sort === "value" : line,
+      share: chart.percent ? (s) => share(s, d) : undefined,
+      extra: (s) =>
+        extras.flatMap((name) => {
+          const at = columnAt(name);
+          if (at < 0) return [];
+          const column = rows.columns[at];
+          return [
+            {
+              name: column.label ?? name,
+              value: formatValue(rowAt(s, d)?.[at] ?? null, column),
+            },
+          ];
+        }),
+    });
+  };
   // The options are built again only when what they draw changes: a new
   // option redraws the chart, which would drop the tooltip under the pointer.
   // The selection is a new object on every run event, so it counts by value.
@@ -528,6 +749,15 @@ export function ChartWidget({
         return cartesianOption({
           chart,
           theme: chartTheme(dark),
+          right: right && { axis: right.axis, tick: right.tick },
+          text: written,
+          total: totals ? stackTotal : null,
+          pointColor,
+          references: refs,
+          overlayColor: (chosenColour) =>
+            chosenColour
+              ? colourOf(chosenColour, dark)
+              : chartTheme(dark).textTertiary,
           data,
           series: visibleOwn,
           context: others.filter((s) => !hidden.has(s.label)),
@@ -548,16 +778,7 @@ export function ChartWidget({
           chosen,
           pointed,
           faded,
-          tooltip: (d) =>
-            seriesTooltip({
-              datum: d,
-              series: visibleOwn,
-              colors: visibleOwn.map((s) => colors.get(s.key)!),
-              title: title(d.x),
-              hint: hint(d),
-              marks,
-              stacked: line,
-            }),
+          tooltip: tooltip(visibleOwn),
         });
       };
       if (!panels) return [build(series, [])];
@@ -607,7 +828,7 @@ export function ChartWidget({
   ) => (
     <CartesianPlot
       // A chart of another shape starts on a fresh canvas.
-      key={`${chart.type}-${chart.x?.kind}-${horizontal}`}
+      key={`${chart.type}-${chart.x?.kind}-${horizontal}-${!!right}`}
       option={option}
       height={height}
       label={name}
@@ -629,13 +850,15 @@ export function ChartWidget({
     />
   );
 
+  const legendAt = chart.legend?.position ?? "top";
   // A series turned off keeps its entry, even as the only one left: it is the
   // way to turn it back on.
   const legend =
     (keyed.length > 1 || keyed.some((s) => hidden.has(s.label))) &&
-    !labelled ? (
+    !labelled &&
+    (chart.legend?.show ?? true) ? (
       <Legend
-        mark={line ? "line" : "square"}
+        mark={chart.type === "line" ? "line" : "square"}
         hidden={hidden}
         onToggle={toggle}
         items={keyed.map((s) => ({
@@ -650,13 +873,14 @@ export function ChartWidget({
   // runs; each title sits by the axis it names.
   const xTitle = chart.x?.title ?? null;
   const yTitle = pin.title ?? null;
+  const rightTitle = right?.pin.title ?? null;
   const [sideTitle, baseTitle] = horizontal
     ? [xTitle, yTitle]
     : [yTitle, xTitle];
   // A line's value axis fits its data, so it may start well above zero. Say
   // where, beside the axis title, so a small difference is not read as a big one.
   const startsAt =
-    line && valueAxis && valueAxis.domain[0] > 0
+    line && !log && valueAxis && valueAxis.domain[0] > 0
       ? `axis starts at ${tick(valueAxis.domain[0])}`
       : null;
   const axisTitle = horizontal ? null : sideTitle;
@@ -666,7 +890,11 @@ export function ChartWidget({
 
   return (
     <div className="flex flex-col gap-2">
-      {(legend || sideTitle || startsAt || zoomable) && (
+      {((legend && legendAt === "top") ||
+        sideTitle ||
+        rightTitle ||
+        startsAt ||
+        zoomable) && (
         // As tall as the zoom buttons, so the plot stays put when more show.
         <div
           className={
@@ -699,7 +927,12 @@ export function ChartWidget({
             <span />
           )}
           <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
-            {legend}
+            {legendAt === "top" && legend}
+            {rightTitle && (
+              <span className="text-2xs text-text-tertiary">
+                Right axis: {rightTitle}
+              </span>
+            )}
             {zoomable && (
               <ZoomControls
                 name={label}
@@ -721,42 +954,55 @@ export function ChartWidget({
           table view lists every value. A figure, not an image, so the plot's
           keyboard reading of each point stays reachable inside it. */}
       <div
-        ref={panels ? undefined : measure}
-        role="figure"
-        aria-label={`${label}. ${describe(chart, series, chosen, cut, panels)}`}
-        data-testid="widget-chart"
+        className={
+          legend && legendAt === "right"
+            ? "flex flex-col gap-2 sm:flex-row sm:items-start"
+            : undefined
+        }
       >
-        {panels ? (
-          <div
-            className="grid grid-cols-1 gap-3 sm:[grid-template-columns:repeat(var(--per-row),minmax(0,1fr))]"
-            style={{ "--per-row": chart.facet!.per_row } as CSSProperties}
-          >
-            {panels.map((panel, k) => (
-              <div
-                key={panel.key}
-                ref={k === 0 ? measure : undefined}
-                className="min-w-0"
-                data-testid="facet-panel"
-              >
-                <p className="truncate text-2xs font-medium text-text-secondary">
-                  {panel.label}
-                </p>
-                {plot(
-                  plots[k],
-                  panel.series,
-                  panelEnds[k],
-                  `${label}, ${panel.label}`,
-                )}
-              </div>
-            ))}
-          </div>
-        ) : (
-          plot(plots[0], series, ends, label)
+        <div
+          ref={panels ? undefined : measure}
+          role="figure"
+          aria-label={`${label}. ${describe(chart, series, chosen, cut, panels, refs)}`}
+          data-testid="widget-chart"
+          className="min-w-0 flex-1"
+        >
+          {panels ? (
+            <div
+              className="grid grid-cols-1 gap-3 sm:[grid-template-columns:repeat(var(--per-row),minmax(0,1fr))]"
+              style={{ "--per-row": chart.facet!.per_row } as CSSProperties}
+            >
+              {panels.map((panel, k) => (
+                <div
+                  key={panel.key}
+                  ref={k === 0 ? measure : undefined}
+                  className="min-w-0"
+                  data-testid="facet-panel"
+                >
+                  <p className="truncate text-2xs font-medium text-text-secondary">
+                    {panel.label}
+                  </p>
+                  {plot(
+                    plots[k],
+                    panel.series,
+                    panelEnds[k],
+                    `${label}, ${panel.label}`,
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            plot(plots[0], series, ends, label)
+          )}
+        </div>
+        {legendAt === "right" && legend && (
+          <div className="shrink-0 sm:w-40">{legend}</div>
         )}
       </div>
       {baseTitle && (
         <p className="text-center text-2xs text-text-tertiary">{baseTitle}</p>
       )}
+      {legendAt === "bottom" && legend}
     </div>
   );
 }

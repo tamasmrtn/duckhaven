@@ -70,7 +70,7 @@ export function Answer({
   if (spec.type === "kpi") return <KpiWidget event={event} />;
   if (
     !asTable &&
-    (event.chart?.type === "line" || event.chart?.type === "bar")
+    ["line", "area", "bar", "combo"].includes(event.chart?.type ?? "")
   ) {
     const { select, parameters } = context;
     const parameter = select

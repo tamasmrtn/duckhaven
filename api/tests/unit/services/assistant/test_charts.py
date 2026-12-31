@@ -224,6 +224,58 @@ def test_a_chart_that_should_not_be_drawn_is_refused(widget, result, says):
         chat_chart(widget, result)
 
 
+def test_a_split_bar_is_limited_by_its_categories_not_its_rows():
+    rows = [{"m": m, "s": s, "r": 1} for m in range(40) for s in ("web", "shop")]
+    widget = {
+        "id": "a",
+        "type": "bar",
+        "title": "A",
+        "columns": {"x": "m", "y": ["r"], "series": "s"},
+    }
+
+    _, event = chat_chart(widget, _result(rows))
+
+    assert sorted(event["chart"]["series"]["keys"]) == ["shop", "web"]
+    too_many = [{"m": m, "s": "web", "r": 1} for m in range(51)]
+    with pytest.raises(ChartRefused, match="51 categories"):
+        chat_chart(widget, _result(too_many))
+
+
+def test_a_chat_chart_takes_no_top_since_nothing_cuts_its_rows():
+    widget = {
+        "id": "a",
+        "type": "bar",
+        "title": "A",
+        "top": 3,
+        "columns": {"x": "m", "y": ["r"]},
+    }
+    with pytest.raises(ChartRefused, match="ORDER BY and LIMIT"):
+        chat_chart(widget, _result([{"m": "a", "r": 1}]))
+
+
+def test_a_combo_on_two_axes_is_drawn_and_pointed_out():
+    rows = [{"m": "2026-09-01", "r": 4, "n": 40}, {"m": "2026-10-01", "r": 6, "n": 50}]
+    widget = {
+        "id": "a",
+        "type": "combo",
+        "title": "A",
+        "columns": {"x": "m", "y": ["r", "n"]},
+        "formats": {"r": {"format": "currency", "currency": "EUR"}},
+        "measures": {"n": {"axis": "right"}},
+    }
+
+    drawn, event = chat_chart(widget, _result(rows))
+
+    assert [(m["mark"], m["axis"]) for m in event["chart"]["y"]] == [
+        ("bar", "left"),
+        ("line", "right"),
+    ]
+    notes = lint(drawn, event)
+    assert any("two y axes" in n for n in notes)
+    # Each axis reads in one unit, so nothing shares a scale it should not.
+    assert not any("share one axis" in n for n in notes)
+
+
 def test_a_result_the_agent_cut_short_is_refused():
     rows = [{"month": 1, "r": 2}]
     widget = {"id": "a", "type": "line", "title": "A", "columns": {"x": "month", "y": ["r"]}}

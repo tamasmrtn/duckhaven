@@ -29,7 +29,7 @@ from api.services.dashboards.spec import BAR_LIMIT, TABLE_LIMIT, DashboardSpec
 #: a chart of the first thousand rows of something bigger draws the wrong picture.
 CHART_MAX_ROWS = TABLE_LIMIT
 #: The widget types a chart in the chat can take; text has no data to draw.
-CHART_TYPES = ("kpi", "line", "bar", "table")
+CHART_TYPES = ("kpi", "line", "area", "bar", "combo", "table")
 #: Widgets one preview call runs: with a turn's 20 model requests, enough to try
 #: out a dashboard's worth without spending the turn on it.
 MAX_PREVIEW_WIDGETS = 8
@@ -95,6 +95,9 @@ def lint(widget: dict, event: dict | None) -> list[str]:
         return notes
     data = event["rows"]["data"]
     kind = widget.get("type")
+    chart = event.get("chart") or {}
+    # A split bar has a row for each series in each category.
+    bars = (len(_distinct(event, "x")) or len(data)) if kind == "bar" else 0
     if not data:
         notes.append("No rows with these values. Check the window and the filters.")
     elif kind == "kpi" and len(data) > 1:
@@ -102,21 +105,30 @@ def lint(widget: dict, event: dict | None) -> list[str]:
             f"A kpi shows one number, but this returns {len(data)} rows. Aggregate it, "
             "or use a bar or a table."
         )
-    elif kind == "line" and len(_distinct(event, "x")) < 2:
-        notes.append("A line with one point reads better as a kpi.")
-    elif kind == "bar" and len(data) > READABLE_BARS:
+    elif kind in ("line", "area") and len(_distinct(event, "x")) < 2:
+        article = "An" if kind == "area" else "A"
+        notes.append(f"{article} {kind} with one point reads better as a kpi.")
+    elif bars > READABLE_BARS:
         notes.append(
-            f"{len(data)} bars are hard to compare. Keep the largest {READABLE_BARS} with "
-            "a limit, or use a table."
+            f"{bars} bars are hard to compare. Keep the largest {READABLE_BARS} with "
+            "a limit or top, or use a table."
         )
-    measures = (event.get("chart") or {}).get("y") or []
-    units = {(m.get("format"), m.get("unit"), m.get("currency")) for m in measures}
-    if kind in ("line", "bar") and len(units) > 1:
+    # The formats and units each value axis would have to show.
+    axes: dict[str, set] = {}
+    for m in chart.get("y") or []:
+        units = (m.get("format"), m.get("unit"), m.get("currency"))
+        axes.setdefault(m.get("axis") or "left", set()).add(units)
+    if kind in ("line", "area", "bar", "combo") and any(len(u) > 1 for u in axes.values()):
         notes.append(
             "Its measures have different formats or units but would share one axis. "
             "Give each its own widget."
         )
-    styles = (event.get("chart") or {}).get("styles") or {}
+    if len(axes) > 1:
+        notes.append(
+            "Its two y axes are each scaled on their own, so where their series cross "
+            "means nothing. Two widgets say it more plainly."
+        )
+    styles = {**(chart.get("points") or {}), **(chart.get("styles") or {})}
     notes.extend(
         colour_problems(
             {
@@ -158,17 +170,17 @@ def chat_chart(widget: dict, result: dict) -> tuple[dict, dict]:
         )
     if widget.get("type") not in CHART_TYPES:
         raise ChartRefused(f"A chart is one of: {', '.join(CHART_TYPES)}.")
+    if widget.get("top") is not None:
+        raise ChartRefused(
+            "A chart here draws the query's rows as they are, so it takes no top. Keep the "
+            "largest with ORDER BY and LIMIT in a new query."
+        )
     total, kept = result["total"], len(result["rows"])
     produced = max(total, result.get("row_count") or 0)
     if produced > CHART_MAX_ROWS or kept < total:
         raise ChartRefused(
             f"That result has {produced} rows, more than a chart draws ({CHART_MAX_ROWS}). "
             "Aggregate or limit it in a new query, and draw that."
-        )
-    if widget["type"] == "bar" and total > BAR_LIMIT:
-        raise ChartRefused(
-            f"A bar chart draws at most {BAR_LIMIT} bars and that result has {total} rows. "
-            "Keep the largest with ORDER BY and LIMIT in a new query, or use a table."
         )
     drawn_widget = {**widget, "sql": result["sql"]}
     try:
@@ -186,6 +198,15 @@ def chat_chart(widget: dict, result: dict) -> tuple[dict, dict]:
         raise ChartRefused(
             f"The result has no column {missing[0]!r}; it has {', '.join(result['columns'])}."
         )
+    if chart.type == "bar":
+        # A split bar has a row per category and series.
+        bars = len({row[chart.x.field] for row in result["rows"]}) if chart.series else total
+        if bars > BAR_LIMIT:
+            what = "categories" if chart.series else "rows"
+            raise ChartRefused(
+                f"A bar chart draws at most {BAR_LIMIT} bars and that result has {bars} {what}. "
+                "Keep the largest with ORDER BY and LIMIT in a new query, or use a table."
+            )
     page = RowsPageOut(
         rows=result["rows"],
         columns=result["columns"],

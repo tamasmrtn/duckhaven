@@ -508,7 +508,8 @@ async def get_dashboard(
 ) -> dict:
     """Read a dashboard's file: its parameters, its rows of widgets, what each reads.
 
-    Each widget has an ``id``, a ``type`` (kpi, line, bar, table, text) and a
+    Each widget has an ``id``, a ``type`` (kpi, line, area, bar,
+    combo, table, text) and a
     ``query`` over a semantic model or inline ``sql``. ``refs`` lists the models,
     metrics and tables it reads. The file holds no numbers: read those with
     run_widget.
@@ -657,7 +658,7 @@ async def show_chart(ctx: RunContext[AssistantDeps], query_id: str, widget: dict
     Run the query first, with query_metric or run_sql, shaped for the chart: one
     row per bar or per point. Then name it here with how to draw it. ``widget``
     is a dashboard widget without a ``query`` or ``sql``: an ``id``, a ``type``
-    (line, bar, kpi or table), a ``title`` that names what is measured and holds
+    (line, area, bar, combo, kpi or table), a ``title`` that names what is measured and holds
     no numbers, and ``columns`` naming the result's columns, such as ``{"x":
     "month", "y": ["revenue"]}``. The rows are drawn from the query itself, so
     the chart shows exactly what it returned. A result over 1,000 rows, or over

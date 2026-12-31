@@ -103,8 +103,12 @@ What each type's `query` must have:
   adds the number for an earlier window, and needs a `time_range`.
 - `line`: a `grain` (day, week, month, quarter or year), and at most one dimension, which needs
   exactly one metric.
-- `bar`: exactly one dimension, no grain, and a `limit` of at most 50. Twelve bars or fewer read
-  best.
+- `area`: as `line`. Series that add up stack; `stack: percent` shows their shares.
+- `bar`: one dimension, or two where the second splits one metric; no grain. At most 50 bars by
+  `limit`, or `top: 12` keeps the largest, with the rest as Other where they add up. Twelve bars
+  or fewer read best.
+- `combo`: several metrics over a `grain` or over one dimension. The first draws as bars, the
+  rest as lines; `measures: {margin: {type: area, axis: right}}` says otherwise.
 - `table`: anything, with a `limit` of at most 1,000.
 - `text`: no query, but `markdown` of up to 4,000 characters, with no images or HTML. Links go
   to https:// addresses or to a DuckHaven path such as /my-workspace/catalog.
@@ -130,13 +134,15 @@ binds its `$name` placeholders to parameters, and `columns` says what to draw:
 ```
 
 `columns` is `{value: <col>}` for a kpi, `{x: <time or number>, y: [<col>], series: <col>}` for
-a line and `{x: <col>, y: [<col>]}` for a bar; a table takes none. A line's x draws by its
-type: a date as time, a number such as a week to scale, other text in the SQL's order.
+a line or area, `{x: <col>, y: [<col>], series: <col>}` for a bar and `{x: <col>, y: [<col>]}`
+for a combo; `series` is optional and takes one y column. A table takes none. A line's x draws
+by its type: a date as time, a number such as a week to scale, other text in the SQL's order.
 `$period.start` is the window's first day and `$period.end` the day after it. Both are NULL
 while the window is all time, so write filters where NULL means no filter.
 
-An sql line split by `series` draws its 8 largest series; `series_limit` (up to 24) draws more,
-and those past 8 are grey unless `columns.color` names a column of `#rrggbb` colours.
+A line split into series draws its 8 largest; `series_limit` (up to 24) draws more, and those
+past 8 are grey unless `colors` names them, or an sql line's `columns.color` names a column of
+`#rrggbb` colours.
 `columns.dash` names a column of `solid` or `dotted`. `markers` marks points where a BOOLEAN
 column is true, `{when: <col>, label: Promotion, size: <col>, tooltip: [<col>]}`, and
 `{at: last, label: <col>}` names each line at its end instead of a legend. Pick colours with
@@ -144,11 +150,16 @@ column is true, `{when: <col>, label: Promotion, size: <col>, tooltip: [<col>]}`
 `facet: {by: <col>, per_row: 3}` splits an sql line into a panel per value, up to 24, on shared
 axes, each drawing the other panels' lines in grey: wait times by region.
 
-`formats` says how an sql widget's columns read, by name:
+`formats` says how columns read, by name, in place of a metric's own format:
 `{wait_time: {label: Wait time, format: duration, style: clock, decimals: 3}}` reads 1:21.346. Use
-it rather than formatting in SQL, which turns numbers into text a chart cannot draw. A line or
-bar takes `x_axis: {title}` and `y_axis: {title, tick_interval, min, max}`; a bar's y_axis takes
-no min, and only an sql line's x_axis takes a tick_interval.
+it rather than formatting in SQL, which turns numbers into text a chart cannot draw.
+
+Charts take `x_axis: {title, rotate, date_format}` and `y_axis: {title, tick_interval, min, max,
+scale: log}`; a bar's y_axis takes no min or log, and only an sql line's x_axis takes a
+tick_interval. `colors: {EMEA: '#2563eb'}` colours a series, metric or category, and the
+dashboard's `style: {palette, colors}` keeps a value one colour in every widget. They also take
+`legend`, `labels`, `tooltip`, `reference_lines: [{stat: avg}]`, `reference_bands`,
+`annotations`, `color_rules` and `height`; the schema describes each.
 
 ## Parameters
 
@@ -339,7 +350,7 @@ def summary(event: dict, *, rows: int, budget: int) -> dict:
 def encoding(chart: dict) -> str:
     """How a widget draws, in one line: ``bar: x=channel, y=revenue, horizontal``."""
     kind = chart["type"]
-    measures = ", ".join(m["field"] for m in chart.get("y") or [])
+    measures = ", ".join(_drawn_as(m) for m in chart.get("y") or [])
     if kind == "kpi":
         return f"kpi: value={measures}"
     if kind == "table":
@@ -358,11 +369,21 @@ def encoding(chart: dict) -> str:
         parts.append("end labels")
     if chart.get("facet"):
         parts.append(f"a panel per {chart['facet']['field']}")
+    if chart.get("top"):
+        parts.append(f"top {chart['top']['n']}")
     if chart.get("stack"):
-        parts.append("stacked")
+        parts.append("stacked to 100%" if chart.get("percent") else "stacked")
     if chart.get("orientation") == "horizontal":
         parts.append("horizontal")
     return f"{kind}: {', '.join(parts)}"
+
+
+def _drawn_as(measure: dict) -> str:
+    """A measure, and for a combo's, the mark and axis it draws on."""
+    if not measure.get("mark"):
+        return measure["field"]
+    side = ", right" if measure.get("axis") == "right" else ""
+    return f"{measure['field']} ({measure['mark']}{side})"
 
 
 def table(columns: list[str], data: list[list], *, limit: int = MAX_ROWS) -> str:

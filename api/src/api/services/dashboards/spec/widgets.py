@@ -591,6 +591,12 @@ class FunnelWidget(_GraphicWidget):
     )
     color_rules: _ColorRules
 
+    @model_validator(mode="after")
+    def _named(self) -> FunnelWidget:
+        if self.legend is not None:
+            raise ValueError("A funnel names its stages on the chart, so it takes no legend.")
+        return self
+
     def _check_query(self, query: DashboardQuery) -> None:
         stages = len(query.metrics) > 1 and not query.dimensions
         split = len(query.metrics) == 1 and len(query.dimensions) == 1
@@ -632,6 +638,12 @@ class WaterfallWidget(_ChartWidget):
     @classmethod
     def _text(cls, value: object) -> object:
         return [str(v) for v in value] if isinstance(value, list) else value
+
+    @model_validator(mode="after")
+    def _whole(self) -> WaterfallWidget:
+        if self.zoom is not None:
+            raise ValueError("A waterfall shows every step, so it takes no zoom.")
+        return self
 
     @model_validator(mode="after")
     def _colour_names(self) -> WaterfallWidget:
@@ -707,6 +719,12 @@ class RadarWidget(_GraphicWidget):
     )
 
     _axis_keys = field_validator("axis_max", mode="before")(_text_keys)
+
+    @model_validator(mode="after")
+    def _every_axis(self) -> RadarWidget:
+        if self.tooltip is not None and self.tooltip.columns:
+            raise ValueError("A radar's tooltip lists every axis, so it takes no columns.")
+        return self
 
     @model_validator(mode="after")
     def _positive(self) -> RadarWidget:

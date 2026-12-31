@@ -326,8 +326,9 @@ def test_each_resident_block_is_within_budget():
     # grants data access, which no page walked through. Raised from 5,700 for the
     # chart styling how-to and the chart options reference. Raised from 5,800 for
     # the reference of the other chart types, and from 5,900 for that of the
-    # distribution, grid and flow charts.
-    assert len(DOCS_INDEX_PROMPT.format(index=load_index().prompt_block)) <= 6_000
+    # distribution, grid and flow charts. Raised from 6,000 for the how-to on
+    # exploring a dashboard.
+    assert len(DOCS_INDEX_PROMPT.format(index=load_index().prompt_block)) <= 6_100
 
 
 def test_the_ducklake_block_is_injected_only_where_ducklake_exists():
@@ -442,8 +443,9 @@ def test_the_assembled_instructions_are_within_budget():
     # from 20,100 for the dashboard editing how-to, and from 20,150 for the data
     # grant how-to, and from 20,200 for the chart how-to and chart options pages,
     # and from 20,300 for the reference of the other chart types, and from 20,400
-    # for that of the distribution, grid and flow charts.
-    assert len(everything) <= 20_500
+    # for that of the distribution, grid and flow charts, and from 20,500 for
+    # the how-to on exploring a dashboard.
+    assert len(everything) <= 20_600
 
 
 def test_a_dashboard_page_names_where_the_user_is_and_what_they_chose():

@@ -69,6 +69,11 @@ pages:
   section: Querying
   summary: A dashboard is a page of widgets, each showing a number, a chart or a table, written as
     one dashboard file.
+- path: querying/explore-dashboards.md
+  title: Explore a dashboard's data
+  section: Querying
+  summary: Click a dashboard's marks to filter by them, drag to select several, or drill into one
+    to see what it is made of.
 - path: querying/dashboard-charts.md
   title: Style a dashboard's charts
   section: Querying

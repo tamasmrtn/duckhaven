@@ -94,6 +94,43 @@ class ColorRule(_Strict):
     color: Colour
 
 
+class ColorScale(_Strict):
+    """How a value reads as a colour, on a heatmap, a treemap or a sunburst."""
+
+    type: Literal["sequential", "diverging"] = Field(
+        default="sequential",
+        description="sequential runs from little to much, diverging both ways from mid.",
+    )
+    colors: list[Colour] | None = Field(
+        default=None,
+        min_length=2,
+        max_length=7,
+        description="The stops from the lowest value to the highest. By default one hue, "
+        "or two about a grey middle.",
+    )
+    min: float | None = Field(default=None, description="The value the first colour stands for.")
+    max: float | None = Field(default=None, description="The value the last colour stands for.")
+    mid: float | None = Field(
+        default=None, description="The value a diverging scale's middle stands for; 0 if left out."
+    )
+    show: bool = Field(default=True, description="Draw the scale beside the chart.")
+
+    @model_validator(mode="after")
+    def _ends(self) -> ColorScale:
+        if self.min is not None and self.max is not None and self.min >= self.max:
+            raise ValueError(f"color_scale min ({self.min:g}) must be below max ({self.max:g}).")
+        if self.mid is not None:
+            if self.type != "diverging":
+                raise ValueError("mid is the middle of a diverging scale; set type: diverging.")
+            if (self.min is not None and self.mid <= self.min) or (
+                self.max is not None and self.mid >= self.max
+            ):
+                raise ValueError("color_scale mid sits between min and max.")
+        if self.type == "diverging" and self.colors is not None and len(self.colors) < 3:
+            raise ValueError("A diverging scale takes a low, a middle and a high colour.")
+        return self
+
+
 class Legend(_Strict):
     show: bool = True
     position: Literal["top", "bottom", "right"] = "top"

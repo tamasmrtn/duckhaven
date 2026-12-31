@@ -41,6 +41,14 @@ SERIES_COLOURS = 8
 SERIES_LIMIT = 24
 #: The most axes a radar draws; the table view has the rest.
 MAX_AXES = 24
+#: The most cells a heatmap draws, leaves a treemap or sunburst, and links a sankey.
+CELL_LIMIT = 10_000
+NODE_LIMIT = 2_000
+LINK_LIMIT = 500
+#: The most bins a histogram draws, when its file fixes their width.
+MAX_HISTOGRAM_BINS = 200
+#: The most boxes a boxplot draws.
+MAX_BOXES = 50
 #: The most panels a faceted line draws; the table view has the rest.
 MAX_PANELS = 24
 #: The most values a list parameter holds, and the longest a text value may be.

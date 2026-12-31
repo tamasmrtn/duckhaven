@@ -63,14 +63,17 @@ from api.services.agent_capabilities import agent_supports_feature
 from api.services.dashboards import shape
 from api.services.dashboards.chart_spec import (
     MAX_SERIES,
+    SHAPED_TYPES,
     Axis,
     ChartFacet,
     ChartSpec,
     EndLabels,
+    Measure,
     PointLayer,
     SeriesStyle,
     ValueAxis,
     chart_spec,
+    unaddable,
 )
 from api.services.dashboards.contrast import colour_problems, few
 from api.services.dashboards.resolve import (
@@ -83,10 +86,13 @@ from api.services.dashboards.resolve import (
     resolve,
 )
 from api.services.dashboards.spec import (
+    CELL_LIMIT,
     LINE_LIMIT,
+    LINK_LIMIT,
     MAX_AXES,
     MAX_OPTIONS,
     MAX_PANELS,
+    NODE_LIMIT,
     SCATTER_LIMIT,
     TABLE_LIMIT,
     DashboardSpec,
@@ -98,6 +104,7 @@ from api.services.dashboards.spec import (
     SqlSource,
     TextWidget,
 )
+from api.services.dashboards.spec.base import MAX_BOXES, MAX_HISTOGRAM_BINS
 from api.services.dashboards.validate import sql_problem
 from api.services.grants import GrantDenied
 from api.services.runtimes import BATCH_DISPATCH
@@ -383,8 +390,15 @@ def _compile(
     else:
         model = models[query.model]
         w.chart = chart_spec(w.widget, model.metrics, style)
+        problem = unaddable(w.widget, model.metrics)
+        if problem:
+            w.state, w.error = "error", problem
+            return
         try:
-            w.compiled = compile_metric_query(model, w.resolved.query, today=today)
+            # Shaping reads every group, so a shaped statement takes no limit of its own.
+            w.compiled = compile_metric_query(
+                model, w.resolved.query, today=today, bounded=not _shaped(w)
+            )
             if w.resolved.spark is not None:
                 w.spark_compiled = compile_metric_query(model, w.resolved.spark, today=today)
         except SemanticError as exc:
@@ -446,13 +460,43 @@ def _share(widgets: list[_Widget], models: dict[str, LoadedModel], today: date) 
 
 
 def _shaped(w: _Widget) -> bool:
-    return w.chart is not None and w.chart.top is not None
+    chart = w.chart
+    return chart is not None and (chart.top is not None or chart.type in SHAPED_TYPES)
 
 
 def _shape(w: _Widget, sql: str) -> str:
     if not _shaped(w):
         return sql
     chart = w.chart
+    if chart.type == "histogram":
+        return shape.histogram(
+            sql,
+            # A metric widget's column carries the metric's name.
+            value=chart.x_measure.field,
+            bins=w.widget.bins,
+            width=w.widget.bin_width,
+        )
+    if chart.type == "boxplot":
+        return shape.boxplot(
+            sql,
+            value=chart.y[0].field,
+            category=chart.x.field if chart.x else None,
+            outliers=chart.outliers,
+            violin=chart.violin,
+            sort=chart.sort,
+        )
+    if chart.type == "heatmap":
+        return shape.capped(sql, n=CELL_LIMIT)
+    if chart.type in ("treemap", "sunburst"):
+        return shape.leaves(sql, levels=chart.levels, value=chart.y[0].field, n=NODE_LIMIT)
+    if chart.type == "sankey":
+        return shape.links(
+            sql,
+            levels=chart.levels,
+            value=chart.y[0].field,
+            n=LINK_LIMIT,
+            layered=chart.layered,
+        )
     return shape.top_categories(
         sql,
         category=chart.x.field,
@@ -533,6 +577,8 @@ def _limit(w: _Widget) -> int:
     """The rows ``w`` reads: a chart over time up to LINE_LIMIT, a scatter's points up to
     SCATTER_LIMIT, else up to TABLE_LIMIT."""
     chart = w.chart
+    if chart is not None and chart.type in SHAPED_TYPES:
+        return chart.limits.rows
     long = chart is not None and (
         chart.type in ("line", "area")
         or (chart.type == "combo" and (chart.x is None or chart.x.kind != "category"))
@@ -1154,7 +1200,7 @@ def _cut(w: _Widget, row_count: int, read: int) -> list[str]:
     read, or a query that stopped at the limit its file did not set."""
     if w.chart is None or w.chart.type in ("kpi", "gauge", "table"):
         return []
-    if w.widget.sql is not None:
+    if w.widget.sql is not None or _shaped(w):
         if row_count > read:
             return [f"Showing the first {read:,} of {row_count:,} rows; the chart is incomplete."]
         return []
@@ -1184,11 +1230,16 @@ def drawn(
     While ``authoring``, a preview or a draft, it also says which of the series'
     own colours are hard to see or to tell apart."""
     chart = chart.model_copy(deep=True)
-    if widget.sql is not None and chart.type in ("line", "area", "combo", "scatter") and chart.x:
+    typed = ("line", "area", "combo", "scatter", "heatmap")
+    if widget.sql is not None and chart.type in typed and chart.x:
         types = {c.name: c.type for c in page.column_schema or []}
         values = (row.get(chart.x.field) for row in page.rows)
         chart.x.kind = _x_kind(types.get(chart.x.field), values)
-    columns = _columns(widget, chart, page)
+    columns = (
+        _shaped_columns(widget, chart, page)
+        if chart.type in SHAPED_TYPES
+        else _columns(widget, chart, page)
+    )
     names = [c["name"] for c in columns]
     data = [[row.get(name) for name in names] for row in page.rows]
     left_out: list[str] = []
@@ -1196,7 +1247,14 @@ def drawn(
         note = _cut_categories(chart, page)
         if note:
             left_out.append(note)
-    unknown = [name for name in widget.formats if name not in names]
+    known = set(names)
+    # A histogram and a boxplot summarise their value column, which the statistics
+    # read their format from.
+    if chart.type == "histogram":
+        known.add(chart.x_measure.field)
+    elif chart.type == "boxplot":
+        known.add(chart.y[0].field)
+    unknown = [name for name in widget.formats if name not in known]
     if unknown:
         left_out.append(f"formats names {few(unknown)}, which the result does not have.")
     if chart.markers:
@@ -1244,6 +1302,14 @@ def drawn(
             left_out.append(note)
     elif chart.type == "waterfall":
         _named_colours(widget, chart, ["increase", "decrease", "total"])
+    elif chart.type in SHAPED_TYPES:
+        if chart.type == "sankey" and shape.UNUSED in page.columns:
+            # Shaping made a row per flow, whatever the levels were called.
+            chart.levels = ["source", "target"]
+        note = _shaped_colours(widget, chart, names, data)
+        if note:
+            left_out.append(note)
+        left_out.extend(_shaped_notes(chart, names, data, page))
     elif chart.type not in ("kpi", "gauge", "table"):
         _named_colours(widget, chart, [m.field for m in chart.y])
         single = chart.type in ("bar", "funnel") and len(chart.y) == 1
@@ -1547,6 +1613,194 @@ def _columns(widget: DataWidget, chart: ChartSpec, page: RowsPageOut) -> list[di
     return out
 
 
+#: What a histogram's and a boxplot's columns are called.
+_STATISTICS = {
+    "bin_start": "From",
+    "bin_end": "To",
+    "count": "Count",
+    "share": "Share",
+    "cumulative": "Cumulative count",
+    "cumulative_share": "Cumulative share",
+    "min": "Minimum",
+    "q1": "Lower quartile",
+    "median": "Median",
+    "q3": "Upper quartile",
+    "max": "Maximum",
+    "low": "Lower whisker",
+    "high": "Upper whisker",
+    "outliers": "Outliers",
+    "outlier_count": "Outlier count",
+}
+#: Columns a chart reads and a table of its rows leaves out.
+_WORKINGS = ("density_at", "density", "depth")
+
+
+def _shaped_columns(widget: DataWidget, chart: ChartSpec, page: RowsPageOut) -> list[dict]:
+    """The columns of a shaped statement, with what each is for and its format."""
+    types = {c.name: c.type for c in page.column_schema or []}
+    # The column whose format the values and their statistics read in.
+    value = chart.x_measure if chart.type == "histogram" else chart.y[0]
+    dimensions = {chart.y_category, "source", "target", *chart.levels}
+    if chart.x is not None and chart.type in ("boxplot", "heatmap"):
+        dimensions.add(chart.x.field)
+    out = []
+    for name in page.columns:
+        if name.startswith(shape.HIDDEN):
+            continue
+        column: dict[str, Any] = {"name": name, "type": types.get(name), "role": None}
+        statistic = chart.type in ("histogram", "boxplot") and name in _STATISTICS
+        if chart.type == "heatmap" and chart.x is not None and name == chart.x.field:
+            column["role"] = "time" if chart.x.kind == "time" else "dimension"
+        elif statistic:
+            column.update(label=_STATISTICS[name], role="measure")
+            if name in ("share", "cumulative_share"):
+                column["format"] = "percent"
+            elif name in ("count", "cumulative", "outlier_count"):
+                column["format"] = "number"
+            else:
+                column.update(_format_of(value))
+        elif name == chart.y[0].field:
+            column.update(role="measure", label=value.label, **_format_of(value))
+        elif name in dimensions:
+            column["role"] = "dimension"
+        if name in _WORKINGS:
+            column["hidden"] = True
+        elif widget.query is None and name in widget.formats and "format" not in column:
+            column.update(widget.formats[name].model_dump(exclude_none=True))
+        out.append(column)
+    return out
+
+
+def _format_of(measure: Measure) -> dict[str, Any]:
+    """How a column holding this measure's values reads."""
+    read = {
+        "format": measure.format,
+        "unit": measure.unit,
+        "currency": measure.currency,
+        "decimals": measure.decimals,
+        "style": measure.style,
+    }
+    return {k: v for k, v in read.items() if v is not None}
+
+
+def _shaped_colours(
+    widget: DataWidget, chart: ChartSpec, names: list[str], data: list[list]
+) -> str | None:
+    """Colours by name: a boxplot's categories, the outermost parts of a treemap
+    or sunburst, a sankey's nodes. Their slots go to the largest first, which is
+    the order of the rows."""
+    if chart.type == "boxplot":
+        if chart.x is not None and chart.x.field in names:
+            _point_colours(widget, chart, names, data)
+        return None
+    if chart.type in ("treemap", "sunburst"):
+        fields = chart.levels[:1]
+    elif chart.type == "sankey":
+        fields = chart.levels[:2]
+    else:
+        return None
+    if chart.color_scale is not None or not all(f in names for f in fields):
+        return None
+    labels = list(dict.fromkeys(_label(row[names.index(f)]) for row in data for f in fields))
+    named = {**chart.defaults, **getattr(widget, "colors", {})}
+    for label in labels:
+        if label in named:
+            chart.points[label] = SeriesStyle(color=named[label])
+    # What was summed away is no one thing, so it draws grey.
+    plain = [n for n in labels if n not in chart.points and n not in ("Other", "Other (rest)", "")]
+    size = len(chart.palette) if chart.palette else MAX_SERIES
+    chart.colors = _colors(fields[0], plain[:size], size)
+    if len(plain) > size:
+        return f"Colours go to the {size} largest of {len(plain)} parts; the rest are grey."
+    return None
+
+
+def _shaped_notes(
+    chart: ChartSpec, names: list[str], data: list[list], page: RowsPageOut
+) -> list[str]:
+    """What shaping left out, from the columns the statement added to say so. Drops
+    the flows of a sankey that would loop back."""
+
+    def said(column: str) -> int:
+        return next((int(r[column]) for r in page.rows if r.get(column) is not None), 0)
+
+    notes: list[str] = []
+    total, unused = said(shape.CATEGORIES), said(shape.UNUSED)
+    if chart.type == "histogram":
+        if unused:
+            are = "values are" if unused > 1 else "value is"
+            notes.append(f"{unused:,} {are} missing or infinite, and not counted.")
+        if any(row.get(shape.WIDENED) for row in page.rows):
+            notes.append(
+                f"bin_width would need more than {MAX_HISTOGRAM_BINS} bins, so they are wider."
+            )
+    elif chart.type == "boxplot":
+        if total > MAX_BOXES:
+            notes.append(f"Showing {MAX_BOXES} of {total:,} boxes.")
+        if unused:
+            are = "values are" if unused > 1 else "value is"
+            notes.append(f"{unused:,} {are} missing or infinite, and left out.")
+    elif chart.type == "heatmap":
+        if total > CELL_LIMIT:
+            notes.append(f"Showing {CELL_LIMIT:,} of {total:,} cells.")
+        keys = [c for c in (chart.x.field, chart.y_category) if c in names]
+        places = [tuple(_label(row[names.index(c)]) for c in keys) for row in data]
+        if keys and len(set(places)) < len(places):
+            notes.append(f"{' and '.join(keys)} repeat, so some cells are drawn over.")
+    elif chart.type in ("treemap", "sunburst"):
+        if total > NODE_LIMIT:
+            notes.append(
+                f"Showing the {NODE_LIMIT - 1:,} largest of {total:,} parts; the rest are "
+                "summed into Other."
+            )
+        if unused:
+            are = "parts are" if unused > 1 else "part is"
+            notes.append(f"{unused:,} {are} at or below 0, which takes no area.")
+    elif chart.type == "sankey":
+        if total > LINK_LIMIT:
+            notes.append(f"Showing the {LINK_LIMIT} largest of {total:,} flows.")
+        if unused:
+            are = "flows are" if unused > 1 else "flow is"
+            notes.append(f"{unused:,} {are} at or below 0, and not drawn.")
+        if not chart.layered:
+            looped = _drop_loops(names, data, chart.levels)
+            if looped:
+                loop = "flows loop" if looped > 1 else "flow loops"
+                notes.append(f"{looped:,} {loop} back, which a sankey cannot draw.")
+    return notes
+
+
+def _drop_loops(names: list[str], data: list[list], ends: list[str]) -> int:
+    """Take out of ``data`` each flow that would close a circle, keeping the larger
+    ones, which come first. Returns how many went."""
+    if not all(end in names for end in ends):
+        return 0
+    source, target = (names.index(end) for end in ends)
+    onward: dict[str, set[str]] = {}
+
+    def reaches(start: str, goal: str) -> bool:
+        seen, stack = set(), [start]
+        while stack:
+            node = stack.pop()
+            if node == goal:
+                return True
+            if node not in seen:
+                seen.add(node)
+                stack.extend(onward.get(node, ()))
+        return False
+
+    kept = []
+    for row in data:
+        a, b = _label(row[source]), _label(row[target])
+        if reaches(b, a):
+            continue
+        onward.setdefault(a, set()).add(b)
+        kept.append(row)
+    dropped = len(data) - len(kept)
+    data[:] = kept
+    return dropped
+
+
 def _number(value: object) -> Decimal | None:
     if value is None or isinstance(value, bool):
         return None
@@ -1722,6 +1976,13 @@ def _too_fine(key: str, step: float, span: float) -> str:
 def _drawn_values(chart: ChartSpec, names: list[str], data: list[list], side: str) -> list[float]:
     """Every value the chart draws against one axis: its measures, in the series it
     draws, or a waterfall's running levels."""
+    if chart.type == "boxplot":
+        # What is drawn is each box's whiskers and the points past them.
+        ends = [names.index(n) for n in ("low", "high") if n in names]
+        past = names.index("outliers") if "outliers" in names else None
+        cells = [row[j] for row in data for j in ends]
+        cells += [v for row in data for v in (row[past] or [])] if past is not None else []
+        return [float(n) for v in cells if (n := _number(v)) is not None]
     ys = [names.index(m.field) for m in chart.y if m.field in names and (m.axis or "left") == side]
     if chart.type == "waterfall" and ys and chart.x is not None and chart.x.field in names:
         at, level, levels = names.index(chart.x.field), 0.0, []

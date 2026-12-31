@@ -283,8 +283,12 @@ def compile_metric_query(
     query: MetricQuery,
     *,
     today: date | None = None,
+    bounded: bool = True,
 ) -> CompiledQuery:
     """Compile a semantic request into DuckDB SQL.
+
+    Without ``bounded``, the statement has no row limit, for a caller that wraps
+    it in one of its own after reading every group.
 
     Raises :class:`SemanticError` rather than producing an approximation. Every
     refusal names what would have worked instead.
@@ -474,13 +478,14 @@ def compile_metric_query(
             exp.Ordered(this=exp.column(term.field), desc=term.descending)
         )
 
-    limit = query.limit if query.limit is not None else DEFAULT_LIMIT
-    if limit < 1:
-        raise SemanticError("A row limit must be at least 1.")
-    if limit > MAX_LIMIT:
-        warnings.append(f"Row limit reduced from {limit} to {MAX_LIMIT}.")
-        limit = MAX_LIMIT
-    statement = statement.limit(limit)
+    if bounded:
+        limit = query.limit if query.limit is not None else DEFAULT_LIMIT
+        if limit < 1:
+            raise SemanticError("A row limit must be at least 1.")
+        if limit > MAX_LIMIT:
+            warnings.append(f"Row limit reduced from {limit} to {MAX_LIMIT}.")
+            limit = MAX_LIMIT
+        statement = statement.limit(limit)
 
     compared = None
     if query.compare is not None:

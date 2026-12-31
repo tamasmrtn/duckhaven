@@ -11,8 +11,23 @@ from collections.abc import Sequence
 
 from sqlglot.tokens import Tokenizer, TokenType
 
+from .spec.base import MAX_BOXES, MAX_HISTOGRAM_BINS
+
 #: A column the shaped statement adds: how many categories there were before the cut.
 CATEGORIES = "_dh_categories"
+#: How many rows a shaped statement could not use: a missing or unusable value.
+UNUSED = "_dh_unused"
+#: Whether a histogram's bins came out wider than its file asked.
+WIDENED = "_dh_widened"
+#: Columns with this start are the statement's own, not the widget's.
+HIDDEN = "_dh_"
+
+#: The most outliers a box lists, the furthest first.
+MAX_OUTLIERS = 100
+#: The points a violin's outline is computed at, over values first put in this
+#: many narrow bins, so that its cost does not grow with the rows.
+VIOLIN_POINTS = 64
+VIOLIN_BINS = 512
 
 
 def _quoted(name: str) -> str:
@@ -79,3 +94,297 @@ SELECT * EXCLUDE (_dh_rank) FROM (
   FROM _dh_joined WHERE _dh_rank > {int(n)}
   {"GROUP BY " + _quoted(series) if series else "HAVING count(*) > 0"}
 ) ORDER BY _dh_rank{", " + _quoted(series) if series else ""}"""
+
+
+def capped(sql: str, *, n: int) -> str:
+    """The first ``n`` rows of ``sql``, each saying how many rows there were."""
+    return f"""WITH _dh_rows AS (
+{_body(sql)}
+)
+SELECT *, count(*) OVER () AS {CATEGORIES} FROM _dh_rows LIMIT {int(n)}"""
+
+
+def histogram(sql: str, *, value: str, bins: int | None, width: float | None) -> str:
+    """``sql``'s ``value`` counted into bins of equal width, each with its share
+    and the running total.
+
+    Without ``bins`` or ``width``, the bins are round numbers, about as many as
+    Sturges' rule gives, and at least one wide over whole numbers. The last bin
+    holds the largest value."""
+    if bins is not None:
+        # Exactly the bins asked for, from the smallest value to the largest.
+        plan = f"""_dh_plan AS (
+  SELECT lo AS first, CASE WHEN hi > lo THEN (hi - lo) / {int(bins)} ELSE 1 END AS width,
+         CASE WHEN hi > lo THEN {int(bins)} ELSE 1 END AS bins, false AS widened, n
+  FROM _dh_stats WHERE n > 0
+)"""
+    elif width is not None:
+        asked = float(width)
+        plan = f"""_dh_sized AS (
+  SELECT *, greatest({asked!r}, (hi - lo) / {MAX_HISTOGRAM_BINS - 1}) AS width
+  FROM _dh_stats WHERE n > 0
+),
+_dh_plan AS (
+  SELECT floor(round(lo / width, 9)) * width AS first, width,
+         greatest(1, CAST(ceil(round((hi - floor(round(lo / width, 9)) * width) / width, 9))
+                          AS BIGINT)) AS bins,
+         width > {asked!r} AS widened, n
+  FROM _dh_sized
+)"""
+    else:
+        plan = """_dh_raw AS (
+  SELECT *, (hi - lo) / least(50, greatest(5, ceil(log2(n)) + 1)) AS raw
+  FROM _dh_stats WHERE n > 0
+),
+_dh_scaled AS (
+  SELECT *, pow(10, floor(log10(CASE WHEN raw > 0 THEN raw ELSE 1 END))) AS magnitude
+  FROM _dh_raw
+),
+_dh_rounded AS (
+  SELECT *, CASE WHEN raw <= 0 THEN 1
+                 WHEN raw / magnitude <= 1 THEN magnitude
+                 WHEN raw / magnitude <= 2 THEN 2 * magnitude
+                 WHEN raw / magnitude <= 2.5 THEN 2.5 * magnitude
+                 WHEN raw / magnitude <= 5 THEN 5 * magnitude
+                 ELSE 10 * magnitude END AS nice
+  FROM _dh_scaled
+),
+_dh_sized AS (
+  SELECT *, CASE WHEN whole THEN greatest(1, ceil(nice)) ELSE nice END AS width
+  FROM _dh_rounded
+),
+_dh_plan AS (
+  SELECT floor(round(lo / width, 9)) * width AS first, width,
+         greatest(1, CAST(ceil(round((hi - floor(round(lo / width, 9)) * width) / width, 9))
+                          AS BIGINT)) AS bins,
+         false AS widened, n
+  FROM _dh_sized
+)"""
+    return f"""WITH _dh_rows AS (
+{_body(sql)}
+),
+_dh_values AS (
+  SELECT CAST({_quoted(value)} AS DOUBLE) AS v FROM _dh_rows
+),
+_dh_stats AS (
+  SELECT min(v) FILTER (WHERE isfinite(v)) AS lo,
+         max(v) FILTER (WHERE isfinite(v)) AS hi,
+         count(*) FILTER (WHERE isfinite(v)) AS n,
+         bool_and(v = floor(v)) FILTER (WHERE isfinite(v)) AS whole,
+         count(*) - count(*) FILTER (WHERE isfinite(v)) AS unused
+  FROM _dh_values
+),
+{plan},
+_dh_counts AS (
+  SELECT least(CAST(floor(round((v - first) / width, 9)) AS BIGINT), bins - 1) AS i,
+         count(*) AS c
+  FROM _dh_values, _dh_plan
+  WHERE isfinite(v)
+  GROUP BY 1
+),
+_dh_slots AS (
+  SELECT unnest(range(bins)) AS i, first, width, widened, n FROM _dh_plan
+)
+SELECT round(first + i * width, 10) AS bin_start,
+       round(first + (i + 1) * width, 10) AS bin_end,
+       coalesce(c, 0) AS "count",
+       coalesce(c, 0) / n AS share,
+       CAST(sum(coalesce(c, 0)) OVER (ORDER BY i) AS BIGINT) AS cumulative,
+       sum(coalesce(c, 0)) OVER (ORDER BY i) / n AS cumulative_share,
+       (SELECT unused FROM _dh_stats) AS {UNUSED},
+       widened AS {WIDENED}
+FROM _dh_slots LEFT JOIN _dh_counts USING (i)
+ORDER BY i"""
+
+
+_BOX_ORDER = {
+    "category_asc": "k NULLS LAST",
+    "category_desc": "k DESC NULLS LAST",
+    "value_asc": "med, k NULLS LAST",
+    "value_desc": "med DESC, k NULLS LAST",
+}
+
+
+def boxplot(
+    sql: str,
+    *,
+    value: str,
+    category: str | None,
+    outliers: bool,
+    violin: bool,
+    sort: str | None,
+) -> str:
+    """The five numbers of ``value`` in each ``category``, one row a box.
+
+    With ``outliers``, the whiskers reach the furthest value within one and a
+    half times the middle half, and the values past them are listed; without,
+    the whiskers reach the smallest and largest. ``violin`` adds the outline of
+    each box's spread: a Gaussian kernel estimate, Silverman's bandwidth."""
+    order = _BOX_ORDER[sort or "category_asc"]
+    key = f"CAST({_quoted(category)} AS VARCHAR)" if category else "''"
+    fence = "v < q1 - 1.5 * (q3 - q1) OR v > q3 + 1.5 * (q3 - q1)" if outliers else "false"
+    ctes = [
+        f"""_dh_rows AS (
+{_body(sql)}
+)""",
+        f"""_dh_values AS (
+  SELECT {key} AS k, CAST({_quoted(value)} AS DOUBLE) AS v FROM _dh_rows
+)""",
+        """_dh_clean AS (
+  SELECT * FROM _dh_values WHERE isfinite(v)
+)""",
+        f"""_dh_boxes AS (
+  SELECT k, count(*) AS n, min(v) AS lo, max(v) AS hi,
+         quantile_cont(v, 0.25) AS q1, quantile_cont(v, 0.5) AS med,
+         quantile_cont(v, 0.75) AS q3, coalesce(stddev_samp(v), 0) AS sd,
+         count(*) OVER () AS boxes
+  FROM _dh_clean
+  GROUP BY k
+  ORDER BY {order}
+  LIMIT {MAX_BOXES}
+)""",
+        """_dh_points AS (
+  SELECT _dh_boxes.*, v
+  FROM _dh_boxes JOIN _dh_clean ON _dh_clean.k IS NOT DISTINCT FROM _dh_boxes.k
+)""",
+        f"""_dh_whiskers AS (
+  SELECT k,
+         min(v) FILTER (WHERE NOT ({fence})) AS low,
+         max(v) FILTER (WHERE NOT ({fence})) AS high,
+         count(*) FILTER (WHERE {fence}) AS outlier_count,
+         coalesce(list_slice(list(v ORDER BY abs(v - med) DESC, v) FILTER (WHERE {fence}),
+                             1, {MAX_OUTLIERS}), []) AS outliers
+  FROM _dh_points
+  GROUP BY k
+)""",
+    ]
+    extra = ""
+    joined = ""
+    if violin:
+        ctes += [
+            """_dh_spread AS (
+  SELECT k, n, lo, hi,
+         coalesce(nullif(0.9 * least(sd, nullif((q3 - q1) / 1.34, 0)) * pow(n, -0.2), 0),
+                  nullif(0.9 * sd * pow(n, -0.2), 0), 1) AS h
+  FROM _dh_boxes
+)""",
+            f"""_dh_fine AS (
+  SELECT k, v_bin, count(*) AS c, avg(v) AS centre
+  FROM (
+    SELECT _dh_spread.k, v,
+           CASE WHEN hi > lo
+                THEN least(CAST(floor((v - lo) / (hi - lo) * {VIOLIN_BINS}) AS INTEGER),
+                           {VIOLIN_BINS - 1})
+                ELSE 0 END AS v_bin
+    FROM _dh_spread JOIN _dh_clean ON _dh_clean.k IS NOT DISTINCT FROM _dh_spread.k
+  ) AS _dh_placed
+  GROUP BY k, v_bin
+)""",
+            f"""_dh_density AS (
+  SELECT _dh_grid.k, j, g,
+         sum(c * exp(-0.5 * pow((g - centre) / h, 2))) / (n * h * sqrt(2 * pi())) AS d
+  FROM (
+    SELECT k, n, h, j,
+           CASE WHEN hi > lo THEN lo + (hi - lo) * j / {VIOLIN_POINTS - 1}
+                ELSE lo - h + 2 * h * j / {VIOLIN_POINTS - 1} END AS g
+    FROM _dh_spread, range({VIOLIN_POINTS}) AS steps(j)
+  ) AS _dh_grid
+  JOIN _dh_fine ON _dh_fine.k IS NOT DISTINCT FROM _dh_grid.k
+  GROUP BY _dh_grid.k, n, h, j, g
+)""",
+            """_dh_outline AS (
+  SELECT k, list(g ORDER BY j) AS density_at, list(d ORDER BY j) AS density
+  FROM _dh_density
+  GROUP BY k
+)""",
+        ]
+        extra = ", density_at, density"
+        joined = "\nJOIN _dh_outline ON _dh_outline.k IS NOT DISTINCT FROM _dh_boxes.k"
+    named = f"_dh_boxes.k AS {_quoted(category)},\n       " if category else ""
+    return f"""WITH {",\n".join(ctes)}
+SELECT {named}n AS "count", lo AS min, q1, med AS median, q3, hi AS max, low, high,
+       outliers, outlier_count{extra},
+       boxes AS {CATEGORIES},
+       (SELECT count(*) FROM _dh_values) - (SELECT count(*) FROM _dh_clean) AS {UNUSED}
+FROM _dh_boxes
+JOIN _dh_whiskers ON _dh_whiskers.k IS NOT DISTINCT FROM _dh_boxes.k{joined}
+ORDER BY {order.replace("k ", "_dh_boxes.k ")}"""
+
+
+def leaves(sql: str, *, levels: Sequence[str], value: str, n: int) -> str:
+    """``sql`` as one row a leaf of the ``levels``, the ``n`` largest, with the
+    rest summed into one "Other" leaf so that the whole stays the whole.
+
+    A leaf at or below zero takes no area, so it is left out and counted."""
+    names = [_quoted(level) for level in levels]
+    cast = ", ".join(f"CAST({c} AS VARCHAR) AS {c}" for c in names)
+    keys = ", ".join(names)
+    total = _quoted(value)
+    rest = ", ".join(
+        [
+            f"""(SELECT CASE WHEN coalesce(bool_or({names[0]} = 'Other'), false)
+            THEN 'Other (rest)' ELSE 'Other' END FROM _dh_ranked) AS {names[0]}"""
+        ]
+        + [f"CAST(NULL AS VARCHAR) AS {c}" for c in names[1:]]
+    )
+    return f"""WITH _dh_rows AS (
+{_body(sql)}
+),
+_dh_summed AS (
+  SELECT {cast}, sum({total}) AS {total} FROM _dh_rows GROUP BY ALL
+),
+_dh_ranked AS (
+  SELECT *, row_number() OVER (ORDER BY {total} DESC, {keys}) AS _dh_rank,
+         count(*) OVER () AS {CATEGORIES}
+  FROM _dh_summed
+  WHERE {total} > 0
+),
+_dh_unusable AS (
+  SELECT count(*) AS {UNUSED} FROM _dh_summed WHERE NOT coalesce({total} > 0, false)
+)
+SELECT * EXCLUDE (_dh_rank) FROM (
+  SELECT * FROM _dh_ranked
+  WHERE _dh_rank <= CASE WHEN {CATEGORIES} > {int(n)} THEN {int(n) - 1} ELSE {int(n)} END
+  UNION ALL BY NAME
+  SELECT {rest}, sum({total}) AS {total}, {int(n)} AS _dh_rank,
+         max({CATEGORIES}) AS {CATEGORIES}
+  FROM _dh_ranked
+  WHERE {CATEGORIES} > {int(n)} AND _dh_rank >= {int(n)}
+  HAVING count(*) > 0
+), _dh_unusable
+ORDER BY _dh_rank"""
+
+
+def links(sql: str, *, levels: Sequence[str], value: str, n: int, layered: bool) -> str:
+    """The flows of a sankey: from each of ``levels`` to the next, summed, the
+    ``n`` largest.
+
+    ``layered`` levels are stages, so a name in one is not the same node as that
+    name in another, and each link says which stage it leaves. Otherwise the two
+    levels are a source and a target, whose names are nodes wherever they stand."""
+    total = _quoted(value)
+    steps = []
+    for depth in range(len(levels) - 1):
+        source, target = (_quoted(levels[depth]), _quoted(levels[depth + 1]))
+        at = f"{depth} AS depth, " if layered else ""
+        steps.append(f"""  SELECT {at}coalesce(CAST({source} AS VARCHAR), '(none)') AS source,
+         coalesce(CAST({target} AS VARCHAR), '(none)') AS target,
+         sum({total}) AS {total}
+  FROM _dh_rows
+  GROUP BY ALL""")
+    union = "\n  UNION ALL\n".join(steps)
+    order = f"{total} DESC, {'depth, ' if layered else ''}source, target"
+    return f"""WITH _dh_rows AS (
+{_body(sql)}
+),
+_dh_links AS (
+{union}
+),
+_dh_unusable AS (
+  SELECT count(*) AS {UNUSED} FROM _dh_links WHERE NOT coalesce({total} > 0, false)
+)
+SELECT *, count(*) OVER () AS {CATEGORIES}
+FROM _dh_links, _dh_unusable
+WHERE {total} > 0
+ORDER BY {order}
+LIMIT {int(n)}"""

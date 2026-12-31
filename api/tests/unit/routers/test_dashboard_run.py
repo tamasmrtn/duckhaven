@@ -2415,3 +2415,124 @@ def test_a_comparison_says_how_much_it_moved_and_whether_that_is_good(
 
     assert (out["delta"], out["delta_pct"], out["good"]) == (delta, pct, good)
     assert out["window_text"].startswith("Previous: ")
+
+
+async def test_metric_widgets_of_the_shaped_types_run_as_written(as_owner, ws, agent):
+    def of(id_: str, type_: str, q: dict, **more) -> dict:
+        q = {"model": "sales", "time_range": "$period", "metrics": ["revenue"], **q}
+        return {"id": id_, "type": type_, "title": id_, "query": q, **more}
+
+    by_country = {"dimensions": ["country"]}
+    await _publish(
+        as_owner,
+        ws,
+        spec(
+            of("spread", "histogram", by_country, bins=2),
+            of("box", "boxplot", {"grain": "day"}, style="violin"),
+            of("grid", "heatmap", {**by_country, "grain": "month"}),
+            of("map", "treemap", by_country, colors={"NL": "#ff8800"}),
+            of("rings", "sunburst", by_country, color_scale={}),
+        ),
+    )
+
+    events = await _view(as_owner, ws)
+
+    widgets = _widgets(events)
+    assert {w["state"] for w in widgets.values()} == {"ok"}, widgets
+
+    def table(name: str) -> list[dict]:
+        columns = [c["name"] for c in widgets[name]["rows"]["columns"]]
+        return [dict(zip(columns, row, strict=True)) for row in widgets[name]["rows"]["data"]]
+
+    # Two countries with 100 and 50: a bin each.
+    assert [(float(r["bin_start"]), int(r["count"])) for r in table("spread")] == [
+        (50.0, 1),
+        (75.0, 1),
+    ]
+    (box,) = table("box")
+    assert box["median"] is not None and len(box["density"]) == 64
+    assert {c["name"] for c in widgets["box"]["rows"]["columns"] if c.get("hidden")} == {
+        "density_at",
+        "density",
+    }
+    assert sum(float(r["revenue"]) for r in table("grid")) == 150.0
+    assert widgets["grid"]["chart"]["y_category"] == "country"
+    assert [r["country"] for r in table("map")] == ["NL", "DE"]
+    treemap = widgets["map"]["chart"]
+    assert treemap["points"]["NL"]["color"] == "#ff8800"
+    assert list(treemap["colors"]) == ["DE"]
+    assert widgets["rings"]["chart"]["colors"] == {}
+    # None of the workings reach the browser.
+    assert not any(
+        c["name"].startswith("_dh_") for w in widgets.values() for c in w["rows"]["columns"]
+    )
+
+
+async def test_sql_widgets_of_the_shaped_types_read_every_row(as_owner, ws, agent):
+    def of(id_: str, type_: str, sql: str, columns: dict) -> dict:
+        return {"id": id_, "type": type_, "title": id_, "sql": sql, "columns": columns}
+
+    await _publish(
+        as_owner,
+        ws,
+        _no_filters(
+            # More rows than any table reads: all of them are counted.
+            of("spread", "histogram", "SELECT i AS v FROM range(20000) t(i)", {"value": "v"}),
+            of(
+                "flows",
+                "sankey",
+                "SELECT * FROM (VALUES ('a','b',5),('b','c',3),('c','a',1)) t(s, d, n)",
+                {"source": "s", "target": "d", "value": "n"},
+            ),
+            of(
+                "year",
+                "heatmap",
+                "SELECT DATE '2026-03-01' + INTERVAL (i) DAY AS d, i AS n FROM range(3) t(i)",
+                {"x": "d", "value": "n"},
+            )
+            | {"layout": "calendar"},
+        ),
+    )
+
+    events = await _view(as_owner, ws)
+
+    widgets = _widgets(events)
+    assert {w["state"] for w in widgets.values()} == {"ok"}, widgets
+    spread = widgets["spread"]
+    assert sum(int(row[2]) for row in spread["rows"]["data"]) == 20000
+    assert not spread["warnings"]
+    flows = widgets["flows"]
+    assert [row[:2] for row in flows["rows"]["data"]] == [["a", "b"], ["b", "c"]]
+    assert flows["warnings"] == ["1 flow loops back, which a sankey cannot draw."]
+    assert widgets["year"]["chart"]["x"]["kind"] == "time"
+
+
+async def test_a_hierarchy_of_an_average_is_refused(as_owner, ws, agent):
+    base = f"/workspaces/{ws}/semantic/models/sales"
+    created = await as_owner.post(
+        f"{base}/metrics",
+        json={"name": "typical", "dataset": "orders", "agg": "avg", "expr": "total_amount"},
+    )
+    assert created.status_code == 201, created.text
+    assert (await as_owner.post(f"{base}/publish")).status_code == 200
+    assert (
+        await as_owner.patch(f"{base}/metrics/typical", json={"status": "published"})
+    ).status_code == 200
+    widget = {
+        "id": "m",
+        "type": "treemap",
+        "title": "M",
+        "query": {"model": "sales", "metrics": ["typical"], "dimensions": ["country"]},
+    }
+
+    created = await as_owner.post(
+        f"/workspaces/{ws}/dashboards", json={"spec": _no_filters(widget)}
+    )
+    assert created.status_code == 201, created.text
+    refused = await as_owner.post(
+        f"/workspaces/{ws}/dashboards/sales-overview/publish",
+        json={"base_version": created.json()["version"]},
+    )
+
+    assert refused.status_code == 422, refused.text
+    assert "does not add up" in refused.text

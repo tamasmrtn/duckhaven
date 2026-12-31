@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 
 from pydantic import Field, field_validator, model_validator
 
@@ -26,6 +26,7 @@ from .options import (
     BarColumns,
     BarXAxis,
     BarYAxis,
+    BoxplotColumns,
     ColumnFormat,
     ComboColumns,
     ComboMeasure,
@@ -34,6 +35,10 @@ from .options import (
     FunnelColumns,
     GaugeBand,
     GaugeColumns,
+    HeatmapColumns,
+    HierarchyColumns,
+    HistogramColumns,
+    HistogramXAxis,
     KpiColumns,
     LineColumns,
     LineXAxis,
@@ -41,9 +46,11 @@ from .options import (
     Marker,
     PieColumns,
     RadarColumns,
+    SankeyColumns,
     ScatterColumns,
     ScatterXAxis,
     Sparkline,
+    TitledAxis,
     WaterfallColumns,
 )
 from .query import DashboardQuery
@@ -51,6 +58,7 @@ from .style import (
     MAX_COLOURS,
     Annotation,
     ColorRule,
+    ColorScale,
     Colour,
     Labels,
     Legend,
@@ -748,6 +756,292 @@ class RadarWidget(_GraphicWidget):
             raise ValueError("A radar splits by series only when it plots one y column.")
 
 
+# ── Distributions, grids, hierarchies and flows ───────────────────────────────
+
+
+class _PlotWidget(_DataWidget):
+    """What a chart shaped from its rows takes. Each type adds only the keys it draws."""
+
+    labels: Labels | None = Field(default=None, description="Write values on the chart.")
+    tooltip: Tooltip | None = None
+    height: int | None = Field(default=None, ge=160, le=800, description="The plot's pixels.")
+
+    #: The keys of labels and tooltip this type reads; the rest would change nothing.
+    label_keys: ClassVar[tuple[str, ...]] = ("show",)
+    tooltip_keys: ClassVar[tuple[str, ...]] = ("mode",)
+
+    @model_validator(mode="after")
+    def _read_keys(self) -> _PlotWidget:
+        for name, given, read in (
+            ("labels", self.labels, self.label_keys),
+            ("tooltip", self.tooltip, self.tooltip_keys),
+        ):
+            if given is None:
+                continue
+            if not read:
+                raise ValueError(f"A {self.type} writes no values on it, so it takes no {name}.")
+            if other := sorted(given.model_fields_set - set(read)):
+                raise ValueError(
+                    f"A {self.type}'s {name} takes {' and '.join(read)}, not {', '.join(other)}."
+                )
+        return self
+
+
+_ReferenceLines = Annotated[list[ReferenceLine], Field(default_factory=list, max_length=10)]
+_ReferenceBands = Annotated[list[ReferenceBand], Field(default_factory=list, max_length=5)]
+
+
+def _fixed_lines(kind: str, lines: list, bands: list) -> None:
+    """A line at a value of this chart's axes: a statistic of bins or boxes would not
+    be a statistic of the values."""
+    if any(line.stat is not None for line in lines):
+        raise ValueError(f"A {kind}'s reference line takes a value, not a stat.")
+    if any(o.axis == "y2" for o in (*lines, *bands)):
+        raise ValueError("axis: y2 is the right axis of a combo chart.")
+
+
+def _no_cell_lines(kind: str, x_axis: BarXAxis | None) -> None:
+    """Boxes and cells draw no grid lines between their names."""
+    if x_axis is not None and "grid" in x_axis.model_fields_set:
+        raise ValueError(f"A {kind} draws no grid lines between names, so x_axis takes no grid.")
+
+
+def _unlimited(kind: str, query: DashboardQuery, *, why: str) -> None:
+    """A shaped chart reads every group, so a limit or an order would change what it says."""
+    if query.limit is not None:
+        raise ValueError(f"A {kind} {why}, so it takes no query.limit.")
+    if query.order_by:
+        raise ValueError(f"A {kind} {why}, so it takes no query.order_by.")
+
+
+class HistogramWidget(_PlotWidget):
+    """How often values of each size occur."""
+
+    type: Literal["histogram"]
+    columns: HistogramColumns | None = None
+    bins: int | None = Field(
+        default=None, ge=1, le=100, description="How many bins, from the smallest value."
+    )
+    bin_width: float | None = Field(
+        default=None, gt=0, description="How wide each bin is, in place of bins."
+    )
+    cumulative: bool = Field(default=False, description="Each bar adds those before it.")
+    percent: bool = Field(default=False, description="Draw shares of the values, not counts.")
+    color: Colour | None = Field(default=None, description="The bars' colour.")
+    color_rules: _ColorRules
+    reference_lines: _ReferenceLines
+    reference_bands: _ReferenceBands
+    x_axis: HistogramXAxis | None = None
+    y_axis: BarYAxis | None = Field(default=None, description="The count axis.")
+
+    @model_validator(mode="after")
+    def _binned(self) -> HistogramWidget:
+        if self.bins is not None and self.bin_width is not None:
+            raise ValueError("A histogram takes bins or bin_width, one of the two.")
+        _fixed_lines("histogram", self.reference_lines, self.reference_bands)
+        return self
+
+    def _check_query(self, query: DashboardQuery) -> None:
+        if len(query.metrics) != 1 or len(query.dimensions) > 2:
+            raise ValueError("A histogram counts the values of one metric.")
+        if not query.dimensions and query.grain is None:
+            raise ValueError(
+                "A histogram needs something to take a value each of: a dimension such as "
+                "the customer, or a grain."
+            )
+        _unlimited("histogram", query, why="counts every value")
+
+    def _check_sql(self) -> None:
+        if self.columns is None:
+            raise ValueError("An SQL histogram names its column: columns: {value: <column>}.")
+
+
+class BoxplotWidget(_PlotWidget):
+    """The middle, spread and outliers of values, a box for each category."""
+
+    type: Literal["boxplot"]
+    label_keys: ClassVar[tuple[str, ...]] = ()
+    columns: BoxplotColumns | None = None
+    style: Literal["box", "violin"] = Field(
+        default="box", description="violin also draws the outline of each spread."
+    )
+    outliers: bool = Field(
+        default=True,
+        description="Draw values past 1.5 times the box's height as dots. Without, the "
+        "whiskers reach the smallest and largest values.",
+    )
+    sort: Literal["value_desc", "value_asc", "category_asc", "category_desc"] | None = Field(
+        default=None, description="The order of the boxes, value by their medians."
+    )
+    orientation: Literal["vertical", "horizontal"] = "vertical"
+    color: Colour | None = Field(default=None, description="Every box's colour.")
+    colors: dict[str, Colour] = Field(
+        default_factory=dict, max_length=MAX_COLOURS, description="A colour by category."
+    )
+    color_rules: _ColorRules
+    reference_lines: _ReferenceLines
+    reference_bands: _ReferenceBands
+    x_axis: BarXAxis | None = Field(default=None, description="The category axis.")
+    y_axis: LineYAxis | None = Field(default=None, description="The value axis.")
+
+    _colour_keys = field_validator("colors", mode="before")(_text_keys)
+
+    @model_validator(mode="after")
+    def _lines(self) -> BoxplotWidget:
+        _fixed_lines("boxplot", self.reference_lines, self.reference_bands)
+        if any(o.axis == "x" for o in (*self.reference_lines, *self.reference_bands)):
+            raise ValueError("A boxplot's reference lines and bands sit on its value axis, y.")
+        _no_cell_lines("boxplot", self.x_axis)
+        return self
+
+    def _one_box(self, category: bool) -> None:
+        if not category and (self.colors or self.sort or self.x_axis):
+            raise ValueError("One box has no categories, so it takes no colors, sort or x_axis.")
+
+    def _check_query(self, query: DashboardQuery) -> None:
+        dimensions = len(query.dimensions)
+        allowed = dimensions <= 1 if query.grain is not None else 1 <= dimensions <= 2
+        if len(query.metrics) != 1 or not allowed:
+            raise ValueError(
+                "A boxplot takes one metric, and something to take a value each of: a "
+                "grain, or the last dimension. A dimension before it makes a box per value."
+            )
+        _unlimited("boxplot", query, why="summarises every value")
+        self._one_box(dimensions > (0 if query.grain is not None else 1))
+
+    def _check_sql(self) -> None:
+        if self.columns is None:
+            raise ValueError("An SQL boxplot names its columns: columns: {value: ...}.")
+        self._one_box(self.columns.category is not None)
+
+
+class HeatmapWidget(_PlotWidget):
+    """A value in each cell of a grid, or each day of a calendar, as a colour."""
+
+    type: Literal["heatmap"]
+    tooltip_keys: ClassVar[tuple[str, ...]] = ("mode", "columns")
+    columns: HeatmapColumns | None = None
+    layout: Literal["grid", "calendar"] = Field(
+        default="grid", description="calendar lays days out in weeks and months."
+    )
+    color_scale: ColorScale | None = None
+    color_rules: _ColorRules
+    x_axis: BarXAxis | None = None
+    y_axis: TitledAxis | None = None
+
+    @model_validator(mode="after")
+    def _layout(self) -> HeatmapWidget:
+        _no_cell_lines("heatmap", self.x_axis)
+        if self.layout == "calendar":
+            if self.x_axis is not None or self.y_axis is not None:
+                raise ValueError("A calendar names its own days, so it takes no x_axis or y_axis.")
+            if self.columns is not None and self.columns.y is not None:
+                raise ValueError("A calendar takes columns: {x: <date>, value: ...}, with no y.")
+        return self
+
+    def _check_query(self, query: DashboardQuery) -> None:
+        if self.layout == "calendar":
+            good = query.grain == "day" and not query.dimensions
+            expected = "A calendar heatmap takes one metric over grain: day, with no dimensions."
+        else:
+            good = len(query.dimensions) == (1 if query.grain is not None else 2)
+            expected = (
+                "A heatmap takes one metric over two dimensions, or over a grain and one dimension."
+            )
+        if len(query.metrics) != 1 or not good:
+            raise ValueError(expected)
+        if query.limit is not None:
+            raise ValueError("A heatmap draws every cell, so it takes no query.limit.")
+
+    def _check_sql(self) -> None:
+        if self.columns is None:
+            raise ValueError("An SQL heatmap names its columns: columns: {x, y, value}.")
+        if self.layout == "grid" and self.columns.y is None:
+            raise ValueError("A grid heatmap needs columns.y, the column down.")
+
+
+class _HierarchyWidget(_PlotWidget):
+    """Parts within parts, each as large as its value."""
+
+    label_keys: ClassVar[tuple[str, ...]] = ("show", "content")
+
+    columns: HierarchyColumns | None = None
+    colors: dict[str, Colour] = Field(
+        default_factory=dict,
+        max_length=MAX_COLOURS,
+        description="A colour by name, for a part of the outermost level.",
+    )
+    palette: Palette | None = None
+    color_scale: ColorScale | None = Field(
+        default=None, description="Colour by value, in place of a colour per outermost part."
+    )
+    color_rules: _ColorRules
+
+    _colour_keys = field_validator("colors", mode="before")(_text_keys)
+
+    @model_validator(mode="after")
+    def _one_colouring(self) -> _HierarchyWidget:
+        if self.color_scale is not None and (self.colors or self.palette):
+            raise ValueError("color_scale colours by value, so it takes no colors or palette.")
+        return self
+
+    def _check_query(self, query: DashboardQuery) -> None:
+        if len(query.metrics) != 1 or not 1 <= len(query.dimensions) <= 3 or query.grain:
+            raise ValueError(
+                f"A {self.type} takes one metric over 1 to 3 dimensions, the outermost first."
+            )
+        _unlimited(self.type, query, why="shows the whole")
+
+    def _check_sql(self) -> None:
+        if self.columns is None:
+            raise ValueError(
+                f"An SQL {self.type} names its columns: columns: {{levels: [...], value: ...}}."
+            )
+
+
+class TreemapWidget(_HierarchyWidget):
+    """Nested rectangles, each as large as its share."""
+
+    type: Literal["treemap"]
+
+
+class SunburstWidget(_HierarchyWidget):
+    """Nested rings, the outermost level in the middle."""
+
+    type: Literal["sunburst"]
+
+
+class SankeyWidget(_PlotWidget):
+    """How much flows from each thing to the next."""
+
+    type: Literal["sankey"]
+    columns: SankeyColumns | None = None
+    colors: dict[str, Colour] = Field(
+        default_factory=dict, max_length=MAX_COLOURS, description="A colour by node name."
+    )
+    palette: Palette | None = None
+    orientation: Literal["horizontal", "vertical"] = Field(
+        default="horizontal", description="Which way the flows run."
+    )
+    align: Literal["justify", "left", "right"] = Field(
+        default="justify", description="Where nodes that start or end nothing sit."
+    )
+    link_color: Literal["source", "target", "gradient"] = Field(
+        default="gradient", description="Which end's colour a flow takes."
+    )
+
+    _colour_keys = field_validator("colors", mode="before")(_text_keys)
+
+    def _check_query(self, query: DashboardQuery) -> None:
+        if len(query.metrics) != 1 or not 2 <= len(query.dimensions) <= 4 or query.grain:
+            raise ValueError("A sankey takes one metric over 2 to 4 dimensions, in order.")
+        _unlimited("sankey", query, why="adds up every flow")
+
+    def _check_sql(self) -> None:
+        if self.columns is None:
+            raise ValueError("An SQL sankey names its columns: columns: {source, target, value}.")
+
+
 class TableWidget(_DataWidget):
     """Rows as they come: dimensions first, then metrics."""
 
@@ -830,6 +1124,12 @@ DataWidget = (
     | WaterfallWidget
     | GaugeWidget
     | RadarWidget
+    | HistogramWidget
+    | BoxplotWidget
+    | HeatmapWidget
+    | TreemapWidget
+    | SunburstWidget
+    | SankeyWidget
     | TableWidget
 )
 Widget = Annotated[DataWidget | TextWidget, Field(discriminator="type")]
@@ -844,6 +1144,10 @@ GraphicWidget = (
     | FunnelWidget
     | WaterfallWidget
     | RadarWidget
+)
+#: The widgets whose rows are counted, summarised or linked before they are drawn.
+ShapedWidget = (
+    HistogramWidget | BoxplotWidget | HeatmapWidget | TreemapWidget | SunburstWidget | SankeyWidget
 )
 
 

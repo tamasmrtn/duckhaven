@@ -86,6 +86,48 @@ class RadarColumns(_Strict):
     )
 
 
+class HistogramColumns(_Strict):
+    value: str = Field(description="The number column whose values are counted into bins.")
+
+
+class BoxplotColumns(_Strict):
+    value: str = Field(description="The number column each box summarises, a row each value.")
+    category: str | None = Field(default=None, description="One box per value of this column.")
+
+
+class HeatmapColumns(_Strict):
+    x: str = Field(description="The column across, or a calendar's date.")
+    y: str | None = Field(default=None, description="The column down. A calendar takes none.")
+    value: str = Field(description="The number column that colours each cell.")
+
+
+class HierarchyColumns(_Strict):
+    levels: list[str] = Field(
+        min_length=1, max_length=3, description="The columns, the outermost level first."
+    )
+    value: str = Field(description="The number column that sizes each leaf.")
+
+
+class SankeyColumns(_Strict):
+    source: str | None = Field(default=None, description="Where each flow starts.")
+    target: str | None = Field(default=None, description="Where each flow ends.")
+    levels: list[str] | None = Field(
+        default=None,
+        min_length=2,
+        max_length=4,
+        description="The stages in order, in place of source and target.",
+    )
+    value: str = Field(description="The number column that sets each flow's width.")
+
+    @model_validator(mode="after")
+    def _form(self) -> SankeyColumns:
+        pair = self.source is not None and self.target is not None
+        half = self.source is not None or self.target is not None
+        if (self.levels is None and not pair) or (self.levels is not None and half):
+            raise ValueError("A sankey takes source and target, or levels.")
+        return self
+
+
 class LineColumns(_Strict):
     x: str = Field(
         description="The x column: a time, a number such as a week, or a category, read from "
@@ -317,3 +359,16 @@ class Facet(_Strict):
 
     by: str = Field(description="The column whose values each get a panel, such as a region.")
     per_row: int = Field(default=3, ge=1, le=6, description="Panels side by side on a wide page.")
+
+
+class HistogramXAxis(_Axis):
+    """The axis of the values counted."""
+
+    rotate: int | None = Field(
+        default=None, ge=-90, le=90, description="Degrees the labels turn, such as 45."
+    )
+    grid: bool = Field(default=False, description="Draw grid lines at the bins' edges.")
+
+
+class TitledAxis(_Axis):
+    """A heatmap's y axis."""

@@ -1033,6 +1033,336 @@
       "title": "BooleanParameter",
       "type": "object"
     },
+    "BoxplotColumns": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One box per value of this column.",
+          "title": "Category"
+        },
+        "value": {
+          "description": "The number column each box summarises, a row each value.",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "BoxplotColumns",
+      "type": "object"
+    },
+    "BoxplotWidget": {
+      "additionalProperties": false,
+      "description": "The middle, spread and outliers of values, a box for each category.",
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "pattern": "^#[0-9a-fA-F]{6}$",
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/$defs/ThemeColour"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Every box's colour.",
+          "title": "Color"
+        },
+        "color_rules": {
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
+          "items": {
+            "$ref": "#/$defs/ColorRule"
+          },
+          "maxItems": 10,
+          "title": "Color Rules",
+          "type": "array"
+        },
+        "colors": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/ThemeColour"
+              }
+            ]
+          },
+          "description": "A colour by category.",
+          "maxProperties": 200,
+          "title": "Colors",
+          "type": "object"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoxplotColumns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, in place of the metric's own format.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 800,
+              "minimum": 160,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The plot's pixels.",
+          "title": "Height"
+        },
+        "id": {
+          "description": "Unique in the dashboard. Links and filters refer to it.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Dimension parameters this widget does not apply.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Ignore",
+          "type": "array"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Labels"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Write values on the chart."
+        },
+        "orientation": {
+          "default": "vertical",
+          "enum": [
+            "vertical",
+            "horizontal"
+          ],
+          "title": "Orientation",
+          "type": "string"
+        },
+        "outliers": {
+          "default": true,
+          "description": "Draw values past 1.5 times the box's height as dots. Without, the whiskers reach the smallest and largest values.",
+          "title": "Outliers",
+          "type": "boolean"
+        },
+        "params": {
+          "description": "SQL placeholders and the parameters they take: $region, $period.start.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DashboardQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A metric query."
+        },
+        "reference_bands": {
+          "items": {
+            "$ref": "#/$defs/ReferenceBand"
+          },
+          "maxItems": 5,
+          "title": "Reference Bands",
+          "type": "array"
+        },
+        "reference_lines": {
+          "items": {
+            "$ref": "#/$defs/ReferenceLine"
+          },
+          "maxItems": 10,
+          "title": "Reference Lines",
+          "type": "array"
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "enum": [
+                "value_desc",
+                "value_asc",
+                "category_asc",
+                "category_desc"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The order of the boxes, value by their medians.",
+          "title": "Sort"
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inline SQL. Use $name placeholders for the values params binds.",
+          "title": "Sql"
+        },
+        "style": {
+          "default": "box",
+          "description": "violin also draws the outline of each spread.",
+          "enum": [
+            "box",
+            "violin"
+          ],
+          "title": "Style",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tooltip"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "boxplot",
+          "title": "Type",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns of the 12-column row. Omitted widths share what is left.",
+          "title": "Width"
+        },
+        "x_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BarXAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The category axis."
+        },
+        "y_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LineYAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The value axis."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type"
+      ],
+      "title": "BoxplotWidget",
+      "type": "object"
+    },
     "ColorRule": {
       "additionalProperties": false,
       "description": "Colours what a row draws when its column meets a condition.",
@@ -1058,6 +1388,95 @@
         "color"
       ],
       "title": "ColorRule",
+      "type": "object"
+    },
+    "ColorScale": {
+      "additionalProperties": false,
+      "description": "How a value reads as a colour, on a heatmap, a treemap or a sunburst.",
+      "properties": {
+        "colors": {
+          "anyOf": [
+            {
+              "items": {
+                "oneOf": [
+                  {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ThemeColour"
+                  }
+                ]
+              },
+              "maxItems": 7,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The stops from the lowest value to the highest. By default one hue, or two about a grey middle.",
+          "title": "Colors"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The value the last colour stands for.",
+          "title": "Max"
+        },
+        "mid": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The value a diverging scale's middle stands for; 0 if left out.",
+          "title": "Mid"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The value the first colour stands for.",
+          "title": "Min"
+        },
+        "show": {
+          "default": true,
+          "description": "Draw the scale beside the chart.",
+          "title": "Show",
+          "type": "boolean"
+        },
+        "type": {
+          "default": "sequential",
+          "description": "sequential runs from little to much, diverging both ways from mid.",
+          "enum": [
+            "sequential",
+            "diverging"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "ColorScale",
       "type": "object"
     },
     "ColumnFormat": {
@@ -2631,6 +3050,629 @@
         "max"
       ],
       "title": "GaugeWidget",
+      "type": "object"
+    },
+    "HeatmapColumns": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "description": "The number column that colours each cell.",
+          "title": "Value",
+          "type": "string"
+        },
+        "x": {
+          "description": "The column across, or a calendar's date.",
+          "title": "X",
+          "type": "string"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The column down. A calendar takes none.",
+          "title": "Y"
+        }
+      },
+      "required": [
+        "x",
+        "value"
+      ],
+      "title": "HeatmapColumns",
+      "type": "object"
+    },
+    "HeatmapWidget": {
+      "additionalProperties": false,
+      "description": "A value in each cell of a grid, or each day of a calendar, as a colour.",
+      "properties": {
+        "color_rules": {
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
+          "items": {
+            "$ref": "#/$defs/ColorRule"
+          },
+          "maxItems": 10,
+          "title": "Color Rules",
+          "type": "array"
+        },
+        "color_scale": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColorScale"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HeatmapColumns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, in place of the metric's own format.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 800,
+              "minimum": 160,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The plot's pixels.",
+          "title": "Height"
+        },
+        "id": {
+          "description": "Unique in the dashboard. Links and filters refer to it.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Dimension parameters this widget does not apply.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Ignore",
+          "type": "array"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Labels"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Write values on the chart."
+        },
+        "layout": {
+          "default": "grid",
+          "description": "calendar lays days out in weeks and months.",
+          "enum": [
+            "grid",
+            "calendar"
+          ],
+          "title": "Layout",
+          "type": "string"
+        },
+        "params": {
+          "description": "SQL placeholders and the parameters they take: $region, $period.start.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DashboardQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A metric query."
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inline SQL. Use $name placeholders for the values params binds.",
+          "title": "Sql"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tooltip"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "heatmap",
+          "title": "Type",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns of the 12-column row. Omitted widths share what is left.",
+          "title": "Width"
+        },
+        "x_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BarXAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "y_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TitledAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type"
+      ],
+      "title": "HeatmapWidget",
+      "type": "object"
+    },
+    "HierarchyColumns": {
+      "additionalProperties": false,
+      "properties": {
+        "levels": {
+          "description": "The columns, the outermost level first.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Levels",
+          "type": "array"
+        },
+        "value": {
+          "description": "The number column that sizes each leaf.",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "levels",
+        "value"
+      ],
+      "title": "HierarchyColumns",
+      "type": "object"
+    },
+    "HistogramColumns": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "description": "The number column whose values are counted into bins.",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "HistogramColumns",
+      "type": "object"
+    },
+    "HistogramWidget": {
+      "additionalProperties": false,
+      "description": "How often values of each size occur.",
+      "properties": {
+        "bin_width": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How wide each bin is, in place of bins.",
+          "title": "Bin Width"
+        },
+        "bins": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How many bins, from the smallest value.",
+          "title": "Bins"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "pattern": "^#[0-9a-fA-F]{6}$",
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/$defs/ThemeColour"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The bars' colour.",
+          "title": "Color"
+        },
+        "color_rules": {
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
+          "items": {
+            "$ref": "#/$defs/ColorRule"
+          },
+          "maxItems": 10,
+          "title": "Color Rules",
+          "type": "array"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistogramColumns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cumulative": {
+          "default": false,
+          "description": "Each bar adds those before it.",
+          "title": "Cumulative",
+          "type": "boolean"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, in place of the metric's own format.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 800,
+              "minimum": 160,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The plot's pixels.",
+          "title": "Height"
+        },
+        "id": {
+          "description": "Unique in the dashboard. Links and filters refer to it.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Dimension parameters this widget does not apply.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Ignore",
+          "type": "array"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Labels"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Write values on the chart."
+        },
+        "params": {
+          "description": "SQL placeholders and the parameters they take: $region, $period.start.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "percent": {
+          "default": false,
+          "description": "Draw shares of the values, not counts.",
+          "title": "Percent",
+          "type": "boolean"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DashboardQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A metric query."
+        },
+        "reference_bands": {
+          "items": {
+            "$ref": "#/$defs/ReferenceBand"
+          },
+          "maxItems": 5,
+          "title": "Reference Bands",
+          "type": "array"
+        },
+        "reference_lines": {
+          "items": {
+            "$ref": "#/$defs/ReferenceLine"
+          },
+          "maxItems": 10,
+          "title": "Reference Lines",
+          "type": "array"
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inline SQL. Use $name placeholders for the values params binds.",
+          "title": "Sql"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tooltip"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "histogram",
+          "title": "Type",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns of the 12-column row. Omitted widths share what is left.",
+          "title": "Width"
+        },
+        "x_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistogramXAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "y_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BarYAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The count axis."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type"
+      ],
+      "title": "HistogramWidget",
+      "type": "object"
+    },
+    "HistogramXAxis": {
+      "additionalProperties": false,
+      "description": "The axis of the values counted.",
+      "properties": {
+        "grid": {
+          "default": false,
+          "description": "Draw grid lines at the bins' edges.",
+          "title": "Grid",
+          "type": "boolean"
+        },
+        "rotate": {
+          "anyOf": [
+            {
+              "maximum": 90,
+              "minimum": -90,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Degrees the labels turn, such as 45.",
+          "title": "Rotate"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shown beside the axis.",
+          "title": "Title"
+        }
+      },
+      "title": "HistogramXAxis",
       "type": "object"
     },
     "KpiColumns": {
@@ -4441,16 +5483,22 @@
               "mapping": {
                 "area": "#/$defs/AreaWidget",
                 "bar": "#/$defs/BarWidget",
+                "boxplot": "#/$defs/BoxplotWidget",
                 "combo": "#/$defs/ComboWidget",
                 "funnel": "#/$defs/FunnelWidget",
                 "gauge": "#/$defs/GaugeWidget",
+                "heatmap": "#/$defs/HeatmapWidget",
+                "histogram": "#/$defs/HistogramWidget",
                 "kpi": "#/$defs/KpiWidget",
                 "line": "#/$defs/LineWidget",
                 "pie": "#/$defs/PieWidget",
                 "radar": "#/$defs/RadarWidget",
+                "sankey": "#/$defs/SankeyWidget",
                 "scatter": "#/$defs/ScatterWidget",
+                "sunburst": "#/$defs/SunburstWidget",
                 "table": "#/$defs/TableWidget",
                 "text": "#/$defs/TextWidget",
+                "treemap": "#/$defs/TreemapWidget",
                 "waterfall": "#/$defs/WaterfallWidget"
               },
               "propertyName": "type"
@@ -4490,6 +5538,24 @@
                 "$ref": "#/$defs/RadarWidget"
               },
               {
+                "$ref": "#/$defs/HistogramWidget"
+              },
+              {
+                "$ref": "#/$defs/BoxplotWidget"
+              },
+              {
+                "$ref": "#/$defs/HeatmapWidget"
+              },
+              {
+                "$ref": "#/$defs/TreemapWidget"
+              },
+              {
+                "$ref": "#/$defs/SunburstWidget"
+              },
+              {
+                "$ref": "#/$defs/SankeyWidget"
+              },
+              {
                 "$ref": "#/$defs/TableWidget"
               },
               {
@@ -4507,6 +5573,310 @@
         "widgets"
       ],
       "title": "Row",
+      "type": "object"
+    },
+    "SankeyColumns": {
+      "additionalProperties": false,
+      "properties": {
+        "levels": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 4,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The stages in order, in place of source and target.",
+          "title": "Levels"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where each flow starts.",
+          "title": "Source"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where each flow ends.",
+          "title": "Target"
+        },
+        "value": {
+          "description": "The number column that sets each flow's width.",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "SankeyColumns",
+      "type": "object"
+    },
+    "SankeyWidget": {
+      "additionalProperties": false,
+      "description": "How much flows from each thing to the next.",
+      "properties": {
+        "align": {
+          "default": "justify",
+          "description": "Where nodes that start or end nothing sit.",
+          "enum": [
+            "justify",
+            "left",
+            "right"
+          ],
+          "title": "Align",
+          "type": "string"
+        },
+        "colors": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/ThemeColour"
+              }
+            ]
+          },
+          "description": "A colour by node name.",
+          "maxProperties": 200,
+          "title": "Colors",
+          "type": "object"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SankeyColumns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, in place of the metric's own format.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 800,
+              "minimum": 160,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The plot's pixels.",
+          "title": "Height"
+        },
+        "id": {
+          "description": "Unique in the dashboard. Links and filters refer to it.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Dimension parameters this widget does not apply.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Ignore",
+          "type": "array"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Labels"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Write values on the chart."
+        },
+        "link_color": {
+          "default": "gradient",
+          "description": "Which end's colour a flow takes.",
+          "enum": [
+            "source",
+            "target",
+            "gradient"
+          ],
+          "title": "Link Color",
+          "type": "string"
+        },
+        "orientation": {
+          "default": "horizontal",
+          "description": "Which way the flows run.",
+          "enum": [
+            "horizontal",
+            "vertical"
+          ],
+          "title": "Orientation",
+          "type": "string"
+        },
+        "palette": {
+          "anyOf": [
+            {
+              "items": {
+                "oneOf": [
+                  {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ThemeColour"
+                  }
+                ]
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Palette"
+        },
+        "params": {
+          "description": "SQL placeholders and the parameters they take: $region, $period.start.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DashboardQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A metric query."
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inline SQL. Use $name placeholders for the values params binds.",
+          "title": "Sql"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tooltip"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "sankey",
+          "title": "Type",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns of the 12-column row. Omitted widths share what is left.",
+          "title": "Width"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type"
+      ],
+      "title": "SankeyWidget",
       "type": "object"
     },
     "ScatterColumns": {
@@ -5150,6 +6520,240 @@
       "title": "SqlSource",
       "type": "object"
     },
+    "SunburstWidget": {
+      "additionalProperties": false,
+      "description": "Nested rings, the outermost level in the middle.",
+      "properties": {
+        "color_rules": {
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
+          "items": {
+            "$ref": "#/$defs/ColorRule"
+          },
+          "maxItems": 10,
+          "title": "Color Rules",
+          "type": "array"
+        },
+        "color_scale": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColorScale"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Colour by value, in place of a colour per outermost part."
+        },
+        "colors": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/ThemeColour"
+              }
+            ]
+          },
+          "description": "A colour by name, for a part of the outermost level.",
+          "maxProperties": 200,
+          "title": "Colors",
+          "type": "object"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HierarchyColumns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, in place of the metric's own format.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 800,
+              "minimum": 160,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The plot's pixels.",
+          "title": "Height"
+        },
+        "id": {
+          "description": "Unique in the dashboard. Links and filters refer to it.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Dimension parameters this widget does not apply.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Ignore",
+          "type": "array"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Labels"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Write values on the chart."
+        },
+        "palette": {
+          "anyOf": [
+            {
+              "items": {
+                "oneOf": [
+                  {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ThemeColour"
+                  }
+                ]
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Palette"
+        },
+        "params": {
+          "description": "SQL placeholders and the parameters they take: $region, $period.start.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DashboardQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A metric query."
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inline SQL. Use $name placeholders for the values params binds.",
+          "title": "Sql"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tooltip"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "sunburst",
+          "title": "Type",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns of the 12-column row. Omitted widths share what is left.",
+          "title": "Width"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type"
+      ],
+      "title": "SunburstWidget",
+      "type": "object"
+    },
     "TableWidget": {
       "additionalProperties": false,
       "description": "Rows as they come: dimensions first, then metrics.",
@@ -5417,6 +7021,29 @@
       "title": "TimeRangeParameter",
       "type": "object"
     },
+    "TitledAxis": {
+      "additionalProperties": false,
+      "description": "A heatmap's y axis.",
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shown beside the axis.",
+          "title": "Title"
+        }
+      },
+      "title": "TitledAxis",
+      "type": "object"
+    },
     "Tooltip": {
       "additionalProperties": false,
       "properties": {
@@ -5459,6 +7086,240 @@
         }
       },
       "title": "Tooltip",
+      "type": "object"
+    },
+    "TreemapWidget": {
+      "additionalProperties": false,
+      "description": "Nested rectangles, each as large as its share.",
+      "properties": {
+        "color_rules": {
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
+          "items": {
+            "$ref": "#/$defs/ColorRule"
+          },
+          "maxItems": 10,
+          "title": "Color Rules",
+          "type": "array"
+        },
+        "color_scale": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColorScale"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Colour by value, in place of a colour per outermost part."
+        },
+        "colors": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/ThemeColour"
+              }
+            ]
+          },
+          "description": "A colour by name, for a part of the outermost level.",
+          "maxProperties": 200,
+          "title": "Colors",
+          "type": "object"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HierarchyColumns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, in place of the metric's own format.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 800,
+              "minimum": 160,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The plot's pixels.",
+          "title": "Height"
+        },
+        "id": {
+          "description": "Unique in the dashboard. Links and filters refer to it.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Dimension parameters this widget does not apply.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Ignore",
+          "type": "array"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Labels"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Write values on the chart."
+        },
+        "palette": {
+          "anyOf": [
+            {
+              "items": {
+                "oneOf": [
+                  {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ThemeColour"
+                  }
+                ]
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Palette"
+        },
+        "params": {
+          "description": "SQL placeholders and the parameters they take: $region, $period.start.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DashboardQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A metric query."
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inline SQL. Use $name placeholders for the values params binds.",
+          "title": "Sql"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tooltip"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "treemap",
+          "title": "Type",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns of the 12-column row. Omitted widths share what is left.",
+          "title": "Width"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type"
+      ],
+      "title": "TreemapWidget",
       "type": "object"
     },
     "Trend": {

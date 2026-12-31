@@ -48,6 +48,7 @@ from api.services.dashboards.spec import (
     DataWidget,
     DimensionParameter,
     FunnelWidget,
+    HeatmapWidget,
     KpiWidget,
     LineWidget,
     PieWidget,
@@ -414,6 +415,11 @@ def _query_widget(
     elif isinstance(widget, RadarWidget):
         limit = limit or TABLE_LIMIT
         order_by = order_by or (OrderTerm(field=query.dimensions[0].rsplit(".", 1)[-1]),)
+    elif isinstance(widget, HeatmapWidget):
+        # A cut keeps the latest periods; otherwise cells come in their names' order.
+        names = tuple(OrderTerm(field=d.rsplit(".", 1)[-1]) for d in query.dimensions)
+        newest = (OrderTerm(field=query.grain, descending=True),) if query.grain else ()
+        order_by = order_by or (*newest, *names)
     elif isinstance(widget, WaterfallWidget):
         limit = limit or (TABLE_LIMIT if query.grain else BAR_LIMIT)
         order_by = order_by or (

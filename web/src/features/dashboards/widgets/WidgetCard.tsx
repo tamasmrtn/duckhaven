@@ -1,5 +1,12 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
-import { AlertTriangle, Inbox, Info, Lock } from "lucide-react";
+import {
+  AlertTriangle,
+  Inbox,
+  Info,
+  Lock,
+  MousePointerClick,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/utils";
 import {
@@ -8,14 +15,10 @@ import {
   type RunWidget,
   type WidgetSpec,
 } from "@/types/dashboard";
-import {
-  bare,
-  chosenOf,
-  clickTargets,
-  periodParameter,
-  type Selection,
-} from "../crossFilter";
+import { bare, periodParameter, type Selection } from "../crossFilter";
 import { filled } from "../interpolate";
+import { DrillTrail } from "./DrillTrail";
+import { useMarkActions } from "./useMarkActions";
 import type { WidgetSlot } from "../useDashboardRun";
 import { KpiWidget } from "./KpiWidget";
 import { shownRows } from "../chartData";
@@ -67,11 +70,14 @@ export function Answer({
   event,
   asTable,
   context,
+  selection,
 }: {
   spec: WidgetSpec;
   event: RunWidget;
   asTable: boolean;
   context: WidgetContext;
+  /** What a click on a mark does. Absent where it does nothing. */
+  selection?: Selection;
 }) {
   switch (event.state) {
     case "no_access":
@@ -95,18 +101,6 @@ export function Answer({
       );
   }
   if (spec.type === "kpi") return <KpiWidget event={event} />;
-  const { pick } = context;
-  const targets = pick
-    ? clickTargets(spec, context.parameters, context.filters ?? [])
-    : {};
-  const selection: Selection | undefined =
-    pick && Object.keys(targets).length > 0
-      ? {
-          targets,
-          chosen: chosenOf(targets),
-          onPick: (marks, add) => pick(targets, marks, add),
-        }
-      : undefined;
   if (!asTable && drawnAs(SHAPE_TYPES, event.chart?.type)) {
     return (
       <Suspense fallback={<Loading type={spec.type} />}>
@@ -205,6 +199,13 @@ export function WidgetCard({
   context: WidgetContext;
 }) {
   const [asTable, setAsTable] = useState(false);
+  const marks = useMarkActions(
+    spec,
+    slot?.event ?? undefined,
+    !!slot?.pending,
+    context,
+  );
+  const { shown } = marks;
   const heading = `widget-${spec.id}-title`;
   const stale = !!slot?.pending && !!slot.event;
   const event = slot?.event ?? undefined;
@@ -223,10 +224,11 @@ export function WidgetCard({
   } else {
     body = (
       <Answer
-        spec={spec}
+        spec={shown}
         event={slot.event}
         asTable={asTable}
         context={context}
+        selection={marks.selection}
       />
     );
   }
@@ -239,6 +241,7 @@ export function WidgetCard({
       aria-busy={slot?.pending || undefined}
       data-state={slot?.event?.state ?? (slot?.pending ? "loading" : undefined)}
       className="flex h-full min-w-0 flex-col gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3"
+      {...marks.track}
     >
       {(spec.title || spec.type !== "text") && (
         <header className="flex items-start justify-between gap-2">
@@ -256,7 +259,16 @@ export function WidgetCard({
                 {filled(spec.description, context.texts)}
               </p>
             )}
-            {event && <ScopeLine spec={spec} event={event} context={context} />}
+            {event && (
+              <ScopeLine spec={shown} event={event} context={context} />
+            )}
+            {marks.trail && (
+              <DrillTrail
+                title={title}
+                drill={event?.drill}
+                onBack={marks.trail.back}
+              />
+            )}
           </div>
           {spec.type !== "text" && (
             <div className="-mr-1.5 -mt-0.5 flex shrink-0 items-center">
@@ -264,6 +276,22 @@ export function WidgetCard({
                 <span className="mr-1 text-2xs text-text-tertiary">
                   Updating…
                 </span>
+              )}
+              {marks.ask && !asTable && (
+                <Button
+                  variant={marks.ask.on ? "default" : "ghost"}
+                  size="sm"
+                  className={cn(
+                    "size-6 p-0",
+                    !marks.ask.on && "text-text-tertiary",
+                  )}
+                  aria-label={`Choose what a click does on ${title}`}
+                  title="Choose what a click does"
+                  aria-pressed={marks.ask.on}
+                  onClick={marks.ask.toggle}
+                >
+                  <MousePointerClick className="size-3.5" aria-hidden />
+                </Button>
               )}
               {event && (
                 <Definitions title={title} event={event} ws={context.ws} />
@@ -289,6 +317,7 @@ export function WidgetCard({
           {warning}
         </p>
       ))}
+      {marks.menu}
     </section>
   );
 }

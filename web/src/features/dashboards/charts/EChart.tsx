@@ -20,6 +20,8 @@ export interface PointerAt {
   /** A Ctrl or Cmd key was held. */
   toggle: boolean;
   touch: boolean;
+  /** A right-click, or a long press: it asks what to do. */
+  menu?: boolean;
 }
 
 export interface ChartEvents {
@@ -45,6 +47,8 @@ export interface Item {
   dataType?: string;
   /** A Ctrl or Cmd key was held. */
   toggle?: boolean;
+  /** A right-click, or a long press: it asks what to do. */
+  menu?: boolean;
 }
 
 interface PointerEventLike {
@@ -215,8 +219,13 @@ export function EChart({
     const anywhere = { capture: true, passive: true };
     document.addEventListener("scroll", scrolled, anywhere);
     zr.on("click", (e) => handlers.current?.onClick?.(pointer(e), instance));
+    zr.on("contextmenu", (e) =>
+      handlers.current?.onClick?.({ ...pointer(e), menu: true }, instance),
+    );
     zr.on("mousedown", (e) => {
       point();
+      // A right button asks a question; it starts no drag.
+      if ((e.event as unknown as MouseEvent | undefined)?.button === 2) return;
       handlers.current?.onDown?.(pointer(e), instance);
     });
     zr.on("mousemove", (e) => {
@@ -226,7 +235,7 @@ export function EChart({
     zr.on("mouseup", (e) => handlers.current?.onUp?.(pointer(e), instance));
     zr.on("globalout", () => handlers.current?.onLeave?.());
     instance.on("datazoom", () => handlers.current?.onZoom?.(instance));
-    instance.on("click", (p) => {
+    const item = (menu: boolean) => (p: unknown) => {
       const {
         dataIndex,
         seriesId,
@@ -239,8 +248,11 @@ export function EChart({
         seriesIndex,
         dataType,
         toggle: !!(at?.event?.ctrlKey || at?.event?.metaKey),
+        ...(menu && { menu }),
       });
-    });
+    };
+    instance.on("click", item(false));
+    instance.on("contextmenu", item(true));
     const resize = new ResizeObserver(() => instance.resize());
     resize.observe(host.current);
     setChart(instance);

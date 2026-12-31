@@ -70,6 +70,7 @@ export interface WidgetSpec {
   query?: {
     model: string;
     dimensions?: string[];
+    grain?: string;
     /** `$name`, or a window of its own, which the page does not read. */
     time_range?: unknown;
   } | null;
@@ -77,9 +78,11 @@ export interface WidgetSpec {
   params?: Record<string, string>;
   /** What a click on its marks does. */
   interactions?: {
-    click?: "filter" | "none";
+    click?: "filter" | "drill" | "none";
     set?: Record<string, string>;
   } | null;
+  /** The dimensions a query widget's first one breaks down into, in order. */
+  drill_down?: string[];
   /** How a table's columns show, by name. */
   column_options?: Record<string, ColumnOption>;
   /** A table's rows to a page. */
@@ -99,7 +102,33 @@ export interface ColumnOption {
 }
 
 /** The order, search and page a viewer chose for a table. */
+/** One step into a widget: what was picked, and what to break it down by. */
+export interface DrillStep {
+  value: string | number | boolean | null;
+  by?: string;
+}
+
+/** A dimension or a time grain a widget can be broken down by. */
+export interface DrillLevel {
+  name: string;
+  label: string;
+}
+
+/** How far a widget is drilled into, and where it can go next. */
+export interface RunDrill {
+  kind: "category" | "time";
+  /** The result column whose values are drilled into. */
+  column: string;
+  /** The dimensions and grain the widget reads now. */
+  dimensions: string[];
+  grain: string | null;
+  trail: (DrillLevel & { value: Cell })[];
+  next: DrillLevel | null;
+  by: DrillLevel[];
+}
+
 export interface TableView {
+  drill?: DrillStep[];
   sort?: { column: string; descending: boolean } | null;
   search?: string;
   page?: number;
@@ -688,6 +717,7 @@ export interface WidgetDefinition {
 export type WidgetState = "ok" | "empty" | "error" | "no_access";
 
 export interface RunWidget {
+  drill?: RunDrill;
   type: "widget";
   id: string;
   state: WidgetState;

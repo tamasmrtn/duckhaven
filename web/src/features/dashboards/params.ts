@@ -1,6 +1,7 @@
 import type {
   Cell,
   CrossFilter,
+  DrillStep,
   ParameterSpec,
   RunParameter,
   RunStart,
@@ -20,7 +21,9 @@ export type ParameterValue = Scalar | Scalar[] | null;
  * `?tab=detail`. A list, of several
  * values or a range's two ends, is written as JSON: `?p.weeks=[20,40]`. A
  * filter a click made on a dimension no parameter covers is
- * `?x.sales.country=NL`.
+ * `?x.sales.country=NL`. How far a widget is drilled into is
+ * `?d.<widget>=["NL",""]`: each step's value, then what it was broken down by,
+ * empty for the file's next level.
  */
 export type DashboardSearch = Record<string, ParameterValue>;
 
@@ -28,6 +31,11 @@ const PREFIX = "p.";
 /** A filter of its own, on a model's dimension: `x.<model>.<dimension>`. */
 const CROSS = "x.";
 const CROSS_KEY = /^x\.([^.]+)\.(.+)$/;
+/** A widget's drill: `d.<widget>`. */
+const DRILL = "d.";
+const DRILL_KEY = /^d\.([a-z][a-z0-9_]*)$/;
+/** The most steps into one widget, as the server takes them. */
+export const MAX_DRILL = 5;
 /** A window picked by its dates, both in it. */
 export const DATES = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/;
 /** The most values a list parameter holds, as the server takes them. */
@@ -65,6 +73,19 @@ export function parseDashboardSearch(
     }
     if (key === "tab") {
       if (typeof value === "string" && TAB_ID.test(value)) out.tab = value;
+      continue;
+    }
+    if (DRILL_KEY.test(key)) {
+      if (
+        Array.isArray(value) &&
+        value.length % 2 === 0 &&
+        value.length <= MAX_DRILL * 2 &&
+        value.every((v, i) =>
+          i % 2 ? typeof v === "string" : v === null || isScalar(v),
+        )
+      ) {
+        out[key] = value as Scalar[];
+      }
       continue;
     }
     const crossed = CROSS_KEY.test(key);
@@ -110,6 +131,41 @@ export function runFilters(search: DashboardSearch): CrossFilter[] {
       const [, model, dimension] = found;
       return [{ model, dimension, values: [value].flat() }];
     });
+}
+
+/** The URL's drills as steps, by widget id. */
+export function runDrills(
+  search: DashboardSearch,
+): Record<string, DrillStep[]> {
+  const out: Record<string, DrillStep[]> = {};
+  for (const [key, value] of Object.entries(search)) {
+    const widget = DRILL_KEY.exec(key)?.[1];
+    if (!widget || !Array.isArray(value)) continue;
+    const steps: DrillStep[] = [];
+    for (let i = 0; i + 1 < value.length; i += 2) {
+      const by = String(value[i + 1]);
+      steps.push({ value: value[i], ...(by && { by }) });
+    }
+    if (steps.length) out[widget] = steps;
+  }
+  return out;
+}
+
+/** The search with one widget drilled as far as `steps`. */
+export function withDrill(
+  search: DashboardSearch,
+  widget: string,
+  steps: DrillStep[],
+): DashboardSearch {
+  const next = { ...search };
+  if (steps.length === 0) delete next[`${DRILL}${widget}`];
+  else {
+    next[`${DRILL}${widget}`] = steps.flatMap((s) => [
+      s.value,
+      s.by ?? "",
+    ]) as Scalar[];
+  }
+  return next;
 }
 
 /** The search with one dimension filtered to `values`, or not at all. */

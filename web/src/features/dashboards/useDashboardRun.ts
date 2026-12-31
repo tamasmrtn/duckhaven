@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { ApiError } from "@/api/client";
 import { dashboardsApi } from "@/api/dashboards";
 import type {
   CrossFilter,
   DashboardRunRequest,
+  DrillStep,
   RunDone,
   RunEvent,
   RunParameter,
@@ -215,10 +223,18 @@ export interface Crossed {
 const NOT_CROSSED: Crossed = { filters: [], widgets: [] };
 
 /** Each widget's own filters as text, for those that have any. */
-function concerns({ filters, widgets }: Crossed): Record<string, string> {
+function concerns(
+  { filters, widgets }: Crossed,
+  views: Record<string, TableView>,
+): Record<string, string> {
   return Object.fromEntries(
     widgets.flatMap((spec) => {
-      const own = filters.filter((f) => whyNot(spec, f) === null);
+      // A drilled widget breaks down by other dimensions than its file says,
+      // so any filter of its model may narrow it.
+      const drilled = !!views[spec.id]?.drill?.length;
+      const own = filters.filter((f) =>
+        drilled ? spec.query?.model === f.model : whyNot(spec, f) === null,
+      );
       return own.length ? [[spec.id, JSON.stringify(own)]] : [];
     }),
   );
@@ -235,9 +251,24 @@ export interface PreviewTarget {
   hash: string;
 }
 
+/** Each widget's view, and how far it is drilled into, as one. */
+export function useViews(
+  tables: Record<string, TableView>,
+  drills: Record<string, DrillStep[]>,
+): Record<string, TableView> {
+  return useMemo(() => {
+    const out = { ...tables };
+    for (const [id, drill] of Object.entries(drills)) {
+      out[id] = { ...out[id], drill };
+    }
+    return out;
+  }, [tables, drills]);
+}
+
 /**
  * The order, search and page a viewer chose for each table. Choosing other
- * filters keeps the order and search, and goes back to the first page.
+ * filters keeps the order and search, and goes back to the first page; a null
+ * view forgets the table's.
  */
 export function useTableViews(filters: string) {
   const [state, setState] = useState({ filters, views: NO_VIEWS });
@@ -250,8 +281,13 @@ export function useTableViews(filters: string) {
     });
   }
   const setView = useCallback(
-    (widget: string, view: TableView) =>
-      setState((s) => ({ ...s, views: { ...s.views, [widget]: view } })),
+    (widget: string, view: TableView | null) =>
+      setState((s) => {
+        const views = { ...s.views };
+        if (view) views[widget] = view;
+        else delete views[widget];
+        return { ...s, views };
+      }),
     [],
   );
   return [state.views, setView] as const;
@@ -289,7 +325,7 @@ export function useDashboardRun(
   const shown = visible === null ? null : JSON.stringify(visible);
   const viewed = JSON.stringify(views);
   const filtered = JSON.stringify(crossed.filters);
-  const concerned = JSON.stringify(concerns(crossed));
+  const concerned = JSON.stringify(concerns(crossed, views));
   // Read by the effect below, which a change of tab runs and an answer must
   // not; this effect comes first, so it holds the view as rendered.
   const held = useRef(view);

@@ -36,6 +36,7 @@ import { useDashboard } from "@/queries/dashboards";
 import type { DashboardPageContext } from "@/types/assistant";
 import type {
   Cell,
+  DrillStep,
   CrossFilter,
   Dashboard,
   ParameterSpec,
@@ -51,8 +52,10 @@ import { allWidgets, dataWidgetIds, openTab, rowLayout } from "./layout";
 import { applyMarks, type Mark, type Targets } from "./crossFilter";
 import {
   pruned,
+  runDrills,
   runFilters,
   runParams,
+  withDrill,
   withSelection,
   type DashboardSearch,
 } from "./params";
@@ -65,6 +68,7 @@ import {
 import {
   useDashboardRun,
   useTableViews,
+  useViews,
   type RunView,
 } from "./useDashboardRun";
 import { McpDraftBanner } from "./McpDraftBanner";
@@ -159,6 +163,7 @@ export function useWidgetContext(
   onView?: WidgetContext["onView"],
   filters?: CrossFilter[],
   pick?: WidgetContext["pick"],
+  drill?: WidgetContext["drill"],
 ): WidgetContext {
   const lists = run.parameters;
   // Between a run's start and the next one's, titles keep the values they
@@ -219,6 +224,7 @@ export function useWidgetContext(
       onView,
       filters,
       pick,
+      drill,
     };
   }, [
     ws,
@@ -232,6 +238,7 @@ export function useWidgetContext(
     onView,
     filters,
     pick,
+    drill,
   ]);
 }
 
@@ -276,6 +283,11 @@ export function pageContext(
         (Array.isArray(value) ? value.every(fits) : fits(value)),
     ),
   ) as DashboardPageContext["params"];
+  const drilled = Object.fromEntries(
+    Object.entries(runDrills(search)).filter(([, steps]) =>
+      steps.every((s) => fits(s.value)),
+    ),
+  );
   // As the server takes them: ten at most.
   const filters = runFilters(search)
     .filter((f) => f.values.every(fits))
@@ -286,6 +298,7 @@ export function pageContext(
     version: dashboard.version,
     params,
     ...(filters.length > 0 && { filters }),
+    ...(Object.keys(drilled).length > 0 && { drill: drilled }),
     widget,
   };
 }
@@ -396,14 +409,16 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
   const visible = useMemo(() => (tab ? dataWidgetIds(tab.rows) : null), [tab]);
   const filters = useMemo(() => runFilters(search), [search]);
   const widgets = useMemo(() => allWidgets(spec), [spec]);
+  const drills = useMemo(() => runDrills(search), [search]);
   const [views, onView] = useTableViews(JSON.stringify([request, filters]));
+  const viewed = useViews(views, drills);
   const run = useDashboardRun(
     ws,
     dashboard.name,
     request,
     true,
     visible,
-    views,
+    viewed,
     { filters, widgets },
   );
   const present = search.present === true;
@@ -435,6 +450,17 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
     (name: string, value: Cell | Exclude<Cell, null>[]) =>
       setSearch(withSelection(search, spec.parameters, name, value)),
     [spec.parameters, search, setSearch],
+  );
+  const drill = useMemo(
+    () => ({
+      steps: drills,
+      set: (widget: string, steps: DrillStep[]) => {
+        // Another level has other columns, so a table's order goes.
+        onView(widget, null);
+        setSearch(withDrill(search, widget, steps));
+      },
+    }),
+    [drills, search, setSearch, onView],
   );
   // The assistant reads which dashboard this is, with its filters, from the
   // page as each turn starts; a widget asked about stays picked until the
@@ -471,6 +497,7 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
     onView,
     filters,
     pick,
+    drill,
   );
 
   const title = interpolate(spec.title, context.texts ?? {});

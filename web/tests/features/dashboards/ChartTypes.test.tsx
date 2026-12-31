@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { createWrapper, render, screen } from "@tests/utils";
+import { createWrapper, render, screen, waitFor } from "@tests/utils";
 import { chartIn, svgOf, type FakeChart } from "@tests/charts";
 import { SERIES } from "@/components/charts/chartColors";
 import { THEMES } from "@/features/dashboards/charts/theme";
@@ -547,7 +547,8 @@ describe("kpi", () => {
       name: "History of 2 points, from 3 to 9, between 3 and 9.",
     });
     const chart = chartIn(picture);
-    expect(chart.series("history").type).toBe("bar");
+    // The chart takes its option an effect after it is made.
+    await waitFor(() => expect(chart.series("history").type).toBe("bar"));
     expect(
       chart.option.tooltip.formatter([{ dataIndex: 1 }]).textContent,
     ).toContain("Feb 2026");

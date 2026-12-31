@@ -61,7 +61,9 @@ describe("a chart in the assistant panel", () => {
     const card = await chartCard();
 
     expect(
-      within(card).getByRole("figure", { name: /^Revenue by country\./ }),
+      await within(card).findByRole("figure", {
+        name: /^Revenue by country\./,
+      }),
     ).toBeInTheDocument();
     // Before the words about it, as the assistant wrote them.
     expect(

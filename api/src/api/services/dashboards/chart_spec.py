@@ -22,12 +22,12 @@ from pydantic import BaseModel, Field
 from api.services.dashboards.spec import (
     BAR_LIMIT,
     LINE_LIMIT,
+    SCATTER_LIMIT,
     SERIES_COLOURS,
     TABLE_LIMIT,
     Annotation,
     AreaWidget,
     BarWidget,
-    ChartWidget,
     ColorRule,
     Colour,
     ColumnFormat,
@@ -36,15 +36,23 @@ from api.services.dashboards.spec import (
     DashboardStyle,
     DataWidget,
     EndLabel,
+    FunnelWidget,
+    GaugeBand,
+    GaugeWidget,
+    GraphicWidget,
     KpiWidget,
     Labels,
     Legend,
     LineWidget,
+    PieWidget,
     PointMarker,
+    RadarWidget,
     ReferenceBand,
     ReferenceLine,
+    ScatterWidget,
     Tooltip,
     Trend,
+    WaterfallWidget,
 )
 from api.services.semantic.model import Metric
 
@@ -154,11 +162,52 @@ class Limits(BaseModel):
     series: int = MAX_SERIES
 
 
+ChartType = Literal[
+    "kpi",
+    "line",
+    "area",
+    "bar",
+    "combo",
+    "scatter",
+    "pie",
+    "funnel",
+    "waterfall",
+    "gauge",
+    "radar",
+    "table",
+]
+
+
 class ChartSpec(BaseModel):
-    type: Literal["kpi", "line", "area", "bar", "combo", "table"]
+    type: ChartType
     x: Axis | None = None
     y: list[Measure]
     series: Series | None = None
+    x_measure: Measure | None = Field(default=None, description="How a scatter's x reads.")
+    x_axis: ValueAxis | None = Field(
+        default=None, description="A scatter's x axis, which values are read against too."
+    )
+    size: Measure | None = Field(default=None, description="What a scatter's point sizes show.")
+    label: str | None = Field(default=None, description="The column naming a scatter's points.")
+    donut: bool = False
+    total: bool = Field(
+        default=False, description="A pie's total in its hole, or a waterfall's last bar."
+    )
+    totals: list[str] = Field(
+        default_factory=list, description="The waterfall steps that are levels, not changes."
+    )
+    total_label: str | None = None
+    percent_of: Literal["first", "previous"] | None = None
+    minimum: float | None = Field(default=None, description="Where a gauge's scale starts.")
+    maximum: float | None = Field(
+        default=None, description="Where a gauge's scale, or every radar axis, ends."
+    )
+    axis_max: dict[str, float] = Field(default_factory=dict)
+    fill: bool = False
+    target: float | None = None
+    bands: list[GaugeBand] = Field(default_factory=list)
+    color: Colour | None = Field(default=None, description="The colour of a gauge's arc.")
+    sparkline: Literal["line", "bar"] | None = None
     stack: bool = False
     percent: bool = Field(default=False, description="Stacks show shares of each x.")
     orientation: Literal["vertical", "horizontal"] | None = None
@@ -220,15 +269,26 @@ def chart_spec(
         chart = _from_query(widget, metrics or {})
     else:
         chart = _from_columns(widget)
-    if isinstance(widget, ChartWidget):
+    if isinstance(widget, GraphicWidget):
         _options(chart, widget)
-        if style is not None:
-            chart.palette = chart.palette or style.palette
-            chart.defaults = dict(style.colors)
+    elif isinstance(widget, KpiWidget):
+        chart.color_rules = widget.color_rules
+        chart.target = widget.target
+        if widget.sparkline is not None or getattr(widget.columns, "sparkline", None):
+            chart.sparkline = widget.sparkline.type if widget.sparkline else "line"
+    elif isinstance(widget, GaugeWidget):
+        chart.minimum, chart.maximum = widget.min, widget.max
+        chart.target, chart.bands = widget.target, widget.bands
+        chart.color, chart.height = widget.color, widget.height
+        if chart.color is None and style is not None:
+            chart.color = style.colors.get(chart.y[0].field)
+    if style is not None and isinstance(widget, GraphicWidget | GaugeWidget):
+        chart.palette = chart.palette or style.palette
+        chart.defaults = dict(style.colors)
     return chart
 
 
-def _options(chart: ChartSpec, widget: ChartWidget) -> None:
+def _options(chart: ChartSpec, widget: GraphicWidget) -> None:
     """Carry over what the file says about how the chart draws."""
     chart.palette = widget.palette
     for name in (
@@ -242,7 +302,8 @@ def _options(chart: ChartSpec, widget: ChartWidget) -> None:
         "height",
         "zoom",
     ):
-        setattr(chart, name, getattr(widget, name))
+        if hasattr(widget, name):
+            setattr(chart, name, getattr(widget, name))
     x_axis = getattr(widget, "x_axis", None)
     if x_axis is not None and chart.x is not None:
         chart.x.title = x_axis.title
@@ -258,8 +319,27 @@ def _options(chart: ChartSpec, widget: ChartWidget) -> None:
         chart.curve = widget.curve
         chart.show_points = widget.points
         chart.missing = widget.missing
-    if isinstance(widget, LineWidget | AreaWidget | ComboWidget):
+    if isinstance(widget, LineWidget | AreaWidget | ComboWidget | ScatterWidget):
         chart.trend = widget.trend
+    if isinstance(widget, ScatterWidget) and x_axis is not None:
+        chart.x_axis = ValueAxis(
+            title=x_axis.title,
+            tick_interval=x_axis.tick_interval,
+            min=x_axis.min,
+            max=x_axis.max,
+            scale=x_axis.scale,
+            grid=x_axis.grid,
+        )
+    if isinstance(widget, PieWidget):
+        chart.donut, chart.total, chart.sort = widget.donut, widget.total, widget.sort
+    if isinstance(widget, FunnelWidget):
+        chart.percent_of, chart.orientation = widget.percent_of, widget.orientation
+    if isinstance(widget, WaterfallWidget):
+        chart.total, chart.totals = widget.total, list(widget.totals)
+        chart.total_label, chart.orientation = widget.total_label, widget.orientation
+    if isinstance(widget, RadarWidget):
+        chart.maximum, chart.axis_max = widget.max, dict(widget.axis_max)
+        chart.fill = widget.fill
     if isinstance(widget, AreaWidget):
         chart.opacity = widget.opacity
     if isinstance(widget, ComboWidget):
@@ -341,8 +421,60 @@ def _from_query(widget: DataWidget, metrics: Mapping[str, Metric]) -> ChartSpec:
     query = widget.query
     y = [_measure(name, metrics.get(name), widget.formats.get(name)) for name in query.metrics]
 
-    if isinstance(widget, KpiWidget):
-        return ChartSpec(type="kpi", y=y, limits=Limits(rows=1))
+    if isinstance(widget, KpiWidget | GaugeWidget):
+        return ChartSpec(type=widget.type, y=y, limits=Limits(rows=1))
+
+    if isinstance(widget, PieWidget):
+        other = widget.other if widget.other is not None else _adds_up(query.metrics, metrics)
+        return ChartSpec(
+            type="pie",
+            x=Axis(field=_field(query.dimensions[0]), kind="category"),
+            y=y,
+            top=Top(n=widget.top or SERIES_COLOURS, other=other),
+            limits=Limits(rows=TABLE_LIMIT),
+        )
+
+    if isinstance(widget, ScatterWidget):
+        point, *split = query.dimensions
+        return ChartSpec(
+            type="scatter",
+            x=Axis(field=query.metrics[0], kind="number"),
+            x_measure=y[0],
+            y=[y[1]],
+            size=y[2] if len(y) > 2 else None,
+            label=_field(point),
+            series=Series(field=_field(split[0])) if split else None,
+            limits=Limits(rows=query.limit or LINE_LIMIT, series=widget.series_limit),
+        )
+
+    if isinstance(widget, FunnelWidget):
+        if not query.dimensions:
+            return ChartSpec(type="funnel", y=y, limits=Limits(rows=1))
+        return ChartSpec(
+            type="funnel",
+            x=Axis(field=_field(query.dimensions[0]), kind="category"),
+            y=y,
+            limits=Limits(rows=query.limit or BAR_LIMIT),
+        )
+
+    if isinstance(widget, WaterfallWidget):
+        if query.grain is not None:
+            x = Axis(field=query.grain, kind="time", grain=query.grain)
+            limit = query.limit or TABLE_LIMIT
+        else:
+            x = Axis(field=_field(query.dimensions[0]), kind="category")
+            limit = query.limit or BAR_LIMIT
+        return ChartSpec(type="waterfall", x=x, y=y, limits=Limits(rows=limit))
+
+    if isinstance(widget, RadarWidget):
+        split = query.dimensions[1:]
+        return ChartSpec(
+            type="radar",
+            x=Axis(field=_field(query.dimensions[0]), kind="category"),
+            y=y,
+            series=Series(field=_field(split[0])) if split else None,
+            limits=Limits(rows=query.limit or TABLE_LIMIT, series=widget.series_limit),
+        )
 
     if isinstance(widget, LineWidget | AreaWidget):
         facet = widget.facet
@@ -417,16 +549,64 @@ def _column(name: str, fmt: ColumnFormat | None) -> Measure:
 def _from_columns(widget: DataWidget) -> ChartSpec:
     columns = getattr(widget, "columns", None)
     formats = widget.formats
-    if isinstance(widget, KpiWidget):
+
+    def column(name: str) -> Measure:
+        return _column(name, formats.get(name))
+
+    def category(name: str) -> Axis:
+        return Axis(field=name, kind="category")
+
+    if isinstance(widget, KpiWidget | GaugeWidget):
+        return ChartSpec(type=widget.type, y=[column(columns.value)], limits=Limits(rows=1))
+    if isinstance(widget, PieWidget):
         return ChartSpec(
-            type="kpi",
-            y=[_column(columns.value, formats.get(columns.value))],
-            limits=Limits(rows=1),
+            type="pie",
+            x=category(columns.label),
+            y=[column(columns.value)],
+            top=Top(
+                n=widget.top or SERIES_COLOURS,
+                other=widget.other if widget.other is not None else True,
+            ),
+            limits=Limits(rows=TABLE_LIMIT),
         )
-    if not isinstance(widget, ChartWidget):
+    if isinstance(widget, ScatterWidget):
+        return ChartSpec(
+            type="scatter",
+            # The run reads the column's type: a number or a time.
+            x=Axis(field=columns.x, kind="number"),
+            x_measure=column(columns.x),
+            y=[column(columns.y)],
+            size=column(columns.size) if columns.size else None,
+            label=columns.label,
+            series=Series(field=columns.series) if columns.series else None,
+            limits=Limits(rows=SCATTER_LIMIT, series=widget.series_limit),
+        )
+    if isinstance(widget, FunnelWidget):
+        return ChartSpec(
+            type="funnel",
+            x=category(columns.stage),
+            y=[column(columns.value)],
+            limits=Limits(rows=BAR_LIMIT),
+        )
+    if isinstance(widget, WaterfallWidget):
+        return ChartSpec(
+            type="waterfall",
+            x=category(columns.x),
+            y=[column(columns.y)],
+            limits=Limits(rows=TABLE_LIMIT),
+        )
+    if isinstance(widget, RadarWidget):
+        return ChartSpec(
+            type="radar",
+            x=category(columns.axis),
+            y=[column(name) for name in columns.y],
+            series=Series(field=columns.series) if columns.series else None,
+            limits=Limits(rows=TABLE_LIMIT, series=widget.series_limit),
+        )
+    if not isinstance(widget, GraphicWidget):
         return ChartSpec(type="table", y=[], limits=Limits(rows=TABLE_LIMIT))
 
-    y = [_column(name, formats.get(name)) for name in columns.y]
+    y = [column(name) for name in columns.y]
     if isinstance(widget, ComboWidget):
         return ChartSpec(
             type="combo", x=Axis(field=columns.x, kind="time"), y=y, limits=Limits(rows=LINE_LIMIT)

@@ -6,13 +6,84 @@ from typing import Annotated, Literal
 
 from pydantic import Discriminator, Field, Tag, model_validator
 
+from api.schemas.semantic import TimeGrain
 from api.services.semantic.model import presentation_problem
 
 from .base import _Strict
+from .style import Colour
 
 
 class KpiColumns(_Strict):
     value: str = Field(description="The result column holding the number.")
+    target: str | None = Field(
+        default=None, description="The column holding what the number is measured against."
+    )
+    sparkline: str | None = Field(
+        default=None,
+        description="A column holding the number's history as a list, oldest first, such as "
+        "list(revenue ORDER BY month).",
+    )
+
+
+class Sparkline(_Strict):
+    """A small chart of a kpi's history under its number."""
+
+    grain: TimeGrain | None = Field(
+        default=None,
+        description="The period of each point. A query widget only, over its time_range.",
+    )
+    type: Literal["line", "bar"] = "line"
+
+
+class GaugeColumns(_Strict):
+    value: str = Field(description="The result column holding the number.")
+
+
+class GaugeBand(_Strict):
+    """A coloured zone on a gauge's scale."""
+
+    start: float
+    end: float
+    color: Colour
+
+    @model_validator(mode="after")
+    def _order(self) -> GaugeBand:
+        if self.start >= self.end:
+            raise ValueError(f"A band's start ({self.start:g}) is below its end ({self.end:g}).")
+        return self
+
+
+class PieColumns(_Strict):
+    label: str = Field(description="The column naming each slice.")
+    value: str = Field(description="The column holding each slice's size.")
+
+
+class ScatterColumns(_Strict):
+    x: str = Field(description="The column across: a number or a time.")
+    y: str = Field(description="The number column up.")
+    size: str | None = Field(
+        default=None, description="A number column: a larger value draws a larger point."
+    )
+    series: str | None = Field(default=None, description="The column whose values colour points.")
+    label: str | None = Field(default=None, description="The column naming each point.")
+
+
+class FunnelColumns(_Strict):
+    stage: str = Field(description="The column naming each stage, in the order of the rows.")
+    value: str = Field(description="The column holding each stage's count.")
+
+
+class WaterfallColumns(_Strict):
+    x: str = Field(description="The column naming each step, in the order of the rows.")
+    y: str = Field(description="The column holding each step's change.")
+
+
+class RadarColumns(_Strict):
+    axis: str = Field(description="The column whose values are the radar's axes.")
+    y: list[str] = Field(min_length=1, max_length=10, description="One shape per column.")
+    series: str | None = Field(
+        default=None, description="Split one y column into a shape per value of this column."
+    )
 
 
 class LineColumns(_Strict):
@@ -105,6 +176,25 @@ class LineYAxis(_Axis):
     def _check_range(self) -> LineYAxis:
         if self.min is not None and self.max is not None and self.min >= self.max:
             raise ValueError(f"y_axis min ({self.min:g}) must be below its max ({self.max:g}).")
+        if self.scale == "log":
+            if any(end is not None and end <= 0 for end in (self.min, self.max)):
+                raise ValueError("A log axis has no zero, so its min and max are above 0.")
+            if self.tick_interval is not None:
+                raise ValueError("A log axis spaces its own ticks; leave tick_interval out.")
+        return self
+
+
+class ScatterXAxis(LineXAxis):
+    min: float | None = Field(default=None, description="Where a number axis starts.")
+    max: float | None = Field(default=None, description="Where a number axis ends.")
+    scale: Literal["linear", "log"] = Field(
+        default="linear", description="log spaces powers of ten evenly; it has no zero."
+    )
+
+    @model_validator(mode="after")
+    def _check_range(self) -> ScatterXAxis:
+        if self.min is not None and self.max is not None and self.min >= self.max:
+            raise ValueError(f"x_axis min ({self.min:g}) must be below its max ({self.max:g}).")
         if self.scale == "log":
             if any(end is not None and end <= 0 for end in (self.min, self.max)):
                 raise ValueError("A log axis has no zero, so its min and max are above 0.")

@@ -33,10 +33,14 @@ TABLE_LIMIT = 1_000
 #: A line reads more than a table shows: 22 stores over 71 weeks is 1,562
 #: points. The semantic compiler caps a query at the same number.
 LINE_LIMIT = 5_000
+#: The most points an SQL scatter draws; a metric query stops at LINE_LIMIT.
+SCATTER_LIMIT = 10_000
 #: The palette's distinct colours, and so the series a line draws by default.
 SERIES_COLOURS = 8
 #: The most series a line draws: past SERIES_COLOURS, the rest are grey.
 SERIES_LIMIT = 24
+#: The most axes a radar draws; the table view has the rest.
+MAX_AXES = 24
 #: The most panels a faceted line draws; the table view has the rest.
 MAX_PANELS = 24
 #: The most values a list parameter holds, and the longest a text value may be.

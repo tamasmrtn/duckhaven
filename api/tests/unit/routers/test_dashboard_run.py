@@ -1261,6 +1261,79 @@ async def test_a_top_n_bar_is_cut_where_the_data_is(as_owner, ws, agent, source)
     assert "_dh_ranked" in top["sql"]
 
 
+async def test_a_kpi_draws_its_history_and_reaches_for_its_target(as_owner, ws, agent):
+    widget = {**_kpi("revenue"), "target": 300, "sparkline": {"grain": "day"}}
+    await _publish(as_owner, ws, _no_filters(widget))
+
+    events = await _view(as_owner, ws)
+
+    revenue = _widgets(events)["revenue"]
+    assert revenue["target"] == {"value": 300.0, "share": 0.5}
+    # A point per day with an order, oldest first, adding up to the number above.
+    history = revenue["sparkline"]
+    assert history["x"] == sorted(history["x"])
+    assert len(history["y"]) > 1
+    # A day whose orders the metric leaves out has no value.
+    assert sum(v for v in history["y"] if v is not None) == 150.0
+    assert revenue["chart"]["sparkline"] == "line"
+    assert events[-1]["statements"] == 2
+
+
+async def test_an_sql_kpi_reads_its_history_from_a_list(as_owner, ws, agent):
+    widget = {
+        "id": "k",
+        "type": "kpi",
+        "title": "K",
+        "sql": "SELECT 6 AS total, 12 AS goal, [1, 2, 3] AS history",
+        "columns": {"value": "total", "target": "goal", "sparkline": "history"},
+    }
+    await _publish(as_owner, ws, _no_filters(widget))
+
+    events = await _view(as_owner, ws)
+
+    card = _widgets(events)["k"]
+    assert card["state"] == "ok", card
+    assert card["target"] == {"value": 12.0, "share": 0.5}
+    assert card["sparkline"] == {"x": [], "y": [1.0, 2.0, 3.0]}
+    assert events[-1]["statements"] == 1
+
+
+async def test_metric_widgets_of_the_new_types_run_as_written(as_owner, ws, agent):
+    def of(id_: str, type_: str, **more) -> dict:
+        q = {"model": "sales", "time_range": "$period", "metrics": ["revenue"], **more.pop("q", {})}
+        return {"id": id_, "type": type_, "title": id_, "query": q, **more}
+
+    by_country = {"dimensions": ["country"]}
+    await _publish(
+        as_owner,
+        ws,
+        spec(
+            of("pie", "pie", q=by_country, top=1),
+            of("dots", "scatter", q={**by_country, "metrics": ["revenue", "orders"]}),
+            of("stages", "funnel", q={"metrics": ["revenue", "orders"]}),
+            of("steps", "waterfall", q=by_country, total=True),
+            of("dial", "gauge", max=200),
+            of("web", "radar", q=by_country),
+        ),
+    )
+
+    events = await _view(as_owner, ws)
+
+    widgets = _widgets(events)
+    assert {w["state"] for w in widgets.values()} == {"ok"}, widgets
+    assert [(c, float(v)) for c, v in widgets["pie"]["rows"]["data"]] == [
+        ("NL", 100.0),
+        ("Other", 50.0),
+    ]
+    dots = widgets["dots"]
+    assert [c["name"] for c in dots["rows"]["columns"]] == ["country", "revenue", "orders"]
+    assert dots["chart"]["x"] == {**dots["chart"]["x"], "field": "revenue", "kind": "number"}
+    assert [c["name"] for c in widgets["stages"]["rows"]["columns"]] == ["revenue", "orders"]
+    assert [row[0] for row in widgets["steps"]["rows"]["data"]] == ["DE", "NL"]
+    assert float(widgets["dial"]["rows"]["data"][0][0]) == 150.0
+    assert widgets["web"]["warnings"][-1] == "A radar needs three axes or more to make a shape."
+
+
 def _week(value: str) -> str:
     from api.services.dashboards.resolve import Window
 

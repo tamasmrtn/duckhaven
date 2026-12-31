@@ -61,6 +61,25 @@ def kpi(**more) -> dict:
         (query("funnel", metrics=["revenue"]), "several metrics, or the values of one"),
         (query("funnel", metrics=["revenue"], grain="day"), "several metrics, or the values"),
         (waterfall(colors={"EMEA": "#000000"}), "increase, decrease and total"),
+        (waterfall(zoom=True), "takes no zoom"),
+        (
+            {
+                "type": "funnel",
+                "sql": "select 1",
+                "columns": {"stage": "s", "value": "v"},
+                "legend": {"show": False},
+            },
+            "takes no legend",
+        ),
+        (
+            {
+                "type": "radar",
+                "sql": "select 1",
+                "columns": {"axis": "a", "y": ["v"]},
+                "tooltip": {"columns": ["n"]},
+            },
+            "takes no columns",
+        ),
         (query("waterfall", metrics=["revenue"]), "over a grain or one dimension"),
         ({k: v for k, v in gauge().items() if k != "max"}, "Field required"),
         (gauge(min=100), "must be below max"),

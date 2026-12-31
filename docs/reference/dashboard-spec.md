@@ -131,6 +131,12 @@ Every widget has an `id`, unique in the dashboard, and a `type`. Data widgets al
 | `area` | As `line` | A line with its space filled, stacked when the series add up. |
 | `bar` | One dimension, or two where the second splits one metric; no grain; `limit` at most 50, or 1,000 when split | One bar group per value, largest first, at most 50. |
 | `combo` | Several metrics over a grain, or over one dimension | Bars, lines and areas on one x, on one axis or two. |
+| `pie` | One metric, one dimension | [Shares of a whole](dashboard-chart-types.md#pie), as a pie or a donut. |
+| `scatter` | 2 or 3 metrics, 1 or 2 dimensions | [A point per value](dashboard-chart-types.md#scatter), placed by two numbers. |
+| `funnel` | Several metrics, or one metric and one dimension | [The stages of a process](dashboard-chart-types.md#funnel). |
+| `waterfall` | One metric over a grain or one dimension | [How a total is reached](dashboard-chart-types.md#waterfall). |
+| `gauge` | One metric, no dimensions, no grain | [One number on a scale](dashboard-chart-types.md#gauge). |
+| `radar` | One or two dimensions | [Shapes around one set of axes](dashboard-chart-types.md#radar). |
 | `table` | Anything, `limit` at most 1,000 | The rows, dimensions first. Up to 1,000 rows. |
 | `text` | No query; `markdown` instead | A heading or a note. |
 
@@ -142,7 +148,8 @@ A data widget reads from exactly one of:
 - `sql`: inline SQL, up to 20,000 characters, checked and granted like any other query.
 
 How a widget draws follows from its type and its query. A chart adds [chart options](dashboard-chart-options.md):
-colours, stacking, overlays, the legend, the tooltip and axes. An SQL widget can add [column formats](#formats), and an
+colours, stacking, overlays, the legend, the tooltip and axes, and [each other type](dashboard-chart-types.md) has keys
+of its own. An SQL widget can add [column formats](#formats), and an
 SQL line or area [series styles](dashboard-chart-options.md#series-styles) and
 [markers](dashboard-chart-options.md#markers), which its rows supply. Bars stack when every metric adds up (a `sum` or
 `count`) and shares one format, so the stack's height is a real total. Bars run horizontally, ranked, unless the query
@@ -155,7 +162,7 @@ says which dashboard parameter each placeholder takes, such as `from: $period.st
 what `params` binds. [Binding parameters in SQL](dashboard-parameters.md#binding-parameters-in-sql) gives each binding's
 type, and how to filter by a list.
 
-`kpi`, `line`, `area`, `bar` and `combo` SQL widgets name the result columns to draw, in `columns`:
+Every SQL widget but a `table` names the result columns to draw, in `columns`:
 
 | Type | `columns` |
 |---|---|
@@ -163,6 +170,12 @@ type, and how to filter by a list.
 | `line`, `area` | `{x: day, y: [revenue, cost]}`, or `{x: day, y: [revenue], series: region}` for a line per region. With `series`, also `color` and `dash`: see [series styles](dashboard-chart-options.md#series-styles) |
 | `bar` | `{x: country, y: [revenue]}`, or with `series: channel` to split each bar |
 | `combo` | `{x: month, y: [revenue, margin]}` |
+| `pie` | `{label: product, value: revenue}` |
+| `scatter` | `{x: spend, y: sales}`, with optional `size`, `series` and `label` |
+| `funnel` | `{stage: stage, value: users}` |
+| `waterfall` | `{x: step, y: amount}` |
+| `gauge` | `{value: score}` |
+| `radar` | `{axis: trait, y: [score]}`, with optional `series` |
 
 A `table` shows every column, so it takes no `columns`. A query widget takes no `columns` either.
 
@@ -174,10 +187,10 @@ A line's `x` axis follows its column's type:
 | A number: an integer, `DECIMAL`, `DOUBLE`, `FLOAT` or `REAL`, such as a week | Numbers, drawn to scale | Smallest first |
 | Other text | Categories | As the SQL returns them, so give it an `ORDER BY` |
 
-An SQL widget reads up to 5,000 rows for a line, area or combo, 1,000 for a table or a split or `top` bar, and 50 for
-other bars. When the SQL returns more, a chart draws the first rows and says under it that it is incomplete. A query
-widget asks for no more than that: a chart whose query stops at that limit says it may be incomplete, unless the file
-set the `limit`.
+An SQL widget reads up to 10,000 rows for a scatter, 5,000 for a line, area or combo, 1,000 for a table, a pie, a
+waterfall, a radar or a split or `top` bar, and 50 for other bars and a funnel. When the SQL returns more, a chart draws
+the first rows and says under it that it is incomplete. A query widget asks for no more than that: a chart whose query
+stops at that limit says it may be incomplete, unless the file set the `limit`.
 
 ### Formats
 

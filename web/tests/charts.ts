@@ -7,13 +7,23 @@
  * Pixels stand for data here: a pointer at `offsetX: 3` is on the point at
  * index 3 of a category axis, or at the value 3 of a number axis.
  */
-import { BarChart, LineChart, ScatterChart } from "echarts/charts";
+import {
+  BarChart,
+  CustomChart,
+  FunnelChart,
+  GaugeChart,
+  LineChart,
+  PieChart,
+  RadarChart,
+  ScatterChart,
+} from "echarts/charts";
 import {
   DataZoomInsideComponent,
   GridComponent,
   MarkAreaComponent,
   MarkLineComponent,
   MarkPointComponent,
+  RadarComponent,
   TooltipComponent,
 } from "echarts/components";
 import { init, setPlatformAPI, use as register } from "echarts/core";
@@ -31,6 +41,12 @@ register([
   MarkLineComponent,
   MarkAreaComponent,
   MarkPointComponent,
+  PieChart,
+  FunnelChart,
+  GaugeChart,
+  RadarChart,
+  CustomChart,
+  RadarComponent,
   SVGRenderer,
 ]);
 

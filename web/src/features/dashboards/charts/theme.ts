@@ -12,6 +12,8 @@ export interface ChartTheme {
   textTertiary: string;
   borderSubtle: string;
   borderStrong: string;
+  success: string;
+  failed: string;
   font: string;
 }
 
@@ -27,6 +29,8 @@ export const THEMES: Record<"light" | "dark", ChartTheme> = {
     textTertiary: "#5b6b82",
     borderSubtle: "#e2e8f0",
     borderStrong: "#cbd5e1",
+    success: "#15803d",
+    failed: "#dc2626",
     font: FONT,
   },
   dark: {
@@ -38,6 +42,8 @@ export const THEMES: Record<"light" | "dark", ChartTheme> = {
     textTertiary: "#8b9bb0",
     borderSubtle: "#1f2937",
     borderStrong: "#374151",
+    success: "#22c55e",
+    failed: "#f87171",
     font: FONT,
   },
 };

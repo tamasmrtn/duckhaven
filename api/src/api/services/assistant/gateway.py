@@ -713,9 +713,9 @@ class Gateway:
         The layout and every widget's id, type and title survive; only the text a
         model can read again with ``run_widget`` is cut, and the payload says so.
         """
-        widgets = [
-            w for row in (payload.get("spec") or {}).get("rows", []) for w in row.get("widgets", [])
-        ]
+        spec = payload.get("spec") or {}
+        rows = [*spec.get("rows", []), *(r for t in spec.get("tabs", []) for r in t["rows"])]
+        widgets = [w for row in rows for w in row.get("widgets", [])]
         for keep in (2000, 500, 100):
             if len(json.dumps(payload, default=str)) <= self._byte_cap:
                 return payload

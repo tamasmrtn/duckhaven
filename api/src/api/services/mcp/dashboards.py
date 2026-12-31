@@ -95,6 +95,9 @@ rows:
         markdown: Revenue is net of refunds.
 ```
 
+A dashboard with several pages writes `tabs: [{id, title, rows}]` in place of `rows`. A
+reader sees one tab at a time, and only its widgets run.
+
 ## Widgets
 
 What each type's `query` must have:
@@ -213,9 +216,10 @@ dashboard's `style: {palette, colors}` keeps a value one colour in every widget.
 
 ## Limits
 
-At most 8 parameters, 20 rows, 8 widgets in a row and 40 widgets in all. Keep it under 16:
-every widget runs when the page opens. A row's widths add up to 12 or less. Titles are at most
-120 characters. A line reads up to 5,000 rows, a bar 50 and a table 1,000.
+At most 8 parameters, 20 rows, 8 widgets in a row and 40 widgets; with tabs, 10 tabs, those
+limits per tab and 100 widgets in all. Keep a tab under 16: all its widgets run when it opens.
+A row's widths add up to 12 or less. Titles are at most 120 characters. A line reads up to
+5,000 rows, a bar 50 and a table 1,000.
 
 ## Rules of thumb
 

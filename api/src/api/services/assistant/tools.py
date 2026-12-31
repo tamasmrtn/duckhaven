@@ -719,11 +719,16 @@ async def propose_dashboard_changes(
 
     - ``{"op": "add_widget", "widget": {...}, "row": 0, "position": 1}``; without
       ``row``, or with the row after the last, the widget gets a row of its own at
-      the end
+      the end. On a dashboard with tabs, add ``"tab": "<id>"``; rows count within it
     - ``{"op": "update_widget", "id": "revenue", "widget": {...}}``, the whole
       widget as it should be, keeping its id
-    - ``{"op": "move_widget", "id": "revenue", "row": 1}``
+    - ``{"op": "move_widget", "id": "revenue", "row": 1}``, with ``"tab"`` to move
+      it to another tab
     - ``{"op": "remove_widget", "id": "notes"}``
+    - ``{"op": "add_tab", "id": "detail", "title": "Detail"}``, then fill it with
+      ``add_widget`` or ``move_widget``; on a dashboard without tabs its rows move
+      into a first tab, titled ``existing_title``. ``update_tab`` renames,
+      ``move_tab`` takes a ``position``, ``remove_tab`` removes its widgets too
     - ``{"op": "add_parameter", "name": "region", "parameter": {...}}``, and
       ``update_parameter`` and ``remove_parameter`` likewise
     - ``{"op": "set_metadata", "title": "...", "description": "...", "labels": [...]}``

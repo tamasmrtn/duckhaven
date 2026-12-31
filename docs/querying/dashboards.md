@@ -83,9 +83,9 @@ Each widget comes back with its rows and with what a reader needs to trust them:
   holds them.
 - **Its chart:** what to draw, decided by the server from the widget's type and its metrics' formats, such as currency
   and percent. A series keeps its colour as filters change. A period the window holds only in part is drawn dashed and
-  named in a note, because a sum there reads low though nothing fell. [Series
-  styles](../reference/dashboard-spec.md#series-styles) and the sections after it give every drawing rule: how many
-  series a line draws, colours, axes, markers and panels.
+  named in a note, because a sum there reads low though nothing fell. [Chart
+  options](../reference/dashboard-chart-options.md) gives every drawing rule: colours, stacking, overlays, axes,
+  markers and panels.
 - **A comparison**, for a number with `compare`: the earlier value, the change, and whether the change is good, which
   follows the metric's `polarity`.
 - **Where it came from:** whether the cache answered, the SQL that ran, and the query's id in History.
@@ -124,8 +124,9 @@ puts the reading away. A chart that says **This chart could not be loaded.** did
 **Legend.** Click a name to hide its series, and click it again to show it. Ctrl+click (⌘+click on a Mac) or
 double-click a name to show that series alone; do it again to show them all. Lines named at their ends have no legend.
 
-**Zoom.** A line of more than 10 points zooms. Drag across it, press **Zoom in**, pinch on a touch screen, or hold Ctrl
-(⌘ on a Mac) and turn the mouse wheel. The wheel alone scrolls the page. While zoomed:
+**Zoom.** A line or area of more than 10 points zooms, as does any chart whose file says `zoom: true`. Drag across it,
+press **Zoom in**, pinch on a touch screen, or hold Ctrl (⌘ on a Mac) and turn the mouse wheel. The wheel alone scrolls
+the page. While zoomed:
 
 - Drag the chart, or press **Earlier** and **Later**, to pan. On a touch screen, drag sideways; dragging up or down
   scrolls the page.

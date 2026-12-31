@@ -69,6 +69,11 @@ pages:
   section: Querying
   summary: A dashboard is a page of widgets, each showing a number, a chart or a table, written as
     one dashboard file.
+- path: querying/dashboard-charts.md
+  title: Style a dashboard's charts
+  section: Querying
+  summary: A chart's colours, stacking, overlays and axes are keys of its widget in the dashboard
+    file.
 - path: querying/edit-dashboards.md
   title: Create and edit a dashboard
   section: Querying
@@ -423,6 +428,11 @@ pages:
   title: Dashboard files
   section: Reference
   summary: A dashboard is one YAML file, <name>.dashboard.yml, that lists parameters and rows of widgets.
+- path: reference/dashboard-chart-options.md
+  title: Chart options
+  section: Reference
+  summary: A line, area, bar or combo widget takes the keys on this page to set its colours, stacking,
+    overlays and axes.
 - path: reference/dashboard-parameters.md
   title: Dashboard parameters
   section: Reference

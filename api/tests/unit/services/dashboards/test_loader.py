@@ -4,8 +4,10 @@ import re
 import textwrap
 from pathlib import Path
 
+import duckdb
 import pytest
 
+from api.services.dashboards.contrast import colour_problems
 from api.services.dashboards.loader import (
     MAX_BYTES,
     MAX_DEPTH,
@@ -274,3 +276,17 @@ def test_the_reference_page_example_loads_cleanly():
         "refunds",
         "notes",
     ]
+
+
+def test_the_chart_how_to_example_runs_as_written():
+    """The page promises it runs with no tables; hold it to that."""
+    page = Path(__file__).parents[5] / "docs" / "querying" / "dashboard-charts.md"
+    blocks = re.findall(r"```yaml\n(.*?)```", page.read_text(encoding="utf-8"), flags=re.DOTALL)
+    loaded = load(next(b for b in blocks if b.startswith("version:")))
+    assert loaded.warnings == []
+    colours = {name: (colour, "solid") for name, colour in loaded.spec.style.colors.items()}
+    assert colour_problems(colours) == []
+    for _, widget in loaded.spec.widgets():
+        result = duckdb.connect().execute(widget.sql)
+        names = {d[0] for d in result.description}
+        assert {widget.columns.x, *widget.columns.y} <= names

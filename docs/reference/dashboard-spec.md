@@ -8,10 +8,8 @@ A dashboard is one YAML file, `<name>.dashboard.yml`, that lists parameters and 
 metric from the [semantic layer](../metadata/semantic-layer.md) or runs its own SQL. This page is the reference for
 the file format, version 1.
 
-!!! note "What exists today"
-    The server validates, stores, publishes and [runs](../querying/dashboards.md) dashboard files through the [REST
-    API](rest-api/dashboards.md), and publishes the format's JSON Schema at `GET /api/dashboard-schema`. Dashboards do
-    not show in the web app.
+The server validates, stores, publishes and runs these files, in the web app under **Dashboards** and through the
+[REST API](rest-api/dashboards.md). It publishes the format's JSON Schema at `GET /api/dashboard-schema`.
 
 ## An example
 
@@ -97,6 +95,7 @@ host with your DuckHaven's.
 | `description` | No | Up to 2,000 characters, with `$name` as in `title`. |
 | `labels` | No | Up to 20 short labels, for finding dashboards. |
 | `parameters` | No | Up to 8 [parameters](dashboard-parameters.md), by name. |
+| `style` | No | The [colours every chart starts from](dashboard-chart-options.md#dashboard-style). |
 | `rows` | Yes | 1 to 20 [rows](#rows-and-widths) of widgets. |
 
 Every key in the file must be one this page lists. An unknown key is an error, never ignored, so a typo such as `widht`
@@ -129,7 +128,9 @@ Every widget has an `id`, unique in the dashboard, and a `type`. Data widgets al
 |---|---|---|
 | `kpi` | One metric, no dimensions, no grain | One number. `compare: previous_period` or `previous_year` adds the same number for an earlier window and the change. |
 | `line` | A grain, any metrics, and at most one dimension, which needs exactly one metric | Time across, one line per metric or per value of the dimension. Up to 5,000 rows, the latest periods first. |
-| `bar` | Exactly one dimension, no grain, `limit` at most 50 | One bar group per value, largest first, at most 50. |
+| `area` | As `line` | A line with its space filled, stacked when the series add up. |
+| `bar` | One dimension, or two where the second splits one metric; no grain; `limit` at most 50, or 1,000 when split | One bar group per value, largest first, at most 50. |
+| `combo` | Several metrics over a grain, or over one dimension | Bars, lines and areas on one x, on one axis or two. |
 | `table` | Anything, `limit` at most 1,000 | The rows, dimensions first. Up to 1,000 rows. |
 | `text` | No query; `markdown` instead | A heading or a note. |
 
@@ -140,10 +141,12 @@ A data widget reads from exactly one of:
   thing on every dashboard and carries its own format, such as a currency.
 - `sql`: inline SQL, up to 20,000 characters, checked and granted like any other query.
 
-How a widget draws follows from its type and its query. A file can add [axis titles and ranges](#axes). An SQL widget
-can add [column formats](#formats), and an SQL line [series styles](#series-styles) and [markers](#markers), which its
-rows supply. Bars stack when every metric adds up (a `sum` or `count`) and shares one format, so the stack's height is a
-real total. Bars run horizontally, ranked, unless the query orders them by their own category.
+How a widget draws follows from its type and its query. A chart adds [chart options](dashboard-chart-options.md):
+colours, stacking, overlays, the legend, the tooltip and axes. An SQL widget can add [column formats](#formats), and an
+SQL line or area [series styles](dashboard-chart-options.md#series-styles) and
+[markers](dashboard-chart-options.md#markers), which its rows supply. Bars stack when every metric adds up (a `sum` or
+`count`) and shares one format, so the stack's height is a real total. Bars run horizontally, ranked, unless the query
+orders them by their own category.
 
 ### SQL widgets
 
@@ -152,13 +155,14 @@ says which dashboard parameter each placeholder takes, such as `from: $period.st
 what `params` binds. [Binding parameters in SQL](dashboard-parameters.md#binding-parameters-in-sql) gives each binding's
 type, and how to filter by a list.
 
-`kpi`, `line` and `bar` SQL widgets name the result columns to draw, in `columns`:
+`kpi`, `line`, `area`, `bar` and `combo` SQL widgets name the result columns to draw, in `columns`:
 
 | Type | `columns` |
 |---|---|
 | `kpi` | `{value: total}` |
-| `line` | `{x: day, y: [revenue, cost]}`, or `{x: day, y: [revenue], series: region}` for a line per region. With `series`, also `color` and `dash`: see [series styles](#series-styles) |
-| `bar` | `{x: country, y: [revenue]}` |
+| `line`, `area` | `{x: day, y: [revenue, cost]}`, or `{x: day, y: [revenue], series: region}` for a line per region. With `series`, also `color` and `dash`: see [series styles](dashboard-chart-options.md#series-styles) |
+| `bar` | `{x: country, y: [revenue]}`, or with `series: channel` to split each bar |
+| `combo` | `{x: month, y: [revenue, margin]}` |
 
 A `table` shows every column, so it takes no `columns`. A query widget takes no `columns` either.
 
@@ -170,15 +174,10 @@ A line's `x` axis follows its column's type:
 | A number: an integer, `DECIMAL`, `DOUBLE`, `FLOAT` or `REAL`, such as a week | Numbers, drawn to scale | Smallest first |
 | Other text | Categories | As the SQL returns them, so give it an `ORDER BY` |
 
-A line's value axis runs from its lowest value to its highest, rounded out to whole steps, so lines far from zero keep
-their shape. A lowest value that falls on a step gets one more step below it, so no line lies on the axis. When the axis
-starts above zero, the widget says where, as "Axis starts at 80", above the plot beside the axis title. A bar's value
-axis starts at zero, as a bar's length is its value. `y_axis` can fix either: see [Axes](#axes).
-
-An SQL widget reads up to 5,000 rows for a line, 50 for a bar and 1,000 for a table. When the SQL returns more, a line
-or bar draws the first rows and says under the chart that it is incomplete. A query widget asks for no more than that
-in the first place: a line or bar whose query stops at that limit says the chart may be incomplete, unless the file set
-the `limit`.
+An SQL widget reads up to 5,000 rows for a line, area or combo, 1,000 for a table or a split or `top` bar, and 50 for
+other bars. When the SQL returns more, a chart draws the first rows and says under it that it is incomplete. A query
+widget asks for no more than that: a chart whose query stops at that limit says it may be incomplete, unless the file
+set the `limit`.
 
 ### Formats
 
@@ -200,7 +199,7 @@ the digits of a second's fraction. A clock shows hours from an hour up, such as 
 values steps in seconds and minutes, such as every 10 seconds or every minute.
 
 A table formats each column `formats` names, and shows the rest as they came. A name the result does not have is named
-under the widget. A query widget's columns follow their metrics, so it takes no `formats`.
+under the widget. On a query widget, a format replaces what the metric says for that column.
 
 ```yaml
 - id: wait_times
@@ -210,109 +209,6 @@ under the widget. A query widget's columns follow their metrics, so it takes no 
   formats:
     wait_time: {label: Wait time, format: duration, style: clock, decimals: 3}
     share: {format: percent, decimals: 1}
-```
-
-### Series styles
-
-A line split by `series` draws its 8 largest series by total, each in a palette colour that follows the series' value.
-`series_limit`, from 1 to 24, sets how many it draws. Past 8, the rest draw grey and the widget says so. A line with
-more series than its limit draws the largest, and its table view has them all.
-
-An SQL line can take each series' look from its rows instead:
-
-| `columns` key | The column holds | Accepted values |
-|---|---|---|
-| `color` | Each series' colour | `#rrggbb` or `#rgb`, with or without the `#`, in either case |
-| `dash` | Each series' line style | `solid` or `dotted`. `dashed` is reserved for a period the window holds only in part. |
-
-A series draws in the first value its rows give. A series with its own colour takes no palette colour, so 22 stores in
-their region colours all draw in colour, and two stores sharing a colour stay apart when one is `dotted`. A colour
-that reads at 3:1 on a theme's background draws as given. Where it does not, the widget draws the nearest lighter or
-darker shade of it, so a navy chosen on a white page is still seen in the dark theme; the legend and end labels take
-that shade too. While you preview a file or view its draft, the widget names any colour under 3:1 contrast on either
-theme's background. It also names two series in nearly one colour and the same line style. A value
-that is not a colour, a style other than `solid` or `dotted`, and a series whose value changes are named under the
-widget on every view.
-
-```yaml
-- id: wait_times
-  type: line
-  title: Wait times
-  series_limit: 22
-  sql: |
-    SELECT week, store, seconds, region_colour, IF(rank_in_region = 1, 'solid', 'dotted') AS style
-    FROM sales.analytics.waits;
-  columns: {x: week, y: [seconds], series: store, color: region_colour, dash: style}
-```
-
-### Markers
-
-An SQL line's `markers` list, of up to 4, marks points and names lines from result columns:
-
-| Marker | Keys | Draws |
-|---|---|---|
-| A point layer | `when`, a `BOOLEAN` column; optional `label`, `size` (a number column) and `tooltip` (up to 5 columns) | A dot in the line's colour, ringed in ink, wherever `when` is true, from 3 to 6 pixels across as `size` grows; a second layer draws hollow rings. The tooltip names the layer's `label`, or the column, and lists the `tooltip` columns. |
-| An end label | `at: last` and `label`, a column; at most one, and the line needs `series` | Each series' first `label` value right of the plot, level with the series' last value and nudged apart so none overlap. A line that stops early, such as a store that closed, is named at the same edge. Each name takes its line's colour, deepened where text would not read it, and pointing at a name fades the other lines. The labels replace the legend, and the chart grows until they fit. |
-
-A marker whose column the result lacks, or whose `when` is not `BOOLEAN`, is left out and named under the widget. A
-query widget's line takes no markers.
-
-```yaml
-  markers:
-    - {when: on_promotion, label: Promotion, size: discount, tooltip: [discount]}
-    - {at: last, label: store_code}
-```
-
-### Facets
-
-An SQL line's `facet` draws a panel per value of a result column, such as one per region, in place of one crowded chart:
-
-| Key | Required | Meaning |
-|---|---|---|
-| `by` | Yes | The column whose values each get a panel. |
-| `per_row` | No | Panels side by side on a wide page, 1 to 6, 3 if left out. A phone shows one a row. |
-
-The panels come in name order, with a missing value last, up to 24. Past that, the widget says so and its table view
-has every row. All panels share the x axis and the value range, so their lines compare by eye. Each panel draws its own
-series in colour, and the other panels' lines thin and faint grey behind them; its tooltip lists only its own. With an
-`at: last` marker each panel names its own lines, and otherwise one legend serves every panel. A drag across any panel
-zooms them all. A `by` column the result
-lacks draws the line whole, and the widget says so. A query widget's line takes no `facet`.
-
-```yaml
-- id: by_region
-  type: line
-  title: Wait times by region
-  sql: SELECT week, store, region_name, wait_time FROM sales.analytics.waits;
-  columns: {x: week, y: [wait_time], series: store}
-  facet: {by: region_name, per_row: 4}
-```
-
-### Axes
-
-A `line` or `bar` can title its axes and fix its value axis:
-
-| Key | On a line | On a bar |
-|---|---|---|
-| `x_axis.title` | Under the x axis | By the category axis |
-| `x_axis.tick_interval` | The step between ticks on a number axis, such as `5` for every fifth week. SQL lines only. | Not taken |
-| `y_axis.title` | Above the value axis | By the value axis |
-| `y_axis.tick_interval` | The step between value ticks | The step between value ticks |
-| `y_axis.min`, `y_axis.max` | Where the value axis starts and ends, instead of fitting the data. `min` must be below `max`. | `max` only, above zero, as a bar starts at zero |
-
-A bar's `x_axis` is its category axis and its `y_axis` its value axis, whichever way the bars run. A point or bar past a
-pinned end is cut off at the axis, and the widget says how many were. A `tick_interval` is left out, and the widget says
-so, when its axis is not a number or when it would put more than 50 ticks on the axis. A single series of 12 bars or
-fewer carries each value at its tip and draws no value axis, unless `y_axis` sets `max` or `tick_interval`.
-
-```yaml
-- id: wait_times
-  type: line
-  title: Wait times
-  sql: SELECT week, wait_time FROM sales.analytics.waits;
-  columns: {x: week, y: [wait_time]}
-  x_axis: {title: Week, tick_interval: 5}
-  y_axis: {title: Wait time, min: 75, max: 110}
 ```
 
 ### Text widgets
@@ -371,7 +267,7 @@ it.
 ## Related
 
 - [Dashboard parameters](dashboard-parameters.md): the filters a file declares, and how widgets bind them.
-- [Semantic layer](../metadata/semantic-layer.md): the models, metrics and dimensions widgets read.
+- [Chart options](dashboard-chart-options.md): colours, stacking, overlays and axes of charts.
 - [Dashboards](../querying/dashboards.md): what happens when a dashboard is viewed.
 - [REST API](rest-api/dashboards.md): storing, editing, publishing and running dashboards.
 - [Errors](errors.md#dashboards): `invalid_dashboard`, `unsupported_spec_version` and the rest.

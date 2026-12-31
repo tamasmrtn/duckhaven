@@ -197,7 +197,8 @@ dashboard's `style: {palette, colors}` keeps a value one colour in every widget.
 - `time_range`: a window, which a widget uses only where its query says `time_range: $name`.
   Its `default` is a window or a preset: today, last_7_days, last_30_days, last_90_days,
   last_12_months, week_to_date, month_to_date, quarter_to_date, year_to_date, last_week,
-  last_month, last_quarter or last_year.
+  last_month, last_quarter or last_year. A run also takes two dates, both included, such as
+  `2026-01-01..2026-01-31`.
 - `dimension`: one value of one dimension of a `model`, or with `multiple: true` a list of up to
   100. It filters every query widget over that model, except a widget that lists it under
   `ignore`, shows that dimension itself, or cannot reach it. An sql widget sees it only through
@@ -219,6 +220,9 @@ dashboard's `style: {palette, colors}` keeps a value one colour in every widget.
 - A title, a description or a text widget shows a parameter's value as `$name`: "Wait times,
   $season" names the season chosen, by its label. `$$` is a dollar sign; a name that is not a
   parameter shows as written, with a warning.
+- A reader's click on a mark or a cell filters by the dimensions it stands for, with no YAML.
+  An sql widget takes clicks only through `interactions: {set: {store: store_name}}`, naming a
+  dimension or select parameter and a result column; `interactions: {click: none}` turns it off.
 
 ## Limits
 

@@ -223,6 +223,9 @@ dashboard's `style: {palette, colors}` keeps a value one colour in every widget.
 - A reader's click on a mark or a cell filters by the dimensions it stands for, with no YAML.
   An sql widget takes clicks only through `interactions: {set: {store: store_name}}`, naming a
   dimension or select parameter and a result column; `interactions: {click: none}` turns it off.
+- `drill_down: [city, store]` on a query widget lists what its first dimension breaks down
+  into, and a widget over time drills into finer grains on its own. `interactions:
+  {click: drill}` makes a click drill.
 
 ## Limits
 

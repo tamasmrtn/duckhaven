@@ -56,12 +56,12 @@ from api.models.catalog import Catalog
 from api.models.query import Query
 from api.models.user import User
 from api.models.workspace import Workspace
-from api.schemas.dashboard import TableViewIn
+from api.schemas.dashboard import WidgetViewIn
 from api.schemas.query import QueryCreate, RowsPageOut
 from api.services import delegation, query_submit
 from api.services import query as query_service
 from api.services.agent_capabilities import agent_supports_feature
-from api.services.dashboards import shape
+from api.services.dashboards import drill, shape
 from api.services.dashboards.chart_spec import (
     MAX_SERIES,
     SHAPED_TYPES,
@@ -120,6 +120,7 @@ from api.services.semantic.compile import (
     compile_dimension_values,
     compile_metric_query,
     legal_dimensions,
+    time_grains,
 )
 from api.services.semantic.errors import SemanticError
 from api.services.semantic.model import LoadedModel, load_model
@@ -186,7 +187,7 @@ class _Widget:
     totals_compiled: CompiledQuery | None = None
     totals: _Statement | None = None
     #: The order, search and page the viewer chose for a table.
-    view: TableViewIn | None = None
+    view: WidgetViewIn | None = None
     #: Known before anything runs: ``error`` or ``no_access``.
     state: str | None = None
     error: str | None = None
@@ -265,7 +266,7 @@ async def plan(
     values: Mapping[str, object],
     widget_ids: list[str] | None = None,
     list_parameters: bool | None = None,
-    view: Mapping[str, TableViewIn] | None = None,
+    view: Mapping[str, WidgetViewIn] | None = None,
     use_cache: bool = True,
     client: tuple[str | None, str | None] = (None, None),
     compare: str | None = None,
@@ -286,6 +287,7 @@ async def plan(
         data = [w for w in data if w.id in widget_ids]
 
     models, unpublished = await _models(db, spec, workspace, catalogs, user)
+    viewed = view or {}
     resolved = resolve(
         spec,
         values,
@@ -293,14 +295,20 @@ async def plan(
         reachable=_reachable(models),
         compare=compare,
         filters=filters,
+        drills={
+            widget_id: [drill.DrillStep(value=s.value, by=s.by) for s in v.drill]
+            for widget_id, v in viewed.items()
+            if v.drill
+        },
+        grains=_grains(models),
     )
     pending = {name for name, p in resolved.parameters.items() if p.pending}
-    viewed = view or {}
     widgets = [
         _Widget(
-            widget=w,
+            # A drilled widget reads, and is drawn, as the steps left it.
+            widget=resolved.widgets[w.id].drilled or w,
             resolved=resolved.widgets[w.id],
-            view=viewed.get(w.id) if isinstance(w, TableWidget) else None,
+            view=_table_view(w, viewed.get(w.id)),
         )
         for w in data
     ]
@@ -346,6 +354,22 @@ def _reachable(models: dict[str, LoadedModel]) -> Callable[[str, str], list[str]
             return []
 
     return reachable
+
+
+def _grains(models: dict[str, LoadedModel]) -> drill.Grains:
+    def grains(slug: str, metrics: Sequence[str]) -> tuple[str, ...]:
+        return time_grains(models[slug], metrics) if slug in models else ()
+
+    return grains
+
+
+def _table_view(widget: DataWidget, view: WidgetViewIn | None) -> WidgetViewIn | None:
+    """What a viewer chose for a table's rows. A drill alone chooses nothing there."""
+    if view is None or not isinstance(widget, TableWidget):
+        return None
+    if view.drill and view.sort is None and not view.search and view.page == 1:
+        return None
+    return view
 
 
 def _binds(params: Mapping[str, str]) -> set[str]:
@@ -1220,6 +1244,9 @@ def _widget_event(w: _Widget, run: Plan) -> dict:
             "skipped": [{"parameter": s.parameter, "reason": s.reason} for s in resolved.skipped],
         },
     }
+    drilling = _drill_of(w, run)
+    if drilling is not None:
+        event["drill"] = drilling
     if event["state"] in ("error", "no_access"):
         event["error"] = w.error or (w.current.error if w.current else None)
         return event
@@ -1272,6 +1299,67 @@ def _widget_event(w: _Widget, run: Plan) -> dict:
         else:
             event["compare"] = _compare(w, data, names, w.previous.page)
     return event
+
+
+def _drill_of(w: _Widget, run: Plan) -> dict | None:
+    """Where a widget's drill stands and where it can go next, or None for a widget
+    that cannot be drilled into."""
+    kind = drill.axis(w.widget)
+    model = run.models.get(w.widget.query.model) if kind else None
+    if model is None:
+        return None
+    query = w.widget.query
+    trail = w.resolved.trail
+
+    def labelled(name: str) -> dict:
+        dimension = model.dimensions.get(name)
+        return {"name": name, "label": (dimension and dimension.label) or name}
+
+    def grained(grain: str) -> dict:
+        return {"name": grain, "label": grain.capitalize()}
+
+    by: list[dict] = []
+    if kind == drill.TIME:
+        column = query.grain
+        try:
+            down = drill.finer(query.grain, time_grains(model, query.metrics))
+        except SemanticError:
+            down = None
+        following = grained(down) if down else None
+    else:
+        column = query.dimensions[0]
+        taken = drill.used(w.widget, trail)
+        level = drill.following(w.widget, taken)
+        following = labelled(level) if level else None
+        legal = None
+        for metric in query.metrics:
+            offered = set(_reachable(run.models)(query.model, metric))
+            legal = offered if legal is None else legal & offered
+        by = sorted(
+            (
+                labelled(name)
+                for name in (legal or set()) - taken
+                if model.dimensions[name].kind != "time"
+            ),
+            key=lambda d: d["label"].lower(),
+        )
+    if not (trail or following or by):
+        return None
+    return {
+        "kind": kind,
+        "column": column,
+        "dimensions": list(query.dimensions),
+        "grain": query.grain,
+        "trail": [
+            {
+                **(grained(c.on) if kind == drill.TIME else labelled(c.on)),
+                "value": c.value,
+            }
+            for c in trail
+        ],
+        "next": following,
+        "by": by,
+    }
 
 
 def _table_extras(w: _Widget, records: list, names: list[str], warnings: list[str]) -> dict:

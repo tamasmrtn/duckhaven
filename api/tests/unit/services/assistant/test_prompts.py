@@ -52,6 +52,7 @@ WORST_CASE_PAGE = DashboardContext(
         {"model": "m" * 255, "dimension": f"{i}" + "d" * 254, "values": ["v" * 200] * 20}
         for i in range(10)
     ],
+    drill={f"w{i}": [{"value": "v" * 200}] * 5 for i in range(20)},
     widget="w" * 64,
 )
 
@@ -485,7 +486,7 @@ def test_clicked_filters_are_mentioned_and_their_values_left_out():
     block = build_instructions(
         ctx(page=DashboardContext(page="dashboard", name="s", filters=filters))
     )
-    assert "Filters they clicked apply too." in block
+    assert "Their clicked filters and drills apply." in block
     assert "wholesale" not in block
 
 

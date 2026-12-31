@@ -16,7 +16,12 @@ from pydantic import (
 from api.schemas.query import NO_CONTROL_CHARACTERS
 from api.services.dashboards.loader import MAX_BYTES
 from api.services.dashboards.proposals import MAX_OPERATIONS, Operation
-from api.services.dashboards.spec import MAX_FILE_WIDGETS, MAX_VALUE_LENGTH, MAX_VALUES
+from api.services.dashboards.spec import (
+    MAX_DRILL,
+    MAX_FILE_WIDGETS,
+    MAX_VALUE_LENGTH,
+    MAX_VALUES,
+)
 
 #: Dimensions one view can be cross-filtered on at once.
 MAX_CROSS_FILTERS = 10
@@ -67,11 +72,42 @@ class TableSortIn(BaseModel):
     descending: bool = False
 
 
-class TableViewIn(BaseModel):
-    """How one person looks at a table: the order, search and page they chose."""
+_FilterValue = (
+    StrictBool
+    | StrictInt
+    | Annotated[StrictFloat, Field(allow_inf_nan=False)]
+    | Annotated[str, StringConstraints(strict=True, max_length=MAX_VALUE_LENGTH)]
+)
+
+
+class DrillStepIn(BaseModel):
+    """One step down into a widget: what was picked, and what to break it down by."""
 
     model_config = ConfigDict(extra="forbid")
 
+    value: _FilterValue | None = Field(
+        description="The category picked, null for a missing one, or a period's first day."
+    )
+    by: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=255,
+        pattern=NO_CONTROL_CHARACTERS,
+        description="The dimension to break down by, in place of the next `drill_down` level.",
+    )
+
+
+class WidgetViewIn(BaseModel):
+    """How one person looks at a widget: how far they drilled into it, and for a
+    table the order, search and page they chose."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    drill: list[DrillStepIn] = Field(
+        default_factory=list,
+        max_length=MAX_DRILL,
+        description="The steps taken into a query widget, outermost first.",
+    )
     sort: TableSortIn | None = None
     search: str = Field(
         default="",
@@ -88,12 +124,7 @@ class CrossFilterIn(BaseModel):
 
     model: str = Field(min_length=1, max_length=255, pattern=NO_CONTROL_CHARACTERS)
     dimension: str = Field(min_length=1, max_length=255, pattern=NO_CONTROL_CHARACTERS)
-    values: list[
-        StrictBool
-        | StrictInt
-        | Annotated[StrictFloat, Field(allow_inf_nan=False)]
-        | Annotated[str, StringConstraints(strict=True, max_length=MAX_VALUE_LENGTH)]
-    ] = Field(
+    values: list[_FilterValue] = Field(
         min_length=1, max_length=MAX_VALUES, description="Keep the rows holding any of these."
     )
 
@@ -129,12 +160,12 @@ class DashboardPreviewRunIn(BaseModel):
             "does and a run of named `widgets` does not."
         ),
     )
-    view: dict[str, TableViewIn] = Field(
+    view: dict[str, WidgetViewIn] = Field(
         default_factory=dict,
         max_length=MAX_FILE_WIDGETS,
         description=(
-            "By table widget id, the order, search and page to answer it with, over all of "
-            "its rows."
+            "By widget id, how far to drill into it and, for a table, the order, search and "
+            "page to answer it with, over all of its rows."
         ),
     )
     filters: list[CrossFilterIn] = Field(

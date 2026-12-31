@@ -91,7 +91,7 @@ def bar(**more) -> dict:
 @pytest.mark.parametrize(
     ("widget", "message"),
     [
-        (bar(interactions={"click": "drill"}), "Input should be"),
+        (bar(interactions={"click": "explode"}), "Input should be"),
         (bar(interactions={"set": {"store": "region"}}), "for SQL widgets"),
         (
             {**query("kpi", metrics=["revenue"]), "interactions": {"click": "none"}},

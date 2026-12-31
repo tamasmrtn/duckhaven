@@ -29,6 +29,8 @@ MAX_FILE_WIDGETS = 100
 #: gets slow enough to say so.
 WIDGET_WARNING = 16
 MAX_PARAMETERS = 8
+#: Levels one widget can be drilled down.
+MAX_DRILL = 5
 MAX_LABELS = 20
 MAX_SQL_LENGTH = 20_000
 MAX_MARKDOWN_LENGTH = 4_000

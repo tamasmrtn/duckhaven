@@ -387,9 +387,10 @@ class ColumnOption(_Strict):
 class Interactions(_Strict):
     """What a click on one of a widget's marks or cells does."""
 
-    click: Literal["filter", "none"] = Field(
+    click: Literal["filter", "drill", "none"] = Field(
         default="filter",
-        description="filter narrows the dashboard to what was clicked; none does nothing.",
+        description="filter narrows the dashboard to what was clicked; drill breaks the "
+        "widget down to its next level; none does nothing.",
     )
     set: dict[Identifier, str] = Field(
         default_factory=dict,

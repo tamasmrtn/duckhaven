@@ -11,9 +11,11 @@ from pydantic import (
     field_validator,
 )
 
-from api.schemas.dashboard import MAX_CROSS_FILTERS, CrossFilterIn
+from api.schemas.dashboard import MAX_CROSS_FILTERS, CrossFilterIn, DrillStepIn
 from api.services.dashboards.spec import (
     IDENTIFIER_PATTERN,
+    MAX_DRILL,
+    MAX_FILE_WIDGETS,
     MAX_PARAMETERS,
     MAX_VALUE_LENGTH,
     MAX_VALUES,
@@ -197,6 +199,11 @@ class DashboardContext(BaseModel):
     # The filters the person made by clicking or brushing, on dimensions no
     # parameter covers.
     filters: list[CrossFilterIn] = Field(default_factory=list, max_length=MAX_CROSS_FILTERS)
+    # How far the person drilled into each widget, by widget id.
+    drill: dict[
+        Annotated[str, StringConstraints(pattern=IDENTIFIER_PATTERN, max_length=64)],
+        Annotated[list[DrillStepIn], Field(max_length=MAX_DRILL)],
+    ] = Field(default_factory=dict, max_length=MAX_FILE_WIDGETS)
     # The widget the person picked, if any.
     widget: str | None = Field(default=None, pattern=IDENTIFIER_PATTERN, max_length=64)
 

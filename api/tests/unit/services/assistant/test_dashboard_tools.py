@@ -374,3 +374,16 @@ async def test_the_filters_clicked_on_screen_run_too():
 
     assert gw.calls[0][1]["filters"] == [chosen]
     assert gw.calls[1][1]["filters"] == []
+
+
+async def test_a_widget_drilled_on_screen_runs_as_drilled():
+    step = {"value": "NL", "by": None}
+    page = DashboardContext(page="dashboard", name="sales", drill={"revenue": [step]})
+    gw = FakeGateway()
+
+    shown = await run_widget(_ctx(gw, page), widget="revenue")
+    await run_widget(_ctx(gw, page), widget="other")
+
+    assert gw.calls[0][1]["view"] == {"revenue": {"drill": [step]}}
+    assert shown["drilled_into"] == [step]
+    assert gw.calls[1][1]["view"] is None

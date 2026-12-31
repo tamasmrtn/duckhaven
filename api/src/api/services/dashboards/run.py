@@ -1457,8 +1457,8 @@ def drawn(
                 "not have."
             )
     if widget.interactions is not None:
-        columns = widget.interactions.set.values()
-        if missing := [name for name in dict.fromkeys(columns) if name not in known]:
+        clicked = widget.interactions.set.values()
+        if missing := [name for name in dict.fromkeys(clicked) if name not in known]:
             left_out.append(
                 f"interactions.set names {few(missing)}, which the result does not have."
             )

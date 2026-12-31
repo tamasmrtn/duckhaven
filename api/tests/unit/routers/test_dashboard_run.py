@@ -525,6 +525,23 @@ async def test_a_parameter_filters_each_widget_and_says_where_it_did_not(as_owne
     ]
 
 
+async def test_a_widget_whose_clicks_set_a_filter_runs(as_owner, ws, agent):
+    by_status = {
+        "id": "by_status",
+        "type": "bar",
+        "title": "By status",
+        "sql": "SELECT status, count(*) AS n FROM warehouse.analytics.orders GROUP BY ALL",
+        "columns": {"x": "status", "y": ["n"]},
+        "interactions": {"set": {"country": "status"}},
+    }
+    await _publish(as_owner, ws, spec(by_status))
+
+    event = _widgets(await _view(as_owner, ws))["by_status"]
+
+    assert event["state"] == "ok", event
+    assert [c["name"] for c in event["rows"]["columns"]] == ["status", "n"]
+
+
 async def test_only_the_widgets_asked_for_run(as_owner, ws, agent):
     await _publish(as_owner, ws, spec())
 

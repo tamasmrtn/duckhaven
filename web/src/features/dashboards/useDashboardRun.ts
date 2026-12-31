@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ApiError } from "@/api/client";
 import { dashboardsApi } from "@/api/dashboards";
 import type {
+  CrossFilter,
   DashboardRunRequest,
   RunDone,
   RunEvent,
@@ -9,7 +10,9 @@ import type {
   RunStart,
   RunWidget,
   TableView,
+  WidgetSpec,
 } from "@/types/dashboard";
+import { whyNot } from "./crossFilter";
 
 /** One widget's place on the page: its latest answer, and whether a run is answering it now. */
 export interface WidgetSlot {
@@ -203,7 +206,25 @@ export function reduce(view: RunView, action: Action): RunView {
   }
 }
 
-/** What an answer is kept under: its run's request, and its table's view. */
+/** The filters of their own that narrow what each widget reads, and so its answer. */
+export interface Crossed {
+  filters: CrossFilter[];
+  widgets: WidgetSpec[];
+}
+
+const NOT_CROSSED: Crossed = { filters: [], widgets: [] };
+
+/** Each widget's own filters as text, for those that have any. */
+function concerns({ filters, widgets }: Crossed): Record<string, string> {
+  return Object.fromEntries(
+    widgets.flatMap((spec) => {
+      const own = filters.filter((f) => whyNot(spec, f) === null);
+      return own.length ? [[spec.id, JSON.stringify(own)]] : [];
+    }),
+  );
+}
+
+/** What an answer is kept under: its run's request, and its widget's own view. */
 function slotKey(key: string | undefined, view: string | undefined) {
   return key === undefined ? undefined : key + (view ?? "");
 }
@@ -247,7 +268,8 @@ export function useTableViews(filters: string) {
  *
  * `visible` names the widgets on screen, for a dashboard with tabs, and null
  * runs them all. Only those not yet answered for this request run, so going
- * back to a tab runs nothing, and sorting a table in `views` runs that table.
+ * back to a tab runs nothing, sorting a table in `views` runs that table, and a
+ * filter in `crossed` runs the widgets it narrows.
  */
 export function useDashboardRun(
   ws: string,
@@ -256,6 +278,7 @@ export function useDashboardRun(
   enabled = true,
   visible: string[] | null = null,
   views: Record<string, TableView> = NO_VIEWS,
+  crossed: Crossed = NOT_CROSSED,
 ) {
   const [view, dispatch] = useReducer(reduce, INITIAL);
   const [generation, rerun] = useReducer((n: number) => n + 1, 0);
@@ -265,6 +288,8 @@ export function useDashboardRun(
   const hash = target && typeof target !== "string" ? target.hash : null;
   const shown = visible === null ? null : JSON.stringify(visible);
   const viewed = JSON.stringify(views);
+  const filtered = JSON.stringify(crossed.filters);
+  const concerned = JSON.stringify(concerns(crossed));
   // Read by the effect below, which a change of tab runs and an answer must
   // not; this effect comes first, so it holds the view as rendered.
   const held = useRef(view);
@@ -277,14 +302,19 @@ export function useDashboardRun(
     const key = JSON.stringify([ws, name, preview, hash, body, generation]);
     const request = JSON.parse(body) as DashboardRunRequest;
     const chosen = JSON.parse(viewed) as Record<string, TableView>;
-    const texts = Object.fromEntries(
-      Object.entries(chosen).map(([id, v]) => [id, JSON.stringify(v)]),
-    );
+    const filters = JSON.parse(filtered) as CrossFilter[];
+    if (filters.length > 0) request.filters = filters;
+    // A widget's answer depends on its table's view and on the filters that
+    // narrow it.
+    const texts: Record<string, string> = JSON.parse(concerned);
+    for (const [id, v] of Object.entries(chosen)) {
+      texts[id] = JSON.stringify(v) + (texts[id] ?? "");
+    }
     let widgets: string[] | undefined;
     let lists = true;
     const { widgets: slots, listsKey, asked } = held.current;
     // The widgets an answer may already be held for: those on screen, or all
-    // of them when only a table's view changed.
+    // of them when only a table's view or a filter changed.
     const answerable =
       shown !== null
         ? (JSON.parse(shown) as string[])
@@ -329,7 +359,19 @@ export function useDashboardRun(
       }
     })();
     return () => abort.abort();
-  }, [ws, name, preview, hash, body, enabled, generation, shown, viewed]);
+  }, [
+    ws,
+    name,
+    preview,
+    hash,
+    body,
+    enabled,
+    generation,
+    shown,
+    viewed,
+    filtered,
+    concerned,
+  ]);
 
   const refresh = useCallback(() => rerun(), []);
   return { ...view, refresh };

@@ -3,11 +3,14 @@ import { Legend } from "@/components/charts/ChartFrame";
 import { Button } from "@/components/ui/button";
 import { useIsDark } from "@/hooks/useIsDark";
 import type { ChartMeasure, RunWidget } from "@/types/dashboard";
+import { BrushButton } from "../charts/BrushButton";
+import { BrushLayer, type Rect } from "../charts/BrushLayer";
 import { ZoomControls } from "../charts/ZoomControls";
-import { EChart, type ChartInstance } from "../charts/EChart";
+import { EChart, type ChartInstance, type Item } from "../charts/EChart";
 import type { Stretch } from "../charts/options/shapes";
 import { boxplot } from "../charts/shapes/boxplot";
 import type { Context, Drawing } from "../charts/shapes/common";
+import { clickHint, type Selection } from "../crossFilter";
 import { funnel } from "../charts/shapes/funnel";
 import { gauge } from "../charts/shapes/gauge";
 import { heatmap } from "../charts/shapes/heatmap";
@@ -77,9 +80,14 @@ function moved([from, to]: Stretch, direction: 1 | -1): Stretch {
 export function ShapeWidget({
   event,
   label,
+  selection,
+  levels,
 }: {
   event: RunWidget;
   label: string;
+  selection?: Selection;
+  /** The dimensions a query breaks down by, in order, for a sankey's stages. */
+  levels?: string[];
 }) {
   const dark = useIsDark();
   const chart = event.chart!;
@@ -114,6 +122,12 @@ export function ShapeWidget({
     stretch.y[0] > 0 ||
     stretch.y[1] < 100;
 
+  // What is filtered to, by value: a new selection object is not a new chart.
+  const chosenText = JSON.stringify(
+    Object.entries(selection?.chosen ?? {}).map(([c, set]) => [c, ...set]),
+  );
+  const selectable = !!selection;
+  const staged = levels?.join("\u0000");
   // Made once for its rows: an option set again would step a treemap back out.
   const drawing = useMemo(() => {
     const columns = new Map<string, ChartMeasure>(
@@ -135,9 +149,25 @@ export function ShapeWidget({
       hidden,
       view: zoomable ? stretch : null,
       path,
+      chosen: selection?.chosen,
+      levels,
+      hint: (mark) => clickHint(selection, mark),
     };
     return DRAW[chart.type](context, columns);
-  }, [chart, rows, dark, hidden, zoomable, stretch, path]);
+    // The selection and the levels are read by the values listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    chart,
+    rows,
+    dark,
+    hidden,
+    zoomable,
+    stretch,
+    path,
+    chosenText,
+    selectable,
+    staged,
+  ]);
   const height = chart.height ?? drawing.height ?? CHART_HEIGHT;
 
   const instance = useRef<ChartInstance | null>(null);
@@ -156,14 +186,21 @@ export function ShapeWidget({
     show(null);
     setPath(to);
   };
-  const open = (dataIndex: number) => {
+  // A mark that holds parts opens; any other filters by what it stands for.
+  const act = (dataIndex: number, item: Item) => {
     const to = drawing.opens?.(dataIndex);
-    if (to) step(to);
+    if (to) return step(to);
+    const mark = drawing.pick?.(dataIndex, item);
+    if (mark) selection?.onPick([mark], !!item.toggle);
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && shownActive !== null && drawing.opens) {
+    if (e.key === "Enter" && shownActive !== null) {
       e.preventDefault();
-      open(drawing.items[shownActive].data);
+      const item = drawing.items[shownActive];
+      act(item.data, {
+        seriesIndex: item.series,
+        toggle: e.ctrlKey || e.metaKey,
+      });
       return;
     }
     if (e.key === "Escape" && shownActive === null && path.length) {
@@ -192,6 +229,35 @@ export function ShapeWidget({
     show(next);
   };
 
+  const [brushing, setBrushing] = useState(false);
+  const canBrush =
+    chart.type === "scatter" &&
+    Object.values(selection?.targets ?? {}).some((t) => t.multiple);
+  const brush = (rect: Rect) => {
+    const made = instance.current;
+    const points = (drawing.option as { series: { data?: unknown[] }[] })
+      .series;
+    if (!made) return;
+    // A press that did not move takes the points near it.
+    const near = 4;
+    const marks = drawing.items.flatMap((item) => {
+      const value = points[item.series]?.data?.[item.data];
+      const at = made.convertToPixel(
+        { seriesIndex: item.series },
+        (value as { value: number[] }).value,
+      ) as unknown as number[];
+      const inside =
+        at[0] >= rect.left - near &&
+        at[0] <= rect.right + near &&
+        at[1] >= rect.top - near &&
+        at[1] <= rect.bottom + near;
+      const mark = inside
+        ? drawing.pick?.(item.data, { seriesIndex: item.series })
+        : null;
+      return mark ? [mark] : [];
+    });
+    if (marks.length) selection!.onPick(marks, false);
+  };
   const toggle = (name: string, only: boolean) =>
     setHidden((held) => {
       const others = drawing
@@ -223,11 +289,20 @@ export function ShapeWidget({
 
   return (
     <div className="flex flex-col gap-2">
-      {((legend && legendAt === "top") || sideTitle || zoomable) && (
+      {((legend && legendAt === "top") ||
+        sideTitle ||
+        zoomable ||
+        canBrush) && (
         <div className="flex min-h-6 flex-wrap items-end justify-between gap-x-3 gap-y-1">
           <p className="text-2xs text-text-tertiary">{sideTitle}</p>
           <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
             {legendAt === "top" && legend}
+            {canBrush && (
+              <BrushButton
+                on={brushing}
+                onToggle={() => setBrushing((on) => !on)}
+              />
+            )}
             {zoomable && (
               <ZoomControls
                 name={label}
@@ -320,7 +395,7 @@ export function ShapeWidget({
               option={drawing.option}
               onReady={(made) => (instance.current = made)}
               events={{
-                onItem: open,
+                onItem: act,
                 onZoom: (made) => {
                   const zooms = (
                     made.getOption() as {
@@ -336,6 +411,7 @@ export function ShapeWidget({
               }}
             />
             {drawing.overlay}
+            {brushing && canBrush && <BrushLayer onBrush={brush} />}
             <p className="sr-only" aria-live="polite">
               {shownActive === null ? "" : drawing.items[shownActive].text}
             </p>

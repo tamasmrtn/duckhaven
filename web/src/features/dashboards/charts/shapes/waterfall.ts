@@ -12,7 +12,9 @@ import {
   named,
   number,
   ruled,
+  shade,
   short,
+  standsFor,
   showTooltip,
   text,
   written,
@@ -76,6 +78,8 @@ export function waterfall(
       color: tone("total"),
     });
   }
+  // The total added past the rows stands for none of them.
+  const marks = steps.map((s) => standsFor(ctx, s.row, [chart.x!.field]));
   const says = (i: number) => {
     const s = steps[i];
     return s.total
@@ -149,7 +153,10 @@ export function waterfall(
       };
   return {
     option: waterfallOption({
-      steps,
+      steps: steps.map((s, i) => ({
+        ...s,
+        color: shade(ctx, s.color, marks[i]),
+      })),
       theme,
       horizontal,
       grid,
@@ -163,6 +170,7 @@ export function waterfall(
       tooltip: showTooltip(ctx)
         ? (i) =>
             itemTooltip({
+              hint: ctx.hint?.(marks[i]),
               title: along(steps[i].name),
               color: steps[i].color,
               lines: steps[i].total
@@ -200,6 +208,7 @@ export function waterfall(
     note: chart.y_axis?.title ?? undefined,
     sideways: horizontal,
     items: words.map((w, i) => ({ text: w, series: 0, data: i })),
+    pick: (i) => marks[i] ?? null,
     legend: {
       fixed: true,
       items: [

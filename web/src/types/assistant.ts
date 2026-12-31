@@ -1,4 +1,9 @@
-import type { DashboardChange, RunWidget, WidgetSpec } from "./dashboard";
+import type {
+  CrossFilter,
+  DashboardChange,
+  RunWidget,
+  WidgetSpec,
+} from "./dashboard";
 
 export interface AssistantStatus {
   enabled: boolean;
@@ -139,6 +144,8 @@ export interface DashboardPageContext {
     string,
     string | number | boolean | null | (string | number | boolean)[]
   >;
+  // The filters made by clicking or brushing, where there are any.
+  filters?: CrossFilter[];
   // The widget the person asked about, if any.
   widget: string | null;
 }

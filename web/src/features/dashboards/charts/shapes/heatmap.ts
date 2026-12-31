@@ -10,13 +10,16 @@ import {
   type Year,
 } from "../options/distributions";
 import { formatDate } from "../style";
+import type { Mark } from "../../crossFilter";
 import { itemTooltip } from "../tooltip";
 import {
   extras,
   named,
   number,
   ruled,
+  shade,
   short,
+  standsFor,
   showTooltip,
   text,
   written,
@@ -41,6 +44,7 @@ interface Held {
   y: string;
   value: number;
   color: string;
+  stands: Mark;
 }
 
 /** The scale as a bar under the chart, its ends in the measure's words. */
@@ -88,6 +92,7 @@ export function heatmap(
     x: text(ctx.cell(row, chart.x!.field)),
     y: chart.y_category ? text(ctx.cell(row, chart.y_category)) : "",
     color: ruled(ctx, row, own) ?? scale.at(value),
+    stands: standsFor(ctx, row, [chart.x!.field, chart.y_category]),
   }));
   const across = (key: string) =>
     chart.x!.date_format
@@ -101,12 +106,13 @@ export function heatmap(
     calendar ? cell.x.slice(0, 10) : `${across(cell.x)}, ${named(cell.y)}`;
   const labelled = chart.labels?.show ?? held.length <= LABELLED;
   const mark = (cell: Held) => ({
-    color: cell.color,
+    color: shade(ctx, cell.color, cell.stands),
     ink: inkOn(cell.color),
     label: labelled ? short(cell.value, measure) : null,
   });
   const tooltip = (at: Held) =>
     itemTooltip({
+      hint: ctx.hint?.(at.stands),
       title: name(at),
       color: at.color,
       lines: [
@@ -172,6 +178,7 @@ export function heatmap(
         all.length > YEARS
           ? `Showing the last ${YEARS} of ${all.length} years.`
           : undefined,
+      pick: (i, item) => inYear[item.seriesIndex ?? 0]?.[i]?.stands ?? null,
       items: inYear.flatMap((own, series) =>
         own.map((d, data) => ({ text: words(d), series, data })),
       ),
@@ -216,5 +223,6 @@ export function heatmap(
     scale: legend,
     note: chart.y_axis?.title ?? undefined,
     items: held.map((cell, data) => ({ text: words(cell), series: 0, data })),
+    pick: (i) => held[i]?.stands ?? null,
   };
 }

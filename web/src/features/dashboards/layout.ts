@@ -17,6 +17,16 @@ export function dataWidgetIds(rows: RowSpec[]): string[] {
   );
 }
 
+/** Every widget of a file, on its tabs or its rows. */
+export function allWidgets(spec: {
+  rows?: RowSpec[];
+  tabs?: { rows: RowSpec[] }[];
+}): WidgetSpec[] {
+  return (spec.tabs?.flatMap((t) => t.rows) ?? spec.rows ?? []).flatMap(
+    (r) => r.widgets,
+  );
+}
+
 /**
  * The tab to show: the one asked for, else the one holding a linked widget,
  * else the first. Null for a dashboard without tabs.

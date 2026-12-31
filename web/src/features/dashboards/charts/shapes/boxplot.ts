@@ -8,7 +8,9 @@ import {
   named,
   number,
   ruled,
+  shade,
   short,
+  standsFor,
   showTooltip,
   text,
   written,
@@ -32,6 +34,7 @@ export function boxplot(ctx: Context): Drawing {
     const at = list(ctx.cell(row, "density_at"));
     return {
       row,
+      stands: standsFor(ctx, row, [chart.x?.field]),
       name: chart.x
         ? chart.x.date_format
           ? formatDate(key, chart.x.date_format)
@@ -85,7 +88,10 @@ export function boxplot(ctx: Context): Drawing {
   const boxSeries = violin ? 1 : 0;
   return {
     option: boxplotOption({
-      boxes,
+      boxes: boxes.map((b) => ({
+        ...b,
+        color: shade(ctx, b.color, b.stands),
+      })),
       theme,
       horizontal,
       rotate,
@@ -121,8 +127,9 @@ export function boxplot(ctx: Context): Drawing {
                 lines: [{ label: "Outlier", value: written(at.v, measure) }],
               });
             }
-            const { row, name, color } = boxes[p.dataIndex];
+            const { row, name, color, stands } = boxes[p.dataIndex];
             return itemTooltip({
+              hint: ctx.hint?.(stands),
               title: name,
               color,
               lines: [
@@ -155,5 +162,10 @@ export function boxplot(ctx: Context): Drawing {
     note: chart.y_axis?.title ?? undefined,
     sideways: horizontal,
     items: words.map((w, i) => ({ text: w, series: boxSeries, data: i })),
+    pick: (i, item) =>
+      (item.seriesId === "outliers"
+        ? boxes.flatMap((b) => b.outliers.map(() => b))[i]
+        : boxes[i]
+      )?.stands ?? null,
   };
 }

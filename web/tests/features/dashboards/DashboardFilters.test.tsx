@@ -302,3 +302,77 @@ describe("DashboardFilters", () => {
     expect(onChange).toHaveBeenLastCalledWith({});
   });
 });
+
+describe("a window picked by its dates", () => {
+  const PERIOD: Record<string, ParameterSpec> = {
+    period: {
+      type: "time_range",
+      label: "Period",
+      default: "last_30_days",
+    },
+  };
+  function bar(initial: DashboardSearch = {}) {
+    const onChange = vi.fn();
+    function Page() {
+      const [search, setSearch] = useState(initial);
+      return (
+        <DashboardFilters
+          ws="acme-analytics"
+          parameters={PERIOD}
+          search={search}
+          onChange={(next) => {
+            onChange(next);
+            setSearch(next);
+          }}
+        />
+      );
+    }
+    render(<Page />);
+    return onChange;
+  }
+
+  it("applies both days once they make a window", async () => {
+    const user = userEvent.setup();
+    const onChange = bar();
+
+    await user.click(screen.getByRole("combobox", { name: "Period" }));
+    await user.click(screen.getByRole("option", { name: "Custom range…" }));
+    expect(onChange).not.toHaveBeenCalled();
+    const from = screen.getByLabelText("Period from");
+    const to = screen.getByLabelText("Period to");
+
+    fireEvent.change(from, { target: { value: "2026-02-10" } });
+    fireEvent.change(to, { target: { value: "2026-02-01" } });
+    fireEvent.blur(to);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The first day is after the last.",
+    );
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.change(to, { target: { value: "2026-02-28" } });
+    fireEvent.keyDown(to, { key: "Enter" });
+    expect(onChange).toHaveBeenLastCalledWith({
+      "p.period": "2026-02-10..2026-02-28",
+    });
+  });
+
+  it("shows the window the address holds, and a chip for each filter", async () => {
+    const user = userEvent.setup();
+    const onChange = bar({
+      "p.period": "2026-01-01..2026-01-31",
+      "x.sales.stores.country": ["NL", "DE"],
+    });
+
+    expect(screen.getByRole("combobox", { name: "Period" })).toHaveTextContent(
+      "2026-01-01 to 2026-01-31",
+    );
+    expect(screen.getByLabelText("Period from")).toHaveValue("2026-01-01");
+
+    await user.click(
+      screen.getByRole("button", { name: "Remove the filter country: NL, DE" }),
+    );
+    expect(onChange).toHaveBeenLastCalledWith({
+      "p.period": "2026-01-01..2026-01-31",
+    });
+  });
+});

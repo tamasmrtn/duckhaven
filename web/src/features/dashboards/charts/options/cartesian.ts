@@ -77,9 +77,12 @@ export interface CartesianInput {
   references?: Reference[];
   /** A colour a file chose for something drawn over the series. */
   overlayColor?: (chosen: Colour | null | undefined) => string;
-  /** A click on a bar filters by it. */
+  /** A click on a mark filters by it. */
   selectable: boolean;
+  /** The x values filtered to. */
   chosen: Set<string>;
+  /** Series filtered out by a split or a panel, which recede. */
+  unchosen: Set<string>;
   /** The series whose name the pointer is on. */
   pointed: string | null;
   faded: Set<string>;
@@ -267,7 +270,11 @@ export function cartesianOption(input: CartesianInput): EChartsCoreOption {
     formatter: (p: { dataIndex: number }) => input.text(s, data[p.dataIndex]),
   });
   const opacityOf = (s: ChartSeries) =>
-    input.faded.has(s.key) ? FADED_OPACITY : 1;
+    input.faded.has(s.key)
+      ? FADED_OPACITY
+      : input.unchosen.has(s.key)
+        ? UNCHOSEN_OPACITY
+        : 1;
 
   const series: object[] = [];
 
@@ -283,9 +290,7 @@ export function cartesianOption(input: CartesianInput): EChartsCoreOption {
       ? {
           areaStyle: {
             color,
-            opacity:
-              (chart.opacity ?? (chart.stack ? 0.8 : 0.18)) *
-              (input.faded.has(s.key) ? FADED_OPACITY : 1),
+            opacity: (chart.opacity ?? (chart.stack ? 0.8 : 0.18)) * opacity,
           },
           stack: chart.stack ? "area" : undefined,
         }
@@ -395,6 +400,26 @@ export function cartesianOption(input: CartesianInput): EChartsCoreOption {
         },
       });
     }
+    // A line marks the x values filtered to, as a bar keeps its colour.
+    const picked = data.filter(
+      (d) => input.chosen.has(d.x) && plotted(s, d) !== null,
+    );
+    if (picked.length > 0) {
+      series.push({
+        id: `${s.key}Chosen`,
+        type: "scatter",
+        ...onSide(s),
+        z: 6,
+        symbolSize: 10,
+        data: picked.map((d) => at(s, d)),
+        itemStyle: {
+          color,
+          borderColor: theme.textPrimary,
+          borderWidth: 1.5,
+          opacity,
+        },
+      });
+    }
     const ruled = data.flatMap((d) => {
       const own = input.pointColor?.(s, d);
       return own && plotted(s, d) !== null
@@ -479,7 +504,8 @@ export function cartesianOption(input: CartesianInput): EChartsCoreOption {
             ...(own ? { color: own } : {}),
             // The chosen bar keeps its colour; the others recede.
             opacity:
-              input.chosen.size === 0 || input.chosen.has(d.x)
+              (input.chosen.size === 0 || input.chosen.has(d.x)) &&
+              !input.unchosen.has(s.key)
                 ? 1
                 : UNCHOSEN_OPACITY,
           },

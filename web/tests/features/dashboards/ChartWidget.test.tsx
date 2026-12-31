@@ -725,79 +725,115 @@ describe("ChartWidget", () => {
     expect(chart().bars()[0].label.show).toBe(false);
   });
 
-  it("adds a bar to a list selection on a Ctrl or Cmd click", () => {
-    const event = numbered("VARCHAR", [
-      ["Central", 120],
-      ["East", 90],
-      ["West", 40],
-    ]);
+  /** A selection over the week column, filtered to `values`. */
+  function selected(values: string[] = []) {
+    return {
+      targets: {
+        week: {
+          parameter: "regions",
+          label: "Regions",
+          multiple: true,
+          value: values,
+        },
+      },
+      chosen: { week: new Set(values) },
+      onPick: vi.fn(),
+    };
+  }
+
+  function barred(rows: [string, number][]) {
+    const event = numbered("VARCHAR", rows);
     event.chart = {
       ...event.chart!,
       type: "bar",
       x: { field: "week", kind: "category" },
       orientation: "horizontal",
     };
-    const onSelect = vi.fn();
-    const draw = (value: unknown) =>
-      render(
-        <ChartWidget
-          event={event}
-          label="Points"
-          selection={{ label: "Regions", value, multiple: true, onSelect }}
-        />,
-      );
-    // A bar's band runs across the plot; a horizontal chart's by its height.
-    const click = (index: number, event = {}) =>
-      chart().pointer("click", 0, index, event);
+    return event;
+  }
 
-    const one = draw(["Central"]);
+  it("hands over the bar clicked, and whether a Ctrl or Cmd key was held", () => {
+    const event = barred([
+      ["Central", 120],
+      ["East", 90],
+    ]);
+    const selection = selected(["Central"]);
+    render(<ChartWidget event={event} label="Points" selection={selection} />);
+    // A bar's band runs across the plot; a horizontal chart's by its height.
+    chart().pointer("click", 0, 1);
+    chart().pointer("click", 0, 0, { ctrlKey: true });
+
+    expect(selection.onPick.mock.calls).toEqual([
+      [[{ week: "East" }], false],
+      [[{ week: "Central" }], true],
+    ]);
     expect(
       screen.getByRole("figure", { name: /Central is selected\.$/ }),
     ).toBeInTheDocument();
-    click(1, { ctrlKey: true });
-    expect(onSelect).toHaveBeenLastCalledWith(["Central", "East"]);
-    click(1, { metaKey: true });
-    expect(onSelect).toHaveBeenLastCalledWith(["Central", "East"]);
-    // A plain click picks that bar alone; on the only one chosen, it clears.
-    click(1);
-    expect(onSelect).toHaveBeenLastCalledWith(["East"]);
-    click(0);
-    expect(onSelect).toHaveBeenLastCalledWith(null);
-    one.unmount();
+    const [first, second] = chart().bars()[0].data;
+    expect([first.itemStyle.opacity, second.itemStyle.opacity]).toEqual([
+      1, 0.35,
+    ]);
+  });
 
-    const two = draw(["Central", "East"]);
-    expect(
-      screen.getByRole("figure", {
-        name: /Central and East are selected\.$/,
-      }),
-    ).toBeInTheDocument();
-    click(0, { ctrlKey: true });
-    expect(onSelect).toHaveBeenLastCalledWith(["East"]);
-    two.unmount();
+  it("filters by a segment's series too, and fades the others", () => {
+    const event = barred([]);
+    event.rows = {
+      ...event.rows!,
+      columns: [
+        { name: "week", type: "VARCHAR", role: "dimension" },
+        { name: "channel", type: "VARCHAR", role: "dimension" },
+        { name: "points", type: "BIGINT", role: "measure" },
+      ],
+      data: [
+        ["Central", "web", 10],
+        ["Central", "shop", 20],
+      ],
+    };
+    event.chart = {
+      ...event.chart!,
+      y: [{ field: "points", label: "Points" }],
+      series: { field: "channel", keys: ["web", "shop"] },
+      stack: true,
+    };
+    const selection = {
+      ...selected(),
+      targets: {
+        ...selected().targets,
+        channel: {
+          parameter: null,
+          label: "channel",
+          multiple: true,
+          value: ["shop"],
+        },
+      },
+      chosen: { week: new Set<string>(), channel: new Set(["shop"]) },
+    };
+    render(<ChartWidget event={event} label="Points" selection={selection} />);
 
-    // Taking out the last one chooses every value again.
-    draw(["West"]);
-    click(2, { ctrlKey: true });
-    expect(onSelect).toHaveBeenLastCalledWith(null);
+    chart().clickItem(0, { seriesId: "s0" });
+    chart().pointer("click", 0, 0);
+    // A click beside the segments names no series.
+    chart().pointer("click", 0, 0);
+
+    expect(selection.onPick.mock.calls).toEqual([
+      [[{ week: "Central", channel: "web" }], false],
+      [[{ week: "Central" }], false],
+    ]);
+    expect(chart().bars()[0].data[0].itemStyle.opacity).toBe(0.35);
+    expect(chart().bars()[1].data[0].itemStyle.opacity).toBe(1);
   });
 
   it("filters by a bar from the keyboard", () => {
-    const event = numbered("VARCHAR", [
-      ["Central", 120],
-      ["East", 90],
-    ]);
-    event.chart = {
-      ...event.chart!,
-      type: "bar",
-      x: { field: "week", kind: "category" },
-      orientation: "horizontal",
-    };
-    const onSelect = vi.fn();
+    const selection = selected();
     render(
       <ChartWidget
-        event={event}
+        event={barred([
+          ["Central", 120],
+          ["East", 90],
+        ])}
         label="Points"
-        selection={{ label: "Regions", value: null, onSelect }}
+        selection={selection}
       />,
     );
     const plot = screen.getByRole("application", { name: /arrow keys read/ });
@@ -805,7 +841,10 @@ describe("ChartWidget", () => {
     fireEvent.keyDown(plot, { key: "End" });
     fireEvent.keyDown(plot, { key: "Enter" });
 
-    expect(onSelect).toHaveBeenLastCalledWith("East");
+    expect(selection.onPick).toHaveBeenLastCalledWith(
+      [{ week: "East" }],
+      false,
+    );
   });
 
   it("draws a chart only once it is scrolled near", () => {

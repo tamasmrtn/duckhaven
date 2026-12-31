@@ -354,7 +354,7 @@ describe("DashboardPage", () => {
     const pages = recordTurns();
     const user = userEvent.setup();
     renderWithProviders({
-      initialRoute: `${ROUTE}/sales-overview?p.country=NL&p.unknown=1`,
+      initialRoute: `${ROUTE}/sales-overview?p.country=NL&p.unknown=1&x.sales.channel=Web`,
     });
     await answered();
     await user.click(
@@ -371,6 +371,7 @@ describe("DashboardPage", () => {
           name: "sales-overview",
           version: 3,
           params: { country: "NL" },
+          filters: [{ model: "sales", dimension: "channel", values: ["Web"] }],
           widget: null,
         },
       ]),

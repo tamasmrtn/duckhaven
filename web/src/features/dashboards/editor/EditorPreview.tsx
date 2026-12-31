@@ -27,7 +27,7 @@ import type {
 } from "@/types/dashboard";
 import { DashboardFilters } from "../DashboardFilters";
 import { filled } from "../interpolate";
-import { dataWidgetIds, openTab } from "../layout";
+import { allWidgets, dataWidgetIds, openTab } from "../layout";
 import {
   Row,
   RunBanners,
@@ -35,7 +35,13 @@ import {
   usePruning,
   useWidgetContext,
 } from "../DashboardPage";
-import { runParams, withSelection, type DashboardSearch } from "../params";
+import {
+  runFilters,
+  runParams,
+  withSelection,
+  type DashboardSearch,
+} from "../params";
+import { applyMarks, type Mark, type Targets } from "../crossFilter";
 import { TabStrip } from "../TabStrip";
 import { useDashboardRun, useTableViews } from "../useDashboardRun";
 import {
@@ -177,7 +183,9 @@ export function EditorPreview({
   const tabs = spec?.tabs;
   const tab = openTab(tabs, wanted ?? chosen);
   const visible = useMemo(() => (tab ? dataWidgetIds(tab.rows) : null), [tab]);
-  const [views, onView] = useTableViews(JSON.stringify(request));
+  const filters = useMemo(() => runFilters(search), [search]);
+  const widgets = useMemo(() => (spec ? allWidgets(spec) : []), [spec]);
+  const [views, onView] = useTableViews(JSON.stringify([request, filters]));
   const run = useDashboardRun(
     ws,
     preview ? { preview: preview.id, hash: preview.spec_hash } : null,
@@ -185,11 +193,17 @@ export function EditorPreview({
     true,
     visible,
     views,
+    { filters, widgets },
   );
   usePruning(search, parameters, run, setSearch);
   const select = useCallback(
     (name: string, value: Cell | Exclude<Cell, null>[]) =>
       setSearch((s) => withSelection(s, parameters, name, value)),
+    [parameters],
+  );
+  const pick = useCallback(
+    (targets: Targets, marks: Mark[], add: boolean) =>
+      setSearch((s) => applyMarks(s, parameters, targets, marks, add)),
     [parameters],
   );
   const context = useWidgetContext(
@@ -201,6 +215,8 @@ export function EditorPreview({
     undefined,
     views,
     onView,
+    filters,
+    pick,
   );
   useEffect(() => onTexts?.(context.texts), [onTexts, context.texts]);
   // The controls change the file by widget id and row position, so they

@@ -12,7 +12,9 @@ import type {
 import { colorScale, type Scale } from "../charts/colorScale";
 import { formatPeriod } from "../chartData";
 import { toNumber } from "../format";
+import type { Selection } from "../crossFilter";
 import { display, fill } from "./cells";
+import { Pickable } from "./Pickable";
 
 const HEAD =
   "border-b border-[var(--border-subtle)] px-2 py-1.5 font-medium text-text-secondary whitespace-nowrap";
@@ -37,12 +39,15 @@ export function PivotWidget({
   label,
   scale,
   rules,
+  selection,
 }: {
   grid: PivotGrid;
   columns: RunColumn[];
   label: string;
   scale?: ColorScale | null;
   rules?: ColorRule[];
+  /** Makes each heading of a column it takes a button that filters by it. */
+  selection?: Selection;
 }) {
   const dark = useIsDark();
   const named = useMemo(
@@ -74,7 +79,7 @@ export function PivotWidget({
 
   /** The headings of one across column, joined over the columns sharing them. */
   const headings = (level: number) => {
-    const out: { key: string; span: number; text: string }[] = [];
+    const out: { key: string; span: number; value: Cell; text: string }[] = [];
     grid.columns.forEach((head) => {
       const key = JSON.stringify(head.slice(0, level + 1));
       const last = out[out.length - 1];
@@ -83,6 +88,7 @@ export function PivotWidget({
         out.push({
           key,
           span: values.length,
+          value: head[level],
           text: heading(head[level], column(grid.across[level])),
         });
     });
@@ -128,6 +134,15 @@ export function PivotWidget({
   const rowHeads = (line: PivotLine, before: PivotLine | undefined) => {
     const subtotal = line.keys.length < grid.rows.length;
     const read = (i: number) => heading(line.keys[i], column(grid.rows[i]));
+    const picked = (i: number) => (
+      <Pickable
+        selection={selection}
+        column={grid.rows[i]}
+        value={line.keys[i]}
+      >
+        {read(i)}
+      </Pickable>
+    );
     return (
       <>
         {line.keys.slice(0, subtotal ? -1 : undefined).map((_, i) => {
@@ -146,7 +161,11 @@ export function PivotWidget({
                 i === 0 && STUCK,
               )}
             >
-              <span className={cn(repeated && "sr-only")}>{read(i)}</span>
+              {repeated ? (
+                <span className="sr-only">{read(i)}</span>
+              ) : (
+                picked(i)
+              )}
             </th>
           );
         })}
@@ -201,7 +220,13 @@ export function PivotWidget({
                       colSpan={head.span}
                       className={cn(HEAD, "text-right")}
                     >
-                      {head.text}
+                      <Pickable
+                        selection={selection}
+                        column={grid.across[level]}
+                        value={head.value}
+                      >
+                        {head.text}
+                      </Pickable>
                     </th>
                   ))
                 : grid.columns.flatMap((_, i) =>

@@ -36,6 +36,7 @@ import { useDashboard } from "@/queries/dashboards";
 import type { DashboardPageContext } from "@/types/assistant";
 import type {
   Cell,
+  CrossFilter,
   Dashboard,
   ParameterSpec,
   RowSpec,
@@ -46,9 +47,11 @@ import { DashboardBadges } from "./DashboardBadges";
 import { DashboardFilters } from "./DashboardFilters";
 import { TabStrip } from "./TabStrip";
 import { interpolate, parameterText, PENDING } from "./interpolate";
-import { dataWidgetIds, openTab, rowLayout } from "./layout";
+import { allWidgets, dataWidgetIds, openTab, rowLayout } from "./layout";
+import { applyMarks, type Mark, type Targets } from "./crossFilter";
 import {
   pruned,
+  runFilters,
   runParams,
   withSelection,
   type DashboardSearch,
@@ -154,6 +157,8 @@ export function useWidgetContext(
   ask?: (widget: string, title: string) => void,
   views?: WidgetContext["views"],
   onView?: WidgetContext["onView"],
+  filters?: CrossFilter[],
+  pick?: WidgetContext["pick"],
 ): WidgetContext {
   const lists = run.parameters;
   // Between a run's start and the next one's, titles keep the values they
@@ -212,8 +217,22 @@ export function useWidgetContext(
       ask,
       views,
       onView,
+      filters,
+      pick,
     };
-  }, [ws, dashboard, parameters, start, lists, select, ask, views, onView]);
+  }, [
+    ws,
+    dashboard,
+    parameters,
+    start,
+    lists,
+    select,
+    ask,
+    views,
+    onView,
+    filters,
+    pick,
+  ]);
 }
 
 /**
@@ -257,11 +276,16 @@ export function pageContext(
         (Array.isArray(value) ? value.every(fits) : fits(value)),
     ),
   ) as DashboardPageContext["params"];
+  // As the server takes them: ten at most.
+  const filters = runFilters(search)
+    .filter((f) => f.values.every(fits))
+    .slice(0, 10);
   return {
     page: "dashboard",
     name: dashboard.name,
     version: dashboard.version,
     params,
+    ...(filters.length > 0 && { filters }),
     widget,
   };
 }
@@ -370,7 +394,9 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
   );
   const tab = openTab(spec.tabs, search.tab, linked);
   const visible = useMemo(() => (tab ? dataWidgetIds(tab.rows) : null), [tab]);
-  const [views, onView] = useTableViews(JSON.stringify(request));
+  const filters = useMemo(() => runFilters(search), [search]);
+  const widgets = useMemo(() => allWidgets(spec), [spec]);
+  const [views, onView] = useTableViews(JSON.stringify([request, filters]));
   const run = useDashboardRun(
     ws,
     dashboard.name,
@@ -378,6 +404,7 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
     true,
     visible,
     views,
+    { filters, widgets },
   );
   const present = search.present === true;
   const minutes =
@@ -397,8 +424,13 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
   );
   usePruning(search, spec.parameters, run, setSearch);
 
-  // A click on a bar sets its parameter. Choosing what the file sets leaves
-  // the URL, as the filter bar does.
+  // A click or a brush sets parameters and filters. Choosing what the file
+  // sets leaves the URL, as the filter bar does.
+  const pick = useCallback(
+    (targets: Targets, marks: Mark[], add: boolean) =>
+      setSearch(applyMarks(search, spec.parameters, targets, marks, add)),
+    [spec.parameters, search, setSearch],
+  );
   const select = useCallback(
     (name: string, value: Cell | Exclude<Cell, null>[]) =>
       setSearch(withSelection(search, spec.parameters, name, value)),
@@ -437,6 +469,8 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
     ask,
     views,
     onView,
+    filters,
+    pick,
   );
 
   const title = interpolate(spec.title, context.texts ?? {});

@@ -8,6 +8,7 @@ import {
   type Cloud,
   type ScatterScale,
 } from "../options/shapes";
+import { isFaded, type Mark } from "../../crossFilter";
 import { colourOf, formatDate } from "../style";
 import { itemTooltip } from "../tooltip";
 import {
@@ -16,7 +17,9 @@ import {
   named,
   number,
   ruled,
+  shade,
   showTooltip,
+  standsFor,
   text,
   written,
   type Context,
@@ -61,35 +64,44 @@ export function scatter(
           )
       : 8;
   const keys = chart.series?.keys ?? [""];
-  const clouds: (Cloud & { rows: Cell[][] })[] = keys.map((key) => {
-    const own = ctx.rows.filter(
-      (row) => !chart.series || text(ctx.cell(row, chart.series.field)) === key,
-    );
-    const placed = own.flatMap((row) => {
-      const x = place(ctx.cell(row, chart.x!.field));
-      const y = number(ctx.cell(row, up.field));
-      if (x === null || y === null) return [];
-      if (yScale.scale === "log" && y <= 0) return [];
-      return [{ row, x, y }];
-    });
-    const name = chart.series ? named(key) : up.label;
-    return {
-      key: chart.series ? `s${keys.indexOf(key)}` : "points",
-      name,
-      color: chart.series
-        ? keyColour(ctx, key, null)
-        : keyColour(ctx, up.field, 0),
-      rows: placed.map((p) => p.row),
-      points: placed.map((p) => ({
-        x: p.x,
-        y: p.y,
-        size: width(p.row),
-        color: ruled(ctx, p.row),
-        name: chart.label ? named(text(ctx.cell(p.row, chart.label))) : "",
-      })),
-      trend: null,
-    };
-  });
+  const clouds: (Cloud & { rows: Cell[][]; marks: Mark[] })[] = keys.map(
+    (key) => {
+      const own = ctx.rows.filter(
+        (row) =>
+          !chart.series || text(ctx.cell(row, chart.series.field)) === key,
+      );
+      const placed = own.flatMap((row) => {
+        const x = place(ctx.cell(row, chart.x!.field));
+        const y = number(ctx.cell(row, up.field));
+        if (x === null || y === null) return [];
+        if (yScale.scale === "log" && y <= 0) return [];
+        const mark = standsFor(ctx, row, [
+          chart.x!.field,
+          chart.series?.field,
+          chart.label,
+        ]);
+        return [{ row, x, y, mark }];
+      });
+      const name = chart.series ? named(key) : up.label;
+      return {
+        key: chart.series ? `s${keys.indexOf(key)}` : "points",
+        name,
+        color: chart.series
+          ? keyColour(ctx, key, null)
+          : keyColour(ctx, up.field, 0),
+        rows: placed.map((p) => p.row),
+        marks: placed.map((p) => p.mark),
+        points: placed.map((p) => ({
+          x: p.x,
+          y: p.y,
+          size: width(p.row),
+          color: ruled(ctx, p.row),
+          name: chart.label ? named(text(ctx.cell(p.row, chart.label))) : "",
+        })),
+        trend: null,
+      };
+    },
+  );
   const drawn = clouds.filter((c) => !ctx.hidden.has(c.name));
   if (chart.trend && kind !== "category") {
     for (const cloud of drawn) {
@@ -160,6 +172,7 @@ export function scatter(
     const row = cloud.rows[i];
     const point = cloud.points[i];
     return itemTooltip({
+      hint: ctx.hint?.(cloud.marks[i]),
       title: point.name || cloud.name,
       color: point.color ?? cloud.color,
       lines: [
@@ -195,7 +208,15 @@ export function scatter(
     : "";
   return {
     option: scatterOption({
-      clouds: drawn,
+      clouds: drawn.map((c) => ({
+        ...c,
+        points: c.points.map((p, i) => ({
+          ...p,
+          color: isFaded(ctx.chosen, c.marks[i])
+            ? shade(ctx, p.color ?? c.color, c.marks[i])
+            : p.color,
+        })),
+      })),
       theme,
       grid: {
         left: Math.min(80, widest + TICK_GUTTER),
@@ -229,6 +250,12 @@ export function scatter(
     summary: `A scatter chart of ${up.label} by ${across.label}, ${all.length} ${all.length === 1 ? "point" : "points"}${split}.`,
     note: yScale.title ?? undefined,
     items,
+    pick: (i, item) => {
+      const cloud = item.seriesId
+        ? drawn.find((c) => c.key === item.seriesId)
+        : drawn[item.seriesIndex ?? 0];
+      return cloud?.marks[i] ?? null;
+    },
     // A series turned off keeps its entry, even as the only one left.
     legend:
       clouds.length > 1 || clouds.some((s) => ctx.hidden.has(s.name))

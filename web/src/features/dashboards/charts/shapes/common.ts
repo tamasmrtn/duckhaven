@@ -9,6 +9,8 @@ import { formatValue, toNumber } from "../../format";
 import { colourOf, matches, slotColour } from "../style";
 import type { ChartTheme } from "../theme";
 import type { Stretch } from "../options/shapes";
+import { isFaded, summed, type Mark } from "../../crossFilter";
+import type { Item } from "../EChart";
 
 /** What one kind of chart makes of the rows. */
 export interface Drawing {
@@ -33,6 +35,8 @@ export interface Drawing {
   crumbs?: string[];
   /** The path a mark steps into, or null where it holds nothing further. */
   opens?: (dataIndex: number) => string[] | null;
+  /** What a mark stands for, by column, for a click to filter by. */
+  pick?: (dataIndex: number, item: Item) => Mark | null;
 }
 
 export interface Context {
@@ -46,7 +50,35 @@ export interface Context {
   view: { x: Stretch; y: Stretch } | null;
   /** The part of a treemap or sunburst stepped into, outermost name first. */
   path: string[];
+  /** The values each column is filtered to; marks holding others recede. */
+  chosen?: Record<string, Set<string>>;
+  /** A sankey's columns as its query's dimensions name them, stage by stage. */
+  levels?: string[];
+  /** What a click on a mark does, for its tooltip. */
+  hint?: (mark: Mark) => string | undefined;
 }
+
+/** What a row stands for in these columns, for a click to filter by. */
+export function standsFor(
+  ctx: Context,
+  row: Cell[],
+  columns: (string | null | undefined)[],
+): Mark {
+  const mark: Mark = {};
+  for (const column of columns) {
+    if (!column) continue;
+    const cell = ctx.cell(row, column);
+    if (cell === undefined || (ctx.chart.top?.other && summed(cell))) continue;
+    mark[column] = cell;
+  }
+  return mark;
+}
+
+/** A mark's colour, washed out where a filter picks others. */
+export const shade = (ctx: Context, color: string, mark: Mark) =>
+  isFaded(ctx.chosen, mark) && /^#[0-9a-f]{6}$/i.test(color)
+    ? `${color}59`
+    : color;
 
 export const number = (cell: Cell | undefined) => toNumber(cell ?? null);
 export const text = (cell: Cell | undefined) =>

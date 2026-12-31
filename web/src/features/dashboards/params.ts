@@ -1,5 +1,6 @@
 import type {
   Cell,
+  CrossFilter,
   ParameterSpec,
   RunParameter,
   RunStart,
@@ -17,11 +18,18 @@ export type ParameterValue = Scalar | Scalar[] | null;
  * filter where the file sets a default, and present mode as `?present=true`
  * with its refresh interval in minutes as `?refresh=15`, and the open tab as
  * `?tab=detail`. A list, of several
- * values or a range's two ends, is written as JSON: `?p.weeks=[20,40]`.
+ * values or a range's two ends, is written as JSON: `?p.weeks=[20,40]`. A
+ * filter a click made on a dimension no parameter covers is
+ * `?x.sales.country=NL`.
  */
 export type DashboardSearch = Record<string, ParameterValue>;
 
 const PREFIX = "p.";
+/** A filter of its own, on a model's dimension: `x.<model>.<dimension>`. */
+const CROSS = "x.";
+const CROSS_KEY = /^x\.([^.]+)\.(.+)$/;
+/** A window picked by its dates, both in it. */
+export const DATES = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/;
 /** The most values a list parameter holds, as the server takes them. */
 export const MAX_VALUES = 100;
 
@@ -59,7 +67,16 @@ export function parseDashboardSearch(
       if (typeof value === "string" && TAB_ID.test(value)) out.tab = value;
       continue;
     }
-    if (!key.startsWith(PREFIX) || key.length === PREFIX.length) continue;
+    const crossed = CROSS_KEY.test(key);
+    if (!crossed && (!key.startsWith(PREFIX) || key.length === PREFIX.length)) {
+      continue;
+    }
+    if (
+      crossed &&
+      (value === null || (Array.isArray(value) && !value.length))
+    ) {
+      continue;
+    }
     if (value === null || isScalar(value)) {
       out[key] = value;
     } else if (
@@ -82,13 +99,43 @@ export function runParams(search: DashboardSearch): Record<string, unknown> {
   );
 }
 
+/** The URL's filters as a run request's `filters`. */
+export function runFilters(search: DashboardSearch): CrossFilter[] {
+  return Object.keys(search)
+    .sort()
+    .flatMap((key) => {
+      const found = CROSS_KEY.exec(key);
+      const value = search[key];
+      if (!found || value === null || value === undefined) return [];
+      const [, model, dimension] = found;
+      return [{ model, dimension, values: [value].flat() }];
+    });
+}
+
+/** The search with one dimension filtered to `values`, or not at all. */
+export function withCrossFilter(
+  search: DashboardSearch,
+  model: string,
+  dimension: string,
+  values: Scalar[],
+): DashboardSearch {
+  const key = `${CROSS}${model}.${dimension}`;
+  const next = { ...search };
+  if (values.length === 0) delete next[key];
+  else next[key] = values.length === 1 ? values[0] : values;
+  return next;
+}
+
 export function searchKey(name: string): string {
   return `${PREFIX}${name}`;
 }
 
-/** Whether the URL sets any parameter. */
+const filtering = (key: string) =>
+  key.startsWith(PREFIX) || key.startsWith(CROSS);
+
+/** Whether the URL sets any parameter or filter. */
 export function hasParameters(search: DashboardSearch): boolean {
-  return Object.keys(search).some((key) => key.startsWith(PREFIX));
+  return Object.keys(search).some(filtering);
 }
 
 /**
@@ -214,10 +261,10 @@ export function pruned(
   return next;
 }
 
-/** The search without its parameters; the tab, present mode and its refresh stay. */
+/** The search without its filters; the tab, present mode and its refresh stay. */
 export function withoutParameters(search: DashboardSearch): DashboardSearch {
   return Object.fromEntries(
-    Object.entries(search).filter(([key]) => !key.startsWith(PREFIX)),
+    Object.entries(search).filter(([key]) => !filtering(key)),
   );
 }
 

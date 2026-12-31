@@ -6,8 +6,10 @@ import {
   keyColour,
   named,
   number,
+  shade,
   short,
   showTooltip,
+  standsFor,
   text,
   written,
   type Context,
@@ -50,6 +52,16 @@ export function radar(ctx: Context): Drawing {
         slot: i,
       }));
   const drawn = shapes.filter((s) => !ctx.hidden.has(s.name));
+  // A shape per series stands for that series; one per measure, for no value.
+  const markOf = (name: string) => {
+    const row = chart.series
+      ? ctx.rows.find(
+          (r) => named(text(ctx.cell(r, chart.series!.field))) === name,
+        )
+      : undefined;
+    return row ? standsFor(ctx, row, [chart.series!.field]) : {};
+  };
+  const marks = drawn.map((s) => markOf(s.name));
   const largest = niceDomain(
     0,
     Math.max(0, ...shapes.flatMap((s) => s.values.map((v) => v ?? 0))),
@@ -67,7 +79,10 @@ export function radar(ctx: Context): Drawing {
   return {
     option: radarOption({
       axes,
-      shapes: drawn,
+      shapes: drawn.map((s, k) => ({
+        ...s,
+        color: shade(ctx, s.color, marks[k]),
+      })),
       theme: ctx.theme,
       fill: chart.fill ?? true,
       labels: chart.labels?.show
@@ -76,6 +91,7 @@ export function radar(ctx: Context): Drawing {
       tooltip: showTooltip(ctx)
         ? (k) =>
             itemTooltip({
+              hint: ctx.hint?.(marks[k]),
               title: drawn[k].name,
               color: drawn[k].color,
               lines: axes.map((a, i) => ({
@@ -92,6 +108,7 @@ export function radar(ctx: Context): Drawing {
       series: k,
       data: 0,
     })),
+    pick: (_, item) => marks[item.seriesIndex ?? 0] ?? null,
     // A series turned off keeps its entry, even as the only one left.
     legend:
       shapes.length > 1 || shapes.some((s) => ctx.hidden.has(s.name))

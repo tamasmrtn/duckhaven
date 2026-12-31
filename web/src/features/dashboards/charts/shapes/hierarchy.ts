@@ -1,6 +1,7 @@
 import type { Cell } from "@/types/dashboard";
 import { colorScale, inkOn } from "../colorScale";
 import { hierarchyOption, type Node } from "../options/distributions";
+import { summed, type Mark } from "../../crossFilter";
 import { colourOf, slotColour } from "../style";
 import { itemTooltip } from "../tooltip";
 import {
@@ -8,6 +9,7 @@ import {
   number,
   percent,
   ruled,
+  shade,
   short,
   showTooltip,
   written,
@@ -16,9 +18,6 @@ import {
 } from "./common";
 import { ramp } from "./heatmap";
 
-/** What shaping names the parts it summed into one. */
-const SUMMED = /^Other( \(rest\))?$/;
-
 interface Part {
   /** The name as the rows give it, which colours are kept by. */
   key: string;
@@ -26,6 +25,8 @@ interface Part {
   /** The same, as the rows give them. */
   keys: string[];
   value: number;
+  /** What it stands for at each level down to it. */
+  stands: Mark;
   /** The row of a leaf, which colour rules read. */
   row: Cell[] | null;
   children: Map<string, Part>;
@@ -42,6 +43,7 @@ export function hierarchy(ctx: Context): Drawing {
     path: [],
     keys: [],
     value: 0,
+    stands: {},
     row: null,
     children: new Map(),
   };
@@ -53,7 +55,7 @@ export function hierarchy(ctx: Context): Drawing {
     for (const level of levels) {
       const cell = ctx.cell(row, level) ?? null;
       // What was summed into Other stops at the outermost level.
-      if (cell === null && SUMMED.test(part.path[0] ?? "")) break;
+      if (cell === null && summed(part.path[0])) break;
       const key = cell === null ? "" : String(cell);
       let next = part.children.get(key);
       if (!next) {
@@ -61,6 +63,9 @@ export function hierarchy(ctx: Context): Drawing {
           key,
           path: [...part.path, named(key)],
           keys: [...part.keys, key],
+          stands: summed(cell)
+            ? part.stands
+            : { ...part.stands, [level]: cell },
           value: 0,
           row: null,
           children: new Map(),
@@ -117,7 +122,7 @@ export function hierarchy(ctx: Context): Drawing {
     return {
       name: part.path[part.path.length - 1],
       value: part.value,
-      color,
+      color: shade(ctx, color, part.stands),
       ink: inkOn(color),
       label: label(part),
       ...(leaf
@@ -136,6 +141,13 @@ export function hierarchy(ctx: Context): Drawing {
     `${part.path.join(", ")}: ${written(part.value, measure)}, ${share(part)} of the whole`;
   const largest = sorted(from).slice(0, 8).map(words);
   const within = from === root ? "" : ` within ${from.path.join(", ")}`;
+  const opens = (dataIndex: number) => {
+    const part = all[dataIndex - 1];
+    if (!part) return null;
+    // The part itself where it holds parts, else the one holding it.
+    const keys = part.children.size ? part.keys : part.keys.slice(0, -1);
+    return keys.length > from.keys.length ? keys : null;
+  };
   return {
     option: hierarchyOption({
       kind,
@@ -149,6 +161,7 @@ export function hierarchy(ctx: Context): Drawing {
             // The first index is the unseen root.
             const part = all[p.dataIndex - 1] ?? from;
             return itemTooltip({
+              hint: opens(p.dataIndex) ? undefined : ctx.hint?.(part.stands),
               title: part.path.join(" › ") || measure.label,
               lines: [
                 { label: measure.label, value: written(part.value, measure) },
@@ -160,13 +173,9 @@ export function hierarchy(ctx: Context): Drawing {
     }),
     summary: `A ${kind} of ${measure.label}${within}, ${written(from.value, measure)} in all: ${largest.join("; ")}.`,
     crumbs: from.path,
-    opens: (dataIndex) => {
-      const part = all[dataIndex - 1];
-      if (!part) return null;
-      // The part itself where it holds parts, else the one holding it.
-      const keys = part.children.size ? part.keys : part.keys.slice(0, -1);
-      return keys.length > from.keys.length ? keys : null;
-    },
+    opens,
+    // A part that holds others opens instead.
+    pick: (i) => all[i - 1]?.stands ?? null,
     height: kind === "sunburst" ? 320 : 256,
     scale:
       scale && chart.color_scale!.show && leaves.length

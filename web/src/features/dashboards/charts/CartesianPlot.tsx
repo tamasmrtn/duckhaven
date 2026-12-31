@@ -9,7 +9,13 @@ import {
 import { cn } from "@/utils";
 import type { Datum } from "../chartData";
 import { placeLabels } from "../widgets/endLabels";
-import { EChart, type ChartInstance, type PointerAt } from "./EChart";
+import { BrushLayer } from "./BrushLayer";
+import {
+  EChart,
+  type ChartInstance,
+  type Item,
+  type PointerAt,
+} from "./EChart";
 import type { PlotGrid } from "./options/cartesian";
 
 /** Pixels between two end labels, one 11px line of text apart. */
@@ -181,6 +187,7 @@ export function CartesianPlot({
   dark,
   onPoint,
   onPick,
+  onBrush,
   read,
 }: {
   option: EChartsCoreOption;
@@ -201,8 +208,13 @@ export function CartesianPlot({
   ends: End[] | null;
   dark: boolean;
   onPoint: (key: string | null) => void;
-  /** A click on a point's band, or Enter on it. */
-  onPick?: (datum: Datum, toggle: boolean) => void;
+  /**
+   * A click on a point's band, or Enter on it, with the series whose own mark
+   * was clicked where one was.
+   */
+  onPick?: (datum: Datum, toggle: boolean, series?: string) => void;
+  /** Set while selecting: takes the first and last point a drag covers. */
+  onBrush?: (from: number, to: number) => void;
   /** A point as words, for the arrow keys. */
   read: (datum: Datum) => string;
 }) {
@@ -213,6 +225,8 @@ export function CartesianPlot({
   // Where a drag began and is now, in pixels, to shade between.
   const [shade, setShade] = useState<[number, number] | null>(null);
   const [active, setActive] = useState<number | null>(null);
+  // The series of the mark this click landed on, told ahead of the click.
+  const hit = useRef<string | undefined>(undefined);
   const shownActive =
     active === null || active < view[0] || active > view[1] ? null : active;
 
@@ -234,6 +248,13 @@ export function CartesianPlot({
     setShade(null);
   };
   const events = {
+    onItem: (_: number, item: Item) => {
+      // A partial period and a mark on a line are pieces of its series.
+      hit.current = item.seriesId?.replace(
+        /(Partial|Cut|Rules|Marks|Chosen)$/,
+        "",
+      );
+    },
     onDown: (at: PointerAt, instance: ChartInstance) => {
       // A finger dragging across the chart scrolls the page instead.
       if (!zoomable || zoomed || at.touch) return;
@@ -265,7 +286,9 @@ export function CartesianPlot({
       ? (at: PointerAt, instance: ChartInstance) => {
           if (!instance.containPixel(GRID, [at.offsetX, at.offsetY])) return;
           const i = indexAt(instance, at, data, numeric, horizontal);
-          if (i !== null) onPick(data[i], at.toggle);
+          const series = hit.current;
+          hit.current = undefined;
+          if (i !== null) onPick(data[i], at.toggle, series);
         }
       : undefined,
     onZoom: (instance: ChartInstance) => {
@@ -359,6 +382,30 @@ export function CartesianPlot({
           setDrawn(!!instance);
         }}
       />
+      {onBrush && (
+        <BrushLayer
+          along={horizontal ? "y" : "x"}
+          onBrush={(rect) => {
+            const instance = chart.current;
+            if (!instance) return;
+            const ends = [
+              [rect.left, rect.top],
+              [rect.right, rect.bottom],
+            ].map(([offsetX, offsetY]) =>
+              indexAt(
+                instance,
+                { offsetX, offsetY, toggle: false, touch: false },
+                data,
+                numeric,
+                horizontal,
+              ),
+            );
+            const [a, b] = ends;
+            if (a === null || b === null) return;
+            onBrush(Math.min(a, b), Math.max(a, b));
+          }}
+        />
+      )}
       {shade && dragged(drag) && (
         <div
           aria-hidden

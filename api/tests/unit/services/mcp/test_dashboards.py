@@ -182,6 +182,20 @@ def test_the_encoding_says_how_a_widget_draws_in_one_line():
     assert encoding(combo) == "combo: x=week, y=revenue (bar), margin (line, right)"
     shares = {**stacked, "stack": True, "percent": True, "top": {"n": 5}}
     assert encoding(shares) == "bar: x=c, y=a, b, top 5, stacked to 100%"
+    dots = {
+        "type": "scatter",
+        "x": {"field": "a"},
+        "y": [{"field": "b"}],
+        "size": {"field": "n"},
+        "label": "shop",
+    }
+    assert encoding(dots) == "scatter: x=a, y=b, size=n, a point per shop"
+    card = {"type": "kpi", "y": [{"field": "v"}], "target": 10.0, "sparkline": "line"}
+    assert encoding(card) == "kpi: value=v, target 10, sparkline"
+    dial = {"type": "gauge", "y": [{"field": "v"}], "minimum": 0.0, "maximum": 100.0}
+    assert encoding(dial) == "gauge: value=v, 0 to 100"
+    ring = {"type": "pie", "x": {"field": "c"}, "y": [{"field": "v"}], "donut": True}
+    assert encoding(ring) == "pie: x=c, y=v, donut"
 
 
 def test_a_chart_drawn_from_a_result_has_an_encoding():

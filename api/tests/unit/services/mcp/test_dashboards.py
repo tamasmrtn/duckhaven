@@ -171,6 +171,15 @@ def test_the_encoding_says_how_a_widget_draws_in_one_line():
     )
     assert encoding({"type": "kpi", "y": [{"field": "revenue"}]}) == "kpi: value=revenue"
     assert encoding({"type": "table", "y": []}) == "table: every column"
+    sankey = {"type": "sankey", "y": [{"field": "n"}], "levels": ["source", "target"]}
+    assert encoding(sankey) == "sankey: levels=source > target, value=n"
+    year = {
+        "type": "heatmap",
+        "x": {"field": "day"},
+        "y": [{"field": "n"}],
+        "layout": "calendar",
+    }
+    assert encoding(year) == "heatmap: x=day, value=n, calendar"
     combo = {
         "type": "combo",
         "x": {"field": "week"},

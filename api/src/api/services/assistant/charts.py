@@ -25,6 +25,7 @@ from api.services.dashboards.contrast import colour_problems
 from api.services.dashboards.run import drawn, kpi_extras
 from api.services.dashboards.spec import (
     BAR_LIMIT,
+    LINK_LIMIT,
     MAX_AXES,
     SERIES_LIMIT,
     TABLE_LIMIT,
@@ -47,8 +48,15 @@ CHART_TYPES = (
     "waterfall",
     "gauge",
     "radar",
+    "heatmap",
+    "treemap",
+    "sunburst",
+    "sankey",
     "table",
 )
+#: The types whose values are binned or summarised from every row, which only a
+#: dashboard's run does.
+_DASHBOARD_ONLY = ("histogram", "boxplot")
 #: Widgets one preview call runs: with a turn's 20 model requests, enough to try
 #: out a dashboard's worth without spending the turn on it.
 MAX_PREVIEW_WIDGETS = 8
@@ -64,6 +72,7 @@ _MOST = {
     "funnel": (BAR_LIMIT, "stages"),
     "waterfall": (BAR_LIMIT, "steps"),
     "gauge": (1, "number"),
+    "sankey": (LINK_LIMIT, "flows"),
 }
 
 _DIGIT = re.compile(r"\d")
@@ -201,6 +210,12 @@ def chat_chart(widget: dict, result: dict) -> tuple[dict, dict]:
             "Give the widget its columns, not a query or SQL: it draws the query you "
             "name, and takes that query's SQL."
         )
+    if widget.get("type") in _DASHBOARD_ONLY:
+        raise ChartRefused(
+            f"A {widget['type']} is shaped from every row when a dashboard runs, so the chat "
+            "does not draw one. Group or bin the values in a query and draw a bar, or put the "
+            f"{widget['type']} on a dashboard."
+        )
     if widget.get("type") not in CHART_TYPES:
         raise ChartRefused(f"A chart is one of: {', '.join(CHART_TYPES)}.")
     if widget.get("top") is not None:
@@ -224,7 +239,14 @@ def chat_chart(widget: dict, result: dict) -> tuple[dict, dict]:
         raise ChartRefused(_first_problem(exc)) from None
     parsed = spec.rows[0].widgets[0]
     chart = chart_spec(parsed)
+    if chart.type == "sankey" and chart.layered:
+        raise ChartRefused(
+            "A sankey here takes columns source and target, a row per flow. Union one query "
+            "per pair of stages, or put the levels form on a dashboard."
+        )
     bound = [m.field for m in chart.y]
+    bound += chart.levels
+    bound += [chart.y_category] if chart.y_category else []
     bound += [axis.field for axis in (chart.x, chart.series) if axis is not None]
     bound += [chart.size.field] if chart.size else []
     named = getattr(parsed, "columns", None)

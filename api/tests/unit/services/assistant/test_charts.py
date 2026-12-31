@@ -348,3 +348,63 @@ def test_a_chat_pie_draws_every_row_and_a_chat_kpi_reaches_for_its_target():
     assert event["target"] == {"value": 10.0, "share": 0.5}
     assert event["sparkline"]["y"] == [1.0, 5.0]
     assert answer(event, rows=5)["target"]["share"] == 0.5
+
+
+@pytest.mark.parametrize(
+    ("widget", "columns", "rows", "message"),
+    [
+        (
+            {"type": "histogram", "columns": {"value": "v"}},
+            ["v"],
+            [{"v": 1}],
+            "shaped from every row",
+        ),
+        (
+            {"type": "sankey", "columns": {"levels": ["a", "b"], "value": "v"}},
+            ["a", "b", "v"],
+            [{"a": "x", "b": "y", "v": 1}],
+            "columns source and target",
+        ),
+        (
+            {"type": "sankey", "columns": {"source": "a", "target": "b", "value": "v"}},
+            ["a", "b", "v"],
+            [{"a": str(i), "b": "y", "v": 1} for i in range(501)],
+            "at most 500 flows",
+        ),
+        (
+            {"type": "treemap", "columns": {"levels": ["a", "gone"], "value": "v"}},
+            ["a", "v"],
+            [{"a": "x", "v": 1}],
+            "no column 'gone'",
+        ),
+    ],
+)
+def test_a_shaped_type_is_refused_where_the_chat_cannot_draw_it(widget, columns, rows, message):
+    result = {"rows": rows, "columns": columns, "total": len(rows), "sql": "s", "query_id": "q"}
+    with pytest.raises(ChartRefused, match=message):
+        chat_chart({"id": "w", "title": "W", **widget}, result)
+
+
+def test_a_chat_treemap_and_sankey_draw_the_querys_rows():
+    rows = [{"a": "x", "b": "y", "v": 3}, {"a": "y", "b": "x", "v": 1}]
+    result = {"rows": rows, "columns": ["a", "b", "v"], "total": 2, "sql": "s", "query_id": "q"}
+
+    _, treemap = chat_chart(
+        {"id": "t", "title": "T", "type": "treemap", "columns": {"levels": ["a"], "value": "v"}},
+        result,
+    )
+    _, sankey = chat_chart(
+        {
+            "id": "s",
+            "title": "S",
+            "type": "sankey",
+            "columns": {"source": "a", "target": "b", "value": "v"},
+        },
+        result,
+    )
+
+    assert treemap["chart"]["levels"] == ["a"]
+    assert list(treemap["chart"]["colors"]) == ["x", "y"]
+    # The second flow would close a circle.
+    assert [row[:2] for row in sankey["rows"]["data"]] == [["x", "y"]]
+    assert "loops back" in sankey["warnings"][0]

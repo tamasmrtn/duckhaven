@@ -156,13 +156,13 @@ def test_a_missing_key_points_at_the_mapping_it_belongs_in():
 
 
 def test_an_unknown_widget_type_points_at_its_type():
-    assert refused(SOURCE.replace("type: kpi", "type: pie")) == [
+    assert refused(SOURCE.replace("type: kpi", "type: donut")) == [
         (
             "rows[0].widgets[0].type",
             13,
             15,
-            "Unknown type 'pie'; use one of 'kpi', 'line', 'area', 'bar', 'combo', "
-            "'table', 'text'.",
+            "Unknown type 'donut'; use one of 'kpi', 'line', 'area', 'bar', 'combo', "
+            "'scatter', 'pie', 'funnel', 'waterfall', 'gauge', 'radar', 'table', 'text'.",
             None,
         )
     ]

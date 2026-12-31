@@ -63,6 +63,7 @@ from api.services.agent_capabilities import agent_supports_feature
 from api.services.dashboards import shape
 from api.services.dashboards.chart_spec import (
     MAX_SERIES,
+    Axis,
     ChartFacet,
     ChartSpec,
     EndLabels,
@@ -83,8 +84,10 @@ from api.services.dashboards.resolve import (
 )
 from api.services.dashboards.spec import (
     LINE_LIMIT,
+    MAX_AXES,
     MAX_OPTIONS,
     MAX_PANELS,
+    SCATTER_LIMIT,
     TABLE_LIMIT,
     DashboardSpec,
     DashboardStyle,
@@ -164,6 +167,9 @@ class _Widget:
     compiled: CompiledQuery | None = None
     current: _Statement | None = None
     previous: _Statement | None = None
+    #: A kpi's history, asked on its own.
+    spark_compiled: CompiledQuery | None = None
+    spark: _Statement | None = None
     #: Known before anything runs: ``error`` or ``no_access``.
     state: str | None = None
     error: str | None = None
@@ -176,7 +182,7 @@ class _Widget:
         return self.widget.id
 
     def statements(self) -> list[_Statement]:
-        return [s for s in (self.current, self.previous) if s is not None]
+        return [s for s in (self.current, self.previous, self.spark) if s is not None]
 
 
 @dataclass(eq=False)
@@ -379,6 +385,8 @@ def _compile(
         w.chart = chart_spec(w.widget, model.metrics, style)
         try:
             w.compiled = compile_metric_query(model, w.resolved.query, today=today)
+            if w.resolved.spark is not None:
+                w.spark_compiled = compile_metric_query(model, w.resolved.spark, today=today)
         except SemanticError as exc:
             w.state, w.error = "error", str(exc)
 
@@ -431,6 +439,9 @@ def _share(widgets: list[_Widget], models: dict[str, LoadedModel], today: date) 
         elif w.state is None and w.compiled is not None and _shaped(w):
             # A shaped widget's statement is its own.
             w.current = statement(_shape(w, w.compiled.sql), None, _limit(w), w)
+    for w in widgets:
+        if w.state is None and w.spark_compiled is not None:
+            w.spark = statement(w.spark_compiled.sql, None, LINE_LIMIT, w)
     return list(by_sql.values())
 
 
@@ -519,13 +530,16 @@ def _filter(param: DimensionParameter, resolved: ResolvedParameter) -> Dimension
 
 
 def _limit(w: _Widget) -> int:
-    """The rows ``w`` reads: a chart over time up to LINE_LIMIT, else up to TABLE_LIMIT."""
+    """The rows ``w`` reads: a chart over time up to LINE_LIMIT, a scatter's points up to
+    SCATTER_LIMIT, else up to TABLE_LIMIT."""
     chart = w.chart
     long = chart is not None and (
         chart.type in ("line", "area")
         or (chart.type == "combo" and (chart.x is None or chart.x.kind != "category"))
     )
     cap = LINE_LIMIT if long else TABLE_LIMIT
+    if chart is not None and chart.type == "scatter":
+        cap = SCATTER_LIMIT
     rows = w.chart.limits.rows if w.chart is not None else None
     return min(rows or cap, cap)
 
@@ -1046,7 +1060,7 @@ def _widget_event(w: _Widget, run: Plan) -> dict:
     warnings = list(w.compiled.warnings) if w.compiled else []
     warnings.extend(left_out)
     warnings.extend(_cut(w, current.row_count, len(page.rows)))
-    if w.widget.query is not None and resolved.window is not None:
+    if w.widget.query is not None and resolved.window is not None and chart.type != "waterfall":
         warnings.extend(_partial(chart, names, data, resolved.window))
     event.update(
         rows={
@@ -1062,6 +1076,8 @@ def _widget_event(w: _Widget, run: Plan) -> dict:
     )
     if w.compiled is not None:
         event["definitions"] = w.compiled.definitions_used
+    if chart.type == "kpi":
+        event.update(kpi_extras(w.widget, chart, names, data, warnings, w.spark))
     if w.previous is not None:
         if w.previous.page is None:
             warnings.append(f"The comparison could not be read: {w.previous.error}")
@@ -1070,10 +1086,71 @@ def _widget_event(w: _Widget, run: Plan) -> dict:
     return event
 
 
+#: The most points a sparkline draws.
+SPARK_POINTS = 200
+
+
+def kpi_extras(
+    widget: DataWidget,
+    chart: ChartSpec,
+    names: list[str],
+    data: list[list],
+    warnings: list[str],
+    spark: _Statement | None = None,
+) -> dict:
+    """A kpi's target and its history, where its file asks for them. ``spark`` is the
+    history of a query widget, asked on its own."""
+    columns = getattr(widget, "columns", None)
+    out: dict[str, Any] = {}
+
+    def cell(name: str | None) -> object:
+        return data[0][names.index(name)] if data and name in names else None
+
+    target = chart.target
+    column = getattr(columns, "target", None)
+    if column is not None:
+        if column not in names:
+            warnings.append(f"The target column {column} is not in the result.")
+        target = cell(column)
+    goal = _number(target)
+    if goal is not None:
+        value = _number(cell(chart.y[0].field))
+        share = round(float(value / goal), 6) if value is not None and goal != 0 else None
+        out["target"] = {"value": float(goal), "share": share}
+
+    if chart.sparkline is None:
+        return out
+    x: list[object] = []
+    y: list[object] = []
+    column = getattr(columns, "sparkline", None)
+    if column is not None:
+        history = cell(column)
+        if column not in names:
+            warnings.append(f"The sparkline column {column} is not in the result.")
+        elif history is not None and not isinstance(history, list):
+            warnings.append(f"{column} is not a list, so it draws no sparkline.")
+        else:
+            y = list(history or [])
+    elif spark is not None:
+        if spark.page is None:
+            warnings.append(f"The sparkline could not be read: {spark.error}")
+        else:
+            grain, measure = widget.sparkline.grain, chart.y[0].field
+            rows = list(reversed(spark.page.rows))
+            x = [row.get(grain) for row in rows]
+            y = [row.get(measure) for row in rows]
+    if len(y) > 1:
+        out["sparkline"] = {
+            "x": x[-SPARK_POINTS:],
+            "y": [None if _number(v) is None else float(_number(v)) for v in y[-SPARK_POINTS:]],
+        }
+    return out
+
+
 def _cut(w: _Widget, row_count: int, read: int) -> list[str]:
     """Why a chart may not draw every row: what its SQL returned past the rows
     read, or a query that stopped at the limit its file did not set."""
-    if w.chart is None or w.chart.type not in ("line", "area", "bar", "combo"):
+    if w.chart is None or w.chart.type in ("kpi", "gauge", "table"):
         return []
     if w.widget.sql is not None:
         if row_count > read:
@@ -1105,7 +1182,7 @@ def drawn(
     While ``authoring``, a preview or a draft, it also says which of the series'
     own colours are hard to see or to tell apart."""
     chart = chart.model_copy(deep=True)
-    if widget.sql is not None and chart.type in ("line", "area", "combo") and chart.x:
+    if widget.sql is not None and chart.type in ("line", "area", "combo", "scatter") and chart.x:
         types = {c.name: c.type for c in page.column_schema or []}
         values = (row.get(chart.x.field) for row in page.rows)
         chart.x.kind = _x_kind(types.get(chart.x.field), values)
@@ -1154,14 +1231,21 @@ def drawn(
                     f"{column} gives no colour; the rest are grey."
                 )
             else:
+                line = chart.type in ("line", "area") and widget.sql is not None
                 left_out.append(
                     f"Colours go to the {len(coloured)} largest of {len(plain)} series; the "
-                    "rest are grey."
-                    + (" A color column colours them all." if widget.sql is not None else "")
+                    "rest are grey." + (" A color column colours them all." if line else "")
                 )
-    elif chart.type not in ("kpi", "table"):
+    elif chart.type == "pie":
+        note = _slice_colours(widget, chart, names, data)
+        if note:
+            left_out.append(note)
+    elif chart.type == "waterfall":
+        _named_colours(widget, chart, ["increase", "decrease", "total"])
+    elif chart.type not in ("kpi", "gauge", "table"):
         _named_colours(widget, chart, [m.field for m in chart.y])
-        if chart.type == "bar" and len(chart.y) == 1 and chart.x.field in names:
+        single = chart.type in ("bar", "funnel") and len(chart.y) == 1
+        if single and chart.x is not None and chart.x.field in names:
             _point_colours(widget, chart, names, data)
     if authoring:
         styles = {**chart.points, **chart.styles}
@@ -1174,10 +1258,94 @@ def drawn(
         at = names.index(chart.x.field)
         order = _in_time if chart.x.kind == "time" else _in_number
         data.sort(key=lambda row: order(row[at]))
-    elif chart.type == "bar" and chart.x is not None and chart.x.field in names:
+    elif chart.type in ("bar", "pie") and chart.x is not None and chart.x.field in names:
         _sort_categories(widget, chart, names, data)
     left_out.extend(_axis_notes(chart, names, data))
+    left_out.extend(_shape_notes(widget, chart, names, data, authoring))
     return columns, data, chart, left_out
+
+
+def _label(value: object) -> str:
+    return "" if value is None else str(value)
+
+
+def _slice_colours(
+    widget: DataWidget, chart: ChartSpec, names: list[str], data: list[list]
+) -> str | None:
+    """A colour slot per slice, chosen by its name, and the colours named for any.
+    The Other slice takes neither, so it draws neutral."""
+    if chart.x.field not in names:
+        return None
+    at = names.index(chart.x.field)
+    # Before the file's sort, the rows are largest first.
+    labels = list(dict.fromkeys(_label(row[at]) for row in data))
+    rolled = chart.top is not None and chart.top.other and labels
+    if rolled and labels[-1] in ("Other", "Other (rest)"):
+        labels = labels[:-1]
+    _point_colours(widget, chart, names, data)
+    plain = [label for label in labels if label not in chart.points]
+    size = len(chart.palette) if chart.palette else MAX_SERIES
+    chart.colors = _colors(chart.x.field, plain[:size], size)
+    if len(plain) > size:
+        return f"Colours go to the {size} largest of {len(plain)} slices; the rest are grey."
+    return None
+
+
+def _shape_notes(
+    widget: DataWidget,
+    chart: ChartSpec,
+    names: list[str],
+    data: list[list],
+    authoring: bool,
+) -> list[str]:
+    """What a pie, funnel, waterfall, gauge or radar cannot show of these rows."""
+    if chart.type not in ("pie", "funnel", "waterfall", "gauge", "radar") or not data:
+        return []
+    notes: list[str] = []
+    ys = [names.index(m.field) for m in chart.y if m.field in names]
+    values = [_number(row[j]) for row in data for j in ys]
+    negative = sum(1 for v in values if v is not None and v < 0)
+    at = names.index(chart.x.field) if chart.x is not None and chart.x.field in names else None
+    if chart.type in ("pie", "funnel") and negative:
+        what = "slice" if chart.type == "pie" else "stage"
+        below = f"{what}s are" if negative > 1 else f"{what} is"
+        notes.append(f"{negative} {below} below 0, which a {chart.type} does not draw.")
+    if chart.type == "pie":
+        if at is not None and len({row[at] for row in data}) < len(data):
+            notes.append(f"{chart.x.field} repeats, so some slices share a name.")
+        summed = chart.top is None or chart.top.other
+        if authoring and widget.query is not None and widget.other is None and not summed:
+            notes.append(
+                f"A pie shows shares of a whole, and {chart.y[0].label} does not add up "
+                "across categories."
+            )
+    if chart.type == "waterfall":
+        missing = sum(1 for v in values if v is None)
+        if missing:
+            have = "steps have" if missing > 1 else "step has"
+            notes.append(f"{missing} {have} no value and count as 0.")
+        if at is not None:
+            steps = {_label(row[at]) for row in data}
+            unknown = [name for name in chart.totals if name not in steps]
+            if unknown:
+                notes.append(f"totals names {few(unknown)}, which is not a step.")
+    if chart.type == "gauge" and values and values[0] is not None:
+        value = float(values[0])
+        for end, past, limit in (
+            ("max", value > chart.maximum, chart.maximum),
+            ("min", value < chart.minimum, chart.minimum),
+        ):
+            if past:
+                notes.append(f"{_plain(value)} is past the gauge's {end} of {_plain(limit)}.")
+    if chart.type == "radar":
+        axes = len({row[at] for row in data}) if at is not None else 0
+        if axes < 3:
+            notes.append("A radar needs three axes or more to make a shape.")
+        elif axes > MAX_AXES:
+            notes.append(f"Showing {MAX_AXES} of {axes} axes; the table view has them all.")
+        if negative:
+            notes.append("Values below 0 draw at the centre of the radar.")
+    return notes
 
 
 def _cut_categories(chart: ChartSpec, page: RowsPageOut) -> str | None:
@@ -1332,7 +1500,7 @@ def _in_time(value: object) -> tuple:
 def _columns(widget: DataWidget, chart: ChartSpec, page: RowsPageOut) -> list[dict]:
     """The result columns the widget reads, with what each is for and its format."""
     types = {c.name: c.type for c in page.column_schema or []}
-    measures = {m.field: m for m in chart.y}
+    measures = {m.field: m for m in (*chart.y, chart.x_measure, chart.size) if m is not None}
     roles: dict[str, str] = {}
     query = widget.query
     if query is not None:
@@ -1349,8 +1517,11 @@ def _columns(widget: DataWidget, chart: ChartSpec, page: RowsPageOut) -> list[di
             roles[chart.x.field] = "time" if chart.x.kind == "time" else "dimension"
         if chart.series is not None:
             roles[chart.series.field] = "dimension"
-        for measure in chart.y:
-            roles[measure.field] = "measure"
+        if chart.label is not None:
+            roles[chart.label] = "dimension"
+        for field_name, measure in measures.items():
+            if chart.x is None or field_name != chart.x.field or chart.x.kind == "number":
+                roles[measure.field] = "measure"
     formats = widget.formats if query is None else {}
     out = []
     for name in names:
@@ -1459,6 +1630,37 @@ def _axis_notes(chart: ChartSpec, names: list[str], data: list[list]) -> list[st
     for key, axis in (("y_axis", chart.y_axis), ("y2_axis", chart.y2_axis)):
         if axis is not None:
             notes.extend(_value_axis_notes(chart, key, axis, names, data))
+    if chart.x_axis is not None and x is not None:
+        notes.extend(_x_axis_notes(x, chart.x_axis, names, data))
+    return notes
+
+
+def _x_axis_notes(x: Axis, axis: ValueAxis, names: list[str], data: list[list]) -> list[str]:
+    """What a scatter's x pins and scale cannot do with these rows."""
+    pinned = axis.min is not None or axis.max is not None or axis.scale == "log"
+    if not pinned or x.field not in names:
+        return []
+    if x.kind != "number":
+        axis.min, axis.max, axis.scale = None, None, "linear"
+        drawn_as = "time" if x.kind == "time" else "categories"
+        return [
+            f"x_axis min, max and scale set a number axis; {x.field} draws as {drawn_as}, "
+            "so they are left out."
+        ]
+    at = names.index(x.field)
+    xs = [float(n) for row in data if (n := _number(row[at])) is not None]
+    notes: list[str] = []
+    if axis.scale == "log":
+        hidden = sum(1 for v in xs if v <= 0)
+        if hidden:
+            have = "points are" if hidden > 1 else "point is"
+            notes.append(f"{hidden} {have} at 0 or below on x, which a log axis does not show.")
+    lo = axis.min if axis.min is not None else float("-inf")
+    hi = axis.max if axis.max is not None else float("inf")
+    out = sum(1 for v in xs if v < lo or v > hi)
+    if out:
+        fall = "points fall" if out > 1 else "point falls"
+        notes.append(f"{out} {fall} outside the x axis and {'are' if out > 1 else 'is'} cut off.")
     return notes
 
 
@@ -1480,7 +1682,7 @@ def _value_axis_notes(
         lo = axis.min if axis.min is not None else float("-inf")
         hi = axis.max if axis.max is not None else float("inf")
         out = sum(1 for v in values if v < lo or v > hi)
-        if out and chart.type == "bar":
+        if out and chart.type in ("bar", "waterfall"):
             notes.append(
                 f"{out} bar{'s run' if out > 1 else ' runs'} past the {name}'s max of "
                 f"{_plain(hi)} and {'are' if out > 1 else 'is'} cut short."
@@ -1500,7 +1702,7 @@ def _value_axis_notes(
     if axis.tick_interval is not None and values:
         bottom = axis.min if axis.min is not None else min(values)
         top = axis.max if axis.max is not None else max(values)
-        if chart.type == "bar":
+        if chart.type in ("bar", "waterfall"):
             bottom, top = min(bottom, 0.0), max(top, 0.0)
         if (top - bottom) / axis.tick_interval > MAX_TICKS:
             notes.append(_too_fine(key, axis.tick_interval, top - bottom))
@@ -1516,8 +1718,16 @@ def _too_fine(key: str, step: float, span: float) -> str:
 
 
 def _drawn_values(chart: ChartSpec, names: list[str], data: list[list], side: str) -> list[float]:
-    """Every value the chart draws against one axis: its measures, in the series it draws."""
+    """Every value the chart draws against one axis: its measures, in the series it
+    draws, or a waterfall's running levels."""
     ys = [names.index(m.field) for m in chart.y if m.field in names and (m.axis or "left") == side]
+    if chart.type == "waterfall" and ys and chart.x is not None and chart.x.field in names:
+        at, level, levels = names.index(chart.x.field), 0.0, []
+        for row in data:
+            value = float(_number(row[ys[0]]) or 0)
+            level = value if _label(row[at]) in chart.totals else level + value
+            levels.append(level)
+        return levels
     rows = data
     if chart.series is not None and chart.series.field in names:
         at = names.index(chart.series.field)

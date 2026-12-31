@@ -120,6 +120,8 @@ async def problems(
                 continue
             try:
                 compile_metric_query(models[widget.query.model], run.query, today=today)
+                if run.spark is not None:
+                    compile_metric_query(models[widget.query.model], run.spark, today=today)
             except SemanticError as exc:
                 found.append(loaded.at(f"{path}.query", str(exc)))
         else:

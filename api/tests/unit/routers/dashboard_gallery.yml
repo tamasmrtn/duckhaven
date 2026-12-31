@@ -1,0 +1,500 @@
+# Every widget type and every option of the dashboard format, over small data.
+# test_dashboard_gallery.py fails when an option is added and not used here.
+version: 1
+name: gallery
+title: Gallery
+description: Every widget type and option.
+labels: [examples]
+
+style:
+  palette: ["#2563eb", "#16a34a", {light: "#b45309", dark: "#fbbf24"}]
+  colors: {NL: "#f97316"}
+
+parameters:
+  period:
+    type: time_range
+    label: Period
+    default: last_90_days
+  season:
+    type: time_range
+    default: {kind: absolute, start: 2026-01-01, end: 2027-01-01}
+  recent:
+    type: time_range
+    default: {kind: trailing, grain: month, n: 3}
+  country:
+    type: dimension
+    label: Country
+    model: sales
+    dimension: country
+    multiple: true
+    default: [NL, DE]
+  status:
+    type: select
+    label: Status
+    options:
+      sql: >-
+        SELECT DISTINCT status, upper(status) FROM warehouse.analytics.orders
+        WHERE order_date >= $since ORDER BY 1
+      params: {since: $period.start}
+    default: paid
+    required: true
+  amounts:
+    type: range
+    label: Amounts
+    min: 0
+    max: 200
+    step: 5
+    default: [0, 200]
+    bounds:
+      sql: SELECT min(total_amount), max(total_amount) FROM warehouse.analytics.orders
+  statuses:
+    type: select
+    options:
+      sql: SELECT DISTINCT status FROM warehouse.analytics.orders ORDER BY 1
+    multiple: true
+    default: [paid, test]
+  only_large:
+    type: boolean
+    label: Only large orders
+    default: false
+
+tabs:
+  - id: numbers
+    title: Numbers
+    rows:
+      - widgets:
+          - id: revenue
+            type: kpi
+            title: Revenue
+            description: Paid orders, against the window before.
+            width: 3
+            query: {model: sales, metrics: [revenue], time_range: $period, compare: previous_period}
+            target: 1000
+            sparkline: {grain: week, type: bar}
+            formats: {revenue: {label: Takings, format: currency, currency: EUR, decimals: 0}}
+            color_rules:
+              - when: {column: revenue, op: lt, value: 100}
+                color: "#dc2626"
+            ignore: [country]
+            drill_through: {records: true, columns: [id, total_amount]}
+          - id: goal
+            type: kpi
+            title: Against goal
+            width: 3
+            sql: >-
+              SELECT 42 AS done, 60 AS goal, [10, 20, 42] AS history
+            columns: {value: done, target: goal, sparkline: history}
+            sparkline: {}
+          - id: health
+            type: gauge
+            title: Health
+            width: 3
+            sql: SELECT 72 AS score
+            columns: {value: score}
+            min: 0
+            max: 100
+            target: 80
+            bands:
+              - {start: 0, end: 50, color: "#dc2626"}
+              - {start: 50, end: 100, color: "#16a34a"}
+            color: "#2563eb"
+            height: 200
+            formats: {score: {format: number, unit: points}}
+          - id: lap
+            type: kpi
+            title: Fastest lap
+            width: 3
+            sql: SELECT 81.346 AS seconds
+            columns: {value: seconds}
+            formats: {seconds: {format: duration, style: clock, decimals: 3}}
+      - widgets:
+          - id: note
+            type: text
+            title: About
+            width: 12
+            markdown: "Right-click a mark for its [records](https://duckhaven.org)."
+
+  - id: series
+    title: Over time
+    rows:
+      - widgets:
+          - id: trend
+            type: line
+            title: Revenue by week
+            width: 6
+            query:
+              model: sales
+              metrics: [revenue]
+              dimensions: [country]
+              grain: week
+              time_range: $recent
+              filters: [{dimension: country, op: in, values: [NL, DE]}]
+              order_by: [{field: week, descending: false}]
+              limit: 500
+            series_limit: 5
+            x_axis: {title: Week, rotate: 45, grid: true, date_format: "%d %b"}
+            y_axis: {title: Revenue, tick_interval: 50, min: 0, max: 400, scale: linear, grid: true}
+            curve: smooth
+            points: true
+            missing: zero
+            trend: {type: moving_average, window: 2}
+            legend: {show: true, position: bottom, hidden: [DE]}
+            labels: {show: true, position: outside, content: value}
+            tooltip: {mode: axis, sort: value}
+            zoom: true
+            height: 320
+            palette: ["#7c3aed", "#0891b2"]
+            colors: {DE: {light: "#475569", dark: "#94a3b8"}}
+            reference_lines:
+              - {value: 100, label: Floor, color: "#64748b", dash: dotted}
+              - {stat: avg, of: revenue, axis: y}
+            reference_bands:
+              - {start: 100, end: 200, label: Target, color: "#16a34a"}
+            annotations:
+              - {x: "2026-12-07", y: 100, label: Launch, color: "#dc2626"}
+            interactions: {click: drill}
+            drill_through:
+              links:
+                - {label: Country page, dashboard: gallery, params: {country: country}}
+                - {label: Search, url: "https://example.com/{country}"}
+          - id: weeks
+            type: line
+            title: Weeks by team
+            width: 6
+            sql: >-
+              SELECT * FROM (VALUES
+                ('North', 1, 'a', 10, '#2563eb', 'solid', 'Ann', true, 3, 'spring'),
+                ('North', 2, 'a', 14, '#2563eb', 'solid', 'Ann', false, 1, ''),
+                ('South', 1, 'b', 8, '#16a34a', 'dotted', 'Bo', false, 1, ''),
+                ('South', 2, 'b', 12, '#16a34a', 'dotted', 'Bo', true, 5, 'summer')
+              ) AS t(region, week, team, points, color, dash, lead, promoted, spend, note)
+            columns: {x: week, y: [points], series: team, color: color, dash: dash}
+            color_rules:
+              - when: {column: points, op: gte, value: 14}
+                color: "#dc2626"
+            facet: {by: region, per_row: 2}
+            markers:
+              - {when: promoted, label: Promotion, size: spend, tooltip: [note]}
+              - {at: last, label: lead}
+            x_axis: {tick_interval: 1}
+      - widgets:
+          - id: share
+            type: area
+            title: Share of orders
+            width: 6
+            query: {model: sales, metrics: [orders], dimensions: [country], grain: month}
+            stack: percent
+            opacity: 0.6
+          - id: mixed
+            type: combo
+            title: Revenue and orders
+            width: 6
+            query: {model: sales, metrics: [revenue, orders], grain: month, time_range: $season}
+            measures:
+              revenue: {type: bar, axis: left}
+              orders: {type: line, axis: right, dash: dotted, curve: step}
+            y2_axis: {title: Orders}
+            trend: {type: linear}
+      - widgets:
+          - id: typed
+            type: combo
+            title: Typed combo
+            sql: SELECT * FROM (VALUES ('a', 1, 4), ('b', 2, 3)) AS t(step, count, size)
+            columns: {x: step, y: [count, size]}
+            x_axis: {title: Step}
+            y_axis: {title: Count}
+          - id: channels
+            type: bar
+            title: By channel
+            sql: >-
+              SELECT * FROM (VALUES ('NL', 'web', 4), ('NL', 'shop', 2), ('DE', 'web', 3))
+              AS t(place, channel, n)
+            columns: {x: place, y: [n], series: channel}
+            stack: percent
+
+  - id: compare
+    title: Compare
+    rows:
+      - widgets:
+          - id: by_country
+            type: bar
+            title: By country
+            width: 4
+            query: {model: sales, metrics: [revenue], dimensions: [country], time_range: $period}
+            drill_down: [status]
+            sort: value_desc
+            top: 5
+            other: true
+            orientation: horizontal
+            labels: {totals: true}
+            x_axis: {title: Country}
+            y_axis: {title: Revenue, tick_interval: 50, max: 500, grid: true}
+          - id: stacked
+            type: bar
+            title: By country and status
+            width: 4
+            query: {model: sales, metrics: [orders], dimensions: [country, status]}
+            stack: stack
+            series_limit: 4
+          - id: pie
+            type: pie
+            title: Share
+            width: 4
+            query: {model: sales, metrics: [revenue], dimensions: [country]}
+            drill_down: [status]
+            donut: true
+            total: true
+            top: 3
+            other: true
+            sort: value_desc
+      - widgets:
+          - id: slices
+            type: pie
+            title: Slices
+            width: 3
+            sql: SELECT * FROM (VALUES ('web', 7), ('shop', 3)) AS t(channel, n)
+            columns: {label: channel, value: n}
+            color_rules:
+              - when: {column: channel, op: eq, value: shop}
+                color: "#64748b"
+            interactions: {click: filter, set: {status: channel}}
+            tooltip: {mode: item}
+          - id: steps
+            type: funnel
+            title: Sign-up
+            width: 3
+            sql: SELECT * FROM (VALUES ('Visit', 100), ('Buy', 12)) AS t(stage, n)
+            columns: {stage: stage, value: n}
+            percent_of: previous
+            color_rules:
+              - when: {column: n, op: lt, value: 50}
+                color: "#dc2626"
+            orientation: horizontal
+          - id: bridge
+            type: waterfall
+            title: Bridge
+            width: 3
+            sql: >-
+              SELECT * FROM (VALUES ('Start', 100), ('New', 40), ('Lost', -15)) AS t(step, change)
+            columns: {x: step, y: change}
+            totals: [Start]
+            total: true
+            total_label: End
+            x_axis: {title: Step}
+            y_axis: {title: Change}
+            orientation: vertical
+            colors: {increase: "#16a34a", decrease: "#dc2626", total: "#64748b"}
+          - id: shape
+            type: radar
+            title: Skills
+            width: 3
+            sql: >-
+              SELECT * FROM (VALUES ('Speed', 7), ('Range', 5), ('Care', 9)) AS t(skill, score)
+            columns: {axis: skill, y: [score]}
+            max: 10
+            axis_max: {Care: 12}
+            fill: false
+      - widgets:
+          - id: teams
+            type: radar
+            title: Teams
+            sql: >-
+              SELECT * FROM (VALUES ('Speed', 'a', 7), ('Care', 'a', 9), ('Range', 'a', 4),
+                ('Speed', 'b', 5), ('Care', 'b', 6), ('Range', 'b', 8)) AS t(skill, team, score)
+            columns: {axis: skill, y: [score], series: team}
+            series_limit: 4
+      - widgets:
+          - id: points
+            type: scatter
+            title: Orders by amount
+            width: 6
+            sql: >-
+              SELECT id, total_amount, customer_id AS size, status, 'Order ' || id AS name
+              FROM warehouse.analytics.orders
+              WHERE total_amount BETWEEN $low AND $high AND (NOT $large OR total_amount >= 50)
+            params: {low: $amounts.min, high: $amounts.max, large: $only_large}
+            columns: {x: id, y: total_amount, size: size, series: status, label: name}
+            series_limit: 4
+            trend: {type: linear}
+            x_axis: {min: 0, max: 10, scale: linear}
+            y_axis: {scale: log}
+            reference_lines: [{value: 2, axis: x}]
+            reference_bands: [{start: 1, end: 3, axis: x}]
+            drill_through:
+              sql: >-
+                SELECT * FROM warehouse.analytics.orders WHERE id = $id ORDER BY id
+              params: {id: id}
+
+  - id: spread
+    title: Spread
+    rows:
+      - widgets:
+          - id: amounts_spread
+            type: histogram
+            title: Amounts
+            width: 4
+            sql: SELECT total_amount FROM warehouse.analytics.orders
+            columns: {value: total_amount}
+            bins: 5
+            cumulative: true
+            percent: true
+            color: "#7c3aed"
+            x_axis: {title: Amount, rotate: 0, grid: true}
+            y_axis: {title: Orders}
+            color_rules:
+              - when: {column: count, op: gt, value: 1}
+                color: "#16a34a"
+            reference_lines: [{value: 50, axis: x}]
+            reference_bands: [{start: 1, end: 2}]
+            height: 240
+          - id: widths
+            type: histogram
+            title: Widths
+            width: 4
+            query: {model: sales, metrics: [revenue], grain: day}
+            bin_width: 25
+          - id: boxes
+            type: boxplot
+            title: By status
+            width: 4
+            sql: SELECT status, total_amount FROM warehouse.analytics.orders
+            columns: {value: total_amount, category: status}
+            style: violin
+            outliers: true
+            sort: value_desc
+            orientation: horizontal
+            color: "#2563eb"
+            colors: {test: "#64748b"}
+            color_rules:
+              - when: {column: median, op: gt, value: 60}
+                color: "#16a34a"
+            x_axis: {title: Status}
+            y_axis: {title: Amount}
+            reference_lines: [{value: 50, label: Typical}]
+            reference_bands: [{start: 20, end: 60}]
+      - widgets:
+          - id: grid
+            type: heatmap
+            title: Country and status
+            width: 6
+            query: {model: sales, metrics: [orders], dimensions: [country, status]}
+            layout: grid
+            color_scale:
+              type: diverging
+              colors: ["#2563eb", "#e5e7eb", "#dc2626"]
+              min: 0
+              max: 10
+              mid: 2
+              show: true
+            y_axis: {title: Status}
+            tooltip: {mode: item, columns: []}
+          - id: days
+            type: heatmap
+            title: Days
+            width: 6
+            query: {model: sales, metrics: [orders], grain: day, time_range: $period}
+            layout: calendar
+      - widgets:
+          - id: cells
+            type: heatmap
+            title: Cells
+            sql: >-
+              SELECT * FROM (VALUES ('Mon', 'am', 3), ('Mon', 'pm', 5), ('Tue', 'am', 2))
+              AS t(day, half, n)
+            columns: {x: day, y: half, value: n}
+            x_axis: {title: Day, rotate: 45}
+            color_rules:
+              - when: {column: n, op: gte, value: 5}
+                color: "#dc2626"
+      - widgets:
+          - id: tree
+            type: treemap
+            title: Tree
+            width: 4
+            sql: >-
+              SELECT * FROM (VALUES ('EU', 'NL', 5), ('EU', 'DE', 3), ('US', 'NY', 4))
+              AS t(region, place, n)
+            columns: {levels: [region, place], value: n}
+            labels: {show: true, content: name}
+            color_scale: {type: sequential}
+          - id: sun
+            type: sunburst
+            title: Sun
+            width: 4
+            query: {model: sales, metrics: [revenue], dimensions: [country, status]}
+            colors: {NL: "#f97316"}
+            palette: ["#2563eb", "#16a34a"]
+            color_rules:
+              - when: {column: revenue, op: lt, value: 60}
+                color: "#64748b"
+          - id: flow
+            type: sankey
+            title: Flow
+            width: 4
+            sql: >-
+              SELECT * FROM (VALUES ('web', 'cart', 8), ('cart', 'paid', 5)) AS t(src, dst, n)
+            columns: {source: src, target: dst, value: n}
+            orientation: vertical
+            align: left
+            link_color: source
+            colors: {paid: "#16a34a"}
+            palette: ["#2563eb", "#7c3aed"]
+      - widgets:
+          - id: paths
+            type: sankey
+            title: Country to status
+            query: {model: sales, metrics: [orders], dimensions: [country, status]}
+          - id: levels
+            type: sankey
+            title: Levels
+            sql: SELECT * FROM (VALUES ('a', 'b', 'c', 1)) AS t(one, two, three, n)
+            columns: {levels: [one, two, three], value: n}
+
+  - id: rows
+    title: Rows
+    rows:
+      - widgets:
+          - id: orders
+            type: table
+            title: Orders
+            sql: >-
+              SELECT id, status, total_amount, order_date, [1, 3, 2] AS history
+              FROM warehouse.analytics.orders ORDER BY id
+            column_options:
+              id: {width: 80, align: center, pin: true, link: "/dash/catalog?order={id}"}
+              status: {hidden: true}
+              total_amount:
+                bar: true
+                color_scale: {colors: ["#ffffff", "#2563eb"]}
+              history: {sparkline: true}
+            color_rules:
+              - when: {column: total_amount, op: between, value: [0, 40]}
+                color: "#fde68a"
+            totals: {total_amount: sum}
+            page_size: 10
+          - id: countries
+            type: table
+            title: Countries
+            query: {model: sales, metrics: [revenue], dimensions: [country]}
+            drill_down: [status]
+            totals: true
+      - widgets:
+          - id: cross
+            type: pivot
+            title: Orders by month
+            width: 6
+            query: {model: sales, metrics: [orders], dimensions: [country, status], grain: month}
+            across: [month]
+            row_totals: true
+            column_totals: true
+            subtotals: true
+            color_scale: {type: sequential}
+            color_rules:
+              - when: {column: orders, op: in, value: [0]}
+                color: "#fde68a"
+          - id: cross_sql
+            type: pivot
+            title: Amounts
+            width: 6
+            sql: SELECT customer_id, status, total_amount FROM warehouse.analytics.orders
+            columns: {rows: [customer_id], across: [status], values: {total_amount: sum}}

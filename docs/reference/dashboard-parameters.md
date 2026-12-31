@@ -38,6 +38,9 @@ period:
 | `week_to_date`, `month_to_date`, `quarter_to_date`, `year_to_date` | From the start of the current period to today |
 | `last_week`, `last_month`, `last_quarter`, `last_year` | The previous complete period |
 
+The page's address and a [run request](rest-api/dashboard-runs.md#running-a-dashboard) also take two dates, both
+included, such as `2026-01-01..2026-01-31`.
+
 A time range parameter applies only where a widget's query says `time_range: $name`. A six-month trend can sit beside a
 month-to-date number on the same dashboard. Dates are worked out in the workspace's
 [time zone](../access/workspaces.md#time-zone).

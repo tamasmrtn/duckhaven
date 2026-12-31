@@ -360,3 +360,17 @@ async def test_a_proposal_the_server_refuses_is_for_the_model_to_fix():
         await propose_dashboard_changes(
             _ctx(gw, ON_SALES, can_write=True), operations=ADD, summary="x"
         )
+
+
+async def test_the_filters_clicked_on_screen_run_too():
+    chosen = {"model": "sales", "dimension": "channel", "values": ["web"]}
+    page = DashboardContext(page="dashboard", name="sales", filters=[chosen])
+    gw = FakeGateway()
+
+    shown = await run_widget(_ctx(gw, page), widget="revenue")
+    await run_widget(_ctx(gw, page), widget="revenue", params={"country": "DE"})
+
+    assert shown["clicked_filters"] == [chosen]
+
+    assert gw.calls[0][1]["filters"] == [chosen]
+    assert gw.calls[1][1]["filters"] == []

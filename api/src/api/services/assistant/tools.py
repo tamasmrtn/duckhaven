@@ -558,8 +558,9 @@ async def run_widget(
         dashboard: The dashboard's name. Omit it for the dashboard the user is
             looking at.
         params: Parameter values by name, such as ``{"period": "last_90_days",
-            "country": "NL"}``. Omitted, the user's page values apply on the
-            dashboard they are looking at, and the file's defaults elsewhere.
+            "country": "NL"}``. Omitted, the user's page values and clicked filters
+            apply on the dashboard they are looking at, and the file's defaults
+            elsewhere.
         compare_to: For a kpi, the window to compare its number with:
             "previous_period" or "previous_year". The result's ``compare`` then
             holds both numbers, the change, and whether the change is good.
@@ -569,12 +570,15 @@ async def run_widget(
         raise ModelRetry("compare_to is previous_period or previous_year.")
     name = _dashboard_name(ctx, dashboard)
     page = ctx.deps.dashboard
+    filters: list[dict] = []
     if params is None and page is not None and page.name == name:
         params = dict(page.params)
+        filters = [f.model_dump() for f in page.filters]
     try:
         events = await ctx.deps.gateway.run_dashboard(
             name,
             params=params,
+            filters=filters,
             widgets=[widget],
             draft=draft,
             compare=compare_to,
@@ -592,6 +596,8 @@ async def run_widget(
         out["rows"], cut = gateway.cap_rows(out["rows"])
         out["truncated"] = out["truncated"] or cut
     out["dashboard"] = name
+    if filters:
+        out["clicked_filters"] = filters
     out["parameters"] = [
         {"name": p["name"], "value": p["value"], "window": (p.get("window") or {}).get("text")}
         for p in start.get("parameters", [])

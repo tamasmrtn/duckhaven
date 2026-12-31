@@ -253,7 +253,8 @@ def _busy_message() -> str:
 def _page_values(page: WorksheetContext | DashboardContext | None) -> list[str]:
     """What the page told the model, as text, for the grounding check."""
     if isinstance(page, DashboardContext):
-        return [json.dumps(page.params, default=str)]
+        chosen = [f.model_dump() for f in page.filters]
+        return [json.dumps([page.params, chosen], default=str)]
     if isinstance(page, WorksheetContext):
         return [page.sql or "", page.selection or ""]
     return []

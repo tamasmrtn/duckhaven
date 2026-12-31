@@ -723,6 +723,7 @@ class EvalGateway:
         draft: bool,
         compare: str | None,
         timeout_s: float,
+        filters: list[dict] | None = None,
     ) -> list[dict]:
         """The run events the server would stream, worked out from the seeded tables."""
         self._record("run_dashboard")

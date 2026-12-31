@@ -48,6 +48,10 @@ WORST_CASE_PAGE = DashboardContext(
     name="d" * 64,
     version=999_999,
     params={f"p{i}" + "x" * 61: "v" * 200 for i in range(8)},
+    filters=[
+        {"model": "m" * 255, "dimension": f"{i}" + "d" * 254, "values": ["v" * 200] * 20}
+        for i in range(10)
+    ],
     widget="w" * 64,
 )
 
@@ -474,6 +478,15 @@ def test_a_page_list_is_cut_short_in_the_instructions():
     )
     assert '"region 9", "…and 4 more"]' in block
     assert "region 10" not in block
+
+
+def test_clicked_filters_are_mentioned_and_their_values_left_out():
+    filters = [{"model": "sales", "dimension": "channel", "values": ["wholesale"]}]
+    block = build_instructions(
+        ctx(page=DashboardContext(page="dashboard", name="s", filters=filters))
+    )
+    assert "Filters they clicked apply too." in block
+    assert "wholesale" not in block
 
 
 def test_a_worksheet_or_no_page_adds_nothing():

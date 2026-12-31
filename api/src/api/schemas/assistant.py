@@ -11,6 +11,7 @@ from pydantic import (
     field_validator,
 )
 
+from api.schemas.dashboard import MAX_CROSS_FILTERS, CrossFilterIn
 from api.services.dashboards.spec import (
     IDENTIFIER_PATTERN,
     MAX_PARAMETERS,
@@ -193,6 +194,9 @@ class DashboardContext(BaseModel):
         Annotated[str, StringConstraints(pattern=IDENTIFIER_PATTERN, max_length=64)],
         _PageValue | Annotated[list[_PageValue], Field(max_length=MAX_VALUES)] | None,
     ] = Field(default_factory=dict, max_length=MAX_PARAMETERS)
+    # The filters the person made by clicking or brushing, on dimensions no
+    # parameter covers.
+    filters: list[CrossFilterIn] = Field(default_factory=list, max_length=MAX_CROSS_FILTERS)
     # The widget the person picked, if any.
     widget: str | None = Field(default=None, pattern=IDENTIFIER_PATTERN, max_length=64)
 

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import userEvent from "@testing-library/user-event";
+import { chartIn } from "@tests/charts";
 import { server } from "@tests/mock/server";
 import {
   configure,
@@ -577,5 +578,106 @@ describe("DashboardEditorPage", SLOW, () => {
       expect(router.state.location.pathname).toBe(`${ROUTE}/churn-weekly/edit`),
     );
     expect(value()).toContain("name: churn-weekly");
+  });
+});
+
+describe("records in the editor's preview", SLOW, () => {
+  it("opens them over the preview, asking the preview's own run", async () => {
+    const asked: unknown[] = [];
+    const bars = {
+      type: "widget",
+      id: "by_country",
+      state: "ok",
+      scope: { window: null, compare_window: null, applied: [], skipped: [] },
+      records: true,
+      rows: {
+        columns: [
+          { name: "country", type: "VARCHAR", role: "dimension" },
+          { name: "revenue", type: "DOUBLE", role: "measure" },
+        ],
+        data: [["NL", 2]],
+        truncated: false,
+        query_id: "q",
+      },
+      chart: {
+        type: "bar",
+        x: { field: "country", kind: "category" },
+        y: [{ field: "revenue", label: "Revenue" }],
+        series: null,
+        limits: { rows: 10, series: 8 },
+      },
+    };
+    server.use(
+      http.post(
+        "/api/workspaces/:ws/dashboard-previews/:id/run",
+        async ({ request }) => {
+          const body = (await request.json()) as {
+            view?: { by_country?: { records?: unknown } };
+          };
+          const records = body.view?.by_country?.records;
+          if (records) asked.push(records);
+          const event = records
+            ? {
+                ...bars,
+                chart: undefined,
+                rows: {
+                  columns: [{ name: "order_id", type: "VARCHAR", role: null }],
+                  data: [["o-1"]],
+                  truncated: false,
+                  query_id: "q",
+                },
+              }
+            : bars;
+          const events = [
+            {
+              type: "start",
+              run_id: "r",
+              dashboard: {
+                name: "sales-overview",
+                version: null,
+                spec_hash: "h",
+                draft: false,
+                preview: "p",
+              },
+              today: "2026-12-31",
+              timezone: "UTC",
+              parameters: [],
+              widgets: ["by_country"],
+            },
+            event,
+            {
+              type: "done",
+              elapsed_ms: 1,
+              widgets: { ok: 1 },
+              statements: 1,
+              cache_hits: 0,
+              batch: { used: false, batches: 0 },
+            },
+          ];
+          return new HttpResponse(
+            events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""),
+            { headers: { "content-type": "text/event-stream" } },
+          );
+        },
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders({ initialRoute: `${ROUTE}/sales-overview/edit` });
+    const preview = await previewed();
+
+    const widget = within(preview).getByRole("region", {
+      name: "Revenue by country",
+    });
+    await waitFor(() => chartIn(widget));
+    chartIn(widget).askItem(0);
+    await user.click(
+      await screen.findByRole("menuitem", { name: "View records" }),
+    );
+
+    const panel = await screen.findByRole("dialog", {
+      name: "Records behind Revenue by country",
+    });
+    expect(await within(panel).findByText("o-1")).toBeInTheDocument();
+    expect(asked).toEqual([{ values: { country: "NL" } }]);
   });
 });

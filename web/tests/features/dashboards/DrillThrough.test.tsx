@@ -419,6 +419,28 @@ describe("drill through on a page", { timeout: 20_000 }, () => {
     );
   });
 
+  it("opens them over a presented dashboard, which stays presented", async () => {
+    page(orders);
+    const user = userEvent.setup();
+    const { router } = renderWithProviders({
+      initialRoute: `${ROUTE}?present=true`,
+    });
+
+    (await chart()).askItem(0);
+    await user.click(
+      await screen.findByRole("menuitem", { name: "View records" }),
+    );
+    const panel = await screen.findByRole("dialog", {
+      name: "Records behind Sales",
+    });
+    expect(await within(panel).findByText("o-1")).toBeInTheDocument();
+
+    // Escape closes the panel only.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(panel).not.toBeInTheDocument());
+    expect(router.state.location.search).toMatchObject({ present: true });
+  });
+
   it("says why records cannot be read", async () => {
     page(() => ({
       state: "no_access",

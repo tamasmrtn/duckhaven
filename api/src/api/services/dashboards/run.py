@@ -1122,6 +1122,7 @@ def kpi_extras(
         return out
     x: list[object] = []
     y: list[object] = []
+    grain: str | None = None
     column = getattr(columns, "sparkline", None)
     if column is not None:
         history = cell(column)
@@ -1141,6 +1142,7 @@ def kpi_extras(
             y = [row.get(measure) for row in rows]
     if len(y) > 1:
         out["sparkline"] = {
+            "grain": grain,
             "x": x[-SPARK_POINTS:],
             "y": [None if _number(v) is None else float(_number(v)) for v in y[-SPARK_POINTS:]],
         }

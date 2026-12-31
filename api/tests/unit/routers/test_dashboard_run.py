@@ -1294,7 +1294,7 @@ async def test_an_sql_kpi_reads_its_history_from_a_list(as_owner, ws, agent):
     card = _widgets(events)["k"]
     assert card["state"] == "ok", card
     assert card["target"] == {"value": 12.0, "share": 0.5}
-    assert card["sparkline"] == {"x": [], "y": [1.0, 2.0, 3.0]}
+    assert card["sparkline"] == {"grain": None, "x": [], "y": [1.0, 2.0, 3.0]}
     assert events[-1]["statements"] == 1
 
 

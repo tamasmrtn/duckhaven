@@ -531,6 +531,49 @@ async def test_only_the_widgets_asked_for_run(as_owner, ws, agent):
     assert list(_widgets(events)) == ["by_country"]
 
 
+def _tabbed() -> dict:
+    out = spec()
+    del out["rows"]
+    out["tabs"] = [
+        {"id": "figures", "title": "Figures", "rows": [{"widgets": [_kpi("revenue")]}]},
+        {"id": "detail", "title": "Detail", "rows": [{"widgets": [BY_COUNTRY, ORDERS_TABLE]}]},
+    ]
+    return copy.deepcopy(out)
+
+
+async def test_a_tabs_widgets_run_with_the_filters_when_asked(as_owner, ws, agent):
+    await _publish(as_owner, ws, _tabbed())
+
+    events = await _view(as_owner, ws, {"widgets": ["by_country"], "list_parameters": True})
+
+    assert list(_widgets(events)) == ["by_country"]
+    assert list(_lists(events)) == ["country"]
+    # The other tab's queries are not run.
+    assert events[-1]["statements"] == 2
+
+    again = await _view(as_owner, ws, {"widgets": ["revenue"]})
+
+    assert list(_widgets(again)) == ["revenue"]
+    assert _lists(again) == {}
+
+
+async def test_a_view_of_a_tab_without_data_widgets_can_still_list_the_filters(as_owner, ws, agent):
+    await _publish(as_owner, ws, _tabbed())
+
+    events = await _view(as_owner, ws, {"widgets": [], "list_parameters": True})
+
+    assert _widgets(events) == {}
+    assert list(_lists(events)) == ["country"]
+
+
+async def test_a_view_of_every_widget_runs_every_tab(as_owner, ws, agent):
+    await _publish(as_owner, ws, _tabbed())
+
+    events = await _view(as_owner, ws)
+
+    assert set(_widgets(events)) == {"revenue", "by_country", "orders"}
+
+
 async def test_a_failing_widget_fails_alone(as_owner, ws, agent):
     agent.fail = "customers"
     await _publish(as_owner, ws, spec())

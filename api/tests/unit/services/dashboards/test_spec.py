@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from api.services.dashboards.spec import (
+    MAX_FILE_WIDGETS,
     MAX_WIDGETS,
     WIDGET_WARNING,
     DashboardSpec,
@@ -781,3 +782,68 @@ def test_markdown_allows_https_and_duckhaven_links(text):
 )
 def test_markdown_refuses_images_html_and_other_links(text, message):
     assert message in markdown_problem(text)
+
+
+def tabbed(*counts: int, **top) -> dict:
+    """``BASE`` with a tab holding each count of widgets."""
+    out = doc(**top)
+    del out["rows"]
+    out["tabs"] = []
+    for t, count in enumerate(counts):
+        widgets = [
+            {**kpi(time_range="$period"), "id": f"w{t}_{i}", "width": 1} for i in range(count)
+        ]
+        rows = [{"widgets": widgets[i : i + 8]} for i in range(0, count, 8)]
+        out["tabs"].append({"id": f"t{t}", "title": f"Tab {t}", "rows": rows})
+    return out
+
+
+def test_tabs_stand_in_for_rows():
+    spec = DashboardSpec.model_validate(tabbed(1, 2))
+
+    assert check(spec) == []
+    assert [path for path, _ in spec.widgets()] == [
+        "tabs[0].rows[0].widgets[0]",
+        "tabs[1].rows[0].widgets[0]",
+        "tabs[1].rows[0].widgets[1]",
+    ]
+
+
+@pytest.mark.parametrize("data", [{**tabbed(1), "rows": BASE["rows"]}, {**tabbed(), "rows": []}])
+def test_a_dashboard_writes_rows_or_tabs_and_not_both(data):
+    assert any("rows, or tabs that hold rows" in m for m in errors(data))
+
+
+def test_a_tab_needs_a_row_and_an_id_of_its_own():
+    empty = tabbed(1, 1)
+    empty["tabs"][1]["rows"] = []
+    again = tabbed(1, 1)
+    again["tabs"][1]["id"] = "t0"
+
+    assert errors(empty)
+    assert ("tabs[1].id", "Tab id 't0' is already used at tabs[0].", False) in _problems(again)
+
+
+def test_the_widget_limits_count_each_tab_and_the_file():
+    # Sixteen on each of two tabs open quickly, though the file holds 32.
+    assert _problems(tabbed(WIDGET_WARNING, WIDGET_WARNING)) == []
+
+    [(path, message, warning)] = _problems(tabbed(1, WIDGET_WARNING + 1))
+    assert (path, warning) == ("tabs[1].rows", True)
+    assert "when its tab opens" in message
+
+    over = _problems(tabbed(MAX_WIDGETS + 1))
+    assert [(p, w) for p, _, w in over] == [("tabs[0].rows", False)]
+    assert over[0][1].startswith("A tab holds at most 40 widgets")
+
+    full = _problems(tabbed(MAX_WIDGETS, MAX_WIDGETS, MAX_FILE_WIDGETS - 2 * MAX_WIDGETS + 1))
+    assert ("tabs", "A dashboard holds at most 100 widgets; this one has 101.", False) in full
+
+
+def test_a_tab_title_naming_no_parameter_warns():
+    data = tabbed(1)
+    data["tabs"][0]["title"] = "Stores $regoin"
+
+    [(path, message, warning)] = [p for p in _problems(data) if p[0].startswith("tabs")]
+    assert (path, warning) == ("tabs[0].title", True)
+    assert message.startswith("$regoin is not a parameter")

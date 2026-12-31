@@ -6754,6 +6754,41 @@
       "title": "SunburstWidget",
       "type": "object"
     },
+    "Tab": {
+      "additionalProperties": false,
+      "description": "One page of a dashboard. Its widgets run when it is opened.",
+      "properties": {
+        "id": {
+          "description": "Unique in the file; the address holds it as ?tab=<id>.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Rows",
+          "type": "array"
+        },
+        "title": {
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "rows"
+      ],
+      "title": "Tab",
+      "type": "object"
+    },
     "TableWidget": {
       "additionalProperties": false,
       "description": "Rows as they come: dimensions first, then metrics.",
@@ -7778,11 +7813,11 @@
       "type": "object"
     },
     "rows": {
+      "description": "The widgets, row by row. A file writes rows or tabs.",
       "items": {
         "$ref": "#/$defs/Row"
       },
       "maxItems": 20,
-      "minItems": 1,
       "title": "Rows",
       "type": "array"
     },
@@ -7796,6 +7831,15 @@
         }
       ],
       "default": null
+    },
+    "tabs": {
+      "description": "Pages of rows, in place of rows. A file writes rows or tabs.",
+      "items": {
+        "$ref": "#/$defs/Tab"
+      },
+      "maxItems": 10,
+      "title": "Tabs",
+      "type": "array"
     },
     "title": {
       "maxLength": 120,
@@ -7813,8 +7857,7 @@
   "required": [
     "version",
     "name",
-    "title",
-    "rows"
+    "title"
   ],
   "title": "DuckHaven dashboard",
   "type": "object"

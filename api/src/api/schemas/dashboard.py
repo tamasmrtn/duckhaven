@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from api.services.dashboards.loader import MAX_BYTES
 from api.services.dashboards.proposals import MAX_OPERATIONS, Operation
-from api.services.dashboards.spec import MAX_WIDGETS
+from api.services.dashboards.spec import MAX_FILE_WIDGETS
 
 
 class DashboardIn(BaseModel):
@@ -59,8 +59,18 @@ class DashboardPreviewRunIn(BaseModel):
     )
     widgets: list[str] | None = Field(
         default=None,
-        max_length=MAX_WIDGETS,
-        description="Run only these widgets, by id; every data widget when left out.",
+        max_length=MAX_FILE_WIDGETS,
+        description=(
+            "Run only these widgets, by id, such as those of one tab; every data widget "
+            "when left out."
+        ),
+    )
+    list_parameters: bool | None = Field(
+        default=None,
+        description=(
+            "Whether to read what fills the filters too. Left out, a run of every widget "
+            "does and a run of named `widgets` does not."
+        ),
     )
     use_cache: bool = Field(default=True, description="Answer from the result cache when it can.")
     compare: Literal["previous_period", "previous_year"] | None = Field(

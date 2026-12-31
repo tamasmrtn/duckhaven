@@ -30,6 +30,7 @@ from .base import (
     LINE_LIMIT,
     LINK_LIMIT,
     MAX_AXES,
+    MAX_FILE_WIDGETS,
     MAX_LABELS,
     MAX_MARKDOWN_LENGTH,
     MAX_OPTIONS,
@@ -37,6 +38,7 @@ from .base import (
     MAX_PARAMETERS,
     MAX_ROWS,
     MAX_SQL_LENGTH,
+    MAX_TABS,
     MAX_VALUE_LENGTH,
     MAX_VALUES,
     MAX_WIDGETS,
@@ -62,6 +64,7 @@ from .base import (
 )
 from .dashboard import (
     DashboardSpec,
+    Tab,
     json_schema,
 )
 from .options import (
@@ -233,6 +236,7 @@ __all__ = [
     "LineXAxis",
     "LineYAxis",
     "MAX_AXES",
+    "MAX_FILE_WIDGETS",
     "MAX_LABELS",
     "MAX_MARKDOWN_LENGTH",
     "MAX_OPTIONS",
@@ -240,6 +244,7 @@ __all__ = [
     "MAX_PARAMETERS",
     "MAX_ROWS",
     "MAX_SQL_LENGTH",
+    "MAX_TABS",
     "MAX_VALUES",
     "MAX_VALUE_LENGTH",
     "MAX_WIDGETS",
@@ -275,6 +280,7 @@ __all__ = [
     "TIME_PRESETS",
     "TableWidget",
     "TextWidget",
+    "Tab",
     "TimeDefault",
     "TimePreset",
     "TimeRangeOrRef",

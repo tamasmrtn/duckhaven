@@ -257,7 +257,7 @@ def test_the_version_is_required_and_numeric(text, message):
 def test_a_json_body_is_validated_the_same_way_without_positions():
     with pytest.raises(DashboardInvalid) as caught:
         parse({"version": 1, "name": "x", "title": "X", "rows": [], "extra": 1})
-    assert {(d.path, d.line) for d in caught.value.diagnostics} == {("rows", None), ("extra", None)}
+    assert {(d.path, d.line) for d in caught.value.diagnostics} == {("extra", None)}
     assert (
         parse(load(SOURCE).spec.model_dump(mode="json", exclude_defaults=True)).spec
         == load(SOURCE).spec
@@ -330,3 +330,26 @@ def test_the_chart_how_to_example_runs_as_written():
         result = duckdb.connect().execute(widget.sql)
         names = {d[0] for d in result.description}
         assert {widget.columns.x, *widget.columns.y} <= names
+
+
+def test_a_fault_on_a_tab_names_the_tab_and_its_line():
+    text = """version: 1
+name: tabbed
+title: Tabbed
+tabs:
+  - id: overview
+    title: Overview
+    rows:
+      - widgets:
+          - {id: note, type: text, markdown: Hello}
+  - id: detail
+    title: Detail
+    rows:
+      - widgets:
+          - {id: note, type: text, markdown: Again}
+"""
+    [(path, line, _, message, _hint)] = refused(text)
+
+    assert path == "tabs[1].rows[0].widgets[0].id"
+    assert line == 14
+    assert message.startswith("Widget id 'note' is already used at tabs[0]")

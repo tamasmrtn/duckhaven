@@ -20,8 +20,12 @@ SUPPORTED_SPEC_VERSIONS = (1,)
 GRID_COLUMNS = 12
 MAX_ROWS = 20
 MAX_WIDGETS_PER_ROW = 8
+#: The most widgets a tab holds, or a dashboard without tabs.
 MAX_WIDGETS = 40
-#: Every widget runs when the dashboard is opened; past this many, opening it
+MAX_TABS = 10
+#: The most widgets across a dashboard's tabs.
+MAX_FILE_WIDGETS = 100
+#: Every widget on screen runs when it is opened; past this many, opening it
 #: gets slow enough to say so.
 WIDGET_WARNING = 16
 MAX_PARAMETERS = 8

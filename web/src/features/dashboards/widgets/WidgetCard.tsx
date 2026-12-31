@@ -12,7 +12,6 @@ import { crossFilterParameter } from "../crossFilter";
 import { filled } from "../interpolate";
 import type { WidgetSlot } from "../useDashboardRun";
 import { KpiWidget } from "./KpiWidget";
-import { TableWidget } from "./TableWidget";
 import { shownRows } from "../chartData";
 import { TextWidget } from "./TextWidget";
 import {
@@ -22,7 +21,7 @@ import {
   type WidgetContext,
 } from "./WidgetChrome";
 
-/** Charts load with the first widget that draws one, not with the app. */
+/** Charts and tables load with the first widget that draws one, not with the app. */
 const ChartWidget = lazy(() =>
   import("./ChartWidget").then((m) => ({ default: m.ChartWidget })),
 );
@@ -31,6 +30,9 @@ const ShapeWidget = lazy(() =>
 );
 const PivotWidget = lazy(() =>
   import("./PivotWidget").then((m) => ({ default: m.PivotWidget })),
+);
+const TableWidget = lazy(() =>
+  import("./TableWidget").then((m) => ({ default: m.TableWidget })),
 );
 
 const drawnAs = (types: readonly string[], type: string | undefined) =>
@@ -139,18 +141,20 @@ export function Answer({
   const own = spec.type === "table";
   const { onView } = context;
   return (
-    <TableWidget
-      columns={shown.columns}
-      data={shown.rows}
-      truncated={event.rows!.truncated}
-      label={filled(spec.title ?? spec.id, context.texts)}
-      options={own ? spec.column_options : undefined}
-      rules={own ? event.chart?.color_rules : undefined}
-      pageSize={own ? spec.page_size : undefined}
-      table={event.table}
-      view={own ? context.views?.[spec.id] : undefined}
-      onView={own && onView ? (view) => onView(spec.id, view) : undefined}
-    />
+    <Suspense fallback={<Loading type={spec.type} />}>
+      <TableWidget
+        columns={shown.columns}
+        data={shown.rows}
+        truncated={event.rows!.truncated}
+        label={filled(spec.title ?? spec.id, context.texts)}
+        options={own ? spec.column_options : undefined}
+        rules={own ? event.chart?.color_rules : undefined}
+        pageSize={own ? spec.page_size : undefined}
+        table={event.table}
+        view={own ? context.views?.[spec.id] : undefined}
+        onView={own && onView ? (view) => onView(spec.id, view) : undefined}
+      />
+    </Suspense>
   );
 }
 

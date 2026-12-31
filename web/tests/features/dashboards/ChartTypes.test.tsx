@@ -619,7 +619,7 @@ describe("the widget menu", () => {
       await user.click(screen.getByRole("button", { name: "Actions for W" }));
       await user.click(screen.getByRole("menuitem", { name: "View as table" }));
 
-      expect(screen.getByRole("table")).toBeInTheDocument();
+      expect(await screen.findByRole("table")).toBeInTheDocument();
     },
   );
 });

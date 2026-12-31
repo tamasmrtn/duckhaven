@@ -23,6 +23,7 @@ there is none to get wrong.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 
@@ -284,11 +285,16 @@ def compile_metric_query(
     *,
     today: date | None = None,
     bounded: bool = True,
+    grouping_sets: Sequence[Sequence[str]] | None = None,
 ) -> CompiledQuery:
     """Compile a semantic request into DuckDB SQL.
 
     Without ``bounded``, the statement has no row limit, for a caller that wraps
     it in one of its own after reading every group.
+
+    ``grouping_sets`` groups by each of those sets of dimension names and the grain
+    instead, the first holding all of them, and adds a column ``_dh_grouping``: the
+    GROUPING() of the first set's columns, which says what a row is summed over.
 
     Raises :class:`SemanticError` rather than producing an approximation. Every
     refusal names what would have worked instead.
@@ -331,6 +337,8 @@ def compile_metric_query(
 
     select_exprs: list[exp.Expression] = []
     group_exprs: list[exp.Expression] = []
+    #: Each group column's expression, by the name the result gives it.
+    grouped: dict[str, exp.Expression] = {}
     paths: list = []
     definitions: list[dict] = []
     warnings: list[str] = []
@@ -350,6 +358,7 @@ def compile_metric_query(
         paths.append(path)
         node = _scalar(dim.expr, alias=dim.dataset, what=f"dimension {dim.name!r} expression")
         group_exprs.append(node.copy())
+        grouped[dim.name] = node.copy()
         select_exprs.append(exp.alias_(node, exp.to_identifier(dim.name)))
         definitions.append(
             {
@@ -390,6 +399,7 @@ def compile_metric_query(
             )
         truncated = exp.func("DATE_TRUNC", exp.Literal.string(query.grain), time_expr.copy())
         group_exprs.append(truncated.copy())
+        grouped[query.grain] = truncated.copy()
         select_exprs.append(exp.alias_(truncated, exp.to_identifier(query.grain)))
 
     # ── Metrics ───────────────────────────────────────────────────────────────
@@ -457,6 +467,15 @@ def compile_metric_query(
         node = _scalar(dim.expr, alias=dim.dataset, what=f"dimension {dim.name!r} expression")
         conditions.append(_predicate(node, filt))
 
+    if grouping_sets is not None:
+        keys = [grouped[name].copy() for name in grouping_sets[0]]
+        select_exprs.append(
+            exp.alias_(
+                exp.Anonymous(this="GROUPING", expressions=keys),
+                exp.to_identifier("_dh_grouping"),
+            )
+        )
+
     # ── Assemble ──────────────────────────────────────────────────────────────
     statement = exp.Select(expressions=select_exprs).from_(_table(model, base))
     statement = _joined(statement, model, paths)
@@ -464,7 +483,13 @@ def compile_metric_query(
     if conditions:
         statement = statement.where(_all(conditions))
 
-    if group_exprs:
+    if grouping_sets is not None:
+        sets = [
+            exp.Tuple(expressions=[grouped[name].copy() for name in names])
+            for names in grouping_sets
+        ]
+        statement.set("group", exp.Group(expressions=[exp.GroupingSets(expressions=sets)]))
+    elif group_exprs:
         statement = statement.group_by(*group_exprs)
 
     selected = {e.alias for e in select_exprs if isinstance(e, exp.Alias)}

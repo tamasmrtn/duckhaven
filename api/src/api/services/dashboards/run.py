@@ -56,6 +56,7 @@ from api.models.catalog import Catalog
 from api.models.query import Query
 from api.models.user import User
 from api.models.workspace import Workspace
+from api.schemas.dashboard import TableViewIn
 from api.schemas.query import QueryCreate, RowsPageOut
 from api.services import delegation, query_submit
 from api.services import query as query_service
@@ -93,15 +94,18 @@ from api.services.dashboards.spec import (
     MAX_OPTIONS,
     MAX_PANELS,
     NODE_LIMIT,
+    PIVOT_COLUMNS,
     SCATTER_LIMIT,
     TABLE_LIMIT,
     DashboardSpec,
     DashboardStyle,
     DataWidget,
     DimensionParameter,
+    PivotWidget,
     RangeParameter,
     SelectParameter,
     SqlSource,
+    TableWidget,
     TextWidget,
 )
 from api.services.dashboards.spec.base import MAX_BOXES, MAX_HISTOGRAM_BINS
@@ -177,6 +181,11 @@ class _Widget:
     #: A kpi's history, asked on its own.
     spark_compiled: CompiledQuery | None = None
     spark: _Statement | None = None
+    #: A table's row of totals, asked on its own.
+    totals_compiled: CompiledQuery | None = None
+    totals: _Statement | None = None
+    #: The order, search and page the viewer chose for a table.
+    view: TableViewIn | None = None
     #: Known before anything runs: ``error`` or ``no_access``.
     state: str | None = None
     error: str | None = None
@@ -189,7 +198,8 @@ class _Widget:
         return self.widget.id
 
     def statements(self) -> list[_Statement]:
-        return [s for s in (self.current, self.previous, self.spark) if s is not None]
+        every = (self.current, self.previous, self.spark, self.totals)
+        return [s for s in every if s is not None]
 
 
 @dataclass(eq=False)
@@ -253,6 +263,7 @@ async def plan(
     values: Mapping[str, object],
     widget_ids: list[str] | None = None,
     list_parameters: bool | None = None,
+    view: Mapping[str, TableViewIn] | None = None,
     use_cache: bool = True,
     client: tuple[str | None, str | None] = (None, None),
     compare: str | None = None,
@@ -274,7 +285,15 @@ async def plan(
     models, unpublished = await _models(db, spec, workspace, catalogs, user)
     resolved = resolve(spec, values, today=today, reachable=_reachable(models), compare=compare)
     pending = {name for name, p in resolved.parameters.items() if p.pending}
-    widgets = [_Widget(widget=w, resolved=resolved.widgets[w.id]) for w in data]
+    viewed = view or {}
+    widgets = [
+        _Widget(
+            widget=w,
+            resolved=resolved.widgets[w.id],
+            view=viewed.get(w.id) if isinstance(w, TableWidget) else None,
+        )
+        for w in data
+    ]
     for w in widgets:
         w.waiting = w.widget.sql is not None and bool(_binds(w.widget.params) & pending)
         _compile(w, models, unpublished, today, spec.style)
@@ -399,10 +418,26 @@ def _compile(
             w.state, w.error = "error", problem
             return
         try:
-            # Shaping reads every group, so a shaped statement takes no limit of its own.
+            # Shaping reads every group, so a shaped statement takes no limit of its
+            # own, unless it is a table's, which pages within the limit its file set.
+            table = w.chart.type == "table"
+            sets = None
+            if isinstance(w.widget, PivotWidget):
+                sets = _pivot_sets(w.widget)
             w.compiled = compile_metric_query(
-                model, w.resolved.query, today=today, bounded=not _shaped(w)
+                model,
+                w.resolved.query,
+                today=today,
+                bounded=not _shaped(w) or (table and w.widget.query.limit is not None),
+                grouping_sets=sets,
             )
+            if table and w.widget.totals:
+                # The metrics over everything, each by its own definition.
+                w.totals_compiled = compile_metric_query(
+                    model,
+                    replace(w.resolved.query, dimensions=(), grain=None, order_by=(), limit=None),
+                    today=today,
+                )
             if w.resolved.spark is not None:
                 w.spark_compiled = compile_metric_query(model, w.resolved.spark, today=today)
         except SemanticError as exc:
@@ -453,25 +488,99 @@ def _share(widgets: list[_Widget], models: dict[str, LoadedModel], today: date) 
     for w in widgets:
         if w.state is None and w.widget.sql is not None and not w.waiting:
             sql = _shape(w, w.resolved.sql)
-            w.current = statement(sql, dict(w.resolved.sql_params or {}), _limit(w), w)
+            bound = _bound(w, dict(w.resolved.sql_params or {}))
+            w.current = statement(sql, bound or {}, _limit(w), w)
         elif w.state is None and w.compiled is not None and _shaped(w):
             # A shaped widget's statement is its own.
-            w.current = statement(_shape(w, w.compiled.sql), None, _limit(w), w)
+            w.current = statement(_shape(w, w.compiled.sql), _bound(w, {}), _limit(w), w)
     for w in widgets:
         if w.state is None and w.spark_compiled is not None:
             w.spark = statement(w.spark_compiled.sql, None, LINE_LIMIT, w)
+        if w.state is not None or w.waiting or not isinstance(w.widget, TableWidget):
+            continue
+        if w.totals_compiled is not None:
+            w.totals = statement(w.totals_compiled.sql, None, 1, w)
+        elif w.widget.sql is not None and w.widget.totals:
+            sql = shape.totals(w.resolved.sql, w.widget.totals)
+            w.totals = statement(sql, dict(w.resolved.sql_params or {}), 1, w)
     return list(by_sql.values())
 
 
 def _shaped(w: _Widget) -> bool:
     chart = w.chart
-    return chart is not None and (chart.top is not None or chart.type in SHAPED_TYPES)
+    return chart is not None and (
+        chart.top is not None or chart.type in (*SHAPED_TYPES, "pivot") or _paged(w)
+    )
+
+
+def _paged(w: _Widget) -> bool:
+    """Whether a table's statement counts its rows and takes one page of them: one
+    the viewer sorted or searched, a query with no limit of its own, or one whose
+    bars and shades compare every row."""
+    widget = w.widget
+    if not isinstance(widget, TableWidget):
+        return False
+    every = widget.query is not None and widget.query.limit is None
+    return w.view is not None or every or bool(_ranged(widget))
+
+
+def _ranged(widget: TableWidget) -> list[str]:
+    """The columns a table reads against their lowest and highest value."""
+    return [
+        name
+        for name, option in widget.column_options.items()
+        if option.bar or option.color_scale is not None
+    ]
+
+
+def _page_size(w: _Widget) -> int:
+    """The rows of one page. Before the viewer touches the table it holds up to
+    TABLE_LIMIT, so that the browser can page a whole result on its own."""
+    if w.view is None:
+        return TABLE_LIMIT
+    return w.widget.page_size or TABLE_LIMIT
+
+
+def _bound(w: _Widget, params: dict) -> dict | None:
+    """``params`` with the text a table is searched for, which is never written
+    into the statement. None when there is nothing to bind."""
+    if w.view is not None and w.view.search:
+        params = {**params, "_dh_search": w.view.search}
+    return params or None
+
+
+def _pivot_sets(widget: PivotWidget) -> list[tuple[str, ...]]:
+    rows, across, _ = widget.layout()
+    return shape.pivot_sets(
+        rows,
+        across,
+        row_totals=widget.row_totals,
+        column_totals=widget.column_totals,
+        subtotals=widget.subtotals,
+    )
 
 
 def _shape(w: _Widget, sql: str) -> str:
     if not _shaped(w):
         return sql
     chart = w.chart
+    if chart.type == "table":
+        widget, view = w.widget, w.view
+        size = _page_size(w)
+        return shape.page(
+            sql,
+            sort=(view.sort.column, view.sort.descending) if view and view.sort else None,
+            search=bool(view and view.search),
+            hidden=[name for name, option in widget.column_options.items() if option.hidden],
+            ranged=_ranged(widget),
+            limit=size,
+            offset=((view.page if view else 1) - 1) * size,
+        )
+    if chart.type == "pivot":
+        rows, across, values = w.widget.layout()
+        if w.widget.sql is not None:
+            sql = shape.rollup(sql, _pivot_sets(w.widget), w.widget.columns.values)
+        return shape.pivot(sql, rows=rows, across=across, values=len(values))
     if chart.type == "histogram":
         return shape.histogram(
             sql,
@@ -581,8 +690,10 @@ def _limit(w: _Widget) -> int:
     """The rows ``w`` reads: a chart over time up to LINE_LIMIT, a scatter's points up to
     SCATTER_LIMIT, else up to TABLE_LIMIT."""
     chart = w.chart
-    if chart is not None and chart.type in SHAPED_TYPES:
+    if chart is not None and chart.type in (*SHAPED_TYPES, "pivot"):
         return chart.limits.rows
+    if _paged(w):
+        return _page_size(w)
     long = chart is not None and (
         chart.type in ("line", "area")
         or (chart.type == "combo" and (chart.x is None or chart.x.kind != "category"))
@@ -1078,6 +1189,9 @@ def _state_of(w: _Widget) -> str:
         return "no_access"
     if current.error:
         return "error"
+    if w.view is not None and current.page is not None:
+        # A search that matches nothing still shows the table and its search box.
+        return "ok"
     return "ok" if current.page is not None and current.page.rows else "empty"
 
 
@@ -1104,6 +1218,11 @@ def _widget_event(w: _Widget, run: Plan) -> dict:
     if len(page.rows) > limit:
         # A statement shared with a widget that reads more, a table with a line.
         page = page.model_copy(update={"rows": page.rows[:limit]})
+    records = page.rows
+    if w.chart.type == "pivot":
+        # The rows are its cells; the totals around them only the grid shows.
+        leaves = [r for r in records if int(r[shape.GROUPING]) == 0]
+        page = page.model_copy(update={"rows": leaves})
     authoring = run.unpublished_file
     columns, data, chart, left_out = drawn(w.widget, w.chart, page, authoring=authoring)
     names = [c["name"] for c in columns]
@@ -1126,6 +1245,13 @@ def _widget_event(w: _Widget, run: Plan) -> dict:
     )
     if w.compiled is not None:
         event["definitions"] = w.compiled.definitions_used
+    if chart.type == "table":
+        event["table"] = _table_extras(w, records, names, warnings)
+        event["rows"]["truncated"] = event["table"]["matched"] > len(data)
+    elif chart.type == "pivot":
+        event["pivot"], cut = _grid(w.widget, records)
+        event["rows"]["truncated"] = bool(cut)
+        warnings.extend(cut)
     if chart.type == "kpi":
         event.update(kpi_extras(w.widget, chart, names, data, warnings, w.spark))
     if w.previous is not None:
@@ -1134,6 +1260,56 @@ def _widget_event(w: _Widget, run: Plan) -> dict:
         else:
             event["compare"] = _compare(w, data, names, w.previous.page)
     return event
+
+
+def _table_extras(w: _Widget, records: list, names: list[str], warnings: list[str]) -> dict:
+    """What a table says beyond the rows it was given: how many there are and match,
+    which page this is, its totals, and each ranged column's lowest and highest."""
+    paged = _paged(w)
+    first = records[0] if records else {}
+    # Counts are BIGINT, which a result page may send as text.
+    matched = int(first.get(shape.MATCHED, 0)) if paged else w.current.row_count
+    total = int(first[shape.TOTAL]) if paged and first else None
+    stats = {}
+    if paged:
+        for i, name in enumerate(_ranged(w.widget)):
+            low, high = first.get(f"_dh_lo_{i}"), first.get(f"_dh_hi_{i}")
+            if low is not None and high is not None:
+                stats[name] = [low, high]
+    totals = None
+    if w.totals is not None:
+        if w.totals.page is None:
+            warnings.append(f"The totals could not be read: {w.totals.error}")
+        elif w.totals.page.rows:
+            row = w.totals.page.rows[0]
+            totals = {name: row[name] for name in names if name in row}
+    return {
+        "matched": matched,
+        "total": total if paged else w.current.row_count,
+        "page": w.view.page if w.view else 1,
+        "page_size": w.widget.page_size or TABLE_LIMIT,
+        "viewed": w.view is not None,
+        "totals": totals,
+        "stats": stats,
+    }
+
+
+def _grid(widget: PivotWidget, records: list) -> tuple[dict, list[str]]:
+    """A pivot's grid, and what did not fit on it."""
+    rows, across, values = widget.layout()
+    grid = shape.lay_out(records, rows=rows, across=across, values=values)
+    notes: list[str] = []
+    first = records[0] if records else {}
+    columns, lines = int(first.get("_dh_col_count", 0)), int(first.get("_dh_line_count", 0))
+    if columns > len(grid["columns"]):
+        notes.append(
+            f"Showing the first {len(grid['columns']):,} of {columns:,} columns across; a pivot "
+            f"draws at most {PIVOT_COLUMNS} cells to a row."
+        )
+    drawn_lines = sum(1 for line in grid["lines"] if len(line["keys"]) == len(rows))
+    if lines > drawn_lines:
+        notes.append(f"Showing the first {drawn_lines:,} of {lines:,} rows.")
+    return grid, notes
 
 
 #: The most points a sparkline draws.
@@ -1202,7 +1378,7 @@ def kpi_extras(
 def _cut(w: _Widget, row_count: int, read: int) -> list[str]:
     """Why a chart may not draw every row: what its SQL returned past the rows
     read, or a query that stopped at the limit its file did not set."""
-    if w.chart is None or w.chart.type in ("kpi", "gauge", "table"):
+    if w.chart is None or w.chart.type in ("kpi", "gauge", "table", "pivot"):
         return []
     if w.widget.sql is not None or _shaped(w):
         if row_count > read:
@@ -1261,6 +1437,13 @@ def drawn(
     unknown = [name for name in widget.formats if name not in known]
     if unknown:
         left_out.append(f"formats names {few(unknown)}, which the result does not have.")
+    if isinstance(widget, TableWidget):
+        named = [*widget.column_options, *(rule.when.column for rule in widget.color_rules)]
+        if missing := [name for name in dict.fromkeys(named) if name not in known]:
+            left_out.append(
+                f"column_options or color_rules name {few(missing)}, which the result does "
+                "not have."
+            )
     if chart.markers:
         types = {c.name: c.type for c in page.column_schema or []}
         chart.markers, notes = _markers(chart.markers, names, types)
@@ -1584,7 +1767,10 @@ def _columns(widget: DataWidget, chart: ChartSpec, page: RowsPageOut) -> list[di
             roles[metric] = "measure"
         names = [c for c in page.columns if c in roles]
     else:
-        names = [c for c in page.columns if c != shape.CATEGORIES]
+        names = [c for c in page.columns if not c.startswith(shape.HIDDEN)]
+        if isinstance(widget, PivotWidget):
+            across = [*widget.columns.rows, *widget.columns.across]
+            roles.update(dict.fromkeys(across, "dimension"))
         if chart.x is not None:
             roles[chart.x.field] = "time" if chart.x.kind == "time" else "dimension"
         if chart.series is not None:

@@ -20,6 +20,7 @@ from .base import (
     TABLE_LIMIT,
     Binding,
     Identifier,
+    _allowed_link,
     _Strict,
 )
 from .options import (
@@ -28,6 +29,7 @@ from .options import (
     BarYAxis,
     BoxplotColumns,
     ColumnFormat,
+    ColumnOption,
     ComboColumns,
     ComboMeasure,
     EndLabel,
@@ -45,12 +47,14 @@ from .options import (
     LineYAxis,
     Marker,
     PieColumns,
+    PivotColumns,
     RadarColumns,
     SankeyColumns,
     ScatterColumns,
     ScatterXAxis,
     Sparkline,
     TitledAxis,
+    Totals,
     WaterfallColumns,
 )
 from .query import DashboardQuery
@@ -1042,16 +1046,118 @@ class SankeyWidget(_PlotWidget):
             raise ValueError("An SQL sankey names its columns: columns: {source, target, value}.")
 
 
+def _grouped(query: DashboardQuery) -> list[str]:
+    """The result's group columns: its dimensions, then its grain."""
+    names = [d.rsplit(".", 1)[-1] for d in query.dimensions]
+    return names + ([query.grain] if query.grain is not None else [])
+
+
 class TableWidget(_DataWidget):
     """Rows as they come: dimensions first, then metrics."""
 
     type: Literal["table"]
+    column_options: dict[str, ColumnOption] = Field(
+        default_factory=dict,
+        max_length=50,
+        description="How columns show, by result column name.",
+    )
+    color_rules: _ColorRules
+    totals: Totals | None = Field(
+        default=None,
+        description="A row of totals: true on a query widget, or on an SQL widget how each "
+        "column adds up, such as {revenue: sum}.",
+    )
+    page_size: int | None = Field(
+        default=None,
+        ge=10,
+        le=TABLE_LIMIT,
+        description="Rows to a page. Left out, the table scrolls, and one holding more than "
+        "1,000 rows pages by 1,000.",
+    )
 
     def _check_query(self, query: DashboardQuery) -> None:
         if query.limit is not None and query.limit > TABLE_LIMIT:
             raise ValueError(
                 f"A table shows at most {TABLE_LIMIT} rows; set limit to {TABLE_LIMIT} or less."
             )
+        if isinstance(self.totals, dict):
+            raise ValueError("A query table's totals follow its metrics: write totals: true.")
+        columns = [*_grouped(query), *query.metrics]
+        named = [*self.column_options, *(rule.when.column for rule in self.color_rules)]
+        unknown = [name for name in named if name not in columns]
+        if unknown:
+            raise ValueError(
+                f"{unknown[0]} is not a column of this query; it has {', '.join(columns)}."
+            )
+
+    def _check_sql(self) -> None:
+        if self.totals is True:
+            raise ValueError("An SQL table says how each column adds up: totals: {revenue: sum}.")
+
+
+class PivotWidget(_DataWidget):
+    """Metrics in a grid: rows down, the values of one or two columns across."""
+
+    type: Literal["pivot"]
+    columns: PivotColumns | None = None
+    across: list[str] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=2,
+        description="On a query widget, the dimensions, or the grain, whose values head the "
+        "columns. The rest label the rows.",
+    )
+    row_totals: bool = Field(default=False, description="End each row with its total.")
+    column_totals: bool = Field(default=False, description="Add a row of each column's total.")
+    subtotals: bool = Field(
+        default=False,
+        description="Total each group of rows, which takes two or more row columns.",
+    )
+    color_scale: ColorScale | None = Field(
+        default=None, description="Shade each cell by its value."
+    )
+    color_rules: _ColorRules
+
+    def layout(self) -> tuple[list[str], list[str], list[str]]:
+        """The row columns, the columns across and the value columns."""
+        if self.columns is not None:
+            return self.columns.rows, self.columns.across, list(self.columns.values)
+        across = self.across or []
+        rows = [name for name in _grouped(self.query) if name not in across]
+        return rows, across, list(self.query.metrics)
+
+    @model_validator(mode="after")
+    def _check_layout(self) -> PivotWidget:
+        if self.query is None and self.across is not None:
+            raise ValueError("across is for query widgets; an SQL pivot names columns.across.")
+        rows, _, values = self.layout()
+        if self.subtotals and len(rows) < 2:
+            raise ValueError("Subtotals total groups of rows, so they need two row columns.")
+        unknown = [r.when.column for r in self.color_rules if r.when.column not in values]
+        if unknown:
+            raise ValueError(f"A pivot's colour rule tests a value column: {', '.join(values)}.")
+        return self
+
+    def _check_query(self, query: DashboardQuery) -> None:
+        grouped = _grouped(query)
+        across = self.across or []
+        if not across:
+            raise ValueError("A pivot says which columns run across: across: [month].")
+        unknown = [name for name in across if name not in grouped]
+        if unknown:
+            raise ValueError(
+                f"across names {unknown[0]}, which is not a dimension or the grain of the query."
+            )
+        if len(set(across)) < len(across) or not 1 <= len(grouped) - len(across) <= 4:
+            raise ValueError(
+                "A pivot takes one or two columns across and one to four down, from the "
+                "query's dimensions and grain."
+            )
+        _unlimited("pivot", query, why="adds up every group")
+
+    def _check_sql(self) -> None:
+        if self.columns is None:
+            raise ValueError("An SQL pivot names its columns: columns: {rows, across, values}.")
 
 
 # Links may leave the dashboard only over https, or stay inside DuckHaven.
@@ -1062,12 +1168,6 @@ _HTML = re.compile(r"</?[a-zA-Z][^>]*>")
 _INLINE_LINK = re.compile(r"\]\(\s*<?([^)\s>]*)")
 _REFERENCE = re.compile(r"^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)", re.MULTILINE)
 _BARE = re.compile(r"(?<![\w(<])(?:http://|www\.)\S+", re.IGNORECASE)
-
-
-def _allowed_link(target: str) -> bool:
-    if target.lower().startswith("https://"):
-        return True
-    return target.startswith("/") and not target.startswith("//")
 
 
 def markdown_problem(text: str) -> str | None:
@@ -1131,6 +1231,7 @@ DataWidget = (
     | SunburstWidget
     | SankeyWidget
     | TableWidget
+    | PivotWidget
 )
 Widget = Annotated[DataWidget | TextWidget, Field(discriminator="type")]
 #: The widgets that draw series, points or slices.

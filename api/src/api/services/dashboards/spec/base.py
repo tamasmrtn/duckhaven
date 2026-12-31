@@ -45,6 +45,9 @@ SERIES_COLOURS = 8
 SERIES_LIMIT = 24
 #: The most axes a radar draws; the table view has the rest.
 MAX_AXES = 24
+#: The most value columns a pivot draws across, and the most value cells in all.
+PIVOT_COLUMNS = 200
+PIVOT_CELLS = 20_000
 #: The most cells a heatmap draws, leaves a treemap or sunburst, and links a sankey.
 CELL_LIMIT = 10_000
 NODE_LIMIT = 2_000
@@ -109,6 +112,12 @@ ParamRef = Annotated[str, StringConstraints(pattern=PARAM_REF_PATTERN, max_lengt
 Binding = Annotated[str, StringConstraints(pattern=BINDING_PATTERN, max_length=71)]
 Label = Annotated[str, StringConstraints(min_length=1, max_length=40)]
 Scalar = str | int | float | bool | None
+
+
+def _allowed_link(target: str) -> bool:
+    if target.lower().startswith("https://"):
+        return True
+    return target.startswith("/") and not target.startswith("//")
 
 
 class _Strict(BaseModel):

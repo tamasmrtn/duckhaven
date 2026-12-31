@@ -164,7 +164,7 @@ def test_an_unknown_widget_type_points_at_its_type():
             15,
             "Unknown type 'donut'; use one of 'kpi', 'line', 'area', 'bar', 'combo', "
             "'scatter', 'pie', 'funnel', 'waterfall', 'gauge', 'radar', 'histogram', 'boxplot', "
-            "'heatmap', 'treemap', 'sunburst', 'sankey', 'table', 'text'.",
+            "'heatmap', 'treemap', 'sunburst', 'sankey', 'table', 'pivot', 'text'.",
             None,
         )
     ]

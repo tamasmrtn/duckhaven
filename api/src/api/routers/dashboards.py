@@ -1051,6 +1051,7 @@ async def _run(
             values=body.params,
             widget_ids=body.widgets,
             list_parameters=body.list_parameters,
+            view=body.view,
             use_cache=body.use_cache,
             client=parse_user_agent(request.headers.get("user-agent")),
             compare=body.compare,

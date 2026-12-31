@@ -115,10 +115,18 @@ after sign-in. On a dashboard with tabs, the address holds the open tab too. Fro
 between tabs and Enter opens one.
 
 Each widget's menu shows its rows as a table, shows the SQL it ran or opens it in a worksheet, and downloads its rows
-as CSV. **Copy link** copies a link that opens the dashboard at that widget. The info button beside the menu shows how
-the widget's metrics are defined. **Ask about this widget** opens the
-[assistant](../ai/assistant.md#dashboards-and-charts) to ask about that widget, which it runs as you, with the filters
-the page shows.
+as CSV, or the shown rows of one that holds only some of them. **Copy link** copies a link that opens the dashboard at
+that widget. The info button beside the menu shows how the widget's metrics are defined. **Ask about this widget** opens
+the [assistant](../ai/assistant.md#dashboards-and-charts) to ask about that widget, which it runs as you, with the
+filters the page shows.
+
+### Reading a table
+
+Click a column heading to sort by it, again to reverse the order, and a third time to go back. Type in **Search** to
+keep the rows that hold the text. Sorting, search and the page buttons cover every row, also of a table that shows only
+a page of them: such a table runs its query again, as you. A changed filter keeps your sort and search and goes back to
+the first page. They apply to your view only and are not part of the page's address. [Dashboard tables and
+pivots](../reference/dashboard-tables.md) lists what a file can set for them.
 
 ### Reading a chart
 

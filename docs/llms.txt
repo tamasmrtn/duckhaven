@@ -139,6 +139,7 @@ Notes for language models:
 - [Chart options](https://duckhaven.dev/reference/dashboard-chart-options/index.md): A line, area, bar or combo widget takes the keys on this page to set its colours, stacking, overlays and axes.
 - [Other chart types](https://duckhaven.dev/reference/dashboard-chart-types/index.md): A pie, scatter, funnel, waterfall, gauge or radar widget draws what a line or a bar does not, and a kpi can add a target and its history.
 - [Distribution and flow charts](https://duckhaven.dev/reference/dashboard-distribution-charts/index.md): A histogram or boxplot widget shows how values spread, a heatmap colours a grid or a calendar, a treemap or sunburst nests parts in a whole, and a sankey draws flows.
+- [Tables and pivots](https://duckhaven.dev/reference/dashboard-tables/index.md): A table widget lists rows that readers sort, search and page, and a pivot widget adds metrics up in a grid of rows and columns.
 - [Dashboard parameters](https://duckhaven.dev/reference/dashboard-parameters/index.md): A dashboard parameter is a filter above a dashboard's widgets, which they read as $name.
 - [Permissions](https://duckhaven.dev/reference/permissions/index.md): Every global permission, workspace role, data-grant tier and agent tier in DuckHaven, and what each one allows.
 - [Audit events](https://duckhaven.dev/reference/audit-events/index.md): Every action the access audit log records, the fields each event carries, and what each action puts in before, after and details.

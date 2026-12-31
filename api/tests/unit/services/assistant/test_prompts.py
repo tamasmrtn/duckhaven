@@ -404,8 +404,8 @@ def test_the_assembled_instructions_are_within_budget():
     # the dashboard editing how-to, and from 13,000 for the data grant how-to, and
     # from 13,050 for the compute block, which every workspace gets now that all
     # compute is elastic. Raised from 13,350 for the two chart pages in the index,
-    # and from 13,450 for the third.
-    assert len(build_instructions(ctx())) <= 13_550
+    # and from 13,450 for the third, and from 13,550 for the tables and pivots page.
+    assert len(build_instructions(ctx())) <= 13_650
 
     everything = build_instructions(
         ctx(

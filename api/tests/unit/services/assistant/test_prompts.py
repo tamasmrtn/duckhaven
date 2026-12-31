@@ -320,8 +320,9 @@ def test_each_resident_block_is_within_budget():
     # which sat at the read_doc_page cap. Raised from 5,650 for the how-to that
     # grants data access, which no page walked through. Raised from 5,700 for the
     # chart styling how-to and the chart options reference. Raised from 5,800 for
-    # the reference of the other chart types.
-    assert len(DOCS_INDEX_PROMPT.format(index=load_index().prompt_block)) <= 5_900
+    # the reference of the other chart types, and from 5,900 for that of the
+    # distribution, grid and flow charts.
+    assert len(DOCS_INDEX_PROMPT.format(index=load_index().prompt_block)) <= 6_000
 
 
 def test_the_ducklake_block_is_injected_only_where_ducklake_exists():
@@ -402,8 +403,9 @@ def test_the_assembled_instructions_are_within_budget():
     # configuration and REST API references were split into, and from 12,950 for
     # the dashboard editing how-to, and from 13,000 for the data grant how-to, and
     # from 13,050 for the compute block, which every workspace gets now that all
-    # compute is elastic. Raised from 13,350 for the two chart pages in the index.
-    assert len(build_instructions(ctx())) <= 13_450
+    # compute is elastic. Raised from 13,350 for the two chart pages in the index,
+    # and from 13,450 for the third.
+    assert len(build_instructions(ctx())) <= 13_550
 
     everything = build_instructions(
         ctx(
@@ -434,8 +436,9 @@ def test_the_assembled_instructions_are_within_budget():
     # for the ten the configuration and REST API references were split into, and
     # from 20,100 for the dashboard editing how-to, and from 20,150 for the data
     # grant how-to, and from 20,200 for the chart how-to and chart options pages,
-    # and from 20,300 for the reference of the other chart types.
-    assert len(everything) <= 20_400
+    # and from 20,300 for the reference of the other chart types, and from 20,400
+    # for that of the distribution, grid and flow charts.
+    assert len(everything) <= 20_500
 
 
 def test_a_dashboard_page_names_where_the_user_is_and_what_they_chose():

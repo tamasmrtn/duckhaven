@@ -257,6 +257,7 @@ For a metric, the same is:
 
 ## Related
 
+- [Distribution, grid and flow charts](dashboard-distribution-charts.md): histograms, heatmaps, treemaps and more.
 - [Chart options](dashboard-chart-options.md): the shared keys, and those of lines, areas, bars and combos.
 - [Dashboard files](dashboard-spec.md): the rest of the file format.
 - [Style a dashboard's charts](../querying/dashboard-charts.md): a complete dashboard to paste.

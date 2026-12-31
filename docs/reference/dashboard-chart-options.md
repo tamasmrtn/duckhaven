@@ -6,7 +6,8 @@ type: reference
 
 A `line`, `area`, `bar` or `combo` widget takes the keys on this page to set its colours, stacking, overlays and axes.
 [Style a dashboard's charts](../querying/dashboard-charts.md) shows the common ones in use.
-[Pie, scatter and other chart types](dashboard-chart-types.md) covers the other charts.
+[Pie, scatter and other chart types](dashboard-chart-types.md) and
+[Distribution, grid and flow charts](dashboard-distribution-charts.md) cover the other charts.
 
 ## Options every chart takes
 

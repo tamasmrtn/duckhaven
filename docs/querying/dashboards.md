@@ -117,9 +117,13 @@ the page shows.
 ### Reading a chart
 
 Point at a chart to list every series' value at that point. From the keyboard, Tab to the chart, then read one point
-after another with the arrow keys; Home and End jump to the first and last, and Enter on a bar filters by it. Escape
-puts the reading away. A chart that says **This chart could not be loaded.** did not receive its drawing code: press
-**Reload page**, or choose the table view from the widget's menu.
+after another with the arrow keys; Home and End jump to the first and last, and Enter on a bar filters by it. On a
+sankey the keys step through the nodes and read each one's flows. Escape puts the reading away. A chart that says **This
+chart could not be loaded.** did not receive its drawing code: press **Reload page**, or choose the table view from the
+widget's menu.
+
+**Treemaps and sunbursts.** Click a part that holds parts, or select it with the arrow keys and press Enter, to see it
+alone. Click a name over the chart, or press Escape, to go back.
 
 **Legend.** Click a name to hide its series, slice or shape, and click it again to show it. Ctrl+click (⌘+click on a
 Mac) or double-click a name to show it alone; do it again to show them all. Lines named at their ends have no legend.

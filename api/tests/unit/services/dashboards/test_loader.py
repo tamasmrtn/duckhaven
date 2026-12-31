@@ -280,10 +280,23 @@ def test_the_reference_page_example_loads_cleanly():
     ]
 
 
-def test_the_chart_types_examples_run_as_written():
+@pytest.mark.parametrize(
+    ("page", "types"),
+    [
+        (
+            "dashboard-chart-types.md",
+            {"pie", "scatter", "funnel", "waterfall", "gauge", "radar", "kpi"},
+        ),
+        (
+            "dashboard-distribution-charts.md",
+            {"histogram", "boxplot", "heatmap", "treemap", "sankey"},
+        ),
+    ],
+)
+def test_the_chart_types_examples_run_as_written(page: str, types: set[str]):
     """Each example on the reference page is a whole widget; its SQL ones need no tables."""
-    page = Path(__file__).parents[5] / "docs" / "reference" / "dashboard-chart-types.md"
-    blocks = re.findall(r"```yaml\n(.*?)```", page.read_text(encoding="utf-8"), flags=re.DOTALL)
+    path = Path(__file__).parents[5] / "docs" / "reference" / page
+    blocks = re.findall(r"```yaml\n(.*?)```", path.read_text(encoding="utf-8"), flags=re.DOTALL)
     widgets = [widget for block in blocks for widget in yaml.safe_load(block)]
     for i, widget in enumerate(widgets):
         widget["id"] = f"w{i}"
@@ -295,15 +308,7 @@ def test_the_chart_types_examples_run_as_written():
             "rows": [{"widgets": [widget]} for widget in widgets],
         }
     ).spec
-    assert {widget["type"] for widget in widgets} == {
-        "pie",
-        "scatter",
-        "funnel",
-        "waterfall",
-        "gauge",
-        "radar",
-        "kpi",
-    }
+    assert {widget["type"] for widget in widgets} == types
     for _, widget in spec.widgets():
         if widget.sql is None:
             continue

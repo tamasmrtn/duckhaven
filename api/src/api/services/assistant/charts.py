@@ -112,6 +112,11 @@ def answer(event: dict, *, rows: int) -> dict:
     out["rows"] = data[:rows]
     out["row_count"] = len(data)
     out["truncated"] = bool(event["rows"]["truncated"]) or len(data) > rows
+    if table := event.get("table"):
+        if table["totals"]:
+            out["totals"] = table["totals"]
+        if (table["total"] or 0) > len(data):
+            out["total_rows"] = table["total"]
     for key in ("compare", "target", "definitions", "warnings", "sql"):
         if event.get(key):
             out[key] = event[key]

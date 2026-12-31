@@ -127,7 +127,11 @@ What each type's `query` must have:
   `grain: day`.
 - `treemap`, `sunburst`: one metric that adds up over 1 to 3 dimensions.
 - `sankey`: one metric that adds up over 2 to 4 dimensions, the stages in order.
-- `table`: anything, with a `limit` of at most 1,000.
+- `table`: anything, with a `limit` of at most 1,000. `totals: true` adds each metric over
+  everything, and `column_options: {revenue: {bar: true}}` sets a column's width, align, pin,
+  hidden, bar, color_scale, sparkline or link.
+- `pivot`: metrics over dimensions or a grain, `across: [month]` naming those that head the
+  columns and the rest the rows; `row_totals`, `column_totals`, `subtotals`.
 - `text`: no query, but `markdown` of up to 4,000 characters, with no images or HTML. Links go
   to https:// addresses or to a DuckHaven path such as /my-workspace/catalog.
 
@@ -158,7 +162,9 @@ binds its `$name` placeholders to parameters, and `columns` says what to draw:
 `{axis, y: [..], series}` for a radar, `{value}` for a gauge,
 `{value}` for a histogram, `{value, category}` for a boxplot, `{x, y, value}` for a heatmap,
 `{levels: [..], value}` for a treemap or sunburst, `{source, target, value}` for a sankey and
-`{value, target, sparkline}` for a kpi, where `sparkline` is a list column. A table takes none.
+`{value, target, sparkline}` for a kpi, where `sparkline` is a list column,
+`{rows: [..], across: [..], values: {n: sum}}` for a pivot. A table takes none; its `totals`
+says how each column adds up, such as `{revenue: sum}`.
 A kpi also takes `target: 1000`, and a query kpi `sparkline: {grain: month}` for its history.
 A line's x draws by its type: a date as time, a number such as a week to scale, other text in
 the SQL's order.
@@ -388,6 +394,8 @@ def encoding(chart: dict) -> str:
         return f"gauge: value={measures}, {chart['minimum']:g} to {chart['maximum']:g}"
     if kind == "table":
         return "table: every column"
+    if kind == "pivot":
+        return f"pivot: a grid of {measures}"
     parts = [f"x={chart['x']['field']}"] if chart.get("x") else []
     if chart.get("y_category"):
         parts.append(f"y={chart['y_category']}")

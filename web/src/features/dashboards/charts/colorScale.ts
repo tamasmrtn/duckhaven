@@ -37,8 +37,11 @@ function mix(a: string, b: string, t: number): string {
     .join("")}`;
 }
 
-/** A file's stop as it is: moving one to be seen would bend the ramp. */
-const own = (colour: Colour, dark: boolean) =>
+/**
+ * A file's colour as written, for a fill: moving a scale's stop to be seen
+ * would bend the ramp, and a cell's text picks its ink to read on any fill.
+ */
+export const own = (colour: Colour, dark: boolean) =>
   typeof colour === "string" ? colour : dark ? colour.dark : colour.light;
 
 export function colorScale(

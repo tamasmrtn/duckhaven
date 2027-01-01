@@ -210,6 +210,18 @@ describe("heatmap", () => {
       ],
     );
 
+  it("fills a cell with the pale colour a rule gives it, as written", () => {
+    const chart = draw(
+      grid({
+        color_rules: [
+          { when: { column: "v", op: "gt", value: 7 }, color: "#fde68a" },
+        ],
+      }),
+    );
+
+    expect(svgOf(chart.option).innerHTML).toContain("#fde68a");
+  });
+
   it("lays time across oldest first, and names down as the rows give them", () => {
     const chart = draw(grid());
 

@@ -60,11 +60,15 @@ export const short = (value: number | null, measure: ChartMeasure) =>
 export const percent = (part: number) =>
   formatValue(part, { format: "percent" });
 
-/** The first rule a row meets, as its colour. */
-export function ruled(ctx: Context, row: Cell[]): string | null {
+/** The first rule a row meets, as its colour, painted as a mark unless told. */
+export function ruled(
+  ctx: Context,
+  row: Cell[],
+  paint = colourOf,
+): string | null {
   for (const rule of ctx.chart.color_rules ?? []) {
     const cell = ctx.cell(row, rule.when.column) ?? null;
-    if (matches(rule.when, cell)) return colourOf(rule.color, ctx.dark);
+    if (matches(rule.when, cell)) return paint(rule.color, ctx.dark);
   }
   return null;
 }

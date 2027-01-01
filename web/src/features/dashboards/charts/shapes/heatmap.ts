@@ -2,7 +2,7 @@ import type { Cell, ChartMeasure } from "@/types/dashboard";
 import { formatPeriod } from "../../chartData";
 import { formatTime } from "../../format";
 import { TICK_GUTTER, textWidth } from "../../widgets/textWidth";
-import { colorScale, inkOn, type Scale } from "../colorScale";
+import { colorScale, inkOn, own, type Scale } from "../colorScale";
 import {
   calendarOption,
   heatmapOption,
@@ -87,7 +87,7 @@ export function heatmap(
     value,
     x: text(ctx.cell(row, chart.x!.field)),
     y: chart.y_category ? text(ctx.cell(row, chart.y_category)) : "",
-    color: ruled(ctx, row) ?? scale.at(value),
+    color: ruled(ctx, row, own) ?? scale.at(value),
   }));
   const across = (key: string) =>
     chart.x!.date_format

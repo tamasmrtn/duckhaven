@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@tests/utils";
 import { chartIn, created } from "@tests/charts";
@@ -34,6 +35,30 @@ afterEach(() => {
 });
 
 describe("EChart", () => {
+  it("answers a click with the handler of the render on screen", () => {
+    const before = vi.fn();
+    const after = vi.fn();
+    // Clicks as its commit lands, ahead of any effect put off until later.
+    function Click({ now }: { now: boolean }) {
+      useLayoutEffect(() => {
+        if (now) chartIn(document.body).pointer("click", 0);
+      }, [now]);
+      return null;
+    }
+    const view = (onClick: () => void, now: boolean) => (
+      <>
+        <EChart option={OPTION} events={{ onClick }} />
+        <Click now={now} />
+      </>
+    );
+
+    const { rerender } = render(view(before, false));
+    rerender(view(after, true));
+
+    expect(after).toHaveBeenCalledOnce();
+    expect(before).not.toHaveBeenCalled();
+  });
+
   it("keeps a plain wheel for the page, and gives Ctrl and Cmd ones to the chart", () => {
     const { canvas } = drawn();
     const wheel = heard(canvas, "wheel");

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { flushSync } from "react-dom";
 import type { EChartsCoreOption, EChartsType } from "echarts/core";
 import { Button } from "@/components/ui/button";
@@ -152,7 +158,9 @@ export function EChart({
   const handlers = useRef(events);
   const ready = useRef(onReady);
   const latest = useRef(option);
-  useEffect(() => {
+  // Before anything can reach the chart: an effect put off until after paint
+  // leaves the last render's handlers answering what this one shows.
+  useLayoutEffect(() => {
     handlers.current = events;
     ready.current = onReady;
     latest.current = option;

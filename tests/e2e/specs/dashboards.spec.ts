@@ -102,7 +102,7 @@ test("a published dashboard opens from the list and shows its widgets' data", as
     await expect(weeks.getByRole("figure", { name: /A line chart of amount by week/ })).toBeVisible();
     // The canvas has no elements to find; the arrow keys read its points.
     await expect(weeks.locator("canvas")).toBeVisible();
-    const points = weeks.getByRole("group", { name: /arrow keys read each point/ });
+    const points = weeks.getByRole("application", { name: /arrow keys read each point/ });
     await points.press("Home");
     await expect(weeks.getByText("1: 10", { exact: true })).toBeAttached();
     await points.press("End");
@@ -207,7 +207,7 @@ test("a click on a bar filters the other widgets, and a second click restores th
     await expect(total).toHaveText("60", { timeout: 60_000 });
     // The chart keeps both bars and says which is chosen.
     await expect(bars.getByRole("figure", { name: /even is selected/ })).toBeVisible();
-    const points = bars.getByRole("group", { name: /arrow keys read each point/ });
+    const points = bars.getByRole("application", { name: /arrow keys read each point/ });
     await points.press("Home");
     await expect(bars.getByText("odd: 90", { exact: true })).toBeAttached();
     await points.press("End");

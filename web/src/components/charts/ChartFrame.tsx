@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { SectionLabel } from "@/components/ui/section-label";
+import { cn } from "@/utils";
 
 /**
  * Shared chrome for every chart in the app.
@@ -105,6 +106,8 @@ export function LineSwatch({
 export function Legend({
   items,
   mark = "square",
+  hidden,
+  onToggle,
 }: {
   items: {
     label: string;
@@ -114,29 +117,59 @@ export function Legend({
   }[];
   // The key mirrors the mark: a square for bars and areas, a stroke for lines.
   mark?: "square" | "line";
+  /** The labels whose series the reader has hidden. */
+  hidden?: Set<string>;
+  /**
+   * Makes each entry a button that hides or shows its series. `only` is a
+   * Ctrl or Cmd click, or a double click, which asks for that series alone.
+   */
+  onToggle?: (label: string, only: boolean) => void;
 }) {
   return (
     <ul className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      {items.map((item) => (
-        <li key={item.label} className="flex items-center gap-1.5">
-          {mark === "line" ? (
-            <LineSwatch color={item.color} dash={item.dash} />
-          ) : (
-            <span
-              aria-hidden
-              className="size-2 shrink-0 rounded-[2px]"
-              style={{ backgroundColor: item.color }}
-            />
-          )}
-          {/* Text stays in ink tokens — a light series hue is illegible as text. */}
-          <span className="text-2xs text-text-secondary">{item.label}</span>
-          {item.value !== undefined && (
-            <span className="font-mono text-2xs font-tabular text-text-primary">
-              {item.value}
-            </span>
-          )}
-        </li>
-      ))}
+      {items.map((item) => {
+        const key = (
+          <>
+            {mark === "line" ? (
+              <LineSwatch color={item.color} dash={item.dash} />
+            ) : (
+              <span
+                aria-hidden
+                className="size-2 shrink-0 rounded-[2px]"
+                style={{ backgroundColor: item.color }}
+              />
+            )}
+            {/* Text stays in ink tokens — a light series hue is illegible as text. */}
+            <span className="text-2xs text-text-secondary">{item.label}</span>
+            {item.value !== undefined && (
+              <span className="font-mono text-2xs font-tabular text-text-primary">
+                {item.value}
+              </span>
+            )}
+          </>
+        );
+        return (
+          <li key={item.label} className="flex items-center gap-1.5">
+            {onToggle ? (
+              <button
+                type="button"
+                className={cn(
+                  // At least 24px high, the smallest target a pointer is owed.
+                  "focus-visible:ring-ring hover:bg-accent -mx-1 flex min-h-6 cursor-pointer items-center gap-1.5 rounded-sm px-1 focus-visible:ring-2 focus-visible:outline-none",
+                  hidden?.has(item.label) && "line-through opacity-50",
+                )}
+                aria-pressed={!hidden?.has(item.label)}
+                onClick={(e) => onToggle(item.label, e.ctrlKey || e.metaKey)}
+                onDoubleClick={() => onToggle(item.label, true)}
+              >
+                {key}
+              </button>
+            ) : (
+              key
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

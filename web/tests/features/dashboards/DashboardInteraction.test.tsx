@@ -1,31 +1,16 @@
-import { cloneElement, type ReactElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { http } from "msw";
 import userEvent from "@testing-library/user-event";
+import { chartIn } from "@tests/charts";
 import { server } from "@tests/mock/server";
 import {
   configure,
-  fireEvent,
   renderWithProviders,
   screen,
   waitFor,
   within,
 } from "@tests/utils";
 import type { DashboardRunRequest } from "@/types/dashboard";
-
-// jsdom lays nothing out, so a responsive chart never learns its size and
-// draws no bars. Give it one, so there is a bar to click.
-vi.mock("recharts", async (importOriginal) => {
-  const recharts = await importOriginal<typeof import("recharts")>();
-  return {
-    ...recharts,
-    ResponsiveContainer: ({ children }: { children: ReactElement }) =>
-      cloneElement(children as ReactElement<Record<string, unknown>>, {
-        width: 400,
-        height: 224,
-      }),
-  };
-});
 
 const ROUTE = "/acme-analytics/dashboards/sales-overview";
 const RUN_URL = "/api/workspaces/:ws/dashboards/:name/run";
@@ -55,11 +40,12 @@ async function byCountry() {
   })) as HTMLElement;
 }
 
-/** The clickable band of each bar, in the order the rows came. */
-function bands(widget: HTMLElement) {
-  return [
-    ...widget.querySelectorAll(".recharts-bar-background-rectangle"),
-  ] as Element[];
+/** How many bars a widget draws, one per row. */
+const bars = (widget: HTMLElement) => chartIn(widget).bars()[0].data.length;
+
+/** Clicks the band of a bar, in the order the rows came. */
+function clickBar(widget: HTMLElement, index: number, event = {}) {
+  chartIn(widget).pointer("click", index, index, event);
 }
 
 describe("cross-filtering", SLOW, () => {
@@ -69,7 +55,7 @@ describe("cross-filtering", SLOW, () => {
     const widget = await byCountry();
 
     // NL is the first bar.
-    fireEvent.click(bands(widget)[0]);
+    clickBar(widget, 0);
     await waitFor(() => expect(runs).toHaveLength(2));
     expect(runs[1].params).toEqual({ country: "NL" });
 
@@ -79,24 +65,29 @@ describe("cross-filtering", SLOW, () => {
         within(widget).getByRole("figure", { name: /NL is selected\.$/ }),
       ).toBeInTheDocument(),
     );
-    expect(bands(widget)).toHaveLength(5);
+    expect(bars(widget)).toBe(5);
     // The filter bar shows the same choice.
     expect(screen.getByRole("textbox", { name: "Country" })).toHaveValue("NL");
 
-    fireEvent.click(bands(await byCountry())[0]);
+    clickBar(await byCountry(), 0);
     await waitFor(() => expect(runs).toHaveLength(3));
     expect(runs[2].params).toEqual({});
   });
 
   it("adds a bar to a list parameter on a Ctrl or Cmd click", async () => {
     const runs = recordRuns();
-    renderWithProviders({ initialRoute: "/acme-analytics/dashboards/plan-review" });
+    renderWithProviders({
+      initialRoute: "/acme-analytics/dashboards/plan-review",
+    });
     await screen.findByText(/answered in/);
     const plans = () =>
       screen.getByRole("region", { name: "Signups by plan" }) as HTMLElement;
 
+    // The chart's code arrives after its rows do.
+    await within(plans()).findByRole("figure");
+
     // pro is the first bar, free the second.
-    fireEvent.click(bands(plans())[0]);
+    clickBar(plans(), 0);
     await waitFor(() => expect(runs).toHaveLength(2));
     expect(runs[1].params).toEqual({ plans: ["pro"] });
     // A Ctrl+click adds to the choice the run holds, so wait for it.
@@ -106,12 +97,14 @@ describe("cross-filtering", SLOW, () => {
       ).toBeInTheDocument(),
     );
 
-    fireEvent.click(bands(plans())[1], { ctrlKey: true });
+    clickBar(plans(), 1, { ctrlKey: true });
     await waitFor(() => expect(runs).toHaveLength(3));
     expect(runs[2].params).toEqual({ plans: ["pro", "free"] });
     await waitFor(() =>
       expect(
-        within(plans()).getByRole("figure", { name: /pro and free are selected\.$/ }),
+        within(plans()).getByRole("figure", {
+          name: /pro and free are selected\.$/,
+        }),
       ).toBeInTheDocument(),
     );
     // The filter bar shows the same choice.
@@ -133,7 +126,8 @@ describe("cross-filtering", SLOW, () => {
     await byCountry();
     const trend = screen.getByRole("region", { name: "Revenue by month" });
 
-    expect(bands(trend)).toHaveLength(0);
+    chartIn(trend).pointer("click", 0, 0);
+    expect(chartIn(trend).bars()).toHaveLength(0);
     expect(runs).toHaveLength(1);
   });
 });
@@ -194,6 +188,26 @@ describe("present mode", SLOW, () => {
       within(presented).queryByText(/Unpublished changes wait in a draft/),
     ).not.toBeInTheDocument();
     expect(within(presented).queryByText("published")).not.toBeInTheDocument();
+  });
+
+  it("puts away what a chart is reading before Escape leaves", async () => {
+    const user = userEvent.setup();
+    renderWithProviders({ initialRoute: `${ROUTE}?present=true` });
+    const presented = await screen.findByRole("dialog", {
+      name: "Sales overview, presented",
+    });
+    const [plot] = await within(presented).findAllByRole("application", {
+      name: /arrow keys read/,
+    });
+
+    plot.focus();
+    await user.keyboard("{ArrowRight}");
+    await user.keyboard("{Escape}");
+    expect(presented).toBeInTheDocument();
+    expect(plot).not.toHaveAttribute("data-reading");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(presented).not.toBeInTheDocument());
   });
 
   it("opens straight into present mode from its link", async () => {

@@ -123,7 +123,8 @@ export function waterfall(
     ? {
         left: Math.min(120, widestName + TICK_GUTTER),
         right: labelled ? widestLabel + 8 : 12,
-        top: 8,
+        // Sideways, a line across the values stands upright, named over the plot.
+        top: lines.some((l) => l.axis !== "x") ? 18 : 8,
         bottom: 24,
       }
     : {
@@ -132,7 +133,11 @@ export function waterfall(
         // the far end, so a line's name goes past the plot rather than over them.
         right: Math.max(12, ...lines.map((l) => textWidth(l.text) + 8)),
         // Room for a label set a line higher than its neighbour.
-        top: labelled ? 28 : 8,
+        top: labelled
+          ? 28
+          : chart.annotations?.length || lines.some((l) => l.axis === "x")
+            ? 18
+            : 8,
         bottom:
           36 +
           Math.round(

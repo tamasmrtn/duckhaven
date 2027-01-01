@@ -200,7 +200,13 @@ export function scatter(
       grid: {
         left: Math.min(80, widest + TICK_GUTTER),
         right: 16,
-        top: chart.labels?.show || chart.annotations?.length ? 18 : 8,
+        // Room over the plot for point labels, and for an upright line's name.
+        top:
+          chart.labels?.show ||
+          chart.annotations?.length ||
+          lines.some((l) => l.axis === "x")
+            ? 18
+            : 8,
         bottom:
           24 + Math.round(40 * Math.sin((Math.abs(x.rotate) * Math.PI) / 180)),
       },

@@ -134,8 +134,8 @@ the page. While zoomed:
 - Press **Reset zoom**, or double-click the chart, to show every point.
 
 A scatter of more than 10 points zooms both axes: press **Zoom in**, pinch, or use Ctrl (⌘) and the wheel. Drag it, or
-press **Pan left**, **Pan right**, **Pan up** and **Pan down**, to move. **Reset zoom** or a double-click shows every
-point.
+press **Pan left**, **Pan right**, **Pan up** and **Pan down**, to move. On a touch screen, dragging sideways pans and
+dragging up or down scrolls the page. **Reset zoom** or a double-click shows every point.
 
 Zoom and hidden series apply to your view only and are not part of the page's address.
 

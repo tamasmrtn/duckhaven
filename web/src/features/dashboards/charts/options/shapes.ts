@@ -438,7 +438,8 @@ export function scatterOption({
     ...index,
     start: stretch[0],
     end: stretch[1],
-    zoomOnMouseWheel: "ctrl",
+    // EChart lets only a Ctrl or Cmd wheel through.
+    zoomOnMouseWheel: true,
     moveOnMouseWheel: false,
     // A point out of view must not move the trend or the other axis.
     filterMode: "none",

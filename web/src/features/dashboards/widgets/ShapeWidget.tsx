@@ -1,17 +1,8 @@
 import { useRef, useState, type KeyboardEvent } from "react";
-import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  RotateCcw,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
 import { Legend } from "@/components/charts/ChartFrame";
-import { Button } from "@/components/ui/button";
 import { useIsDark } from "@/hooks/useIsDark";
 import type { ChartMeasure, RunWidget } from "@/types/dashboard";
+import { ZoomControls } from "../charts/ZoomControls";
 import { EChart, type ChartInstance } from "../charts/EChart";
 import type { Stretch } from "../charts/options/shapes";
 import type { Context } from "../charts/shapes/common";
@@ -30,33 +21,6 @@ const ZOOM_POINTS = 10;
 /** A zoom spans at least this many percent of an axis. */
 const ZOOM_MIN = 5;
 const WHOLE: Stretch = [0, 100];
-
-/** A zoom or pan button, in the chart's header. */
-function ZoomButton({
-  label,
-  icon: Icon,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  icon: typeof ZoomIn;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="size-6 p-0"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <Icon className="size-3" aria-hidden />
-    </Button>
-  );
-}
 
 /** A stretch made `by` times as long about its middle, inside the axis. */
 function scaled([from, to]: Stretch, by: number): Stretch {
@@ -218,67 +182,31 @@ export function ShapeWidget({
       {((legend && legendAt === "top") || drawing.note || zoomable) && (
         <div className="flex min-h-6 flex-wrap items-end justify-between gap-x-3 gap-y-1">
           <p className="text-2xs text-text-tertiary">{drawing.note}</p>
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
+          <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
             {legendAt === "top" && legend}
             {zoomable && (
-              <span className="flex shrink-0 items-center gap-1">
-                <ZoomButton
-                  label="Zoom in"
-                  icon={ZoomIn}
-                  disabled={stretch.x[1] - stretch.x[0] <= ZOOM_MIN}
-                  onClick={() => both((s) => scaled(s, 0.5))}
-                />
-                {zoomed && (
-                  <>
-                    <ZoomButton
-                      label="Zoom out"
-                      icon={ZoomOut}
-                      onClick={() => both((s) => scaled(s, 2))}
-                    />
-                    <ZoomButton
-                      label="Pan left"
-                      icon={ChevronLeft}
-                      disabled={stretch.x[0] <= 0}
-                      onClick={() =>
-                        setStretch((s) => ({ ...s, x: moved(s.x, -1) }))
-                      }
-                    />
-                    <ZoomButton
-                      label="Pan right"
-                      icon={ChevronRight}
-                      disabled={stretch.x[1] >= 100}
-                      onClick={() =>
-                        setStretch((s) => ({ ...s, x: moved(s.x, 1) }))
-                      }
-                    />
-                    <ZoomButton
-                      label="Pan up"
-                      icon={ChevronUp}
-                      disabled={stretch.y[1] >= 100}
-                      onClick={() =>
-                        setStretch((s) => ({ ...s, y: moved(s.y, 1) }))
-                      }
-                    />
-                    <ZoomButton
-                      label="Pan down"
-                      icon={ChevronDown}
-                      disabled={stretch.y[0] <= 0}
-                      onClick={() =>
-                        setStretch((s) => ({ ...s, y: moved(s.y, -1) }))
-                      }
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-6 gap-1 px-2 text-2xs"
-                      onClick={() => setStretch({ x: WHOLE, y: WHOLE })}
-                    >
-                      <RotateCcw className="size-3" aria-hidden />
-                      Reset zoom
-                    </Button>
-                  </>
-                )}
-              </span>
+              <ZoomControls
+                name={label}
+                range={zoomed ? "" : null}
+                finest={stretch.x[1] - stretch.x[0] <= ZOOM_MIN}
+                first={stretch.x[0] <= 0}
+                last={stretch.x[1] >= 100}
+                onIn={() => both((v) => scaled(v, 0.5))}
+                onOut={() => both((v) => scaled(v, 2))}
+                onEarlier={() =>
+                  setStretch((v) => ({ ...v, x: moved(v.x, -1) }))
+                }
+                onLater={() => setStretch((v) => ({ ...v, x: moved(v.x, 1) }))}
+                onReset={() => setStretch({ x: WHOLE, y: WHOLE })}
+                panNames={["Pan left", "Pan right"]}
+                vertical={{
+                  top: stretch.y[1] >= 100,
+                  bottom: stretch.y[0] <= 0,
+                  onUp: () => setStretch((v) => ({ ...v, y: moved(v.y, 1) })),
+                  onDown: () =>
+                    setStretch((v) => ({ ...v, y: moved(v.y, -1) })),
+                }}
+              />
             )}
           </div>
         </div>
@@ -305,7 +233,10 @@ export function ShapeWidget({
             {...(drawing.items.length
               ? {
                   tabIndex: 0,
-                  role: "group",
+                  // An application, so a screen reader passes the arrow keys on.
+                  role: "application",
+                  "aria-roledescription": "chart",
+                  "data-reading": shownActive !== null || undefined,
                   "aria-label": `${label}: read with the arrow keys`,
                   onKeyDown,
                   onBlur: () => show(null),

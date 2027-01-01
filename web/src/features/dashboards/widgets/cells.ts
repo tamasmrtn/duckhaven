@@ -1,7 +1,7 @@
 import type { Cell, ColorRule, RunColumn } from "@/types/dashboard";
 import type { Scale } from "../charts/colorScale";
-import { inkOn } from "../charts/colorScale";
-import { colourOf, matches } from "../charts/style";
+import { inkOn, own } from "../charts/colorScale";
+import { matches } from "../charts/style";
 import { formatTime, formatValue } from "../format";
 
 const NUMERIC =
@@ -45,7 +45,7 @@ export function fill(
     (r) => r.when.column === column && matches(r.when, value ?? null),
   );
   const background = rule
-    ? colourOf(rule.color, dark)
+    ? own(rule.color, dark)
     : scale && number !== null
       ? scale.at(number)
       : null;

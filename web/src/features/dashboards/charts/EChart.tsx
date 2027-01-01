@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { flushSync } from "react-dom";
 import type { EChartsCoreOption, EChartsType } from "echarts/core";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/utils";
 import { loadedEngine, loadEngine } from "./loadEngine";
 
@@ -44,6 +46,56 @@ function pointer(e: PointerEventLike): PointerAt {
   };
 }
 
+/** How far a finger moves before its direction counts. */
+const SWIPE = 4;
+
+/**
+ * Keeps from ECharts the gestures that are the page's. It cancels every wheel
+ * over a zoomable plot before it looks for Ctrl, and every touch on a zoomed
+ * one, so neither could scroll past a chart.
+ */
+function leaveScrolling(host: HTMLElement): () => void {
+  const wheel = (event: Event) => {
+    const { ctrlKey, metaKey } = event as WheelEvent;
+    if (!ctrlKey && !metaKey) event.stopPropagation();
+  };
+  let from: Touch | null = null;
+  let scrolling = false;
+  const start = (event: TouchEvent) => {
+    from = event.touches.length === 1 ? event.touches[0] : null;
+    scrolling = false;
+  };
+  const move = (event: TouchEvent) => {
+    // Two fingers pinch, which is the chart's.
+    if (!from || event.touches.length !== 1) return;
+    if (!scrolling) {
+      const dx = Math.abs(event.touches[0].clientX - from.clientX);
+      const dy = Math.abs(event.touches[0].clientY - from.clientY);
+      if (Math.max(dx, dy) < SWIPE) {
+        event.stopPropagation();
+        return;
+      }
+      if (dx >= dy) {
+        from = null;
+        return;
+      }
+      scrolling = true;
+    }
+    event.stopPropagation();
+  };
+  const passive = { capture: true, passive: true };
+  host.addEventListener("wheel", wheel, passive);
+  host.addEventListener("mousewheel", wheel, passive);
+  host.addEventListener("touchstart", start, passive);
+  host.addEventListener("touchmove", move, passive);
+  return () => {
+    host.removeEventListener("wheel", wheel, passive);
+    host.removeEventListener("mousewheel", wheel, passive);
+    host.removeEventListener("touchstart", start, passive);
+    host.removeEventListener("touchmove", move, passive);
+  };
+}
+
 /** True once the element has come near the screen, and from then on. */
 function useSeen(ref: React.RefObject<HTMLElement | null>): boolean {
   const [seen, setSeen] = useState(
@@ -55,7 +107,11 @@ function useSeen(ref: React.RefObject<HTMLElement | null>): boolean {
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) setSeen(true);
       },
-      { rootMargin: "200px" },
+      // The second is what reaches into a scrolling panel.
+      {
+        rootMargin: "200px",
+        scrollMargin: "200px",
+      } as IntersectionObserverInit,
     );
     observer.observe(ref.current);
     return () => observer.disconnect();
@@ -64,8 +120,8 @@ function useSeen(ref: React.RefObject<HTMLElement | null>): boolean {
 }
 
 /**
- * One ECharts canvas. It is created when first scrolled near, updated in place
- * when `option` changes, and resized with its box.
+ * One ECharts canvas. It is created when first scrolled near or when the page
+ * is printed, updated in place when `option` changes, and resized with its box.
  *
  * The canvas is a picture: whoever draws with this gives it a text
  * alternative.
@@ -88,25 +144,62 @@ export function EChart({
   const seen = useSeen(host);
   const [engine, setEngine] = useState(loadedEngine);
   const [chart, setChart] = useState<ChartInstance | null>(null);
+  const [failed, setFailed] = useState(false);
+  // A chart that was never scrolled near still has to be on paper.
+  const [printing, setPrinting] = useState(false);
+  const drawn = seen || printing;
   // Read at call time, so a handler never has to be bound again.
   const handlers = useRef(events);
   const ready = useRef(onReady);
+  const latest = useRef(option);
   useEffect(() => {
     handlers.current = events;
     ready.current = onReady;
+    latest.current = option;
   });
 
+  // Fetched by a chart that exists, seen or not, so printing need not wait.
   useEffect(() => {
-    if (!engine && seen) void loadEngine().then(setEngine);
-  }, [engine, seen]);
+    if (engine) return;
+    loadEngine().then(setEngine, () => setFailed(true));
+  }, [engine]);
 
   useEffect(() => {
-    if (!engine || !seen || !host.current) return;
+    const print = () =>
+      // Drawn before the page is captured, which is as soon as this returns.
+      flushSync(() => {
+        setPrinting(true);
+        setEngine(loadedEngine());
+      });
+    window.addEventListener("beforeprint", print);
+    return () => window.removeEventListener("beforeprint", print);
+  }, []);
+
+  useEffect(() => {
+    if (!engine || !drawn || !host.current) return;
     const instance = engine.init(host.current, null, { renderer: "canvas" });
+    instance.setOption(latest.current);
+    const restore = leaveScrolling(host.current);
     const zr = instance.getZr();
+    // The tooltip hangs from the page, so a scroll would leave it behind.
+    let pointing = false;
+    const point = () => (pointing = true);
+    const scrolled = () => {
+      if (!pointing) return;
+      pointing = false;
+      instance.dispatchAction({ type: "hideTip" });
+    };
+    const anywhere = { capture: true, passive: true };
+    document.addEventListener("scroll", scrolled, anywhere);
     zr.on("click", (e) => handlers.current?.onClick?.(pointer(e), instance));
-    zr.on("mousedown", (e) => handlers.current?.onDown?.(pointer(e), instance));
-    zr.on("mousemove", (e) => handlers.current?.onMove?.(pointer(e), instance));
+    zr.on("mousedown", (e) => {
+      point();
+      handlers.current?.onDown?.(pointer(e), instance);
+    });
+    zr.on("mousemove", (e) => {
+      point();
+      handlers.current?.onMove?.(pointer(e), instance);
+    });
     zr.on("mouseup", (e) => handlers.current?.onUp?.(pointer(e), instance));
     zr.on("globalout", () => handlers.current?.onLeave?.());
     instance.on("datazoom", () => handlers.current?.onZoom?.(instance));
@@ -116,11 +209,13 @@ export function EChart({
     ready.current?.(instance);
     return () => {
       resize.disconnect();
+      restore();
+      document.removeEventListener("scroll", scrolled, anywhere);
       ready.current?.(null);
       instance.dispose();
       setChart(null);
     };
-  }, [engine, seen]);
+  }, [engine, drawn]);
 
   useEffect(() => {
     // Series are replaced whole, so one that is gone leaves. The rest merges:
@@ -128,6 +223,27 @@ export function EChart({
     chart?.setOption(option, { replaceMerge: ["series"] });
   }, [chart, option]);
 
+  if (failed && !engine) {
+    return (
+      <div
+        role="status"
+        className={cn(
+          "flex h-full w-full flex-col items-center justify-center gap-2 text-center text-xs text-text-secondary",
+          className,
+        )}
+        style={style}
+      >
+        <p>This chart could not be loaded.</p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => window.location.reload()}
+        >
+          Reload page
+        </Button>
+      </div>
+    );
+  }
   return (
     <div ref={host} className={cn("h-full w-full", className)} style={style} />
   );

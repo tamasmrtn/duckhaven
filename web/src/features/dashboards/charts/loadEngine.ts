@@ -6,7 +6,14 @@ let loaded: Engine | null = null;
 let loading: Promise<Engine> | null = null;
 
 export function loadEngine(): Promise<Engine> {
-  loading ??= import("./engine").then((engine) => (loaded = engine));
+  loading ??= import("./engine").then(
+    (engine) => (loaded = engine),
+    (error: unknown) => {
+      // A failed fetch is not kept, so the next chart asks again.
+      loading = null;
+      throw error;
+    },
+  );
   return loading;
 }
 

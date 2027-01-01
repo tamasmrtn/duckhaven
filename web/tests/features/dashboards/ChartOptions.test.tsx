@@ -288,6 +288,19 @@ describe("overlays", () => {
     );
 
     expect(chart.series("overlays-y").markLine.data[0].xAxis).toBe(25);
+    // Its name stands over the plot, not among the value axis's labels.
+    const drawn = [...svgOf(chart.option).querySelectorAll("text")];
+    const height = (words: string) =>
+      Number(
+        /translate\([-\d.]+[ ,]+([-\d.]+)/.exec(
+          drawn
+            .find((t) => t.textContent === words)!
+            .getAttribute("transform")!,
+        )![1],
+      );
+    expect(height("25")).toBeLessThan(
+      height(chart.option.yAxis.data[0] as string),
+    );
   });
 
   it("draws a moving average and a straight trend", () => {

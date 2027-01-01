@@ -181,10 +181,12 @@ export function overlaySeries({
   };
   const at = (v: number | string) => positionOf(v, data, numeric);
   // A line lying across the plot names itself above its far end, inside the
-  // plot; one standing upright names itself over its top.
+  // plot; one standing upright names itself over its top, which is where it
+  // starts on sideways bars, whose names read downwards.
   const placed = (along: boolean) => ({
     ...label,
-    position: along === horizontal ? "insideEndTop" : "end",
+    position:
+      along === horizontal ? "insideEndTop" : horizontal ? "start" : "end",
   });
 
   const markLines: object[] = lines

@@ -166,6 +166,16 @@ describe("boxplot", () => {
     expect(dot).toHaveTextContent("Outlier 100");
   });
 
+  it("leaves room over the boxes for an upright line's name", () => {
+    const chart = draw(
+      widget({
+        reference_lines: [{ axis: "x", value: "a", dash: "dashed" }],
+      }),
+    );
+
+    expect(chart.option.grid.top).toBeGreaterThanOrEqual(18);
+  });
+
   it("outlines a violin and lies on its side when asked", () => {
     const violin = widget({ violin: true, orientation: "horizontal" });
     violin.rows!.columns = [...held, ...columns("density_at", "density")];

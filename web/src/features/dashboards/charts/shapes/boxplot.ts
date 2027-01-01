@@ -97,7 +97,8 @@ export function boxplot(ctx: Context): Drawing {
           16,
           ...(horizontal ? [] : lines.map((l) => textWidth(l.text) + 8)),
         ),
-        top: horizontal ? 16 : 8,
+        // Room over the plot for an upright line's name.
+        top: horizontal ? 16 : lines.some((l) => l.axis === "x") ? 18 : 8,
         bottom: rotate ? 56 : 28,
       },
       values: {

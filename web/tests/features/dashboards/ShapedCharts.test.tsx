@@ -176,6 +176,23 @@ describe("boxplot", () => {
     expect(chart.option.grid.top).toBeGreaterThanOrEqual(18);
   });
 
+  it("names each axis where it lies when on its side", () => {
+    draw(
+      widget({
+        orientation: "horizontal",
+        x: { field: "c", kind: "category", title: "Status" },
+        y_axis: { title: "Amount" },
+      }),
+    );
+
+    // The categories stand at the side, so their title heads the widget.
+    expect(
+      screen
+        .getByText("Status")
+        .compareDocumentPosition(screen.getByText("Amount")),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("outlines a violin and lies on its side when asked", () => {
     const violin = widget({ violin: true, orientation: "horizontal" });
     violin.rows!.columns = [...held, ...columns("density_at", "density")];

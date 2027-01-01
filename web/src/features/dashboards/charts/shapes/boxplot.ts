@@ -153,6 +153,7 @@ export function boxplot(ctx: Context): Drawing {
     }),
     summary: `A box plot of ${measure.label}: ${words.join("; ")}.`,
     note: chart.y_axis?.title ?? undefined,
+    sideways: horizontal,
     items: words.map((w, i) => ({ text: w, series: boxSeries, data: i })),
   };
 }

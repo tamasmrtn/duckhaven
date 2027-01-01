@@ -263,6 +263,23 @@ describe("waterfall", () => {
     expect(screen.getByText("Cash")).toBeInTheDocument();
   });
 
+  it("names each axis where it lies when running sideways", () => {
+    draw(
+      steps({
+        orientation: "horizontal",
+        x: { field: "c", kind: "category", title: "Step" },
+        y_axis: { title: "Cash" },
+      }),
+    );
+
+    // The categories stand at the side, so their title heads the widget.
+    expect(
+      screen
+        .getByText("Step")
+        .compareDocumentPosition(screen.getByText("Cash")),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("draws reference lines over its levels, running sideways", () => {
     const chart = draw(
       steps({

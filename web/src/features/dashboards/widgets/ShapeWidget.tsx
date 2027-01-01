@@ -176,12 +176,16 @@ export function ShapeWidget({
     ) : null;
   const both = (by: (s: Stretch) => Stretch) =>
     setStretch((s) => ({ x: by(s.x), y: by(s.y) }));
+  // Each title sits by the axis it names, as on sideways bars.
+  const [sideTitle, baseTitle] = drawing.sideways
+    ? [chart.x?.title, drawing.note]
+    : [drawing.note, chart.x?.title];
 
   return (
     <div className="flex flex-col gap-2">
-      {((legend && legendAt === "top") || drawing.note || zoomable) && (
+      {((legend && legendAt === "top") || sideTitle || zoomable) && (
         <div className="flex min-h-6 flex-wrap items-end justify-between gap-x-3 gap-y-1">
-          <p className="text-2xs text-text-tertiary">{drawing.note}</p>
+          <p className="text-2xs text-text-tertiary">{sideTitle}</p>
           <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
             {legendAt === "top" && legend}
             {zoomable && (
@@ -273,10 +277,8 @@ export function ShapeWidget({
           <div className="shrink-0 sm:w-28">{legend}</div>
         )}
       </div>
-      {chart.x?.title && (
-        <p className="text-center text-2xs text-text-tertiary">
-          {chart.x.title}
-        </p>
+      {baseTitle && (
+        <p className="text-center text-2xs text-text-tertiary">{baseTitle}</p>
       )}
       {legendAt === "bottom" && legend}
     </div>

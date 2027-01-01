@@ -83,6 +83,9 @@ describe("cross-filtering", SLOW, () => {
     const plans = () =>
       screen.getByRole("region", { name: "Signups by plan" }) as HTMLElement;
 
+    // The chart's code arrives after its rows do.
+    await within(plans()).findByRole("figure");
+
     // pro is the first bar, free the second.
     clickBar(plans(), 0);
     await waitFor(() => expect(runs).toHaveLength(2));

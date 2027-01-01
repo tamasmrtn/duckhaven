@@ -198,6 +198,7 @@ export function waterfall(
     }),
     summary: `A waterfall chart of ${measure.label}, step by step: ${words.join("; ")}.`,
     note: chart.y_axis?.title ?? undefined,
+    sideways: horizontal,
     items: words.map((w, i) => ({ text: w, series: 0, data: i })),
     legend: {
       fixed: true,

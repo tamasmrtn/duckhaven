@@ -23,6 +23,8 @@ export interface Drawing {
   overlay?: ReactNode;
   /** Said beside the plot, such as a target. */
   note?: string;
+  /** The values run across, so the two axis titles trade places. */
+  sideways?: boolean;
 }
 
 export interface Context {

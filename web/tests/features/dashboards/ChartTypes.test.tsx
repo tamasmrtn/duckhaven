@@ -274,6 +274,7 @@ describe("waterfall", () => {
     );
     expect(chart.series("overlays-y").markLine.data[0].xAxis).toBe(150);
     expect(chart.option.xAxis.max).toBeGreaterThanOrEqual(150);
+    expect(chart.option.grid.top).toBeGreaterThanOrEqual(18);
   });
 });
 
@@ -634,6 +635,15 @@ describe("ShapeWidget's edges", () => {
     await user.click(button("Reset zoom"));
 
     expect(button("Zoom in")).toHaveFocus();
+  });
+
+  it("leaves room over a scatter for an upright line's name", () => {
+    const widget = points();
+    widget.chart!.reference_lines = [{ value: 5, axis: "x", dash: "dashed" }];
+
+    const chart = draw(widget);
+
+    expect(chart.option.grid.top).toBeGreaterThanOrEqual(18);
   });
 
   it("keeps the legend when only the series turned off is left", async () => {

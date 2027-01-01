@@ -154,7 +154,8 @@ export function Legend({
               <button
                 type="button"
                 className={cn(
-                  "focus-visible:ring-ring flex cursor-pointer items-center gap-1.5 rounded-sm focus-visible:ring-2 focus-visible:outline-none",
+                  // At least 24px high, the smallest target a pointer is owed.
+                  "focus-visible:ring-ring hover:bg-accent -mx-1 flex min-h-6 cursor-pointer items-center gap-1.5 rounded-sm px-1 focus-visible:ring-2 focus-visible:outline-none",
                   hidden?.has(item.label) && "line-through opacity-50",
                 )}
                 aria-pressed={!hidden?.has(item.label)}

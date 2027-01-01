@@ -46,13 +46,20 @@ export class FakeChart {
   constructor(host: HTMLElement) {
     this.host = host;
   }
-  setOption(option: Option) {
-    this.option = option.series
-      ? option
-      : {
-          ...this.option,
-          tooltip: { ...this.option.tooltip, ...option.tooltip },
-        };
+  /** A whole option replaces the last; a partial one merges, series by id. */
+  setOption(option: Option, how?: { replaceMerge?: string[] }) {
+    if (how?.replaceMerge || !this.option.series) {
+      this.option = option;
+      return;
+    }
+    this.option = {
+      ...this.option,
+      tooltip: { ...this.option.tooltip, ...option.tooltip },
+      series: this.option.series.map((held: Option) => ({
+        ...held,
+        ...option.series?.find((s: Option) => s.id === held.id),
+      })),
+    };
   }
   getOption() {
     return this.option;

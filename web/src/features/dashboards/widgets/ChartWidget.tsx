@@ -1,21 +1,14 @@
 import type { EChartsCoreOption } from "echarts/core";
 import { useMemo, useState, type CSSProperties } from "react";
 import {
-  ChevronLeft,
-  ChevronRight,
-  RotateCcw,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
-import {
   NEUTRAL,
   resolve,
   SERIES,
   visible,
 } from "@/components/charts/chartColors";
 import { Legend } from "@/components/charts/ChartFrame";
-import { Button } from "@/components/ui/button";
 import { useIsDark } from "@/hooks/useIsDark";
+import { useWidth } from "@/hooks/useWidth";
 import type { Cell, ChartSpec, RunWidget } from "@/types/dashboard";
 import {
   chartData,
@@ -37,6 +30,7 @@ import {
   type PlotGrid,
   type ValueAxis,
 } from "../charts/options/cartesian";
+import { ZoomControls } from "../charts/ZoomControls";
 import { chartTheme } from "../charts/theme";
 import { seriesTooltip } from "../charts/tooltip";
 import { categoryValues } from "../crossFilter";
@@ -79,6 +73,17 @@ const ZOOM_POINTS = 10;
 const ZOOM_MIN = 2;
 /** Room for the labels under a plot. */
 const BELOW = 24;
+/** The most of a plot's width the names at its lines' ends take. */
+const ENDS_SHARE = 0.4;
+
+/** `text` cut to `room` pixels, marked as cut. */
+function clipped(text: string, room: number): string {
+  if (textWidth(text) <= room) return text;
+  let kept = text.length - 1;
+  const short = () => `${text.slice(0, kept).trimEnd()}…`;
+  while (kept > 1 && textWidth(short()) > room) kept -= 1;
+  return short();
+}
 
 /** Bars with this many or fewer carry their value at the tip. */
 const LABELLED_BARS = 12;
@@ -170,33 +175,6 @@ function describe(
       ? ""
       : ` The window holds only part of ${partial.join(" and ")}.`;
   return `A ${chart.type} chart of ${measures} by ${by}${split}.${faceted}${marked}${cut}`;
-}
-
-/** A zoom button, in the chart's header beside its legend. */
-function ZoomButton({
-  label,
-  icon: Icon,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  icon: typeof ZoomIn;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="size-6 p-0"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <Icon className="size-3" aria-hidden />
-    </Button>
-  );
 }
 
 /**
@@ -391,19 +369,33 @@ export function ChartWidget({
           ],
     );
   };
-  const ends = panels ? null : endsOf(series);
-  const panelEnds = panels?.map((p) => endsOf(p.series)) ?? [];
-  const named = [...(ends ?? []), ...panelEnds.flatMap((e) => e ?? [])];
+  const allEnds = panels ? null : endsOf(series);
+  const allPanelEnds = panels?.map((p) => endsOf(p.series)) ?? [];
+  const named = [...(allEnds ?? []), ...allPanelEnds.flatMap((e) => e ?? [])];
   const labelled = named.length > 0;
   const tallest = Math.max(
-    ends?.length ?? 0,
-    ...panelEnds.map((e) => e?.length ?? 0),
+    allEnds?.length ?? 0,
+    ...allPanelEnds.map((e) => e?.length ?? 0),
   );
   const base = panels ? PANEL_HEIGHT : CHART_HEIGHT;
   const height = labelled ? Math.max(base, 12 * (tallest - 1) + 48) : base;
-  const labelWidth = labelled
+  // One plot's width: the chart's, or a facet panel's.
+  const [measure, plotWidth] = useWidth();
+  const wantedWidth = labelled
     ? Math.max(0, ...named.map((e) => textWidth(e.text))) + LEADER + 6
     : 0;
+  // In a narrow card the names are cut short, so they stay on it beside a plot.
+  const labelWidth =
+    plotWidth > 0
+      ? Math.min(wantedWidth, Math.floor(plotWidth * ENDS_SHARE))
+      : wantedWidth;
+  const fitting = (own: End[] | null) =>
+    own?.map((e) => {
+      const text = clipped(e.text, labelWidth - LEADER - 6);
+      return text === e.text ? e : { ...e, text, name: e.text };
+    }) ?? null;
+  const ends = fitting(allEnds);
+  const panelEnds = allPanelEnds.map(fitting);
 
   const format = sharedFormat(series);
   const extreme = data.reduce(
@@ -637,8 +629,11 @@ export function ChartWidget({
     />
   );
 
+  // A series turned off keeps its entry, even as the only one left: it is the
+  // way to turn it back on.
   const legend =
-    keyed.length > 1 && !labelled ? (
+    (keyed.length > 1 || keyed.some((s) => hidden.has(s.label))) &&
+    !labelled ? (
       <Legend
         mark={line ? "line" : "square"}
         hidden={hidden}
@@ -703,52 +698,21 @@ export function ChartWidget({
           ) : (
             <span />
           )}
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
+          <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
             {legend}
             {zoomable && (
-              <span className="flex shrink-0 items-center gap-1 text-2xs text-text-secondary">
-                {span && (
-                  <span aria-live="polite" className="mr-1">
-                    Zoomed to {span}
-                  </span>
-                )}
-                <ZoomButton
-                  label="Zoom in"
-                  icon={ZoomIn}
-                  disabled={to - from <= ZOOM_MIN}
-                  onClick={() => scaleView(0.5)}
-                />
-                {zoom && (
-                  <>
-                    <ZoomButton
-                      label="Zoom out"
-                      icon={ZoomOut}
-                      onClick={() => scaleView(2)}
-                    />
-                    <ZoomButton
-                      label="Earlier"
-                      icon={ChevronLeft}
-                      disabled={from <= 0}
-                      onClick={() => panView(-1)}
-                    />
-                    <ZoomButton
-                      label="Later"
-                      icon={ChevronRight}
-                      disabled={to >= last}
-                      onClick={() => panView(1)}
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-6 gap-1 px-2 text-2xs"
-                      onClick={() => setZoom(null)}
-                    >
-                      <RotateCcw className="size-3" aria-hidden />
-                      Reset zoom
-                    </Button>
-                  </>
-                )}
-              </span>
+              <ZoomControls
+                name={label}
+                range={span || null}
+                finest={to - from <= ZOOM_MIN}
+                first={from <= 0}
+                last={to >= last}
+                onIn={() => scaleView(0.5)}
+                onOut={() => scaleView(2)}
+                onEarlier={() => panView(-1)}
+                onLater={() => panView(1)}
+                onReset={() => setZoom(null)}
+              />
             )}
           </div>
         </div>
@@ -757,6 +721,7 @@ export function ChartWidget({
           table view lists every value. A figure, not an image, so the plot's
           keyboard reading of each point stays reachable inside it. */}
       <div
+        ref={panels ? undefined : measure}
         role="figure"
         aria-label={`${label}. ${describe(chart, series, chosen, cut, panels)}`}
         data-testid="widget-chart"
@@ -769,6 +734,7 @@ export function ChartWidget({
             {panels.map((panel, k) => (
               <div
                 key={panel.key}
+                ref={k === 0 ? measure : undefined}
                 className="min-w-0"
                 data-testid="facet-panel"
               >

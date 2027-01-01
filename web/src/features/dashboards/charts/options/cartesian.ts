@@ -178,6 +178,7 @@ export function cartesianOption(input: CartesianInput): EChartsCoreOption {
         type: "line",
         data: data.map((d) => at(d, s.key)),
         silent: true,
+        sampling: "lttb",
         showSymbol: false,
         symbol: "none",
         z: 1,
@@ -239,8 +240,9 @@ export function cartesianOption(input: CartesianInput): EChartsCoreOption {
         data: data.map((d) =>
           at(d, input.partial.size > 0 ? `${s.key}Whole` : s.key),
         ),
-        // One point has no line to draw, so it shows as a dot.
-        showSymbol: data.length === 1,
+        // Draws no more points than the plot has pixels for.
+        sampling: "lttb",
+        showSymbol: false,
         ...symbol(color),
         z,
         // Round dots, unlike the dashes of a partial period.
@@ -250,6 +252,30 @@ export function cartesianOption(input: CartesianInput): EChartsCoreOption {
         },
         emphasis: { scale: false, lineStyle: { width } },
       });
+      // A value with no neighbour has no line to draw, so it shows as a dot.
+      const lone = data.filter(
+        (d, i) =>
+          !input.partial.has(d.x) &&
+          value(d, s.key) !== null &&
+          (i === 0 || value(data[i - 1], s.key) === null) &&
+          (i === data.length - 1 || value(data[i + 1], s.key) === null),
+      );
+      if (lone.length > 0) {
+        series.push({
+          id: `${s.key}Lone`,
+          type: "scatter",
+          silent: true,
+          z: 5,
+          symbolSize: 8,
+          data: lone.map((d) => at(d, s.key)),
+          itemStyle: {
+            color,
+            borderColor: theme.surface,
+            borderWidth: 2,
+            opacity,
+          },
+        });
+      }
       const marked = input.marks.get(s.key);
       if (marked) {
         series.push({
@@ -345,7 +371,11 @@ export function cartesianOption(input: CartesianInput): EChartsCoreOption {
   return {
     animation: false,
     textStyle: { fontFamily: theme.font },
-    grid: { ...grid, outerBoundsMode: "none" },
+    // A line's grid is exact, as names and a drag are placed by it. A bar's
+    // gives way to an axis label that would not fit.
+    grid: line
+      ? { ...grid, outerBoundsMode: "none" }
+      : { ...grid, outerBoundsContain: "axisLabel" },
     xAxis: horizontal ? valueAxis : positionAxis,
     yAxis: horizontal ? positionAxis : valueAxis,
     tooltip: {
@@ -374,15 +404,15 @@ export function cartesianOption(input: CartesianInput): EChartsCoreOption {
         return datum ? input.tooltip(datum) : "";
       },
     },
-    // Ctrl or Cmd with the wheel, and a pinch, zoom; so the wheel alone still
-    // scrolls the page. Once zoomed, a drag pans.
+    // A wheel and a pinch zoom, and once zoomed a drag pans. EChart lets only
+    // a Ctrl or Cmd wheel through, so the wheel alone scrolls the page.
     dataZoom: [
       {
         id: "zoom",
         type: "inside",
         ...(horizontal ? { yAxisIndex: 0 } : { xAxisIndex: 0 }),
         disabled: !zoomable,
-        zoomOnMouseWheel: "ctrl",
+        zoomOnMouseWheel: true,
         moveOnMouseWheel: false,
         // Until zoomed, a drag picks a stretch and moves nothing.
         cursorGrab: zoomed ? "grab" : "crosshair",

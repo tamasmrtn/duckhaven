@@ -1,8 +1,15 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 import { act, fireEvent, render, screen } from "@tests/utils";
-import { axisLabels, chartIn, chartsIn, type FakeChart } from "@tests/charts";
+import {
+  axisLabels,
+  chartIn,
+  chartsIn,
+  svgOf,
+  type FakeChart,
+} from "@tests/charts";
 import { contrast, legible } from "@/components/charts/chartColors";
 import { THEMES } from "@/features/dashboards/charts/theme";
 import { ChartWidget } from "@/features/dashboards/widgets/ChartWidget";
@@ -206,7 +213,7 @@ describe("ChartWidget", () => {
     // A double-click shows it all too.
     chart().drag(3, 10);
     fireEvent.doubleClick(
-      screen.getByRole("group", { name: /^Wait times: arrow keys/ }),
+      screen.getByRole("application", { name: /^Wait times: arrow keys/ }),
     );
     expect(screen.queryByText(/Zoomed to/)).toBeNull();
   });
@@ -242,7 +249,7 @@ describe("ChartWidget", () => {
     );
     const zoom = () => chart().option.dataZoom[0];
     // The wheel alone scrolls the page.
-    expect(zoom().zoomOnMouseWheel).toBe("ctrl");
+    expect(zoom().zoomOnMouseWheel).toBe(true);
     expect(zoom().moveOnMouseMove).toBe(false);
 
     chart().zoomedTo(2.6, 8.2);
@@ -303,7 +310,7 @@ describe("ChartWidget", () => {
       ["2", 90],
     ]);
     render(<ChartWidget event={event} label="Wait times" />);
-    const plot = screen.getByRole("group", { name: /arrow keys read/ });
+    const plot = screen.getByRole("application", { name: /arrow keys read/ });
 
     fireEvent.keyDown(plot, { key: "ArrowRight" });
     expect(screen.getByText("1: 80")).toBeInTheDocument();
@@ -793,7 +800,7 @@ describe("ChartWidget", () => {
         selection={{ label: "Regions", value: null, onSelect }}
       />,
     );
-    const plot = screen.getByRole("group", { name: /arrow keys read/ });
+    const plot = screen.getByRole("application", { name: /arrow keys read/ });
 
     fireEvent.keyDown(plot, { key: "End" });
     fireEvent.keyDown(plot, { key: "Enter" });
@@ -952,4 +959,179 @@ describe("ChartWidget", () => {
       }
     }
   });
+});
+
+/** Thirty weeks of two stores; `only` leaves one, and `gaps` empties weeks. */
+function pair(only?: string, gaps: number[] = []): RunWidget {
+  const rows: Cell[][] = [];
+  for (let week = 1; week <= 30; week++) {
+    for (const store of ["MAD", "ROM"]) {
+      if (only && store !== only) continue;
+      const empty = store === "MAD" && gaps.includes(week);
+      rows.push([String(week), store, empty ? null : 80 + week / 10]);
+    }
+  }
+  const event = numbered("BIGINT", rows);
+  event.rows!.columns = [
+    { name: "week", type: "BIGINT", role: "dimension" },
+    { name: "store", type: "VARCHAR", role: "dimension" },
+    { name: "seconds", type: "DOUBLE", role: "measure" },
+  ];
+  event.chart = {
+    ...event.chart!,
+    series: { field: "store", keys: only ? [only] : ["MAD", "ROM"] },
+    colors: { MAD: 0, ROM: 1 },
+  };
+  return event;
+}
+
+/** Bars over names too long for a narrow card. */
+function channels(orientation: "vertical" | "horizontal"): RunWidget {
+  const event = numbered("VARCHAR", [
+    ["Enterprise direct sales", "900000"],
+    ["Web", "40000"],
+    ["Government and public sector", "4000"],
+  ]);
+  event.chart = {
+    ...event.chart!,
+    type: "bar",
+    x: { field: "week", kind: "category" },
+    orientation,
+  };
+  return event;
+}
+
+describe("ChartWidget's edges", () => {
+  it("draws a dot for a value with nothing either side of it", () => {
+    const gaps = [1, 2, 3, 5, 6, 7, 29];
+    render(<ChartWidget event={pair(undefined, gaps)} label="Wait times" />);
+
+    const lone = chart()
+      .option.series.filter((s: { id: string }) => s.id.endsWith("Lone"))
+      .flatMap((s: { data: number[][] }) => s.data);
+    // Week 4, between two gaps, and week 30, after one.
+    expect(lone.map(([week]: number[]) => week)).toEqual([4, 30]);
+  });
+
+  it("thins a line to the pixels it has, and draws every point while the keys read it", () => {
+    render(<ChartWidget event={pair()} label="Wait times" />);
+    const sampling = () =>
+      chart()
+        .lines()
+        .map((line) => line.sampling);
+    expect(sampling()).toEqual(["lttb", "lttb"]);
+
+    const plot = screen.getByRole("application", { name: /arrow keys read/ });
+    fireEvent.keyDown(plot, { key: "ArrowRight" });
+    expect(sampling()).toEqual([false, false]);
+    fireEvent.blur(plot);
+    expect(sampling()).toEqual(["lttb", "lttb"]);
+  });
+
+  it("stills the tooltip once for a drag, however far it goes", () => {
+    render(<ChartWidget event={pair()} label="Wait times" />);
+    const set = vi.spyOn(chart(), "setOption");
+
+    chart().pointer("mousedown", 2);
+    for (const at of [5, 6, 7, 8]) chart().pointer("mousemove", at);
+    chart().pointer("mouseup", 8);
+
+    const stilled = set.mock.calls.flatMap(
+      ([option]) => option.tooltip?.showContent ?? [],
+    );
+    expect(stilled).toEqual([false, true]);
+  });
+
+  it("keeps the legend when a refresh leaves only the series turned off", async () => {
+    const { rerender } = render(
+      <ChartWidget event={pair()} label="Wait times" />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "ROM" }));
+
+    rerender(<ChartWidget event={pair("ROM")} label="Wait times" />);
+
+    expect(chart().lines()).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: "ROM" }));
+    expect(chart().lines()).toHaveLength(1);
+  });
+
+  it("keeps the focus on the zoom controls as they come and go", async () => {
+    const user = userEvent.setup();
+    render(<ChartWidget event={pair()} label="Wait times" />);
+    const button = (name: string) => screen.getByRole("button", { name });
+    const zoom = screen.getByRole("group", { name: "Zoom Wait times" });
+
+    await user.click(button("Zoom in"));
+    expect(zoom).toHaveTextContent("Zoomed to week");
+    await user.click(button("Reset zoom"));
+    expect(button("Zoom in")).toHaveFocus();
+
+    await user.click(button("Zoom in"));
+    await user.click(button("Zoom out"));
+    expect(button("Zoom in")).toHaveFocus();
+
+    // At an end, a button is off and still holds the focus.
+    await user.click(button("Zoom in"));
+    for (let i = 0; i < 6; i++) await user.click(button("Later"));
+    expect(button("Later")).toHaveAttribute("aria-disabled", "true");
+    expect(button("Later")).toHaveFocus();
+  });
+
+  it("cuts the names at the ends of lines short in a narrow card", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private report: ResizeObserverCallback) {}
+        observe() {
+          const entry = { contentRect: { width: 200 } };
+          this.report([entry as ResizeObserverEntry], this);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const event = regions(true);
+    event.chart!.facet = null;
+    for (const row of event.rows!.data) row[4] = `${row[4]} city centre store`;
+
+    const { container } = render(
+      <ChartWidget event={event} label="Wait times" />,
+    );
+
+    // 40% of the card, less the leader: the plot keeps the rest.
+    expect(chart().option.grid.right).toBeLessThanOrEqual(12 + 80);
+    const name = container.querySelector("text")!;
+    expect(name.textContent).toMatch(/…$/);
+    expect(name.closest("g")!.querySelector("title")!.textContent).toMatch(
+      /city centre store$/,
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it.each(["vertical", "horizontal"] as const)(
+    "keeps every label of %s bars on a narrow canvas",
+    (orientation) => {
+      render(<ChartWidget event={channels(orientation)} label="Revenue" />);
+
+      const svg = svgOf(chart().option, 240, 224);
+
+      for (const text of svg.querySelectorAll("text")) {
+        const at = /translate\(([-\d.]+)/.exec(
+          text.getAttribute("transform") ?? "",
+        );
+        const x = Number(at?.[1] ?? text.getAttribute("x") ?? 0);
+        const width = (text.textContent ?? "").length * 6;
+        const anchor = text.getAttribute("text-anchor");
+        const left =
+          anchor === "middle"
+            ? x - width / 2
+            : anchor === "end"
+              ? x - width
+              : x;
+        // A pixel's grace for rounding.
+        expect(left, text.textContent!).toBeGreaterThanOrEqual(-1);
+        expect(left + width, text.textContent!).toBeLessThanOrEqual(241);
+      }
+    },
+  );
 });

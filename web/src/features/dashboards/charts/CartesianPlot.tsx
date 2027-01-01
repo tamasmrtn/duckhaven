@@ -27,6 +27,8 @@ export interface End {
   key: string;
   y: number;
   text: string;
+  /** The whole name, where `text` is cut short to fit. */
+  name?: string;
   color: string;
 }
 
@@ -133,6 +135,7 @@ function EndLabels({
       <g aria-hidden onMouseLeave={() => onPoint(null)}>
         {items.map((item, i) => (
           <g key={`${item.text}-${i}`} onMouseEnter={() => onPoint(item.key)}>
+            {item.name && <title>{item.name}</title>}
             <polyline
               points={`0,${wanted[i]} 4,${wanted[i]} ${LEADER},${placed[i]}`}
               fill="none"
@@ -204,6 +207,8 @@ export function CartesianPlot({
   read: (datum: Datum) => string;
 }) {
   const chart = useRef<ChartInstance | null>(null);
+  const [drawn, setDrawn] = useState(false);
+  const quieted = useRef(false);
   const [drag, dispatch] = useZoom();
   // Where a drag began and is now, in pixels, to shade between.
   const [shade, setShade] = useState<[number, number] | null>(null);
@@ -219,11 +224,12 @@ export function CartesianPlot({
 
   // The tooltip stands aside during a drag, so it does not cover the stretch.
   const quiet = (on: boolean) => {
+    quieted.current = on;
     chart.current?.setOption({ tooltip: { showContent: !on } });
     if (on) chart.current?.dispatchAction({ type: "hideTip" });
   };
   const end = () => {
-    if (drag.anchor !== null) quiet(false);
+    if (quieted.current) quiet(false);
     dispatch({ type: "cancel" });
     setShade(null);
   };
@@ -239,7 +245,8 @@ export function CartesianPlot({
       const i = indexAt(instance, at, data, numeric, horizontal);
       if (i === null) return;
       dispatch({ type: "move", at: i });
-      if (i !== drag.anchor) quiet(true);
+      // Once: each call draws the whole chart again.
+      if (i !== drag.anchor && !quieted.current) quiet(true);
       const [from, to] = [pixelOf(drag.anchor), pixelOf(i)];
       if (from !== undefined && to !== undefined) {
         setShade([Math.min(from, to), Math.max(from, to)]);
@@ -267,10 +274,26 @@ export function CartesianPlot({
     },
   };
 
+  // A thinned line has no tooltip for a point it left out, so while the keys
+  // read one, every point is drawn.
+  const thin = (on: boolean) => {
+    const lines = (option.series as { id: string; sampling?: string }[]).filter(
+      (s) => s.sampling,
+    );
+    if (lines.length === 0) return;
+    chart.current?.setOption({
+      series: lines.map(({ id, sampling }) => ({
+        id,
+        sampling: on ? sampling : false,
+      })),
+    });
+  };
+
   const show = (i: number | null) => {
     setActive(i);
     const instance = chart.current;
     if (!instance) return;
+    thin(i === null);
     if (i === null) {
       instance.dispatchAction({ type: "hideTip" });
       return;
@@ -322,8 +345,11 @@ export function CartesianPlot({
       )}
       style={{ height }}
       tabIndex={0}
-      role="group"
+      // An application, so a screen reader passes the arrow keys on.
+      role="application"
+      aria-roledescription="chart"
       aria-label={`${label}: arrow keys read each point`}
+      data-reading={shownActive !== null || undefined}
       onKeyDown={onKeyDown}
       onBlur={() => show(null)}
       onDoubleClick={zoomed ? () => onView([0, data.length - 1]) : undefined}
@@ -331,7 +357,10 @@ export function CartesianPlot({
       <EChart
         option={option}
         events={events}
-        onReady={(instance) => (chart.current = instance)}
+        onReady={(instance) => {
+          chart.current = instance;
+          setDrawn(!!instance);
+        }}
       />
       {shade && dragged(drag) && (
         <div
@@ -346,7 +375,7 @@ export function CartesianPlot({
           }}
         />
       )}
-      {ends && domain && (
+      {drawn && ends && domain && (
         <EndLabels
           items={ends}
           domain={domain}

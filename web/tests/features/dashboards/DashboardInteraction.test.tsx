@@ -187,6 +187,26 @@ describe("present mode", SLOW, () => {
     expect(within(presented).queryByText("published")).not.toBeInTheDocument();
   });
 
+  it("puts away what a chart is reading before Escape leaves", async () => {
+    const user = userEvent.setup();
+    renderWithProviders({ initialRoute: `${ROUTE}?present=true` });
+    const presented = await screen.findByRole("dialog", {
+      name: "Sales overview, presented",
+    });
+    const [plot] = await within(presented).findAllByRole("application", {
+      name: /arrow keys read/,
+    });
+
+    plot.focus();
+    await user.keyboard("{ArrowRight}");
+    await user.keyboard("{Escape}");
+    expect(presented).toBeInTheDocument();
+    expect(plot).not.toHaveAttribute("data-reading");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(presented).not.toBeInTheDocument());
+  });
+
   it("opens straight into present mode from its link", async () => {
     renderWithProviders({ initialRoute: `${ROUTE}?present=true&refresh=30` });
 

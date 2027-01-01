@@ -553,6 +553,12 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
         <DialogPrimitive.Content
           className="fixed inset-0 z-40 bg-[var(--bg-canvas)] focus:outline-none"
           aria-describedby={undefined}
+          onEscapeKeyDown={(e) => {
+            // Escape first puts away what a chart is reading out.
+            if ((e.target as Element).closest?.("[data-reading]")) {
+              e.preventDefault();
+            }
+          }}
         >
           <DialogPrimitive.Title className="sr-only">
             {title}, presented

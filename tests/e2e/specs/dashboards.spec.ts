@@ -345,7 +345,7 @@ test("a dashboard is explored by tabs, brush, drill, records, sort and search", 
     await expect(total).toHaveText("8,200", { timeout: 60_000 });
     const bars = page.getByRole("region", { name: "Amount by parity" });
     const plot = bars.locator("canvas");
-    const points = bars.getByRole("group", { name: /arrow keys read each point/ });
+    const points = bars.getByRole("application", { name: /arrow keys read each point/ });
     // A point of the first or the second bar's band, whichever way bars run.
     const inBand = async (x: number, y: number) => {
       const box = (await plot.boundingBox())!;

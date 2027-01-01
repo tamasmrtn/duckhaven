@@ -92,8 +92,9 @@ export function radar(ctx: Context): Drawing {
       series: k,
       data: 0,
     })),
+    // A series turned off keeps its entry, even as the only one left.
     legend:
-      shapes.length > 1
+      shapes.length > 1 || shapes.some((s) => ctx.hidden.has(s.name))
         ? { items: shapes.map((s) => ({ label: s.name, color: s.color })) }
         : undefined,
   };

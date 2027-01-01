@@ -223,8 +223,9 @@ export function scatter(
     summary: `A scatter chart of ${up.label} by ${across.label}, ${all.length} ${all.length === 1 ? "point" : "points"}${split}.`,
     note: yScale.title ?? undefined,
     items,
+    // A series turned off keeps its entry, even as the only one left.
     legend:
-      clouds.length > 1
+      clouds.length > 1 || clouds.some((s) => ctx.hidden.has(s.name))
         ? { items: clouds.map((c) => ({ label: c.name, color: c.color })) }
         : undefined,
   };

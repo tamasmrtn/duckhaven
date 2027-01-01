@@ -121,7 +121,9 @@ describe("pie", () => {
   it("steps through its slices with the arrow keys", async () => {
     const chart = draw(pie());
     const user = userEvent.setup();
-    screen.getByRole("group", { name: "W: read with the arrow keys" }).focus();
+    screen
+      .getByRole("application", { name: "W: read with the arrow keys" })
+      .focus();
 
     await user.keyboard("{ArrowRight}{ArrowRight}");
 
@@ -407,7 +409,7 @@ describe("scatter", () => {
 
     await user.click(screen.getByRole("button", { name: "Zoom in" }));
     await user.dblClick(
-      screen.getByRole("group", { name: "W: read with the arrow keys" }),
+      screen.getByRole("application", { name: "W: read with the arrow keys" }),
     );
     expect(chart.option.dataZoom[0]).toMatchObject({ start: 0, end: 100 });
   });
@@ -602,4 +604,61 @@ describe("the widget menu", () => {
       expect(screen.getByRole("table")).toBeInTheDocument();
     },
   );
+});
+
+describe("ShapeWidget's edges", () => {
+  const points = () =>
+    event(
+      {
+        type: "scatter",
+        x: { field: "x", kind: "number" },
+        x_measure: measure("x", "Across"),
+        y: [measure("y", "Up")],
+      },
+      [column("x", "dimension"), column("y", "measure")],
+      Array.from({ length: 20 }, (_, i) => [i, (i * 7) % 20]),
+    );
+
+  it("keeps the focus on a scatter's zoom controls, and lets only Ctrl or Cmd wheel zoom", async () => {
+    const user = userEvent.setup();
+    const chart = draw(points());
+    const button = (name: string) => screen.getByRole("button", { name });
+    expect(
+      chart.option.dataZoom.map(
+        (z: { zoomOnMouseWheel: unknown }) => z.zoomOnMouseWheel,
+      ),
+    ).toEqual([true, true]);
+
+    await user.click(button("Zoom in"));
+    expect(button("Pan up")).toBeInTheDocument();
+    await user.click(button("Reset zoom"));
+
+    expect(button("Zoom in")).toHaveFocus();
+  });
+
+  it("keeps the legend when only the series turned off is left", async () => {
+    const both = (keys: string[]) =>
+      event(
+        {
+          type: "radar",
+          x: CATEGORY,
+          series: { field: "g", keys },
+          colors: { p: 0, q: 1 },
+        },
+        [...PARTS, column("g", "dimension")],
+        keys.flatMap((g) => [
+          ["a", 3, g],
+          ["b", 5, g],
+          ["c", 4, g],
+        ]),
+      );
+    const { rerender } = render(
+      <ShapeWidget event={both(["p", "q"])} label="W" />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "q" }));
+
+    rerender(<ShapeWidget event={both(["q"])} label="W" />);
+
+    expect(screen.getByRole("button", { name: "q" })).toBeInTheDocument();
+  });
 });

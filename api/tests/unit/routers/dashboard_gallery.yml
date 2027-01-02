@@ -17,7 +17,7 @@ parameters:
     default: last_90_days
   season:
     type: time_range
-    default: {kind: absolute, start: 2026-01-01, end: 2027-01-01}
+    default: {kind: absolute, start: 2026-01-01, end: 2100-01-01}
   recent:
     type: time_range
     default: {kind: trailing, grain: month, n: 3}

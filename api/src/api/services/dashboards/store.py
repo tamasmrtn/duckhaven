@@ -65,9 +65,12 @@ _Dumper.add_representer(str, _str)
 def export(spec: DashboardSpec) -> str:
     """The file as canonical YAML, which :func:`~loader.load` reads back to the same spec."""
     data = stored(spec)
-    for row in data["rows"]:
-        # A widget reads best starting with what it is.
-        row["widgets"] = [{"id": w.pop("id"), "type": w.pop("type"), **w} for w in row["widgets"]]
+    for _, rows in _row_lists(data):
+        for row in rows:
+            # A widget reads best starting with what it is.
+            row["widgets"] = [
+                {"id": w.pop("id"), "type": w.pop("type"), **w} for w in row["widgets"]
+            ]
     return yaml.dump(data, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=100)
 
 
@@ -75,7 +78,8 @@ def changes(old: DashboardSpec | None, new: DashboardSpec) -> list[tuple[str, st
     """What replacing ``old`` with ``new`` changes, as ``(path, change)`` pairs in file order.
 
     A path is a top-level key such as ``title``, ``parameters.<name>``,
-    ``widgets.<id>``, or ``layout`` when widgets moved within or between rows.
+    ``tabs.<id>``, ``widgets.<id>``, or ``layout`` when widgets moved within or
+    between rows and tabs, or tabs changed order.
     A change is ``added``, ``removed`` or ``changed``. With no ``old``, every
     parameter and widget is added.
     """
@@ -84,9 +88,11 @@ def changes(old: DashboardSpec | None, new: DashboardSpec) -> list[tuple[str, st
     found: list[tuple[str, str]] = []
     if old is not None:
         for key in DashboardSpec.model_fields:
-            if key not in ("parameters", "rows") and before.get(key) != after.get(key):
+            if key not in ("parameters", "rows", "tabs") and before.get(key) != after.get(key):
                 found.append((key, "changed"))
     found += _keyed("parameters", before.get("parameters", {}), after.get("parameters", {}))
+    if old is not None:
+        found += _keyed("tabs", _tab_titles(before), _tab_titles(after))
     found += _keyed("widgets", _widgets(before), _widgets(after))
     if old is not None and _layout(before) != _layout(after):
         found.append(("layout", "changed"))
@@ -103,12 +109,25 @@ def _keyed(kind: str, before: dict, after: dict) -> list[tuple[str, str]]:
     return found + [(f"{kind}.{key}", "removed") for key in before if key not in after]
 
 
+def _row_lists(data: dict) -> list[tuple[str | None, list[dict]]]:
+    """A stored file's lists of rows, each with its tab's id, or None without tabs."""
+    if "tabs" in data:
+        return [(tab["id"], tab["rows"]) for tab in data["tabs"]]
+    return [(None, data.get("rows", []))]
+
+
+def _tab_titles(data: dict) -> dict[str, str]:
+    return {tab["id"]: tab["title"] for tab in data.get("tabs", [])}
+
+
 def _widgets(data: dict) -> dict[str, dict]:
-    return {w["id"]: w for row in data.get("rows", []) for w in row["widgets"]}
+    return {w["id"]: w for _, rows in _row_lists(data) for row in rows for w in row["widgets"]}
 
 
-def _layout(data: dict) -> list[list[str]]:
-    return [[w["id"] for w in row["widgets"]] for row in data.get("rows", [])]
+def _layout(data: dict) -> list[tuple[str | None, list[list[str]]]]:
+    return [
+        (tab, [[w["id"] for w in row["widgets"]] for row in rows]) for tab, rows in _row_lists(data)
+    ]
 
 
 def refs(spec: DashboardSpec) -> list[Ref]:

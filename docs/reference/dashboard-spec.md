@@ -96,7 +96,8 @@ host with your DuckHaven's.
 | `labels` | No | Up to 20 short labels, for finding dashboards. |
 | `parameters` | No | Up to 8 [parameters](dashboard-parameters.md), by name. |
 | `style` | No | The [colours every chart starts from](dashboard-chart-options.md#dashboard-style). |
-| `rows` | Yes | 1 to 20 [rows](#rows-and-widths) of widgets. |
+| `rows` | Unless `tabs` | 1 to 20 [rows](#rows-and-widths) of widgets. |
+| `tabs` | Unless `rows` | 1 to 10 [tabs](#tabs), each with rows of its own. |
 
 Every key in the file must be one this page lists. An unknown key is an error, never ignored, so a typo such as `widht`
 is reported with the key it probably meant.
@@ -115,8 +116,44 @@ without a width split whatever is left equally, and a row's widths must leave at
 Every widget keeps at least 14rem (224px): where the row is too narrow for that, as on a phone or in the editor's
 preview, a widget wraps onto a line of its own and takes the line's full width.
 
-A dashboard holds at most 40 widgets. Every widget runs when the dashboard opens, so above 16 it opens slowly and
-validation says so as a warning.
+A dashboard without tabs holds at most 40 widgets. Every widget runs when the dashboard opens, so above 16 it opens
+slowly and validation says so as a warning.
+
+## Tabs
+
+`tabs` lays a dashboard out in pages, in place of `rows`. A reader sees one tab at a time, and only its widgets run.
+
+| Key | Required | Meaning |
+|---|---|---|
+| `id` | Yes | Unique in the file: lowercase letters, digits and `_`. The page's address holds it as `?tab=`. |
+| `title` | Yes | Up to 60 characters, with `$name` as in the dashboard's title. |
+| `rows` | Yes | 1 to 20 rows of widgets. |
+
+A tab holds at most 40 widgets and warns above 16, and a dashboard holds at most 100 across its tabs. Widget ids are
+unique across the file, and parameters filter every tab. The first tab opens unless the address names another.
+
+```yaml
+version: 1
+name: shop
+title: Shop
+tabs:
+  - id: orders
+    title: Orders
+    rows:
+      - widgets:
+          - id: orders_by_day
+            type: table
+            title: Orders by day
+            sql: SELECT DATE '2026-11-01' AS day, 42 AS orders;
+  - id: returns
+    title: Returns
+    rows:
+      - widgets:
+          - id: returns_by_day
+            type: table
+            title: Returns by day
+            sql: SELECT DATE '2026-11-01' AS day, 3 AS returns;
+```
 
 ## Widgets
 

@@ -1050,6 +1050,7 @@ async def _run(
             today=today_in(ctx.workspace.timezone),
             values=body.params,
             widget_ids=body.widgets,
+            list_parameters=body.list_parameters,
             use_cache=body.use_cache,
             client=parse_user_agent(request.headers.get("user-agent")),
             compare=body.compare,

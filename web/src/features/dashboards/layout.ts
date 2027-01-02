@@ -1,4 +1,40 @@
-import type { WidgetSpec } from "@/types/dashboard";
+import type {
+  DashboardFile,
+  RowSpec,
+  TabSpec,
+  WidgetSpec,
+} from "@/types/dashboard";
+
+/** Every list of rows the file holds: its own, or one a tab. */
+export function allRows(spec: Pick<DashboardFile, "rows" | "tabs">): RowSpec[] {
+  return spec.tabs?.flatMap((t) => t.rows) ?? spec.rows ?? [];
+}
+
+/** The ids of the widgets in `rows` that a run answers: all but text. */
+export function dataWidgetIds(rows: RowSpec[]): string[] {
+  return rows.flatMap((r) =>
+    r.widgets.filter((w) => w.type !== "text").map((w) => w.id),
+  );
+}
+
+/**
+ * The tab to show: the one asked for, else the one holding a linked widget,
+ * else the first. Null for a dashboard without tabs.
+ */
+export function openTab(
+  tabs: TabSpec[] | undefined,
+  wanted?: unknown,
+  linked?: string,
+): TabSpec | null {
+  if (!tabs?.length) return null;
+  return (
+    tabs.find((t) => t.id === wanted) ??
+    tabs.find((t) =>
+      t.rows.some((r) => r.widgets.some((w) => w.id === linked)),
+    ) ??
+    tabs[0]
+  );
+}
 
 /** A row is 12 columns wide. */
 export const GRID_COLUMNS = 12;

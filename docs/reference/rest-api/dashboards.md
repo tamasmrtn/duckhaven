@@ -146,7 +146,7 @@ The answer says what the apply did, or would do on a dry run:
 - `action` is `create`, `update` or `unchanged`. A file the same as the dashboard's, byte for byte, changes nothing,
   not even `source_ref`.
 - `changes` lists what changes, each a `path` and a `change` (`added`, `removed` or `changed`). A path is a top-level
-  key such as `title`, `parameters.<name>`, `widgets.<id>`, `layout` when widgets move within or between rows, or
+  key such as `title`, `parameters.<name>`, `tabs.<id>`, `widgets.<id>`, `layout` when widgets or tabs move, or
   `source_text` when only the YAML's text changes, such as a comment. With `publish` it compares with the published
   file, which readers see; otherwise with the newest file.
 - `name` is the dashboard's name once applied, and `renamed_from` its old name when this apply renames it.
@@ -228,10 +228,14 @@ A proposal holds changes to a dashboard for one person to accept as its draft or
 | `op` | Fields | What it does |
 |---|---|---|
 | `set_metadata` | `title`, `description`, `labels` | Changes the fields it names |
-| `add_widget` | `widget`, `row`, `position` | Adds a widget before `position` in row `row`, from 0, or at the end of it. Without `row`, or with the row after the last, in a row of its own at the end |
+| `add_widget` | `widget`, `tab`, `row`, `position` | Adds a widget before `position` in row `row`, from 0, or at the end of it. Without `row`, or with the row after the last, in a row of its own at the end. A dashboard with tabs needs `tab`, and rows count within it |
 | `update_widget` | `id`, `widget` | Replaces the widget, keeping its `id` |
-| `move_widget` | `id`, `row`, `position` | Moves the widget, as `add_widget` places one |
-| `remove_widget` | `id` | Removes the widget. A row left empty goes with it |
+| `move_widget` | `id`, `tab`, `row`, `position` | Moves the widget, as `add_widget` places one. Without `tab` it stays on its tab |
+| `remove_widget` | `id` | Removes the widget. A row or tab left empty goes with it |
+| `add_tab` | `id`, `title`, `position`, `existing_title` | Adds an empty [tab](../dashboard-spec.md#tabs), for `add_widget` or `move_widget` to fill. A dashboard without tabs moves its rows into a first tab, titled `existing_title` |
+| `update_tab` | `id`, `title` | Renames the tab |
+| `move_tab` | `id`, `position` | Moves the tab to that index among the tabs |
+| `remove_tab` | `id` | Removes the tab and its widgets |
 | `add_parameter`, `update_parameter` | `name`, `parameter` | Adds or replaces a [parameter](../dashboard-spec.md) |
 | `remove_parameter` | `name` | Removes the parameter |
 

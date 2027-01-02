@@ -5,14 +5,31 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 
-from .base import MAX_LABELS, MAX_PARAMETERS, MAX_ROWS, Identifier, Label, Name, _Strict
+from .base import (
+    MAX_LABELS,
+    MAX_PARAMETERS,
+    MAX_ROWS,
+    MAX_TABS,
+    Identifier,
+    Label,
+    Name,
+    _Strict,
+)
 from .parameters import Parameter
 from .style import DashboardStyle
 from .widgets import Row, Widget
 
 # ── The dashboard ─────────────────────────────────────────────────────────────
+
+
+class Tab(_Strict):
+    """One page of a dashboard. Its widgets run when it is opened."""
+
+    id: Identifier = Field(description="Unique in the file; the address holds it as ?tab=<id>.")
+    title: str = Field(min_length=1, max_length=60)
+    rows: list[Row] = Field(min_length=1, max_length=MAX_ROWS)
 
 
 class DashboardSpec(_Strict):
@@ -32,13 +49,35 @@ class DashboardSpec(_Strict):
     labels: list[Label] = Field(default_factory=list, max_length=MAX_LABELS)
     parameters: dict[Identifier, Parameter] = Field(default_factory=dict, max_length=MAX_PARAMETERS)
     style: DashboardStyle | None = None
-    rows: list[Row] = Field(min_length=1, max_length=MAX_ROWS)
+    rows: list[Row] = Field(
+        default_factory=list,
+        max_length=MAX_ROWS,
+        description="The widgets, row by row. A file writes rows or tabs.",
+    )
+    tabs: list[Tab] = Field(
+        default_factory=list,
+        max_length=MAX_TABS,
+        description="Pages of rows, in place of rows. A file writes rows or tabs.",
+    )
+
+    @model_validator(mode="after")
+    def _laid_out(self) -> DashboardSpec:
+        if bool(self.rows) == bool(self.tabs):
+            raise ValueError("A dashboard has rows, or tabs that hold rows: write one of the two.")
+        return self
+
+    def layout(self) -> list[tuple[str, list[Row]]]:
+        """Each list of rows with its path: the file's own, or one a tab."""
+        if self.tabs:
+            return [(f"tabs[{t}].rows", tab.rows) for t, tab in enumerate(self.tabs)]
+        return [("rows", self.rows)]
 
     def widgets(self) -> list[tuple[str, Widget]]:
         """Every widget with its path, in reading order."""
         return [
-            (f"rows[{r}].widgets[{w}]", widget)
-            for r, row in enumerate(self.rows)
+            (f"{path}[{r}].widgets[{w}]", widget)
+            for path, rows in self.layout()
+            for r, row in enumerate(rows)
             for w, widget in enumerate(row.widgets)
         ]
 

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from api.services.sql_params import in_list_placeholders
 
-from .base import MAX_WIDGETS, WIDGET_WARNING
+from .base import MAX_FILE_WIDGETS, MAX_WIDGETS, WIDGET_WARNING
 from .dashboard import DashboardSpec
 from .parameters import DimensionParameter, SelectParameter, SqlSource, TimeRangeParameter
 from .widgets import DataWidget, TextWidget, Widget
@@ -28,23 +28,8 @@ def check(spec: DashboardSpec) -> list[Problem]:
     """Faults that need the whole document: references, uniqueness and size."""
     problems: list[Problem] = []
     widgets = spec.widgets()
-
-    if len(widgets) > MAX_WIDGETS:
-        problems.append(
-            Problem(
-                "rows",
-                f"A dashboard holds at most {MAX_WIDGETS} widgets; this one has {len(widgets)}.",
-            )
-        )
-    elif len(widgets) > WIDGET_WARNING:
-        problems.append(
-            Problem(
-                "rows",
-                f"{len(widgets)} widgets all run when the dashboard opens; above "
-                f"{WIDGET_WARNING} it opens slowly. Consider a second dashboard.",
-                warning=True,
-            )
-        )
+    problems += _sizes(spec, len(widgets))
+    problems += _repeated_tabs(spec)
 
     seen: dict[str, str] = {}
     for path, widget in widgets:
@@ -86,6 +71,59 @@ def check(spec: DashboardSpec) -> list[Problem]:
         else:
             message = f"No widget reads model {param.model!r}, so ${name} filters nothing."
         problems.append(Problem(f"parameters.{name}", message, warning=True))
+    return problems
+
+
+def _sizes(spec: DashboardSpec, total: int) -> list[Problem]:
+    """Too many widgets in the file, on a tab, or for one view to open quickly."""
+    problems: list[Problem] = []
+    if spec.tabs and total > MAX_FILE_WIDGETS:
+        problems.append(
+            Problem(
+                "tabs",
+                f"A dashboard holds at most {MAX_FILE_WIDGETS} widgets; this one has {total}.",
+            )
+        )
+    for path, rows in spec.layout():
+        count = sum(len(row.widgets) for row in rows)
+        holder = "A tab" if spec.tabs else "A dashboard"
+        if count > MAX_WIDGETS:
+            more = "" if spec.tabs else " Split it into tabs."
+            problems.append(
+                Problem(
+                    path,
+                    f"{holder} holds at most {MAX_WIDGETS} widgets; this one has {count}.{more}",
+                )
+            )
+        elif count > WIDGET_WARNING:
+            opened, other = (
+                ("its tab opens", "tab")
+                if spec.tabs
+                else ("the dashboard opens", "tab or dashboard")
+            )
+            problems.append(
+                Problem(
+                    path,
+                    f"{count} widgets all run when {opened}; above {WIDGET_WARNING} it opens "
+                    f"slowly. Consider a second {other}.",
+                    warning=True,
+                )
+            )
+    return problems
+
+
+def _repeated_tabs(spec: DashboardSpec) -> list[Problem]:
+    first: dict[str, int] = {}
+    problems: list[Problem] = []
+    for t, tab in enumerate(spec.tabs):
+        if tab.id in first:
+            problems.append(
+                Problem(
+                    f"tabs[{t}].id", f"Tab id {tab.id!r} is already used at tabs[{first[tab.id]}]."
+                )
+            )
+        else:
+            first[tab.id] = t
     return problems
 
 
@@ -139,6 +177,7 @@ def _text_problems(spec: DashboardSpec, widgets: list[tuple[str, Widget]]) -> li
         ("title", spec.title, False),
         ("description", spec.description, False),
     ]
+    texts += [(f"tabs[{t}].title", tab.title, False) for t, tab in enumerate(spec.tabs)]
     for path, widget in widgets:
         texts.append((f"{path}.title", widget.title, False))
         if isinstance(widget, TextWidget):

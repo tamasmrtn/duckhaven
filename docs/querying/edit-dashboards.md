@@ -36,7 +36,8 @@ numbers. While the file has a problem, the preview keeps showing the last file t
 
 The preview also arranges the file. Each widget's **Arrange** menu moves it left or right, and sets its width from a
 quarter of the row to the whole row, or lets it share what the row leaves. Each row moves up or down. These change the
-file's text as typing would, and keep its comments.
+file's text as typing would, and keep its comments. On a file with [tabs](../reference/dashboard-spec.md#tabs), the
+preview shows one tab at a time, and rows move within it. Adding, renaming and moving tabs is done in the file.
 
 ## Add a chart from the assistant
 
@@ -44,9 +45,9 @@ A chart the [assistant](../ai/assistant.md#dashboards-and-charts) draws in the c
 
 1. Click **Add to dashboard** under the chart. It lists the dashboards made in the app; one managed in git is not
    listed.
-2. Pick a dashboard. Its editor opens with the chart in a new row at the end of the file. If the file has a widget with
-   the chart's id, the chart takes the next free one, such as `trend_2`. **New dashboard…** starts a draft that holds
-   only the chart instead.
+2. Pick a dashboard. Its editor opens with the chart in a new row at the end of the file, or on a file with tabs, at
+   the end of the tab the preview has open. If the file has a widget with the chart's id, the chart takes the next
+   free one, such as `trend_2`. **New dashboard…** starts a draft that holds only the chart instead.
 3. Check the chart in the preview, then save the draft. Nothing is saved until you do.
 
 The widget keeps the SQL of the query the assistant ran. On the dashboard it runs as each viewer, like every widget, so

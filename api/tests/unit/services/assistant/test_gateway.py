@@ -1302,3 +1302,29 @@ async def test_a_draft_that_reads_an_outside_address_is_refused():
                 "d", params=None, widgets=None, draft=True, compare=None, timeout_s=5
             )
     assert not run.called
+
+
+@respx.mock
+async def test_a_tabbed_dashboard_too_long_to_send_has_its_sql_cut_on_every_tab():
+    tabs = [
+        {
+            "id": f"t{i}",
+            "title": f"T{i}",
+            "rows": [
+                {"widgets": [{"id": f"w{i}", "type": "table", "title": "W", "sql": "x" * 3000}]}
+            ],
+        }
+        for i in range(3)
+    ]
+    respx.get(f"{BASE}/workspaces/ws/dashboards/sales").mock(
+        return_value=httpx.Response(
+            200,
+            json={"name": "sales", "title": "Sales", "version": 4, "spec": {"tabs": tabs}},
+        )
+    )
+    async with httpx.AsyncClient(base_url=BASE) as client:
+        out = await _gateway(client=client, byte_cap=2000).get_dashboard("sales")
+
+    kept = [t["rows"][0]["widgets"][0] for t in out["spec"]["tabs"]]
+    assert all(len(w["sql"]) <= 501 for w in kept)
+    assert "cut short" in out["truncated"]

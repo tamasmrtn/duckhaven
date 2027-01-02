@@ -175,3 +175,75 @@ describe("a run's view", () => {
 function param(name: string): RunStart["parameters"][number] {
   return { name, type: "dimension", value: null, window: null };
 }
+
+describe("a run of one tab's widgets", () => {
+  const partial = (key: string, widgets: string[], lists = false) =>
+    [
+      { kind: "begin", key, widgets, lists },
+      { kind: "event", event: { ...START, widgets } },
+    ] as Parameters<typeof reduce>[1][];
+  const done: Parameters<typeof reduce>[1] = {
+    kind: "event",
+    event: {
+      type: "done",
+      elapsed_ms: 5,
+      widgets: {},
+      statements: 0,
+      cache_hits: 0,
+      batch: { used: false, batches: 0 },
+    },
+  };
+
+  it("keeps the other widgets' answers, and says which request made each", () => {
+    const first = after(
+      ...partial("v1", ["a"], true),
+      { kind: "event", event: answer("a") },
+      done,
+    );
+    const second = [
+      ...partial("v1", ["b"]),
+      { kind: "event", event: answer("b") } as const,
+    ].reduce(reduce, first);
+
+    expect(second.widgets.a).toEqual({
+      event: answer("a"),
+      pending: false,
+      key: "v1",
+    });
+    expect(second.widgets.b).toEqual({
+      event: answer("b"),
+      pending: false,
+      key: "v1",
+    });
+    expect(second.listsKey).toBe("v1");
+  });
+
+  it("marks only what it asks for as pending", () => {
+    const first = after(...partial("v1", ["a"]), {
+      kind: "event",
+      event: answer("a"),
+    });
+    const next = reduce(first, {
+      kind: "begin",
+      key: "v1",
+      widgets: ["b"],
+      lists: false,
+    });
+
+    expect(next.widgets.a.pending).toBe(false);
+  });
+
+  it("settles when what is on screen is answered already", () => {
+    const stopped = after(...partial("v1", ["a", "b"], true), {
+      kind: "event",
+      event: answer("a"),
+    });
+    const idle = reduce(stopped, { kind: "idle" });
+
+    expect(idle.running).toBe(false);
+    expect(idle.widgets.b.pending).toBe(false);
+    // The run ended early, so b and the filters are still to be asked for.
+    expect(idle.widgets.b.key).toBeUndefined();
+    expect(idle.listsKey).toBeUndefined();
+  });
+});

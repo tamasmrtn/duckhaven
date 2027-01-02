@@ -18,9 +18,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { Cell, DashboardPreview, WidgetSpec } from "@/types/dashboard";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import type {
+  Cell,
+  DashboardPreview,
+  RowSpec,
+  WidgetSpec,
+} from "@/types/dashboard";
 import { DashboardFilters } from "../DashboardFilters";
 import { filled } from "../interpolate";
+import { dataWidgetIds, openTab } from "../layout";
 import {
   Row,
   RunBanners,
@@ -29,6 +36,7 @@ import {
   useWidgetContext,
 } from "../DashboardPage";
 import { runParams, withSelection, type DashboardSearch } from "../params";
+import { TabStrip } from "../TabStrip";
 import { useDashboardRun } from "../useDashboardRun";
 import {
   fits,
@@ -133,6 +141,8 @@ export function EditorPreview({
   onEdit,
   readOnly,
   onTexts,
+  tab: wanted,
+  onTab,
 }: {
   ws: string;
   preview: DashboardPreview | null;
@@ -145,6 +155,9 @@ export function EditorPreview({
   readOnly: boolean;
   /** Takes each parameter's value as text, for a title above the preview. */
   onTexts?: (texts: Record<string, string> | undefined) => void;
+  /** The open tab's id, where the page around the preview keeps it. */
+  tab?: string;
+  onTab?: (id: string) => void;
 }) {
   const [search, setSearch] = useState<DashboardSearch>({});
   const spec = preview?.spec;
@@ -160,10 +173,16 @@ export function EditorPreview({
     }),
     [search, parameters],
   );
+  const [chosen, setChosen] = useState<string>();
+  const tabs = spec?.tabs;
+  const tab = openTab(tabs, wanted ?? chosen);
+  const visible = useMemo(() => (tab ? dataWidgetIds(tab.rows) : null), [tab]);
   const run = useDashboardRun(
     ws,
     preview ? { preview: preview.id, hash: preview.spec_hash } : null,
     request,
+    true,
+    visible,
   );
   usePruning(search, parameters, run, setSearch);
   const select = useCallback(
@@ -185,6 +204,61 @@ export function EditorPreview({
   const edit = (next: string | null) => {
     if (next !== null) onEdit(next);
   };
+
+  const rowsOf = (rows: RowSpec[], inTab?: string) => (
+    <div className="flex flex-col gap-4 p-4">
+      <RunBanners run={run} />
+      {rows.map((row, r) => (
+        <div key={r} className="flex flex-col gap-1">
+          {!readOnly && (
+            <div className="flex items-center gap-1 text-2xs text-text-tertiary">
+              <span>Row {r + 1}</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="size-6 p-0"
+                disabled={locked || r === 0}
+                onClick={() => edit(moveRow(text, r, -1, inTab))}
+                aria-label={`Move row ${r + 1} up`}
+              >
+                <ArrowUp className="size-3" aria-hidden />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="size-6 p-0"
+                disabled={locked || r === rows.length - 1}
+                onClick={() => edit(moveRow(text, r, 1, inTab))}
+                aria-label={`Move row ${r + 1} down`}
+              >
+                <ArrowDown className="size-3" aria-hidden />
+              </Button>
+            </div>
+          )}
+          <Row
+            row={row}
+            run={run}
+            context={context}
+            arrange={
+              readOnly
+                ? undefined
+                : (w, i) => (
+                    <Arrange
+                      spec={w}
+                      title={filled(w.title ?? w.id, context.texts)}
+                      index={i}
+                      row={row.widgets}
+                      text={text}
+                      onEdit={edit}
+                      disabled={locked}
+                    />
+                  )
+            }
+          />
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <section
@@ -239,59 +313,24 @@ export function EditorPreview({
               ? "The preview appears once the file's problems are fixed."
               : "The preview appears once the file loads."}
           </p>
-        ) : (
-          <div className="flex flex-col gap-4 p-4">
-            <RunBanners run={run} />
-            {spec.rows.map((row, r) => (
-              <div key={r} className="flex flex-col gap-1">
-                {!readOnly && (
-                  <div className="flex items-center gap-1 text-2xs text-text-tertiary">
-                    <span>Row {r + 1}</span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="size-6 p-0"
-                      disabled={locked || r === 0}
-                      onClick={() => edit(moveRow(text, r, -1))}
-                      aria-label={`Move row ${r + 1} up`}
-                    >
-                      <ArrowUp className="size-3" aria-hidden />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="size-6 p-0"
-                      disabled={locked || r === spec.rows.length - 1}
-                      onClick={() => edit(moveRow(text, r, 1))}
-                      aria-label={`Move row ${r + 1} down`}
-                    >
-                      <ArrowDown className="size-3" aria-hidden />
-                    </Button>
-                  </div>
-                )}
-                <Row
-                  row={row}
-                  run={run}
-                  context={context}
-                  arrange={
-                    readOnly
-                      ? undefined
-                      : (w, i) => (
-                          <Arrange
-                            spec={w}
-                            title={filled(w.title ?? w.id, context.texts)}
-                            index={i}
-                            row={row.widgets}
-                            text={text}
-                            onEdit={edit}
-                            disabled={locked}
-                          />
-                        )
-                  }
-                />
-              </div>
+        ) : tab ? (
+          <Tabs
+            value={tab.id}
+            activationMode="manual"
+            onValueChange={(id) => {
+              setChosen(id);
+              onTab?.(id);
+            }}
+          >
+            <TabStrip tabs={tabs!} open={tab.id} texts={context.texts} />
+            {tabs!.map((t) => (
+              <TabsContent key={t.id} value={t.id} className="mt-0">
+                {rowsOf(t.rows, t.id)}
+              </TabsContent>
             ))}
-          </div>
+          </Tabs>
+        ) : (
+          rowsOf(spec.rows ?? [])
         )}
       </div>
     </section>

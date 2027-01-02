@@ -146,6 +146,8 @@ function Editing({ ws, initial }: { ws: string; initial: Dashboard }) {
     withResolver: true,
   });
 
+  // The preview's open tab, where a chart added from the assistant goes.
+  const [tab, setTab] = useState<string>();
   // A chart from the assistant goes at the end of the file, unsaved, so the
   // preview shows it before anything is stored. It is added as the history
   // entry that carries it arrives, and then taken out of the entry, so
@@ -158,7 +160,7 @@ function Editing({ ws, initial }: { ws: string; initial: Dashboard }) {
     added: boolean;
   } | null>(null);
   if (handoff && handoff.key !== handedOff?.key) {
-    const next = managed ? null : addRow(text, handoff.widget);
+    const next = managed ? null : addRow(text, handoff.widget, tab);
     if (next) setText(next.text);
     setHandedOff({ key: handoff.key, added: next !== null });
   }
@@ -481,6 +483,8 @@ function Editing({ ws, initial }: { ws: string; initial: Dashboard }) {
             text={text}
             onEdit={setText}
             readOnly={managed}
+            tab={tab}
+            onTab={setTab}
           />
         </div>
       </div>

@@ -15,7 +15,8 @@ export type ParameterValue = Scalar | Scalar[] | null;
  * A dashboard's view as the URL holds it, so it can be bookmarked and shared:
  * each parameter as `?p.period=last_7_days`, where a value of null asks for no
  * filter where the file sets a default, and present mode as `?present=true`
- * with its refresh interval in minutes as `?refresh=15`. A list, of several
+ * with its refresh interval in minutes as `?refresh=15`, and the open tab as
+ * `?tab=detail`. A list, of several
  * values or a range's two ends, is written as JSON: `?p.weeks=[20,40]`.
  */
 export type DashboardSearch = Record<string, ParameterValue>;
@@ -31,6 +32,9 @@ function isScalar(value: unknown): value is Scalar {
     typeof value === "boolean"
   );
 }
+
+/** A tab's id, as the file format takes it. */
+const TAB_ID = /^[a-z][a-z0-9_]*$/;
 
 /** How often present mode can refresh, in minutes. */
 export const REFRESH_MINUTES = [5, 15, 30, 60];
@@ -49,6 +53,10 @@ export function parseDashboardSearch(
       if (typeof value === "number" && REFRESH_MINUTES.includes(value)) {
         out.refresh = value;
       }
+      continue;
+    }
+    if (key === "tab") {
+      if (typeof value === "string" && TAB_ID.test(value)) out.tab = value;
       continue;
     }
     if (!key.startsWith(PREFIX) || key.length === PREFIX.length) continue;
@@ -206,7 +214,7 @@ export function pruned(
   return next;
 }
 
-/** The search without its parameters; present mode and its refresh stay. */
+/** The search without its parameters; the tab, present mode and its refresh stay. */
 export function withoutParameters(search: DashboardSearch): DashboardSearch {
   return Object.fromEntries(
     Object.entries(search).filter(([key]) => !key.startsWith(PREFIX)),

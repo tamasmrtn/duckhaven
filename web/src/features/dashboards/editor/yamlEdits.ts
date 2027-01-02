@@ -12,7 +12,8 @@ import { GRID_COLUMNS } from "../layout";
 // Changes the preview's controls make to the file. Each works on the YAML
 // document rather than on the parsed value, so comments, key order and
 // formatting the author chose survive, and each returns null when the file
-// does not parse or holds no such widget or row.
+// does not parse or holds no such widget or row. A file has rows, or tabs
+// that hold rows; `tab` names one by its id, and left out means the first.
 
 /** The widths a widget can be set to, in columns of 12, and what each is called. */
 export const WIDTH_PRESETS: [number, string][] = [
@@ -34,14 +35,37 @@ function write(doc: Document): string {
   return doc.toString({ lineWidth: 0 });
 }
 
-function rowsOf(doc: Document): YAMLSeq | null {
-  const rows = doc.get("rows", true);
+/** The file's tabs as maps; empty for a file without them. */
+function tabsOf(doc: Document): YAMLMap[] {
+  const tabs = doc.get("tabs", true);
+  return isSeq(tabs) ? tabs.items.filter((t): t is YAMLMap => isMap(t)) : [];
+}
+
+function tabOf(doc: Document, tab?: string): YAMLMap | null {
+  const tabs = tabsOf(doc);
+  return tabs.find((t) => t.get("id") === tab) ?? tabs[0] ?? null;
+}
+
+/** The rows of the file, or of one of its tabs. */
+function rowsOf(doc: Document, tab?: string): YAMLSeq | null {
+  const holder = tabOf(doc, tab);
+  const rows = holder ? holder.get("rows", true) : doc.get("rows", true);
   return isSeq(rows) ? rows : null;
+}
+
+/** Every row the file holds, on whichever tab. */
+function everyRow(doc: Document): unknown[] {
+  const tabs = tabsOf(doc);
+  if (!tabs.length) return rowsOf(doc)?.items ?? [];
+  return tabs.flatMap((t) => {
+    const rows = t.get("rows", true);
+    return isSeq(rows) ? rows.items : [];
+  });
 }
 
 /** Where the widget with this id sits: its row's widget list and its index there. */
 function locate(doc: Document, id: string) {
-  for (const row of rowsOf(doc)?.items ?? []) {
+  for (const row of everyRow(doc)) {
     if (!isMap(row)) continue;
     const widgets = row.get("widgets", true);
     if (!isSeq(widgets)) continue;
@@ -55,7 +79,9 @@ function locate(doc: Document, id: string) {
 
 function swap(items: unknown[], index: number, by: -1 | 1): boolean {
   const other = index + by;
-  if (other < 0 || other >= items.length) return false;
+  if (Math.min(index, other) < 0 || Math.max(index, other) >= items.length) {
+    return false;
+  }
   [items[index], items[other]] = [items[other], items[index]];
   return true;
 }
@@ -69,9 +95,9 @@ export function moveWidget(text: string, id: string, by: -1 | 1) {
 }
 
 /** Move a row one place up (-1) or down (1). */
-export function moveRow(text: string, row: number, by: -1 | 1) {
+export function moveRow(text: string, row: number, by: -1 | 1, tab?: string) {
   const doc = read(text);
-  const rows = doc && rowsOf(doc);
+  const rows = doc && rowsOf(doc, tab);
   if (!doc || !rows || !swap(rows.items, row, by)) return null;
   return write(doc);
 }
@@ -106,7 +132,7 @@ export function fits(
 /** Every widget id the file uses. */
 function widgetIds(doc: Document): Set<string> {
   const ids = new Set<string>();
-  for (const row of rowsOf(doc)?.items ?? []) {
+  for (const row of everyRow(doc)) {
     const widgets = isMap(row) ? row.get("widgets", true) : null;
     if (!isSeq(widgets)) continue;
     for (const w of widgets.items) {
@@ -118,7 +144,7 @@ function widgetIds(doc: Document): Set<string> {
 }
 
 /**
- * Add a widget in a row of its own at the end of the file. It keeps its id
+ * Add a widget in a row of its own at the end of the file, or of a tab. It keeps its id
  * unless a widget in the file has it already, when it takes the next number:
  * `trend` becomes `trend_2`. Fields without a value are left out, and SQL on
  * several lines is written as a block. Returns the new file and the widget's
@@ -127,15 +153,17 @@ function widgetIds(doc: Document): Set<string> {
 export function addRow(
   text: string,
   widget: { id: string },
+  tab?: string,
 ): { text: string; id: string } | null {
   const doc = read(text);
   if (!doc || !isMap(doc.contents)) return null;
-  let rows = rowsOf(doc);
+  const holder = tabOf(doc, tab) ?? doc;
+  let rows = rowsOf(doc, tab);
   // Rows that are something other than a list are left for the author.
-  if (!rows && doc.get("rows") != null) return null;
+  if (!rows && holder.get("rows") != null) return null;
   if (!rows) {
     rows = new YAMLSeq();
-    doc.set("rows", rows);
+    holder.set("rows", rows);
   }
   rows.flow = false;
   const taken = widgetIds(doc);

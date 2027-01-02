@@ -7,7 +7,14 @@ from fastapi import HTTPException
 
 from api.models.dashboard import Dashboard
 from api.services.dashboards.loader import load, parse
-from api.services.dashboards.store import assert_writable, export, refs, spec_hash, stored
+from api.services.dashboards.store import (
+    assert_writable,
+    changes,
+    export,
+    refs,
+    spec_hash,
+    stored,
+)
 
 BASE = {
     "version": 1,
@@ -225,3 +232,34 @@ def test_only_a_dashboard_managed_in_git_is_refused():
     assert caught.value.status_code == 409
     assert caught.value.detail["error"] == "managed_dashboard"
     assert "acme/bi" in caught.value.detail["detail"]
+
+
+def _tabbed(*tabs: tuple[str, str, list[dict]]) -> dict:
+    out = {k: v for k, v in BASE.items() if k != "rows"}
+    out["tabs"] = [{"id": i, "title": t, "rows": rows} for i, t, rows in tabs]
+    return out
+
+
+def test_a_tabbed_export_loads_back_and_leads_each_widget_with_what_it_is():
+    spec = _spec(_tabbed(("overview", "Overview", BASE["rows"])))
+
+    text = export(spec)
+
+    assert load(text).spec == spec
+    assert "      - widgets:\n          - id: revenue\n            type: kpi\n" in text
+    assert "rows" not in stored(spec)
+
+
+def test_changes_name_the_tabs_added_renamed_and_rearranged():
+    figures, notes = BASE["rows"]
+    before = _spec(_tabbed(("a", "A", [figures]), ("b", "B", [notes])))
+    renamed = _spec(_tabbed(("a", "Figures", [figures]), ("b", "B", [notes])))
+    swapped = _spec(_tabbed(("b", "B", [notes]), ("a", "A", [figures])))
+
+    assert changes(before, renamed) == [("tabs.a", "changed")]
+    assert changes(before, swapped) == [("layout", "changed")]
+    assert changes(_spec(), before) == [
+        ("tabs.a", "added"),
+        ("tabs.b", "added"),
+        ("layout", "changed"),
+    ]

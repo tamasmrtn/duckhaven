@@ -252,11 +252,15 @@ async def plan(
     today: date,
     values: Mapping[str, object],
     widget_ids: list[str] | None = None,
+    list_parameters: bool | None = None,
     use_cache: bool = True,
     client: tuple[str | None, str | None] = (None, None),
     compare: str | None = None,
 ) -> Plan:
     """Everything a view of ``spec`` will run, as ``user``. Nothing is run yet.
+
+    ``widget_ids`` runs some widgets only, and ``list_parameters`` says whether
+    to read what fills the filters too, which is the default for a whole view.
 
     Raises :class:`ParameterError` for a value that does not fit its parameter,
     and :class:`UnknownWidget` for an id in ``widget_ids`` the dashboard lacks."""
@@ -276,7 +280,7 @@ async def plan(
         _compile(w, models, unpublished, today, spec.style)
     statements = _share(widgets, models, today)
     sources = _sources(spec, resolved, models, unpublished, pending)
-    if widget_ids is not None:
+    if not (widget_ids is None if list_parameters is None else list_parameters):
         # A view of some widgets, as a refresh asks, leaves the filters as they
         # are, but still needs a required select's first option.
         sources = [s for s in sources if s.name in pending]

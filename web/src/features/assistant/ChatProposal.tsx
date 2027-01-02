@@ -44,9 +44,11 @@ export function describeChange(
       ? `Widget ${name}`
       : kind === "parameters"
         ? `Filter ${name}`
-        : kind === "layout"
-          ? "Layout"
-          : kind.charAt(0).toUpperCase() + kind.slice(1);
+        : kind === "tabs"
+          ? `Tab ${name}`
+          : kind === "layout"
+            ? "Layout"
+            : kind.charAt(0).toUpperCase() + kind.slice(1);
   if (name === undefined) {
     const from = textAt(before, kind);
     const to = textAt(after, kind);

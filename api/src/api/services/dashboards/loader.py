@@ -112,7 +112,7 @@ def parse(data: object) -> Loaded:
     return _validate(data, _Positions())
 
 
-_START_HINT = f"Start the file with version: {SPEC_VERSION}, then name, title and rows."
+_START_HINT = f"Start the file with version: {SPEC_VERSION}, then name, title and rows or tabs."
 
 
 def _validate(data: object, positions: _Positions) -> Loaded:

@@ -314,8 +314,8 @@ query widget offers records without it.
 
 ### Formats
 
-An SQL widget's columns have no metric to say how they read, so `formats` says it, by column name, for up to 20
-columns:
+A column with no metric behind it reads as `formats` says: any column of an SQL widget, and a query widget's dimension
+and time columns. Name up to 20 columns:
 
 | Key | Value |
 |---|---|
@@ -332,7 +332,7 @@ the digits of a second's fraction. A clock shows hours from an hour up, such as 
 values steps in seconds and minutes, such as every 10 seconds or every minute.
 
 A table formats each column `formats` names, and shows the rest as they came. A name the result does not have is named
-under the widget. On a query widget, a format replaces what the metric says for that column.
+under the widget. On a metric's column, a format replaces what the metric says.
 
 ```yaml
 - id: wait_times

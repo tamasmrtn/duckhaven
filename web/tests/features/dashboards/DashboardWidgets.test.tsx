@@ -99,10 +99,12 @@ describe("dashboard widgets", () => {
 
     const byCountry = await widget("Revenue by country");
     expect(runs[0].params).toEqual({ country: "NL" });
-    // Not "Country: NL" again, nor the page's window: the filter bar says both.
-    expect(within(byCountry).getByTestId("widget-scope")).toHaveTextContent(
-      /^Not filtered by Country: it is what this widget breaks down by\.$/,
-    );
+    // Nothing under the bars of countries: they stay whole and mark NL, and a
+    // note would move them under a pointer that filtered by a click.
+    await within(byCountry).findByRole("figure", { name: /NL is selected\.$/ });
+    expect(
+      within(byCountry).queryByTestId("widget-scope"),
+    ).not.toBeInTheDocument();
     // A window of its own is worth saying.
     expect(
       within(await widget("Revenue by month")).getByTestId("widget-window"),
@@ -110,17 +112,6 @@ describe("dashboard widgets", () => {
     expect(
       within(await widget("Latest orders")).queryByTestId("widget-scope"),
     ).not.toBeInTheDocument();
-  });
-
-  it("says why below the chart, so that filtering by a click moves no mark", async () => {
-    renderWithProviders({ initialRoute: `${ROUTE}?p.country=NL` });
-
-    const byCountry = await widget("Revenue by country");
-    const why = within(byCountry).getByText(/^Not filtered by Country/);
-    const chart = await within(byCountry).findByTestId("widget-chart");
-    expect(
-      chart.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
   });
 
   it("runs again for a window chosen in the filter bar", async () => {

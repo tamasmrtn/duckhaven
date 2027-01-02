@@ -139,9 +139,18 @@ describe("filtering by any mark", { timeout: 15_000 }, () => {
     ).toHaveTextContent(
       "Not filtered by channel: this widget's SQL does not use it.",
     );
+    // The note comes under the rows, so that a click which filters moves no mark.
+    const orders = within(region("Latest orders"));
     expect(
-      within(region("Revenue by month")).getByTestId("widget-scope"),
-    ).toHaveTextContent("Not filtered by channel");
+      orders
+        .getByRole("table")
+        .compareDocumentPosition(orders.getByTestId("widget-scope")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // The chart that draws channels shows the choice itself, and says nothing.
+    expect(
+      within(region("Revenue by month")).queryByTestId("widget-scope"),
+    ).not.toBeInTheDocument();
 
     const chip = screen.getByRole("button", {
       name: "Remove the filter channel: Retail",

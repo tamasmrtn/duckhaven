@@ -5,6 +5,7 @@ import {
   chosenOf,
   clickHint,
   clickTargets,
+  markedColumns,
   periodParameter,
   whyNot,
   type Selectable,
@@ -14,7 +15,7 @@ import {
   runFilters,
   withoutParameters,
 } from "@/features/dashboards/params";
-import type { ChartSpec, WidgetSpec } from "@/types/dashboard";
+import type { ChartSpec, RunWidget, WidgetSpec } from "@/types/dashboard";
 
 const PARAMETERS: Record<string, Selectable> = {
   period: { label: "Period", type: "time_range", value: "last_30_days" },
@@ -195,6 +196,67 @@ describe("whyNot", () => {
       "own_dimension",
     );
     expect(whyNot(BY_REGION, filter)).toBeNull();
+  });
+});
+
+describe("markedColumns", () => {
+  const event = (type: string, more: Partial<ChartSpec> = {}): RunWidget =>
+    ({
+      state: "ok",
+      chart: chart({ type: type as ChartSpec["type"], ...more }),
+      rows: {
+        columns: [{ name: "region" }, { name: "store" }, { name: "points" }],
+        data: [],
+      },
+    }) as unknown as RunWidget;
+  const x = { field: "region", kind: "category" } as const;
+  const series = { field: "store", keys: [] };
+
+  it("names the columns a drawing marks", () => {
+    expect(markedColumns(BY_STORE, event("bar", { x, series }), false)).toEqual(
+      ["region", "store"],
+    );
+    // A radar marks each shape, never a point of its axis.
+    expect(
+      markedColumns(BY_STORE, event("radar", { x, series }), false),
+    ).toEqual(["store"]);
+    // A sankey's stages are the query's dimensions, drawn from columns named
+    // source and target; an SQL one has only those.
+    const flows = event("sankey", { levels: ["source", "target"] });
+    const staged = {
+      ...BY_STORE,
+      query: { model: "sales", dimensions: ["sales.region", "store", "kind"] },
+    } as WidgetSpec;
+    expect(markedColumns(staged, flows, false)).toEqual([
+      "region",
+      "store",
+      "kind",
+    ]);
+    const written = { ...BY_STORE, query: undefined } as WidgetSpec;
+    expect(markedColumns(written, flows, false)).toEqual(["source", "target"]);
+    // A histogram's unit is summarised away.
+    expect(markedColumns(BY_STORE, event("histogram", { x }), false)).toEqual(
+      [],
+    );
+  });
+
+  it("names a table's shown columns, and none where nothing is drawn", () => {
+    const hidden = {
+      ...BY_STORE,
+      column_options: { store: { hidden: true } },
+    } as WidgetSpec;
+    expect(markedColumns(hidden, event("table"), false)).toEqual([
+      "region",
+      "points",
+    ]);
+    // A chart viewed as a table underlines the chosen cells.
+    expect(markedColumns(BY_STORE, event("histogram"), true)).toEqual([
+      "region",
+      "store",
+      "points",
+    ]);
+    const empty = { ...event("bar", { x }), state: "empty" } as RunWidget;
+    expect(markedColumns(BY_STORE, empty, false)).toEqual([]);
   });
 });
 

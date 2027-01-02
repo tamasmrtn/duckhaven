@@ -83,7 +83,7 @@ Each widget comes back with its rows and with what a reader needs to trust them:
   the others.
 - **Its scope:** the window it covers, in words ("Last 30 days: 15 Oct – 13 Nov 2026"), which parameters filtered it,
   and which did not and why. The page shows only what differs from the filter bar. A bar chart of countries stays whole
-  when a country is picked, and says so.
+  when a country is picked, and fades the other countries.
 - **Its definitions:** for a metric widget, each metric's expression, description and caveat, as the semantic layer
   holds them.
 - **Its chart:** what to draw, decided by the server from the widget's type and its metrics' formats, such as currency

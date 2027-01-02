@@ -139,15 +139,19 @@ export function WindowLine({
 /**
  * Each filter set on the page that a widget was not given, with why. It belongs
  * under the answer: above it, a click that filters would move the mark clicked.
+ * Nothing is said of a dimension whose chosen values the widget marks.
  */
 export function ScopeLine({
   spec,
   event,
   context,
+  marked,
 }: {
   spec: WidgetSpec;
   event: RunWidget;
   context: WidgetContext;
+  /** The columns whose chosen values the widget shows. */
+  marked: string[];
 }) {
   // A filter nobody set has nothing to explain.
   const skipped = event.scope.skipped.filter(
@@ -166,13 +170,19 @@ export function ScopeLine({
         : null);
     return reason ? [{ parameter: key, reason }] : [];
   });
-  if (skipped.length === 0 && passed.length === 0) return null;
+  const said = [...skipped, ...passed].filter((s) => {
+    const dimension = s.parameter.startsWith("x.")
+      ? s.parameter
+      : (context.parameters[s.parameter]?.dimension ?? "");
+    return !(s.reason === "own_dimension" && marked.includes(bare(dimension)));
+  });
+  if (said.length === 0) return null;
   const labelOf = (name: string) =>
     context.parameters[name]?.label ??
     (name.startsWith("x.") ? bare(name) : name);
   return (
     <div className="text-2xs text-text-tertiary" data-testid="widget-scope">
-      {[...skipped, ...passed].map((s) => (
+      {said.map((s) => (
         <p key={s.parameter}>
           Not filtered by {labelOf(s.parameter)}:{" "}
           {SKIP_REASONS[s.reason] ?? s.reason}.

@@ -1,12 +1,15 @@
-import type {
-  Cell,
-  ChartSpec,
-  CrossFilter,
-  ParameterSpec,
-  ParameterType,
-  RunColumn,
-  RunDrill,
-  WidgetSpec,
+import {
+  CARTESIAN_TYPES,
+  SHAPE_TYPES,
+  type Cell,
+  type ChartSpec,
+  type CrossFilter,
+  type ParameterSpec,
+  type ParameterType,
+  type RunColumn,
+  type RunDrill,
+  type RunWidget,
+  type WidgetSpec,
 } from "@/types/dashboard";
 import {
   MAX_VALUES,
@@ -165,6 +168,52 @@ export function whyNot(
   return spec.query.dimensions?.includes(filter.dimension)
     ? "own_dimension"
     : null;
+}
+
+/**
+ * The columns whose chosen values a widget shows, by fading the rest of a
+ * drawing or underlining a table's cells. A widget can break down by a column
+ * it does not show, as a histogram does by what it takes a value each of.
+ */
+export function markedColumns(
+  spec: WidgetSpec,
+  event: RunWidget,
+  asTable: boolean,
+): string[] {
+  if (event.state !== "ok") return [];
+  const chart = event.chart;
+  const drawings: readonly string[] = [...CARTESIAN_TYPES, ...SHAPE_TYPES];
+  const named = (() => {
+    if (asTable || !chart || !drawings.includes(chart.type)) {
+      return (event.rows?.columns ?? [])
+        .filter((c) => !c.hidden && !spec.column_options?.[c.name]?.hidden)
+        .map((c) => c.name);
+    }
+    switch (chart.type) {
+      // Each shape is a series; no point of the axis is a mark.
+      case "radar":
+        return [chart.series?.field];
+      case "histogram":
+        return [];
+      case "treemap":
+      case "sunburst":
+        return chart.levels ?? [];
+      // A query's sankey stages through its dimensions, whatever the two
+      // columns it draws from are called.
+      case "sankey":
+        return spec.query?.dimensions?.map(bare) ?? chart.levels ?? [];
+      case "heatmap":
+        return [chart.x?.field, chart.y_category];
+      default:
+        return [
+          chart.x?.field,
+          chart.series?.field,
+          chart.label,
+          chart.facet?.field,
+        ];
+    }
+  })();
+  return named.filter((column): column is string => !!column);
 }
 
 const held = (value: unknown): Cell[] =>

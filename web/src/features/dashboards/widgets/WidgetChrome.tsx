@@ -105,10 +105,25 @@ export interface WidgetContext {
   linkable?: boolean;
 }
 
-/**
- * A widget's own window of time, where it differs from the filter bar's. A KPI
- * names its window itself, beside its comparison.
- */
+/** A widget's own window of time, where it differs from the filter bar's. */
+export function ownWindow(
+  spec: WidgetSpec,
+  event: RunWidget,
+  context: WidgetContext,
+): string | null {
+  // The window the filter bar shows needs no repeating.
+  const pageWindows = new Set(
+    Object.values(context.parameters).flatMap((p) => p.window?.text ?? []),
+  );
+  const window = event.scope.window?.text;
+  if (window) return pageWindows.has(window) ? null : window;
+  // A metric's number with no window reads all time, whatever the bar says.
+  return spec.type === "kpi" && spec.query && pageWindows.size > 0
+    ? "All time"
+    : null;
+}
+
+/** ``ownWindow`` under a title. A KPI names its window itself, below its number. */
 export function WindowLine({
   spec,
   event,
@@ -118,16 +133,7 @@ export function WindowLine({
   event: RunWidget;
   context: WidgetContext;
 }) {
-  // The window the filter bar shows needs no repeating.
-  const pageWindows = new Set(
-    Object.values(context.parameters).map((p) => p.window?.text),
-  );
-  const window =
-    spec.type !== "kpi" &&
-    event.scope.window &&
-    !pageWindows.has(event.scope.window.text)
-      ? event.scope.window.text
-      : null;
+  const window = spec.type === "kpi" ? null : ownWindow(spec, event, context);
   if (!window) return null;
   return (
     <p className="text-2xs text-text-tertiary" data-testid="widget-window">

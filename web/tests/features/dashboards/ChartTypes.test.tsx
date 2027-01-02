@@ -7,7 +7,17 @@ import { THEMES } from "@/features/dashboards/charts/theme";
 import { KpiWidget } from "@/features/dashboards/widgets/KpiWidget";
 import { ShapeWidget } from "@/features/dashboards/widgets/ShapeWidget";
 import { WidgetCard } from "@/features/dashboards/widgets/WidgetCard";
-import type { Cell, ChartSpec, RunColumn, RunWidget } from "@/types/dashboard";
+import {
+  ownWindow,
+  type WidgetContext,
+} from "@/features/dashboards/widgets/WidgetChrome";
+import type {
+  Cell,
+  ChartSpec,
+  RunColumn,
+  RunWidget,
+  WidgetSpec,
+} from "@/types/dashboard";
 
 const column = (name: string, role: RunColumn["role"]): RunColumn => ({
   name,
@@ -539,13 +549,59 @@ describe("kpi", () => {
   const kpi = (extra: Partial<RunWidget>, spec: Partial<ChartSpec> = {}) =>
     event({ type: "kpi", ...spec }, [column("v", "measure")], [[82]], extra);
 
+  const target = (share: number | null, applies = true) =>
+    kpi({ target: { value: 100, share, applies } });
+
   it("says how far it is towards its target", () => {
-    render(<KpiWidget event={kpi({ target: { value: 100, share: 0.82 } })} />);
+    render(<KpiWidget event={target(0.82)} />);
     expect(screen.getByText("82% of target 100")).toBeInTheDocument();
-    expect(screen.getByRole("progressbar")).toHaveAttribute(
-      "aria-valuenow",
-      "82",
+    const bar = screen.getByRole("progressbar");
+    expect(bar).toHaveAttribute("aria-valuenow", "82");
+    // Short of it, the target is the end of the bar.
+    expect(bar.firstElementChild).toHaveStyle({ width: "82%" });
+    expect(screen.getByTestId("kpi-target-mark")).toHaveStyle({ left: "100%" });
+  });
+
+  it("marks where the target was once the number is past it", () => {
+    render(<KpiWidget event={target(1.25)} />);
+    expect(screen.getByText("125% of target 100")).toBeInTheDocument();
+    const bar = screen.getByRole("progressbar");
+    expect(bar).toHaveAttribute("aria-valuenow", "100");
+    expect(bar.firstElementChild).toHaveStyle({ width: "100%" });
+    expect(screen.getByTestId("kpi-target-mark")).toHaveStyle({ left: "80%" });
+  });
+
+  it("measures a target in a chart a chat kept before it said it applies", () => {
+    render(<KpiWidget event={kpi({ target: { value: 100, share: 0.82 } })} />);
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  });
+
+  it("draws no bar for a target that does not measure this view", () => {
+    render(<KpiWidget event={target(null, false)} />);
+    expect(
+      screen.getByText("Target 100 applies to the unfiltered view"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("rounds a change like the number beside it", () => {
+    render(
+      <KpiWidget
+        event={event({ type: "kpi" }, [column("v", "measure")], [[12600]], {
+          compare: {
+            current: 12600,
+            previous: 10147.47,
+            delta: 2452.53,
+            delta_pct: 0.2417,
+            good: true,
+            window_text: "Previous period: 1 – 30 Nov 2026",
+          },
+        })}
+      />,
     );
+    const change = screen.getByTestId("kpi-delta");
+    expect(change).toHaveTextContent("(+2.5K)");
+    expect(change).toHaveTextContent("vs 1 – 30 Nov 2026");
   });
 
   it("draws its history and says its range", async () => {
@@ -591,6 +647,39 @@ describe("kpi", () => {
     expect(screen.getByTestId("kpi-value").style.color).toBe(
       "rgb(21, 128, 61)",
     );
+  });
+});
+
+describe("the window a widget names", () => {
+  const page = "Last 30 days: 15 Oct – 13 Nov 2026";
+  const context = {
+    parameters: { period: { window: { text: page } } },
+  } as unknown as WidgetContext;
+  const named = (text: string | null, spec: Partial<WidgetSpec> = {}) =>
+    ownWindow(
+      { id: "w", type: "kpi", query: { model: "sales" }, ...spec },
+      event({ type: "kpi" }, [column("v", "measure")], [[1]], {
+        scope: {
+          window: text ? { start: "", end: "", text } : null,
+          compare_window: null,
+          applied: [],
+          skipped: [],
+        },
+      }),
+      context,
+    );
+
+  it("is only one the filter bar does not already show", () => {
+    expect(named(page)).toBeNull();
+    expect(named("Month to date: 1 – 13 Nov 2026")).toBe(
+      "Month to date: 1 – 13 Nov 2026",
+    );
+  });
+
+  it("is all time for a metric's number the period does not reach", () => {
+    expect(named(null)).toBe("All time");
+    expect(named(null, { query: undefined })).toBeNull();
+    expect(named(null, { type: "bar" })).toBeNull();
   });
 });
 

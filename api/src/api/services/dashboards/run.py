@@ -255,6 +255,8 @@ class Plan:
     #: The required selects still waiting for their first option, and what each took.
     pending: set[str] = field(default_factory=set)
     chosen: dict[str, object] = field(default_factory=dict)
+    #: Each widget as it reads with nothing chosen, worked out once if a target asks.
+    defaults: Resolved | None = None
 
     @property
     def unpublished_file(self) -> bool:
@@ -1376,7 +1378,8 @@ def _widget_event(w: _Widget, run: Plan) -> dict:
         event["rows"]["truncated"] = bool(cut)
         warnings.extend(cut)
     if chart.type == "kpi":
-        event.update(kpi_extras(w.widget, chart, names, data, warnings, w.spark))
+        holds = chart.target is None or _target_holds(w, run)
+        event.update(kpi_extras(w.widget, chart, names, data, warnings, w.spark, holds))
     if w.previous is not None:
         if w.previous.page is None:
             warnings.append(f"The comparison could not be read: {w.previous.error}")
@@ -1541,6 +1544,39 @@ def _grid(widget: PivotWidget, records: list) -> tuple[dict, list[str]]:
 SPARK_POINTS = 200
 
 
+#: Aggregations whose result does not grow with the rows read.
+_ANY_SLICE = frozenset({"avg", "min", "max"})
+
+
+def _target_holds(w: _Widget, run: Plan) -> bool:
+    """Whether the number a file gives as a kpi's target measures this view.
+
+    An average, a lowest or a highest value means the same over any rows. A sum or
+    a count grows with them, so its target holds only where the widget reads what
+    it reads before anything is chosen. An SQL widget's number is taken to grow too.
+    """
+    query = w.widget.query
+    if query is not None:
+        metric = run.models[query.model].metrics.get(query.metrics[0])
+        if metric is not None and metric.agg in _ANY_SLICE:
+            return True
+    if run.defaults is None:
+        run.defaults = resolve(
+            run.spec, run.chosen, today=run.today, reachable=_reachable(run.models)
+        )
+    return _reads(w.resolved) == _reads(run.defaults.widgets[w.id])
+
+
+def _reads(resolved: ResolvedWidget) -> tuple:
+    """The choices that decide which rows a widget reads."""
+    window = resolved.window
+    return (
+        resolved.query.filters if resolved.query else None,
+        (window.start, window.end) if window else None,
+        dict(resolved.sql_params or {}),
+    )
+
+
 def kpi_extras(
     widget: DataWidget,
     chart: ChartSpec,
@@ -1548,9 +1584,12 @@ def kpi_extras(
     data: list[list],
     warnings: list[str],
     spark: _Statement | None = None,
+    holds: bool = True,
 ) -> dict:
     """A kpi's target and its history, where its file asks for them. ``spark`` is the
-    history of a query widget, asked on its own."""
+    history of a query widget, asked on its own; ``holds`` is false where the file's
+    target does not measure this view. A target column is read with the number, so it
+    always does."""
     columns = getattr(widget, "columns", None)
     out: dict[str, Any] = {}
 
@@ -1566,8 +1605,11 @@ def kpi_extras(
     goal = _number(target)
     if goal is not None:
         value = _number(cell(chart.y[0].field))
-        share = round(float(value / goal), 6) if value is not None and goal != 0 else None
-        out["target"] = {"value": float(goal), "share": share}
+        applies = holds or column is not None
+        share = None
+        if applies and value is not None and goal != 0:
+            share = round(float(value / goal), 6)
+        out["target"] = {"value": float(goal), "share": share, "applies": applies}
 
     if chart.sparkline is None:
         return out

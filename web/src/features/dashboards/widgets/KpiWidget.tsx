@@ -1,10 +1,10 @@
 import { lazy, Suspense } from "react";
-import { ArrowDown, ArrowUp, Minus } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Check, Minus } from "lucide-react";
 import { useIsDark } from "@/hooks/useIsDark";
 import { cn } from "@/utils";
 import type { Cell, RunColumn, RunWidget } from "@/types/dashboard";
 import { colourOf, matches, slotColour } from "../charts/style";
-import { formatChange, formatValue, toNumber } from "../format";
+import { formatChange, formatDelta, formatValue, toNumber } from "../format";
 
 const TONE = {
   good: "text-[var(--status-success)]",
@@ -25,7 +25,14 @@ const Sparkline = lazy(() =>
  * With a target, a bar shows how far the number is towards it. With a history,
  * a small chart shows its shape. A colour rule colours the number.
  */
-export function KpiWidget({ event }: { event: RunWidget }) {
+export function KpiWidget({
+  event,
+  window,
+}: {
+  event: RunWidget;
+  /** The window to name, where the filter bar does not already. */
+  window?: string | null;
+}) {
   const rows = event.rows!;
   const measure = event.chart?.y[0];
   const at = rows.columns.findIndex((c) => c.name === measure?.field);
@@ -51,8 +58,12 @@ export function KpiWidget({ event }: { event: RunWidget }) {
     matches(r.when, cellOf(r.when.column)),
   );
 
+  // "Previous period: 1 – 30 Nov 2026" compares with its dates.
+  const against = compare?.window_text?.split(": ").pop();
+
   return (
-    <div className="flex flex-col gap-1">
+    // Fills the card, so that the histories of a row of cards end on one line.
+    <div className="flex h-full flex-col gap-1">
       <p
         className="text-2xl font-semibold leading-tight text-text-primary"
         title={formatValue(value, column)}
@@ -66,7 +77,7 @@ export function KpiWidget({ event }: { event: RunWidget }) {
           className={cn(
             // Positioned, so the screen-reader words stay inside the card
             // rather than stretching the page past a scrolled container.
-            "relative flex items-center gap-1 text-xs font-medium",
+            "relative flex flex-wrap items-center gap-x-1 text-xs font-medium",
             TONE[tone],
           )}
           data-testid="kpi-delta"
@@ -85,14 +96,19 @@ export function KpiWidget({ event }: { event: RunWidget }) {
               className={compare.delta_pct != null ? "text-text-tertiary" : ""}
             >
               {compare.delta_pct != null ? "(" : ""}
-              {formatValue(compare.delta, column, {
-                compact: true,
-                signed: true,
-              })}
+              {formatDelta(compare.delta, value, column)}
               {compare.delta_pct != null ? ")" : ""}
             </span>
           )}
           {delta == null && <span>No earlier value to compare with</span>}
+          {delta != null && against && (
+            <span
+              className="font-normal text-text-tertiary"
+              title={compare.window_text!}
+            >
+              vs {against}
+            </span>
+          )}
         </p>
       )}
       {event.target && column && (
@@ -102,22 +118,19 @@ export function KpiWidget({ event }: { event: RunWidget }) {
           down={measure?.polarity === "down_good"}
         />
       )}
-      {event.sparkline && column && (
-        <Suspense fallback={<div className="h-9" />}>
-          <Sparkline
-            history={event.sparkline}
-            column={column}
-            bars={event.chart?.sparkline === "bar"}
-          />
-        </Suspense>
-      )}
-      <p className="text-2xs text-text-tertiary">
-        {event.scope.window?.text ?? "All time"}
-      </p>
-      {compare?.window_text && (
-        <p className="-mt-1 text-2xs text-text-tertiary">
-          Compared with {lowerFirst(compare.window_text)}
-        </p>
+      {((event.sparkline && column) || window) && (
+        <div className="mt-auto flex flex-col gap-1">
+          {event.sparkline && column && (
+            <Suspense fallback={<div className="h-9" />}>
+              <Sparkline
+                history={event.sparkline}
+                column={column}
+                bars={event.chart?.sparkline === "bar"}
+              />
+            </Suspense>
+          )}
+          {window && <p className="text-2xs text-text-tertiary">{window}</p>}
+        </div>
       )}
     </div>
   );
@@ -136,15 +149,35 @@ function Target({
 }) {
   const dark = useIsDark();
   const goal = formatValue(target.value, column, { compact: true });
+  if (target.applies === false) {
+    return (
+      <p className="text-2xs text-text-secondary" data-testid="kpi-target">
+        Target {goal} applies to the unfiltered view
+      </p>
+    );
+  }
   const share =
     target.share === null
       ? null
       : formatValue(target.share, { format: "percent" });
   const reached = (target.share ?? 0) >= 1;
+  const Icon = down ? AlertTriangle : Check;
   const text = share ? `${share} of target ${goal}` : `Target ${goal}`;
+  // The bar runs to the larger of the number and its target, and a mark stands
+  // at the target, so that past it still reads as how far past.
+  const scale = Math.max(1, target.share ?? 0);
+  const filled = (Math.max(0, target.share ?? 0) / scale) * 100;
   return (
     <div className="flex flex-col gap-1" data-testid="kpi-target">
-      <p className="text-2xs text-text-secondary">{text}</p>
+      <p className="flex items-center gap-1 text-2xs text-text-secondary">
+        {reached && (
+          <Icon
+            className={cn("size-3 shrink-0", down ? TONE.bad : TONE.good)}
+            aria-hidden
+          />
+        )}
+        {text}
+      </p>
       {target.share !== null && (
         <div
           role="progressbar"
@@ -155,12 +188,12 @@ function Target({
             Math.min(1, Math.max(0, target.share)) * 100,
           )}
           aria-valuetext={text}
-          className="h-1.5 overflow-hidden rounded-full bg-[var(--border-subtle)]"
+          className="relative h-1.5 rounded-full bg-[var(--border-subtle)]"
         >
           <div
             className="h-full rounded-full"
             style={{
-              width: `${Math.min(1, Math.max(0, target.share)) * 100}%`,
+              width: `${filled}%`,
               backgroundColor: !reached
                 ? slotColour(0, null, dark)
                 : down
@@ -168,12 +201,14 @@ function Target({
                   : "var(--status-success)",
             }}
           />
+          {/* Taller than the bar, and inside it at its far end. */}
+          <div
+            className="absolute -inset-y-0.5 w-0.5 -translate-x-full bg-text-primary"
+            style={{ left: `${100 / scale}%` }}
+            data-testid="kpi-target-mark"
+          />
         </div>
       )}
     </div>
   );
-}
-
-function lowerFirst(text: string): string {
-  return text.charAt(0).toLowerCase() + text.slice(1);
 }

@@ -229,8 +229,15 @@ A radar needs 3 axes to make a shape and draws up to 24. A value below 0 draws a
 | `columns.sparkline` | An SQL widget's history: a column holding a list, oldest first |
 | `color_rules` | Up to 10 of `{when: {column, op, value}, color}`, colouring the number |
 
-The bar turns green once the number reaches its target, or red for a metric whose polarity is `down_good`. A history
-needs 2 points and draws its latest 200.
+The bar runs to the number or the target, whichever is larger, and a mark shows where the target is. It turns green
+once the number reaches its target, or red for a metric whose polarity is `down_good`.
+
+A sum or a count is measured against its `target` only in the view the dashboard opens with. Once a filter or a period
+changes what the widget reads, the card says **Target 10,000 applies to the unfiltered view** and draws no bar. A
+metric that averages, or takes a minimum or a maximum, and a target read from a column, are measured in every view. An
+SQL widget with a number as its `target` counts as a sum.
+
+A history needs 2 points and draws its latest 200.
 
 ```yaml
 - id: revenue

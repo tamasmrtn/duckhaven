@@ -774,8 +774,10 @@ export interface RunWidget {
   /** A pivot's grid. */
   pivot?: PivotGrid;
   compare?: WidgetCompare;
-  /** What a kpi is measured against, and how far it is there. */
-  target?: { value: number; share: number | null };
+  /** What a kpi is measured against, and how far it is there. `applies` is false,
+   *  and `share` null, where the target does not measure this view. A chart a chat
+   *  kept may lack it. */
+  target?: { value: number; share: number | null; applies?: boolean };
   /** A kpi's history, oldest first; `x` is empty where no period is known. */
   sparkline?: { grain: string | null; x: string[]; y: (number | null)[] };
   definitions?: WidgetDefinition[];

@@ -345,7 +345,7 @@ def test_a_chat_pie_draws_every_row_and_a_chat_kpi_reaches_for_its_target():
         },
         result,
     )
-    assert event["target"] == {"value": 10.0, "share": 0.5}
+    assert event["target"] == {"value": 10.0, "share": 0.5, "applies": True}
     assert event["sparkline"]["y"] == [1.0, 5.0]
     assert answer(event, rows=5)["target"]["share"] == 0.5
 

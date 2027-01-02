@@ -181,6 +181,19 @@ export function formatTime(value: Cell): string {
   return MIDNIGHT.exec(text)?.[1] ?? text;
 }
 
+/** A change, rounded like the value beside it: +2.5K beside 12.6K. */
+export function formatDelta(
+  delta: Cell,
+  beside: Cell,
+  fmt: ValueFormat,
+): string {
+  const large = Math.abs(toNumber(beside) ?? 0) >= COMPACT_FROM;
+  return formatValue(delta, fmt, {
+    signed: true,
+    compact: large ? "always" : true,
+  });
+}
+
 /** A relative change as a signed percent: 0.125 reads +12.5%. */
 export function formatChange(ratio: number): string {
   return new Intl.NumberFormat(undefined, {

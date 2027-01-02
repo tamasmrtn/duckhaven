@@ -1,12 +1,14 @@
 import type { ChartMeasure } from "@/types/dashboard";
 import { textWidth } from "../../widgets/textWidth";
 import { sankeyOption, type Flow } from "../options/distributions";
+import type { Mark } from "../../crossFilter";
 import { colourOf, slotColour } from "../style";
 import { itemTooltip } from "../tooltip";
 import {
   named,
   number,
   percent,
+  shade,
   showTooltip,
   text,
   written,
@@ -59,6 +61,24 @@ export function sankey(ctx: Context): Drawing {
     };
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  // The column a name stands in: the dimension of its stage where the query
+  // names them, else the result's own source or target.
+  const stands = (made: string, end: "source" | "target"): Mark => {
+    const key = names.get(made)!;
+    if (key === "(none)") return {};
+    const depth = chart.layered ? Number(made.slice(0, made.indexOf(":"))) : 0;
+    const stage = chart.layered ? depth : end === "source" ? 0 : 1;
+    const column = ctx.levels?.[stage] ?? (end === "source" ? from : to);
+    return { [column]: key };
+  };
+  // A node with nothing onward stands where its flows end.
+  const nodeMarks = nodes.map((n) =>
+    stands(n.id, out.has(n.id) ? "source" : "target"),
+  );
+  const linkMarks = links.map((l) => ({
+    ...stands(l.source, "source"),
+    ...stands(l.target, "target"),
+  }));
   const label = (made: string) => byId.get(made)!.label;
   // Each node's flows onward, the largest first.
   const onward = (made: string) =>
@@ -98,7 +118,10 @@ export function sankey(ctx: Context): Drawing {
   );
   return {
     option: sankeyOption({
-      nodes,
+      nodes: nodes.map((n, i) => ({
+        ...n,
+        color: shade(ctx, n.color, nodeMarks[i]),
+      })),
       links,
       theme,
       vertical: chart.orientation === "vertical",
@@ -111,6 +134,7 @@ export function sankey(ctx: Context): Drawing {
             if (p.dataType === "edge") {
               const link = links[p.dataIndex];
               return itemTooltip({
+                hint: ctx.hint?.(linkMarks[p.dataIndex]),
                 title: `${label(link.source)} → ${label(link.target)}`,
                 color: byId.get(link.source)!.color,
                 lines: [
@@ -137,7 +161,7 @@ export function sankey(ctx: Context): Drawing {
               hint:
                 to.length > LISTED
                   ? `and ${to.length - LISTED} more`
-                  : undefined,
+                  : ctx.hint?.(nodeMarks[p.dataIndex]),
             });
           }
         : null,
@@ -147,5 +171,7 @@ export function sankey(ctx: Context): Drawing {
     }.`,
     height: 288,
     items: words.map((w, data) => ({ text: w, series: 0, data })),
+    pick: (i, item) =>
+      (item.dataType === "edge" ? linkMarks[i] : nodeMarks[i]) ?? null,
   };
 }

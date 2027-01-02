@@ -15,7 +15,9 @@ import type {
 import { colorScale, type Scale } from "../charts/colorScale";
 import { slotColour } from "../charts/style";
 import { toNumber } from "../format";
+import type { Selection } from "../crossFilter";
 import { display, fill, numeric } from "./cells";
+import { Pickable } from "./Pickable";
 
 /** Every row is this tall, so only the rows in view need to be drawn. */
 const ROW_PX = 28;
@@ -45,6 +47,7 @@ export function TableWidget({
   table,
   view,
   onView,
+  selection,
 }: {
   columns: RunColumn[];
   data: Cell[][];
@@ -56,6 +59,8 @@ export function TableWidget({
   table?: TablePage;
   view?: TableView;
   onView?: (view: TableView) => void;
+  /** Makes each value of a column it takes a button that filters by it. */
+  selection?: Selection;
 }) {
   const dark = useIsDark();
   const scroller = useRef<HTMLDivElement>(null);
@@ -310,7 +315,13 @@ export function TableWidget({
                       {read}
                     </a>
                   ) : (
-                    read
+                    <Pickable
+                      selection={selection}
+                      column={column.name}
+                      value={value}
+                    >
+                      {read}
+                    </Pickable>
                   );
                   return (
                     <td

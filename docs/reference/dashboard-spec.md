@@ -245,6 +245,46 @@ time and [pages through the rest](dashboard-tables.md#sorting-searching-and-page
 query widget asks for no more than that: a chart whose query stops at that limit says it may be incomplete, unless the
 file set the `limit`.
 
+### Clicks
+
+A click on a mark or a value [filters the dashboard](../querying/dashboards.md#filtering-by-clicking). `interactions`
+changes what it does, on any data widget but a `kpi`, `gauge` or `histogram`:
+
+| Key | Takes | Does |
+|---|---|---|
+| `click` | `filter` (default) or `none` | `none` turns clicking and dragging off for the widget |
+| `set` | A map of parameter to result column, SQL widgets only | A click sets the parameter to the clicked row's value in that column |
+
+Each parameter in `set` is a declared `dimension` or `select`. A column the result lacks is named in a warning on the
+widget. A sankey's columns are `source` and `target`. A click in this `bar` narrows the table beside it:
+
+```yaml
+version: 1
+name: customer-spend
+title: Customer spend
+parameters:
+  customer:
+    type: select
+    label: Customer
+    options:
+      sql: SELECT DISTINCT customer AS value FROM sales.analytics.orders ORDER BY 1
+rows:
+  - widgets:
+      - id: spend
+        type: bar
+        title: Spend by customer
+        sql: SELECT customer, sum(amount) AS spend FROM sales.analytics.orders GROUP BY ALL ORDER BY spend DESC
+        columns: {x: customer, y: [spend]}
+        interactions:
+          set: {customer: customer}
+      - id: orders
+        type: table
+        title: Orders
+        sql: SELECT * FROM sales.analytics.orders WHERE $chosen IS NULL OR customer = $chosen
+        params:
+          chosen: $customer
+```
+
 ### Formats
 
 An SQL widget's columns have no metric to say how they read, so `formats` says it, by column name, for up to 20

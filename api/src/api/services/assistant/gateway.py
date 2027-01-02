@@ -739,6 +739,7 @@ class Gateway:
         widgets: list[str] | None,
         draft: bool,
         compare: str | None,
+        filters: list[dict] | None = None,
         timeout_s: float,
     ) -> list[dict]:
         """Run a stored dashboard, or some of its widgets, and return its events."""
@@ -748,6 +749,8 @@ class Gateway:
         body: dict[str, object] = {"params": params or {}, "widgets": widgets, "draft": draft}
         if compare:
             body["compare"] = compare
+        if filters:
+            body["filters"] = filters
         return await self._events(self._path("dashboards", name, "run"), body, timeout_s=timeout_s)
 
     async def dashboard_source(self, name: str) -> str:

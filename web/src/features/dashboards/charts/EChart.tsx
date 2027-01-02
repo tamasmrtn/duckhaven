@@ -28,10 +28,23 @@ export interface ChartEvents {
   onMove?: (at: PointerAt, chart: ChartInstance) => void;
   onUp?: (at: PointerAt, chart: ChartInstance) => void;
   onLeave?: () => void;
-  /** A mark was clicked, by its index in its series' data. */
-  onItem?: (dataIndex: number) => void;
+  /**
+   * A mark was clicked, by its index in its series' data, ahead of the same
+   * click's `onClick`.
+   */
+  onItem?: (dataIndex: number, item: Item) => void;
   /** The reader zoomed or panned by wheel, pinch or drag. */
   onZoom?: (chart: ChartInstance) => void;
+}
+
+/** Which mark a click hit, as ECharts names it. */
+export interface Item {
+  seriesId?: string;
+  seriesIndex?: number;
+  /** `edge` for a flow between two nodes. */
+  dataType?: string;
+  /** A Ctrl or Cmd key was held. */
+  toggle?: boolean;
 }
 
 interface PointerEventLike {
@@ -213,9 +226,21 @@ export function EChart({
     zr.on("mouseup", (e) => handlers.current?.onUp?.(pointer(e), instance));
     zr.on("globalout", () => handlers.current?.onLeave?.());
     instance.on("datazoom", () => handlers.current?.onZoom?.(instance));
-    instance.on("click", (p) =>
-      handlers.current?.onItem?.((p as { dataIndex: number }).dataIndex),
-    );
+    instance.on("click", (p) => {
+      const {
+        dataIndex,
+        seriesId,
+        seriesIndex,
+        dataType,
+        event: at,
+      } = p as Item & { dataIndex: number; event?: PointerEventLike };
+      handlers.current?.onItem?.(dataIndex, {
+        seriesId,
+        seriesIndex,
+        dataType,
+        toggle: !!(at?.event?.ctrlKey || at?.event?.metaKey),
+      });
+    });
     const resize = new ResizeObserver(() => instance.resize());
     resize.observe(host.current);
     setChart(instance);

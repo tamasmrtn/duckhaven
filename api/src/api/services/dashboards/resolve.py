@@ -24,7 +24,8 @@ assume it was.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Collection, Mapping
+import re
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
@@ -75,6 +76,9 @@ NOT_BOUND = "not_bound"  # an SQL widget whose params does not bind it
 SQL_ONLY = "sql_only"  # a query widget, and a range or a switch only SQL can bind
 
 Reachable = Callable[[str, str], Collection[str]]
+
+#: A window a viewer picks by its dates, both of them in it.
+_DATES = re.compile(r"(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})")
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -128,6 +132,21 @@ class Skipped:
 
 
 @dataclass(frozen=True)
+class CrossFilter:
+    """Values chosen on a dimension that no parameter filters, such as by a click on
+    a chart. It narrows the query widgets of its model, as a dimension parameter does."""
+
+    model: str
+    dimension: str
+    values: tuple
+
+    @property
+    def name(self) -> str:
+        """What a widget's scope calls it; no parameter's name holds a dot."""
+        return f"x.{self.model}.{self.dimension}"
+
+
+@dataclass(frozen=True)
 class ResolvedWidget:
     id: str
     #: Set for a query widget: the request to compile against ``model``.
@@ -161,6 +180,7 @@ def resolve(
     today: date,
     reachable: Reachable,
     compare: str | None = None,
+    filters: Sequence[CrossFilter] = (),
 ) -> Resolved:
     """Resolve every data widget of ``spec`` for one view.
 
@@ -182,7 +202,7 @@ def resolve(
         if isinstance(widget, TextWidget):
             continue
         if widget.query is not None:
-            resolved = _query_widget(spec, widget, parameters, today, reachable, compare)
+            resolved = _query_widget(spec, widget, parameters, today, reachable, compare, filters)
         else:
             resolved = _sql_widget(spec, widget, parameters)
         widgets[widget.id] = resolved
@@ -226,10 +246,14 @@ def _parameter(name: str, param, value: object, today: date) -> ResolvedParamete
         value = param.default
     if value is None:
         return ResolvedParameter(name=name, type=param.type, value=None)
-    if isinstance(value, str):
+    if isinstance(value, str) and (days := _DATES.fullmatch(value)):
+        window_in = _between(name, *days.groups())
+    elif isinstance(value, str):
         if value not in TIME_PRESETS:
             raise ParameterError(
-                name, f"{value!r} is not a window; use one of {', '.join(TIME_PRESETS)}."
+                name,
+                f"{value!r} is not a window; use one of {', '.join(TIME_PRESETS)}, or two "
+                "dates such as 2026-01-01..2026-01-31.",
             )
         window_in = TIME_PRESETS[value]
     elif isinstance(value, TimeRangeIn):
@@ -248,6 +272,17 @@ def _parameter(name: str, param, value: object, today: date) -> ResolvedParamete
         requested=window_in,
         active=True,
     )
+
+
+def _between(name: str, first: str, last: str) -> TimeRangeIn:
+    """The window holding the days from ``first`` to ``last``."""
+    try:
+        start, end = date.fromisoformat(first), date.fromisoformat(last) + timedelta(days=1)
+    except (ValueError, OverflowError) as exc:
+        raise ParameterError(name, f"{first}..{last} is not two dates.") from exc
+    if end <= start:
+        raise ParameterError(name, f"{first}..{last} runs backwards.")
+    return TimeRangeIn(kind="absolute", start=start, end=end)
 
 
 def _range(name: str, param: RangeParameter, value: object) -> ResolvedParameter:
@@ -343,6 +378,7 @@ def _query_widget(
     today: date,
     reachable: Reachable,
     compare_to: str | None = None,
+    crossed: Sequence[CrossFilter] = (),
 ) -> ResolvedWidget:
     query = widget.query
     kind = compare_to if compare_to is not None and isinstance(widget, KpiWidget) else query.compare
@@ -383,6 +419,20 @@ def _query_widget(
             else DimensionFilter(dimension=spec_param.dimension, op="eq", values=(value,))
         )
         applied.append(name)
+
+    for chosen in crossed:
+        if chosen.model != query.model:
+            continue
+        if chosen.dimension in query.dimensions:
+            skipped.append(Skipped(parameter=chosen.name, reason=OWN_DIMENSION))
+        elif any(chosen.dimension not in reachable(query.model, m) for m in query.metrics):
+            skipped.append(Skipped(parameter=chosen.name, reason=UNREACHABLE))
+        else:
+            # Each value once and in one order, so that two views share a statement.
+            unique = {str(v): v for v in chosen.values}
+            values = tuple(unique[key] for key in sorted(unique))
+            filters.append(DimensionFilter(dimension=chosen.dimension, op="in", values=values))
+            applied.append(chosen.name)
 
     compare: Window | None = None
     error: str | None = None

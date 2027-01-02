@@ -67,7 +67,19 @@ export interface WidgetSpec {
   /** A text widget's content. */
   markdown?: string;
   /** A metric widget's query, as far as the page reads it. */
-  query?: { model: string; dimensions?: string[] } | null;
+  query?: {
+    model: string;
+    dimensions?: string[];
+    /** `$name`, or a window of its own, which the page does not read. */
+    time_range?: unknown;
+  } | null;
+  /** An SQL widget's placeholders and the parameters they take. */
+  params?: Record<string, string>;
+  /** What a click on its marks does. */
+  interactions?: {
+    click?: "filter" | "none";
+    set?: Record<string, string>;
+  } | null;
   /** How a table's columns show, by name. */
   column_options?: Record<string, ColumnOption>;
   /** A table's rows to a page. */
@@ -319,6 +331,13 @@ export interface DashboardValidation {
 
 // ── A run ────────────────────────────────────────────────────────────────────
 
+/** Values chosen on a dimension that no parameter filters, such as by a click. */
+export interface CrossFilter {
+  model: string;
+  dimension: string;
+  values: (string | number | boolean)[];
+}
+
 /** What a request asks a run for. Every field may be left out. */
 export interface DashboardRunRequest {
   params?: Record<string, unknown>;
@@ -327,6 +346,7 @@ export interface DashboardRunRequest {
   list_parameters?: boolean;
   /** How the viewer looks at each table, by widget id. */
   view?: Record<string, TableView>;
+  filters?: CrossFilter[];
   use_cache?: boolean;
 }
 

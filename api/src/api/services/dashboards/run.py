@@ -39,7 +39,7 @@ import math
 import re
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable, Iterable, Mapping
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -78,6 +78,7 @@ from api.services.dashboards.chart_spec import (
 )
 from api.services.dashboards.contrast import colour_problems, few
 from api.services.dashboards.resolve import (
+    CrossFilter,
     ParameterError,
     Resolved,
     ResolvedParameter,
@@ -239,6 +240,7 @@ class Plan:
     # What a required select's first option is planned with, once it is in.
     values: Mapping[str, object] = field(default_factory=dict)
     compare: str | None = None
+    filters: tuple[CrossFilter, ...] = ()
     models: dict[str, LoadedModel] = field(default_factory=dict)
     unpublished: dict[str, str] = field(default_factory=dict)
     #: The required selects still waiting for their first option, and what each took.
@@ -267,6 +269,7 @@ async def plan(
     use_cache: bool = True,
     client: tuple[str | None, str | None] = (None, None),
     compare: str | None = None,
+    filters: Sequence[CrossFilter] = (),
 ) -> Plan:
     """Everything a view of ``spec`` will run, as ``user``. Nothing is run yet.
 
@@ -283,7 +286,14 @@ async def plan(
         data = [w for w in data if w.id in widget_ids]
 
     models, unpublished = await _models(db, spec, workspace, catalogs, user)
-    resolved = resolve(spec, values, today=today, reachable=_reachable(models), compare=compare)
+    resolved = resolve(
+        spec,
+        values,
+        today=today,
+        reachable=_reachable(models),
+        compare=compare,
+        filters=filters,
+    )
     pending = {name for name, p in resolved.parameters.items() if p.pending}
     viewed = view or {}
     widgets = [
@@ -321,6 +331,7 @@ async def plan(
         sources=sources,
         values=dict(values),
         compare=compare,
+        filters=tuple(filters),
         models=models,
         unpublished=unpublished,
         pending=pending,
@@ -353,6 +364,7 @@ def _released(run: Plan, name: str, value: object) -> list[_Statement]:
         today=run.today,
         reachable=_reachable(run.models),
         compare=run.compare,
+        filters=run.filters,
     )
     ready = [w for w in run.widgets if w.waiting and not _binds(w.widget.params) & run.pending]
     for w in ready:
@@ -1443,6 +1455,12 @@ def drawn(
             left_out.append(
                 f"column_options or color_rules name {few(missing)}, which the result does "
                 "not have."
+            )
+    if widget.interactions is not None:
+        clicked = widget.interactions.set.values()
+        if missing := [name for name in dict.fromkeys(clicked) if name not in known]:
+            left_out.append(
+                f"interactions.set names {few(missing)}, which the result does not have."
             )
     if chart.markers:
         types = {c.name: c.type for c in page.column_schema or []}

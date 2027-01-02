@@ -8,7 +8,13 @@ import {
   type RunWidget,
   type WidgetSpec,
 } from "@/types/dashboard";
-import { crossFilterParameter } from "../crossFilter";
+import {
+  bare,
+  chosenOf,
+  clickTargets,
+  periodParameter,
+  type Selection,
+} from "../crossFilter";
 import { filled } from "../interpolate";
 import type { WidgetSlot } from "../useDashboardRun";
 import { KpiWidget } from "./KpiWidget";
@@ -89,35 +95,41 @@ export function Answer({
       );
   }
   if (spec.type === "kpi") return <KpiWidget event={event} />;
+  const { pick } = context;
+  const targets = pick
+    ? clickTargets(spec, context.parameters, context.filters ?? [])
+    : {};
+  const selection: Selection | undefined =
+    pick && Object.keys(targets).length > 0
+      ? {
+          targets,
+          chosen: chosenOf(targets),
+          onPick: (marks, add) => pick(targets, marks, add),
+        }
+      : undefined;
   if (!asTable && drawnAs(SHAPE_TYPES, event.chart?.type)) {
     return (
       <Suspense fallback={<Loading type={spec.type} />}>
         <ShapeWidget
           event={event}
           label={filled(spec.title ?? spec.id, context.texts)}
+          selection={selection}
+          levels={spec.query?.dimensions?.map(bare)}
         />
       </Suspense>
     );
   }
   if (!asTable && drawnAs(CARTESIAN_TYPES, event.chart?.type)) {
-    const { select, parameters } = context;
-    const parameter = select
-      ? crossFilterParameter(spec, event.chart, parameters)
-      : null;
+    const { select } = context;
+    const timed = periodParameter(spec, context.parameters);
     return (
       <Suspense fallback={<Loading type={spec.type} />}>
         <ChartWidget
           event={event}
           label={filled(spec.title ?? spec.id, context.texts)}
-          selection={
-            parameter && select
-              ? {
-                  label: parameters[parameter].label,
-                  value: parameters[parameter].value,
-                  multiple: parameters[parameter].multiple,
-                  onSelect: (value) => select(parameter, value),
-                }
-              : undefined
+          selection={selection}
+          onPeriod={
+            select && timed ? (dates) => select(timed, dates) : undefined
           }
         />
       </Suspense>
@@ -132,6 +144,7 @@ export function Answer({
           label={filled(spec.title ?? spec.id, context.texts)}
           scale={event.chart?.color_scale}
           rules={event.chart?.color_rules}
+          selection={selection}
         />
       </Suspense>
     );
@@ -153,6 +166,7 @@ export function Answer({
         table={event.table}
         view={own ? context.views?.[spec.id] : undefined}
         onView={own && onView ? (view) => onView(spec.id, view) : undefined}
+        selection={selection}
       />
     </Suspense>
   );

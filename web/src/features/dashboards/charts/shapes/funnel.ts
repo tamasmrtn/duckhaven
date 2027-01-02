@@ -8,7 +8,9 @@ import {
   number,
   percent,
   ruled,
+  shade,
   short,
+  standsFor,
   showTooltip,
   text,
   written,
@@ -49,6 +51,8 @@ export function funnel(
   };
   const of =
     chart.percent_of === "previous" ? "of the one before" : "of the first";
+  // Stages of several measures name no value a filter could hold.
+  const marks = stages.map((s) => standsFor(ctx, s.row, [chart.x?.field]));
   const words = stages.map((s, i) => {
     const part = share(i);
     return `${s.name} ${written(s.value, s.measure)}${part && i > 0 ? `, ${part} ${of}` : ""}`;
@@ -64,7 +68,10 @@ export function funnel(
   };
   return {
     option: funnelOption({
-      stages,
+      stages: stages.map((s, i) => ({
+        ...s,
+        color: shade(ctx, s.color, marks[i]),
+      })),
       theme: ctx.theme,
       horizontal: chart.orientation === "horizontal",
       text: (labels?.show ?? true) ? label : null,
@@ -81,10 +88,12 @@ export function funnel(
                 ...(i > 0 && share(i) ? [{ label: of, value: share(i)! }] : []),
                 ...extras(ctx, stages[i].row, columns),
               ],
+              hint: ctx.hint?.(marks[i]),
             })
         : null,
     }),
     summary: `A funnel chart: ${words.join("; ")}.`,
     items: words.map((w, i) => ({ text: w, series: 0, data: i })),
+    pick: (i) => marks[i] ?? null,
   };
 }

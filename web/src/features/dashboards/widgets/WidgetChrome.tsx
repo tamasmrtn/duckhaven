@@ -26,15 +26,18 @@ import {
   CARTESIAN_TYPES,
   SHAPE_TYPES,
   type Cell,
+  type CrossFilter,
   type ParameterType,
   type RunWidget,
   type RunWindow,
+  type SkipReason,
   type WidgetSpec,
   TableView,
 } from "@/types/dashboard";
 import { shownRows, toCsv } from "../chartData";
 import { filled } from "../interpolate";
 import { SKIP_REASONS } from "../params";
+import { bare, whyNot, type Mark, type Targets } from "../crossFilter";
 
 /** What a widget needs to know about the page it is on. */
 export interface WidgetContext {
@@ -62,10 +65,14 @@ export interface WidgetContext {
    */
   texts?: Record<string, string>;
   /**
-   * Sets a dimension parameter from a click on a bar, to one value or a list,
-   * or clears it with null. Absent where a click filters nothing.
+   * Sets one parameter, to a value or a list, or clears it with null. Absent
+   * where the page has no filter bar of its own.
    */
   select?: (parameter: string, value: Cell | Exclude<Cell, null>[]) => void;
+  /** The filters of their own, made by clicking or brushing. */
+  filters?: CrossFilter[];
+  /** Filters by clicked or brushed marks. Absent where a click filters nothing. */
+  pick?: (targets: Targets, marks: Mark[], add: boolean) => void;
   /** The order, search and page the viewer chose for each table, by widget id. */
   views?: Record<string, TableView>;
   /** Asks for a table ordered, searched or paged over all of its rows. */
@@ -104,14 +111,29 @@ export function ScopeLine({
   const skipped = event.scope.skipped.filter(
     (s) => context.parameters[s.parameter]?.value != null,
   );
-  if (!window && skipped.length === 0) return null;
+  // A filter of its own says nothing in the answer of a widget it was not
+  // sent for, so the page works out why from the widget.
+  const passed = (context.filters ?? []).flatMap((f) => {
+    const key = `x.${f.model}.${f.dimension}`;
+    const reason: SkipReason | null =
+      whyNot(spec, f) ??
+      (event.scope.skipped.some(
+        (s) => s.parameter === key && s.reason === "unreachable",
+      )
+        ? "unreachable"
+        : null);
+    return reason ? [{ parameter: key, reason }] : [];
+  });
+  if (!window && skipped.length === 0 && passed.length === 0) return null;
+  const labelOf = (name: string) =>
+    context.parameters[name]?.label ??
+    (name.startsWith("x.") ? bare(name) : name);
   return (
     <div className="text-2xs text-text-tertiary" data-testid="widget-scope">
       {window && <p>{window}</p>}
-      {skipped.map((s) => (
+      {[...skipped, ...passed].map((s) => (
         <p key={s.parameter}>
-          Not filtered by{" "}
-          {context.parameters[s.parameter]?.label ?? s.parameter}:{" "}
+          Not filtered by {labelOf(s.parameter)}:{" "}
           {SKIP_REASONS[s.reason] ?? s.reason}.
         </p>
       ))}

@@ -2,6 +2,7 @@ import type { EChartsCoreOption } from "echarts/core";
 import { useMemo, useState, type CSSProperties } from "react";
 import { NEUTRAL, resolve } from "@/components/charts/chartColors";
 import { Legend } from "@/components/charts/ChartFrame";
+import { Button } from "@/components/ui/button";
 import { useIsDark } from "@/hooks/useIsDark";
 import { useWidth } from "@/hooks/useWidth";
 import type { Cell, ChartSpec, RunWidget } from "@/types/dashboard";
@@ -19,6 +20,7 @@ import {
   type End,
   type Zoom,
 } from "../charts/CartesianPlot";
+import { BrushButton } from "../charts/BrushButton";
 import {
   cartesianOption,
   categoryLabel,
@@ -35,28 +37,20 @@ import { ZoomControls } from "../charts/ZoomControls";
 import { colourOf, formatDate, matches, slotColour } from "../charts/style";
 import { chartTheme } from "../charts/theme";
 import { seriesTooltip } from "../charts/tooltip";
-import { categoryValues } from "../crossFilter";
+import {
+  categoryValues,
+  cellsOf,
+  clickHint,
+  isFaded,
+  periodDates,
+  pickable,
+  summed,
+  type Mark,
+  type Selection,
+} from "../crossFilter";
 import { formatValue, type ValueFormat } from "../format";
 import { niceDomain, pinnedAxis, stepTicks } from "../scale";
 import { TICK_GUTTER, textWidth } from "./textWidth";
-
-/** The dimension parameter a click on a bar sets, and its value in this run. */
-export interface ChartSelection {
-  label: string;
-  /** One value, a list of them, or null. */
-  value: unknown;
-  /** Holds several values, so a Ctrl or Cmd click adds a bar to the others. */
-  multiple?: boolean;
-  /** Sets the parameter, or clears it with null. */
-  onSelect: (value: Cell | Exclude<Cell, null>[]) => void;
-}
-
-/** The values a selection holds, as the chart keys its categories. */
-function chosenKeys(selection: ChartSelection | undefined): Set<string> {
-  const value = selection?.value;
-  if (value == null) return new Set();
-  return new Set((Array.isArray(value) ? value : [value]).map(String));
-}
 
 /** "A", "A and B", or "A, B and C". */
 function listed(items: string[]): string {
@@ -73,6 +67,7 @@ const PANEL_HEIGHT = 160;
 const ZOOM_POINTS = 10;
 /** A zoom spans at least this many steps between points, three points. */
 const ZOOM_MIN = 2;
+const NOTHING = new Set<string>();
 /** Room for the labels under a plot. */
 const BELOW = 24;
 /** The most of a plot's width the names at its lines' ends take. */
@@ -160,7 +155,7 @@ function fitted(
 function describe(
   chart: ChartSpec,
   series: ChartSeries[],
-  chosen: Set<string>,
+  chosen: string[],
   partial: string[],
   panels: Panel[] | null,
   lines: Reference[],
@@ -183,9 +178,9 @@ function describe(
     ? ` In ${panels.length} panels, one per ${chart.facet!.field}: ${panels.map((p) => p.label).join(", ")}.`
     : "";
   const marked =
-    chosen.size === 0
+    chosen.length === 0
       ? ""
-      : ` ${listed([...chosen])} ${chosen.size === 1 ? "is" : "are"} selected.`;
+      : ` ${listed(chosen)} ${chosen.length === 1 ? "is" : "are"} selected.`;
   const cut =
     partial.length === 0
       ? ""
@@ -211,11 +206,11 @@ function describe(
  * dashed, with a hollow point, as its value is not comparable with the whole
  * periods beside it.
  *
- * With a `selection`, a click on a bar filters the rest of the dashboard by
- * that bar's category, and a click on the chosen bar clears the filter. For a
- * parameter that holds several values, a Ctrl or Cmd click adds a bar to the
- * chosen ones, or takes it out. The filter bar sets the same parameter, for
- * anyone not using a pointer.
+ * With a `selection`, a click on a mark filters the rest of the dashboard by
+ * what it stands for: its x value, and its series or panel where one mark was
+ * clicked. A click on the only chosen mark clears the filter, and a Ctrl or
+ * Cmd click adds a mark to the chosen ones, or takes it out. Enter does the
+ * same for the point the arrow keys are on.
  *
  * A long line or area zooms: drag across it, or use the buttons, Ctrl or Cmd with the
  * wheel, or a pinch; zoomed, a drag pans. The legend hides and shows series.
@@ -225,10 +220,13 @@ export function ChartWidget({
   event,
   label,
   selection,
+  onPeriod,
 }: {
   event: RunWidget;
   label: string;
-  selection?: ChartSelection;
+  selection?: Selection;
+  /** Sets the time range this widget reads, from a drag over time. */
+  onPeriod?: (dates: string) => void;
 }) {
   const dark = useIsDark();
   const chart = event.chart!;
@@ -353,33 +351,75 @@ export function ChartWidget({
     () => categoryValues(chart, rows.columns, rows.data),
     [chart, rows],
   );
-  const chosen = useMemo(() => chosenKeys(selection), [selection]);
-  const pick = (d: Datum, add: boolean) => {
-    // A row without a category names nothing a filter could hold.
-    if (!selection || d.x === "") return;
-    const key = String(d.x);
-    const cell = cells.get(key) ?? d.x;
-    if (!selection.multiple) {
-      selection.onSelect(chosen.has(key) ? null : cell);
-      return;
+  const xField = chart.x?.field ?? "";
+  const splitField = chart.series?.field;
+  const facetField = chart.facet?.field;
+  const chosen = selection?.chosen[xField] ?? NOTHING;
+  const splitCells = useMemo(
+    () => cellsOf(splitField, rows.columns, rows.data),
+    [splitField, rows],
+  );
+  const facetCells = useMemo(
+    () => cellsOf(facetField, rows.columns, rows.data),
+    [facetField, rows],
+  );
+  /** What a series stands for, beside its x. */
+  const standsFor = (s: ChartSeries): Mark => {
+    const mark: Mark = {};
+    // A faceted series is keyed `f<panel>s<series>`.
+    const panel = /^f(\d+)s/.exec(s.key)?.[1];
+    if (facetField && panel !== undefined) {
+      const key = chart.facet!.keys[Number(panel)];
+      mark[facetField] = facetCells.get(key) ?? null;
     }
-    const held = (
-      Array.isArray(selection.value)
-        ? selection.value
-        : selection.value == null
-          ? []
-          : [selection.value]
-    ) as Exclude<Cell, null>[];
-    if (add) {
-      const next = chosen.has(key)
-        ? held.filter((v) => String(v) !== key)
-        : [...held, cell as Exclude<Cell, null>];
-      selection.onSelect(next.length > 0 ? next : null);
-    } else {
-      const only = chosen.size === 1 && chosen.has(key);
-      selection.onSelect(only ? null : [cell as Exclude<Cell, null>]);
-    }
+    if (splitField) mark[splitField] = splitCells.get(s.label) ?? null;
+    return mark;
   };
+  /** A click's mark: the x value, and the series clicked, or else the panel. */
+  const markAt = (d: Datum, own: ChartSeries[], clicked?: string): Mark => {
+    const hit = own.find((s) => s.key === clicked);
+    const panel = panels ? own[0] : undefined;
+    const mark = hit ? standsFor(hit) : panel ? standsFor(panel) : {};
+    if (!hit && splitField) delete mark[splitField];
+    if (xField) mark[xField] = d.x === "" ? null : (cells.get(d.x) ?? d.x);
+    if (chart.top?.other) {
+      for (const [column, value] of Object.entries(mark)) {
+        if (summed(value)) mark[column] = null;
+      }
+    }
+    return mark;
+  };
+  // Selecting by dragging: over time for a window, over categories for marks.
+  const [brushing, setBrushing] = useState(false);
+  const [brushed, setBrushed] = useState<[number, number] | null>(null);
+  const [brushedOf, setBrushedOf] = useState(data);
+  if (brushedOf !== data) {
+    setBrushedOf(data);
+    setBrushed(null);
+  }
+  const overTime = chart.x?.kind === "time";
+  // A parameter that holds one value can take nothing a drag selects.
+  const several = !!selection?.targets[xField]?.multiple;
+  const canBrush = data.length > 1 && (overTime ? !!onPeriod : several);
+  const brush = (own: ChartSeries[]) => (first: number, end: number) => {
+    if (overTime) return setBrushed([first, end]);
+    selection!.onPick(
+      data.slice(first, end + 1).map((d) => markAt(d, own)),
+      false,
+    );
+  };
+  const unchosen = new Set(
+    series
+      .filter((s) => isFaded(selection?.chosen, standsFor(s)))
+      .map((s) => s.key),
+  );
+  const selected = [
+    ...new Set(
+      [xField, splitField, facetField].flatMap((field) => [
+        ...(selection?.chosen[field ?? ""] ?? []),
+      ]),
+    ),
+  ];
   const colors = useMemo(
     () =>
       new Map(
@@ -693,19 +733,12 @@ export function ChartWidget({
     return partial.has(x) ? `${name} (partial)` : name;
   };
   const hint = (d: Datum) => {
-    if (!selection || d.x === "") {
-      if (!zoomable) return undefined;
-      return zoom
-        ? "Drag to pan; double-click to show it all"
-        : "Drag across the chart to zoom";
-    }
-    const key = String(d.x);
-    const only = chosen.has(key) && (chosen.size === 1 || !selection.multiple);
-    const click = only
-      ? `Click to stop filtering by ${selection.label}`
-      : `Click to filter by ${selection.label}`;
-    if (!selection.multiple) return click;
-    return `${click}; Ctrl- or ⌘-click to ${chosen.has(key) ? "take it out" : "add it"}`;
+    const click = clickHint(selection, { [xField]: d.x === "" ? null : d.x });
+    if (click) return click;
+    if (!zoomable) return undefined;
+    return zoom
+      ? "Drag to pan; double-click to show it all"
+      : "Drag across the chart to zoom";
   };
 
   const context = resolve(NEUTRAL, dark);
@@ -739,8 +772,12 @@ export function ChartWidget({
   // The options are built again only when what they draw changes: a new
   // option redraws the chart, which would drop the tooltip under the pointer.
   // The selection is a new object on every run event, so it counts by value.
-  const chosenText = [...chosen].join("\u0000");
-  const selectable = !!selection;
+  const chosenText = selected.join("\u0000");
+  const selectable =
+    !!selection &&
+    pickable(selection.targets, [
+      { [xField]: "x", [splitField ?? ""]: "x", [facetField ?? ""]: "x" },
+    ]).length > 0;
   const zoomedIn = !!zoom;
   const plots = useMemo(
     () => {
@@ -776,6 +813,7 @@ export function ChartWidget({
           labelledBars,
           selectable,
           chosen,
+          unchosen,
           pointed,
           faded,
           tooltip: tooltip(visibleOwn),
@@ -806,7 +844,6 @@ export function ChartWidget({
       pointed,
       chosenText,
       selectable,
-      selection?.label,
       labelWidth,
       label,
     ],
@@ -845,7 +882,13 @@ export function ChartWidget({
       ends={plotEnds}
       dark={dark}
       onPoint={setPointed}
-      onPick={selection ? pick : undefined}
+      onBrush={brushing && canBrush ? brush(own) : undefined}
+      onPick={
+        selectable
+          ? (d, add, clicked) =>
+              selection!.onPick([markAt(d, own, clicked)], add)
+          : undefined
+      }
       read={read(own)}
     />
   );
@@ -894,11 +937,12 @@ export function ChartWidget({
         sideTitle ||
         rightTitle ||
         startsAt ||
-        zoomable) && (
+        zoomable ||
+        canBrush) && (
         // As tall as the zoom buttons, so the plot stays put when more show.
         <div
           className={
-            zoomable
+            zoomable || canBrush
               ? "flex min-h-6 flex-wrap items-end justify-between gap-x-3 gap-y-1"
               : "flex items-end justify-between gap-3"
           }
@@ -933,6 +977,15 @@ export function ChartWidget({
                 Right axis: {rightTitle}
               </span>
             )}
+            {canBrush && (
+              <BrushButton
+                on={brushing}
+                onToggle={() => {
+                  setBrushing((on) => !on);
+                  setBrushed(null);
+                }}
+              />
+            )}
             {zoomable && (
               <ZoomControls
                 name={label}
@@ -950,6 +1003,55 @@ export function ChartWidget({
           </div>
         </div>
       )}
+      {brushed && onPeriod && data[brushed[1]] && (
+        <div
+          role="group"
+          aria-label="Selected period"
+          className="flex flex-wrap items-center gap-1 text-2xs text-text-secondary"
+        >
+          <span className="mr-1">
+            {xLabel(data[brushed[0]].x)}
+            {brushed[1] > brushed[0] && `–${xLabel(data[brushed[1]].x)}`}
+          </span>
+          {zoomable && brushed[1] - brushed[0] >= ZOOM_MIN && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-6 px-2 text-2xs"
+              onClick={() => {
+                setView(brushed);
+                setBrushed(null);
+              }}
+            >
+              Zoom here
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-6 px-2 text-2xs"
+            onClick={() => {
+              const dates = periodDates(
+                data[brushed[0]].x,
+                data[brushed[1]].x,
+                grain,
+              );
+              if (dates) onPeriod(dates);
+              setBrushed(null);
+            }}
+          >
+            Filter to this period
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 px-2 text-2xs"
+            onClick={() => setBrushed(null)}
+          >
+            Cancel
+          </Button>
+        </div>
+      )}
       {/* The label and description are the chart's text alternative, and the
           table view lists every value. A figure, not an image, so the plot's
           keyboard reading of each point stays reachable inside it. */}
@@ -963,7 +1065,7 @@ export function ChartWidget({
         <div
           ref={panels ? undefined : measure}
           role="figure"
-          aria-label={`${label}. ${describe(chart, series, chosen, cut, panels, refs)}`}
+          aria-label={`${label}. ${describe(chart, series, selected, cut, panels, refs)}`}
           data-testid="widget-chart"
           className="min-w-0 flex-1"
         >

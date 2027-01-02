@@ -7,7 +7,9 @@ import {
   number,
   percent,
   ruled,
+  shade,
   short,
+  standsFor,
   showTooltip,
   text,
   written,
@@ -24,6 +26,7 @@ export function pie(ctx: Context, columns: Map<string, ChartMeasure>): Drawing {
     const key = text(ctx.cell(row, chart.x!.field));
     return {
       row,
+      mark: standsFor(ctx, row, [chart.x!.field]),
       name: named(key),
       value: number(ctx.cell(row, measure.field)),
       color: ruled(ctx, row) ?? keyColour(ctx, key, null),
@@ -47,7 +50,7 @@ export function pie(ctx: Context, columns: Map<string, ChartMeasure>): Drawing {
   };
   return {
     option: pieOption({
-      parts: drawn,
+      parts: drawn.map((s) => ({ ...s, color: shade(ctx, s.color, s.mark) })),
       theme: ctx.theme,
       donut: !!chart.donut,
       position: labels?.position,
@@ -65,11 +68,13 @@ export function pie(ctx: Context, columns: Map<string, ChartMeasure>): Drawing {
                 { label: "Share", value: share(drawn[i].value) },
                 ...extras(ctx, drawn[i].row, columns),
               ],
+              hint: ctx.hint?.(drawn[i].mark),
             })
         : null,
     }),
     summary: `A ${chart.donut ? "donut" : "pie"} chart of ${measure.label} by ${chart.x!.field}: ${words.join("; ")}.`,
     items: words.map((w, i) => ({ text: w, series: 0, data: i })),
+    pick: (i) => drawn[i]?.mark ?? null,
     legend: { items: slices.map((s) => ({ label: s.name, color: s.color })) },
     overlay: chart.total ? (
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">

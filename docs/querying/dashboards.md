@@ -102,17 +102,18 @@ reference](../reference/rest-api/dashboard-runs.md#running-a-dashboard).
 
 A dashboard's [parameters](../reference/dashboard-parameters.md) appear as filters in a row above its widgets:
 
-- A time window is picked from a list such as "Last 30 days" or "Month to date".
+- A time window is picked from a list such as "Last 30 days" or "Month to date". **Custom range…** opens two date
+  fields, whose days are both included; the dashboard runs when you leave a field or press Enter.
 - A dimension's or a select's value is picked from a searchable list of what the data holds, read as you, or typed
   where you may not read it. Several values are ticked in a list that runs the dashboard when it closes.
 - A range opens to **From** and **To** fields and a two-thumb slider, and runs the dashboard on Enter or when you let
   go.
 - A boolean is a checkbox.
 
-Every choice is kept in the page's address, such as `?p.period=last_7_days&p.amount=[0,200]`, so a filtered view can
-be bookmarked or shared. Whoever opens the link sees the numbers their own access allows. Signed out, the link opens
-after sign-in. On a dashboard with tabs, the address holds the open tab too. From the keyboard, the arrow keys move
-between tabs and Enter opens one.
+Every choice is kept in the page's address, such as `?p.period=last_7_days&p.amount=[0,200]` or
+`?p.period=2026-01-01..2026-01-31`, so a filtered view can be bookmarked or shared. Whoever opens the link sees the
+numbers their own access allows. Signed out, the link opens after sign-in. On a dashboard with tabs, the address holds
+the open tab too. From the keyboard, the arrow keys move between tabs and Enter opens one.
 
 Each widget's menu shows its rows as a table, shows the SQL it ran or opens it in a worksheet, and downloads its rows
 as CSV, or the shown rows of one that holds only some of them. **Copy link** copies a link that opens the dashboard at
@@ -131,10 +132,10 @@ pivots](../reference/dashboard-tables.md) lists what a file can set for them.
 ### Reading a chart
 
 Point at a chart to list every series' value at that point. From the keyboard, Tab to the chart, then read one point
-after another with the arrow keys; Home and End jump to the first and last, and Enter on a bar filters by it. On a
-sankey the keys step through the nodes and read each one's flows. Escape puts the reading away. A chart that says **This
-chart could not be loaded.** did not receive its drawing code: press **Reload page**, or choose the table view from the
-widget's menu.
+after another with the arrow keys; Home and End jump to the first and last, and Enter filters by the one you are
+on. On a sankey the keys step through the nodes and read each one's flows. Escape puts the reading away. A chart that
+says **This chart could not be loaded.** did not receive its drawing code: press **Reload page**, or choose the table
+view from the widget's menu.
 
 **Treemaps and sunbursts.** Click a part that holds parts, or select it with the arrow keys and press Enter, to see it
 alone. Click a name over the chart, or press Escape, to go back.
@@ -157,14 +158,37 @@ dragging up or down scrolls the page. **Reset zoom** or a double-click shows eve
 
 Zoom and hidden series apply to your view only and are not part of the page's address.
 
-### Filtering by clicking a bar
+### Filtering by clicking
 
-A bar chart drawn by a dimension that a parameter filters on can set that parameter. Click the **Germany** bar and
-every other widget narrows to Germany, as if it had been picked in the filter row. Click it again to clear the filter.
-Where the parameter holds several values, Ctrl+click (⌘+click on a Mac) adds a bar to the choice or removes it.
-The bar chart itself keeps every bar and marks the chosen one, as it is never filtered by its own dimension. This works
-for metric widgets whose model and dimension match the parameter's; the filter row sets the same value from the
-keyboard. An earlier filter, chosen again, comes from the [result cache](result-cache.md) while the data is unchanged.
+In a metric widget, click a mark to filter the dashboard by what it stands for: a bar, a point, a slice, a box, a
+cell, a sankey node or flow, a value in a table or a heading in a pivot. In a chart split into series, a click on one
+segment or point filters by both its category and its series. A treemap or sunburst part that holds other parts opens
+instead. Numbers, gauges, histograms, the **Other** category and a time axis filter nothing.
+
+- Where a parameter filters on the same model and dimension, the click sets it, as if picked in the filter row.
+- Otherwise the filter appears in the filter row as a removable label such as **channel: Web**, kept in the address as
+  `?x.sales.channel=Web`.
+- Click the chosen mark again to clear it. Ctrl+click (⌘+click on a Mac) adds a value or takes it out, where the filter
+  can hold several.
+
+The filter narrows every metric widget over the same model that can be sliced by that dimension. A widget that breaks
+down by it keeps every value and marks the chosen ones. Other widgets, including SQL widgets, say under their title
+that they are not filtered. A dashboard takes filters on up to 10 dimensions at once. An SQL widget's clicks work only
+where its file says [what they set](../reference/dashboard-spec.md#clicks). A filter chosen again comes from the
+[result cache](result-cache.md) while the data is unchanged.
+
+### Selecting by dragging
+
+**Select by dragging**, above a chart, turns a drag into a selection. Press it again to turn it off; while it is on,
+a drag neither zooms nor pans and pointing shows no values.
+
+| Chart | What a drag does |
+|---|---|
+| Categories | Filters by every category it covers. A parameter that holds one value has no button |
+| Time, in a widget that reads a time range parameter | Offers **Filter to this period**, which sets that parameter from the first day covered to the last, and **Zoom here** on a chart that zooms |
+| Scatter | Filters by the points inside the rectangle |
+
+Without a pointer, **Custom range…** sets a period, and Ctrl+Enter on a point after point adds each category.
 
 ### Presenting a dashboard
 

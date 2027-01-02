@@ -109,8 +109,8 @@ export class FakeChart {
   convertFromPixel(_: unknown, point: number[]) {
     return point;
   }
-  convertToPixel(_: unknown, value: number) {
-    return value * 10;
+  convertToPixel(_: unknown, value: number | number[]): any {
+    return Array.isArray(value) ? value.map((v) => v * 10) : value * 10;
   }
   containPixel() {
     return true;
@@ -139,8 +139,8 @@ export class FakeChart {
     );
   }
   /** A click on a mark, by its index in its series' data. */
-  clickItem(dataIndex: number) {
-    act(() => this.own.get("click")?.({ dataIndex }));
+  clickItem(dataIndex: number, more: Record<string, unknown> = {}) {
+    act(() => this.own.get("click")?.({ dataIndex, ...more }));
   }
   /** A wheel, pinch or drag that left this stretch in view. */
   zoomedTo(startValue: number, endValue: number) {

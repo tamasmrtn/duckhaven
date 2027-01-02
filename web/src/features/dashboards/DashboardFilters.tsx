@@ -36,12 +36,16 @@ import type {
   TimeRangeParameterSpec,
 } from "@/types/dashboard";
 import { cn } from "@/utils";
+import { bare } from "./crossFilter";
 import {
+  DATES,
   hasParameters,
   MAX_VALUES,
+  runFilters,
   sameChoice,
   searchKey,
   TIME_PRESETS,
+  withCrossFilter,
   withoutParameters,
   withParameter,
   type DashboardSearch,
@@ -52,6 +56,8 @@ import {
 const DEFAULT = "__default__";
 /** The select value standing for "no filter". */
 const ALL = "__all__";
+/** The select value that asks for two dates to pick a window by. */
+const CUSTOM = "__custom__";
 
 type Value = ParameterValue;
 type Scalar = Exclude<Value, null | unknown[]>;
@@ -80,13 +86,17 @@ function TimeRangeFilter({
   const current =
     value === undefined ? fallback : value === null ? ALL : String(value);
   const label = param.label ?? name;
-  return (
+  const dates = DATES.exec(current);
+  const [custom, setCustom] = useState(false);
+  const select = (
     <Select
       value={current}
-      onValueChange={(v) =>
+      onValueChange={(v) => {
+        if (v === CUSTOM) return setCustom(true);
+        setCustom(false);
         // Choosing what the file sets leaves the URL.
-        onChange(v === fallback ? undefined : v === ALL ? null : v)
-      }
+        onChange(v === fallback ? undefined : v === ALL ? null : v);
+      }}
     >
       <SelectTrigger aria-label={label} className="h-7 w-auto gap-1.5 text-xs">
         <span className="text-text-tertiary">{label}:</span>
@@ -110,11 +120,75 @@ function TimeRangeFilter({
           current !== ALL &&
           !PRESET_LABELS.has(current) && (
             <SelectItem value={current} className="text-xs">
-              {current}
+              {dates ? `${dates[1]} to ${dates[2]}` : current}
             </SelectItem>
           )}
+        <SelectItem value={CUSTOM} className="text-xs">
+          Custom range…
+        </SelectItem>
       </SelectContent>
     </Select>
+  );
+  if (!custom && !dates) return select;
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {select}
+      <DateRange
+        // Dates set from elsewhere, such as a brush, start the inputs over.
+        key={current}
+        label={label}
+        from={dates?.[1] ?? ""}
+        to={dates?.[2] ?? ""}
+        onChange={onChange}
+      />
+    </div>
+  );
+}
+
+/** A window picked by its first and last day, applied once both make one. */
+function DateRange({
+  label,
+  from,
+  to,
+  onChange,
+}: {
+  label: string;
+  from: string;
+  to: string;
+  onChange: (value: string) => void;
+}) {
+  const [first, setFirst] = useState(from);
+  const [last, setLast] = useState(to);
+  const backwards = !!first && !!last && first > last;
+  const commit = () => {
+    const next = `${first}..${last}`;
+    if (!backwards && DATES.test(next) && next !== `${from}..${to}`) {
+      onChange(next);
+    }
+  };
+  const input = (end: string, value: string, set: (v: string) => void) => (
+    <Input
+      type="date"
+      aria-label={`${label} ${end}`}
+      aria-invalid={backwards || undefined}
+      value={value}
+      onChange={(e) => set(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && commit()}
+      className="h-7 w-auto text-xs"
+    />
+  );
+  return (
+    <>
+      {input("from", first, setFirst)}
+      <span className="text-2xs text-text-tertiary">to</span>
+      {input("to", last, setLast)}
+      {backwards && (
+        <span role="alert" className="text-2xs text-[var(--status-failed)]">
+          The first day is after the last.
+        </span>
+      )}
+    </>
   );
 }
 
@@ -787,7 +861,8 @@ export function DashboardFilters({
   onChange: (next: DashboardSearch) => void;
 }) {
   const entries = Object.entries(parameters);
-  if (entries.length === 0) return null;
+  const crossed = runFilters(search);
+  if (entries.length === 0 && crossed.length === 0) return null;
   const set = (name: string, value: Value | undefined) =>
     onChange(withParameter(search, name, value));
   return (
@@ -855,6 +930,22 @@ export function DashboardFilters({
             );
         }
       })}
+      {crossed.map(({ model, dimension, values }) => (
+        <button
+          key={`${model}.${dimension}`}
+          type="button"
+          onClick={() =>
+            onChange(withCrossFilter(search, model, dimension, []))
+          }
+          className="inline-flex h-7 max-w-64 items-center gap-1 rounded-md border border-input bg-background px-2 text-xs text-text-primary hover:bg-accent"
+          title={`${bare(dimension)}: ${values.join(", ")}`}
+          aria-label={`Remove the filter ${bare(dimension)}: ${values.join(", ")}`}
+        >
+          <span className="text-text-tertiary">{bare(dimension)}:</span>
+          <span className="truncate">{values.map(String).join(", ")}</span>
+          <X className="size-3 shrink-0" aria-hidden />
+        </button>
+      ))}
       {hasParameters(search) && (
         <button
           type="button"

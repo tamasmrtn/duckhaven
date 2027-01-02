@@ -149,6 +149,15 @@ def _check_widget(
         if kind_of(name) != "dimension":
             problems.append(Problem(f"{path}.ignore[{i}]", _not_a(name, "dimension", declared)))
 
+    for name in widget.interactions.set if widget.interactions else ():
+        if kind_of(name) not in ("dimension", "select"):
+            problems.append(
+                Problem(
+                    f"{path}.interactions.set.{name}",
+                    _not_a(name, "dimension or select", declared),
+                )
+            )
+
     if widget.sql is not None:
         problems += _check_sql_source(declared, path, widget, used)
     return problems

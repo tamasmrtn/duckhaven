@@ -25,11 +25,16 @@ its queries run.
 Every field is optional:
 
 - `params` holds values by parameter name. A parameter left out takes its default. A `time_range` parameter takes a
-  preset such as `last_30_days` or a window such as `{"kind": "trailing", "grain": "month", "n": 6}`. A `dimension`
+  preset such as `last_30_days`, a window such as `{"kind": "trailing", "grain": "month", "n": 6}`, or two dates, both
+  included, such as `"2026-01-01..2026-01-31"`. A `dimension`
   parameter takes one value, or `null` for every value; with `multiple: true` it takes a list of up to 100, such as
   `["acme", "globex"]`, where `[]` means every value. A `range` takes `[low, high]`, both inclusive. An end past the
   file's `min` or `max` is moved to it, and `[high, low]` is refused. A `boolean` takes `true` or `false`. A `select`
   takes one value as its options return them, or with `multiple: true` a list of up to 100.
+- `filters` holds up to 10 filters on dimensions, such as
+  `[{"model": "sales", "dimension": "channel", "values": ["web", "shop"]}]`, each with 1 to 100 values: text, numbers or
+  booleans. It keeps the rows holding any of them, in every metric widget over that model which can be sliced by the
+  dimension and does not break down by it. SQL widgets are not filtered. Two filters on one dimension are refused.
 - `widgets` runs only these widgets, by id, such as those of one [tab](../dashboard-spec.md#tabs).
 - `view` shapes [table widgets](../dashboard-tables.md#sorting-searching-and-pages), by id: `sort`, such as
   `{"column": "revenue", "descending": true}`, `search`, up to 200 characters, and `page`, from 1. They apply in SQL to
@@ -114,6 +119,9 @@ parameters it `applied`, and the ones `skipped`, each with a `reason`:
 | `unreachable` | A metric of the widget cannot be sliced by that dimension |
 | `not_bound` | An SQL widget's `params` does not bind it |
 | `sql_only` | It is a `range`, `boolean` or `select`, which only an SQL widget can bind |
+
+An entry of `filters` appears as `x.<model>.<dimension>`: in `applied` where it narrowed the widget, and in
+`skipped` with `own_dimension` or `unreachable` where the widget reads its model and could not take it.
 
 A parameter that filters nothing is not listed in `skipped`: a dimension or select left unset, or a range or boolean at
 its default.

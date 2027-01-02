@@ -1,15 +1,36 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyMarks,
   categoryValues,
-  crossFilterParameter,
+  chosenOf,
+  clickHint,
+  clickTargets,
+  periodParameter,
+  whyNot,
   type Selectable,
 } from "@/features/dashboards/crossFilter";
+import {
+  parseDashboardSearch,
+  runFilters,
+  withoutParameters,
+} from "@/features/dashboards/params";
 import type { ChartSpec, WidgetSpec } from "@/types/dashboard";
 
 const PARAMETERS: Record<string, Selectable> = {
-  period: { type: "time_range" },
-  region: { type: "dimension", model: "sales", dimension: "region" },
-  country: { type: "dimension", model: "sales", dimension: "country" },
+  period: { label: "Period", type: "time_range", value: "last_30_days" },
+  region: {
+    label: "Region",
+    type: "dimension",
+    model: "sales",
+    dimension: "region",
+    value: null,
+  },
+  stores: {
+    label: "Store",
+    type: "select",
+    multiple: true,
+    value: ["North"],
+  },
 };
 
 function chart(overrides: Partial<ChartSpec> = {}): ChartSpec {
@@ -26,47 +47,168 @@ function chart(overrides: Partial<ChartSpec> = {}): ChartSpec {
   };
 }
 
-const BY_COUNTRY: WidgetSpec = {
-  id: "by_country",
+const BY_REGION: WidgetSpec = {
+  id: "by_region",
   type: "bar",
-  query: { model: "sales", dimensions: ["country"] },
+  query: { model: "sales", dimensions: ["region", "stores.country"] },
 };
+const BY_STORE: WidgetSpec = {
+  id: "by_store",
+  type: "table",
+  interactions: { set: { stores: "store_name", missing: "x" } },
+};
+const NO_FILTERS = parseDashboardSearch({});
 
-describe("crossFilterParameter", () => {
-  it("lets bars set the parameter over their own model and dimension", () => {
-    expect(crossFilterParameter(BY_COUNTRY, chart(), PARAMETERS)).toBe(
-      "country",
+describe("clickTargets", () => {
+  it("sets the parameter over a dimension, and filters the others itself", () => {
+    const targets = clickTargets(BY_REGION, PARAMETERS, [
+      { model: "sales", dimension: "stores.country", values: ["NL"] },
+    ]);
+
+    expect(targets.region).toMatchObject({
+      parameter: "region",
+      label: "Region",
+      multiple: false,
+    });
+    expect(targets.country).toMatchObject({
+      parameter: null,
+      model: "sales",
+      dimension: "stores.country",
+      multiple: true,
+      value: ["NL"],
+    });
+  });
+
+  it("takes an SQL widget's columns from its interactions alone", () => {
+    expect(clickTargets(BY_STORE, PARAMETERS, [])).toEqual({
+      store_name: {
+        parameter: "stores",
+        label: "Store",
+        multiple: true,
+        value: ["North"],
+      },
+    });
+    expect(clickTargets({ id: "s", type: "table" }, PARAMETERS, [])).toEqual(
+      {},
     );
   });
 
-  it("sets nothing from bars that no parameter filters on", () => {
-    expect(
-      crossFilterParameter(
-        BY_COUNTRY,
-        chart({ x: { field: "channel", kind: "category" } }),
-        PARAMETERS,
-      ),
-    ).toBeNull();
+  it("takes nothing where the file turns clicks off", () => {
+    const off = { ...BY_REGION, interactions: { click: "none" as const } };
+    expect(clickTargets(off, PARAMETERS, [])).toEqual({});
+  });
+});
+
+describe("applyMarks", () => {
+  const targets = clickTargets(BY_REGION, PARAMETERS, []);
+
+  it("filters by every dimension of a mark at once", () => {
+    const next = applyMarks(
+      NO_FILTERS,
+      {},
+      targets,
+      [{ region: "West", country: "NL", revenue: 5 }],
+      false,
+    );
+
+    expect(next).toEqual({
+      "p.region": "West",
+      "x.sales.stores.country": "NL",
+    });
+    expect(runFilters(next)).toEqual([
+      { model: "sales", dimension: "stores.country", values: ["NL"] },
+    ]);
+    expect(withoutParameters({ ...next, tab: "a" })).toEqual({ tab: "a" });
   });
 
-  it("sets nothing from bars over another model", () => {
-    const other = { ...BY_COUNTRY, query: { model: "web" } };
-    expect(crossFilterParameter(other, chart(), PARAMETERS)).toBeNull();
+  it("clears a filter clicked again, and adds or takes one with Ctrl", () => {
+    const search = { "x.sales.stores.country": "NL" };
+    const held = () => clickTargets(BY_REGION, PARAMETERS, runFilters(search));
+    const click = (country: string, add: boolean) =>
+      applyMarks(search, {}, held(), [{ country }], add);
+
+    expect(click("NL", false)).toEqual({});
+    expect(click("DE", false)).toEqual({ "x.sales.stores.country": "DE" });
+    expect(click("DE", true)).toEqual({
+      "x.sales.stores.country": ["NL", "DE"],
+    });
+    expect(click("NL", true)).toEqual({});
   });
 
-  it("sets nothing from a line, a time axis or an SQL widget", () => {
+  it("filters by all the values brushed, where the target holds several", () => {
+    const next = applyMarks(
+      NO_FILTERS,
+      {},
+      targets,
+      [
+        { country: "NL", region: "West" },
+        { country: "DE", region: "East" },
+        { country: "NL", region: "East" },
+      ],
+      false,
+    );
+
+    // The region parameter holds one value, so two brushed set none.
+    expect(next).toEqual({ "x.sales.stores.country": ["NL", "DE"] });
+  });
+
+  it("keeps a number a number, and names nothing by a missing value", () => {
     expect(
-      crossFilterParameter(BY_COUNTRY, chart({ type: "line" }), PARAMETERS),
-    ).toBeNull();
+      applyMarks(NO_FILTERS, {}, targets, [{ country: 12 }], false),
+    ).toEqual({ "x.sales.stores.country": 12 });
     expect(
-      crossFilterParameter(
-        BY_COUNTRY,
-        chart({ x: { field: "country", kind: "time", grain: "month" } }),
+      applyMarks(NO_FILTERS, {}, targets, [{ country: null }], false),
+    ).toEqual(NO_FILTERS);
+  });
+});
+
+describe("clickHint", () => {
+  const targets = clickTargets(BY_REGION, PARAMETERS, [
+    { model: "sales", dimension: "stores.country", values: ["NL"] },
+  ]);
+  const selection = {
+    targets,
+    chosen: chosenOf(targets),
+    onPick: () => undefined,
+  };
+
+  it("says what a click filters by, or stops filtering by", () => {
+    expect(clickHint(selection, { region: "West" })).toBe(
+      "Click to filter by Region",
+    );
+    expect(clickHint(selection, { country: "NL" })).toBe(
+      "Click to stop filtering by country; Ctrl- or ⌘-click to take it out",
+    );
+    expect(clickHint(selection, { revenue: 3 })).toBeUndefined();
+  });
+});
+
+describe("whyNot", () => {
+  const filter = { model: "sales", dimension: "channel", values: ["web"] };
+
+  it("says why a filter of its own leaves a widget alone", () => {
+    expect(whyNot(BY_STORE, filter)).toBe("not_bound");
+    expect(whyNot({ ...BY_REGION, query: { model: "web" } }, filter)).toBe(
+      "other_model",
+    );
+    expect(whyNot(BY_REGION, { ...filter, dimension: "region" })).toBe(
+      "own_dimension",
+    );
+    expect(whyNot(BY_REGION, filter)).toBeNull();
+  });
+});
+
+describe("periodParameter", () => {
+  it("finds the time range a widget's window comes from", () => {
+    const query = { model: "sales", time_range: "$period" };
+    expect(periodParameter({ ...BY_REGION, query }, PARAMETERS)).toBe("period");
+    expect(
+      periodParameter(
+        { ...BY_STORE, params: { since: "$period.start" } },
         PARAMETERS,
       ),
-    ).toBeNull();
-    const sql = { id: "by_country", type: "bar" as const };
-    expect(crossFilterParameter(sql, chart(), PARAMETERS)).toBeNull();
+    ).toBe("period");
+    expect(periodParameter(BY_REGION, PARAMETERS)).toBeNull();
   });
 });
 

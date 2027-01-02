@@ -60,6 +60,7 @@ from api.schemas.page import Page
 from api.services import delegation
 from api.services.dashboards import loader, proposals, store, validate
 from api.services.dashboards import run as run_service
+from api.services.dashboards.resolve import CrossFilter
 from api.services.dashboards.spec import (
     SPEC_VERSION,
     SUPPORTED_SPEC_VERSIONS,
@@ -1052,6 +1053,10 @@ async def _run(
             widget_ids=body.widgets,
             list_parameters=body.list_parameters,
             view=body.view,
+            filters=[
+                CrossFilter(model=f.model, dimension=f.dimension, values=tuple(f.values))
+                for f in body.filters
+            ],
             use_cache=body.use_cache,
             client=parse_user_agent(request.headers.get("user-agent")),
             compare=body.compare,

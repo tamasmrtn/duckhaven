@@ -31,11 +31,20 @@ from .options import (
     ComboMeasure,
     EndLabel,
     Facet,
+    FunnelColumns,
+    GaugeBand,
+    GaugeColumns,
     KpiColumns,
     LineColumns,
     LineXAxis,
     LineYAxis,
     Marker,
+    PieColumns,
+    RadarColumns,
+    ScatterColumns,
+    ScatterXAxis,
+    Sparkline,
+    WaterfallColumns,
 )
 from .query import DashboardQuery
 from .style import (
@@ -131,10 +140,39 @@ class _DataWidget(_Widget):
 
 
 class KpiWidget(_DataWidget):
-    """One number, optionally beside the same number for an earlier window."""
+    """One number, optionally beside the same number for an earlier window, a target
+    and its history."""
 
     type: Literal["kpi"]
     columns: KpiColumns | None = None
+    target: float | None = Field(
+        default=None, description="What the number is measured against, such as a goal."
+    )
+    sparkline: Sparkline | None = Field(
+        default=None, description="A small chart of the number's history."
+    )
+    color_rules: list[ColorRule] = Field(
+        default_factory=list,
+        max_length=10,
+        description="Colour the number by a condition on a column; the first that holds wins.",
+    )
+
+    @model_validator(mode="after")
+    def _check_extras(self) -> KpiWidget:
+        columns = self.columns
+        if self.target is not None and columns is not None and columns.target is not None:
+            raise ValueError("Give the target as a number or a column, not both.")
+        if self.sparkline is not None:
+            if self.query is not None and self.sparkline.grain is None:
+                raise ValueError("A sparkline needs a grain: day, week, month...")
+            if self.sql is not None and self.sparkline.grain is not None:
+                raise ValueError(
+                    "An SQL kpi's history is the list in columns.sparkline, so its sparkline "
+                    "takes no grain."
+                )
+            if self.sql is not None and (columns is None or columns.sparkline is None):
+                raise ValueError("An SQL kpi's sparkline reads columns: {sparkline: <list>}.")
+        return self
 
     def _check_query(self, query: DashboardQuery) -> None:
         if len(query.metrics) != 1:
@@ -152,37 +190,48 @@ class KpiWidget(_DataWidget):
             raise ValueError("An SQL kpi names its number: columns: {value: <column>}.")
 
 
-class _ChartWidget(_DataWidget):
-    """What every chart takes, whatever it draws."""
+class _GraphicWidget(_DataWidget):
+    """What every widget drawn with series or slices takes."""
 
     colors: dict[str, Colour] = Field(
         default_factory=dict,
         max_length=MAX_COLOURS,
-        description="A colour by name, for a series, a metric or y column, or a single "
-        "bar's category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
+        description="A colour by name, for a series, a metric or y column, or a category, "
+        "such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
     )
     palette: Palette | None = Field(
         default=None, description="The colours series take, in place of the dashboard's."
     )
-    color_rules: list[ColorRule] = Field(
-        default_factory=list,
-        max_length=10,
-        description="Colour bars and points by a condition on a column; the first that holds wins.",
-    )
     legend: Legend | None = None
     labels: Labels | None = Field(default=None, description="Write values on the chart.")
     tooltip: Tooltip | None = None
+    height: int | None = Field(default=None, ge=160, le=800, description="The plot's pixels.")
+
+    _colour_keys = field_validator("colors", mode="before")(_text_keys)
+
+
+_ColorRules = Annotated[
+    list[ColorRule],
+    Field(
+        default_factory=list,
+        max_length=10,
+        description="Colour marks by a condition on a column; the first that holds wins.",
+    ),
+]
+
+
+class _ChartWidget(_GraphicWidget):
+    """What every chart with an x and a y takes."""
+
+    color_rules: _ColorRules
     reference_lines: list[ReferenceLine] = Field(default_factory=list, max_length=10)
     reference_bands: list[ReferenceBand] = Field(default_factory=list, max_length=5)
     annotations: list[Annotation] = Field(default_factory=list, max_length=20)
-    height: int | None = Field(default=None, ge=160, le=800, description="The plot's pixels.")
     zoom: bool | None = Field(
         default=None,
         description="Whether the reader can zoom. By default a line or area of more than "
         "10 points can.",
     )
-
-    _colour_keys = field_validator("colors", mode="before")(_text_keys)
 
     @model_validator(mode="after")
     def _check_overlays(self) -> _ChartWidget:
@@ -203,7 +252,9 @@ class _ChartWidget(_DataWidget):
         if self.query is not None:
             return list(self.query.metrics)
         columns = getattr(self, "columns", None)
-        return list(columns.y) if columns is not None else []
+        if columns is None:
+            return []
+        return [columns.y] if isinstance(columns.y, str) else list(columns.y)
 
 
 class _SeriesWidget(_ChartWidget):
@@ -449,6 +500,254 @@ class ComboWidget(_ChartWidget):
             raise ValueError("An SQL combo names its columns: columns: {x: <x>, y: [<value>]}.")
 
 
+def _one_value(kind: str, query: DashboardQuery) -> None:
+    """A widget that shows a single number asks for just that."""
+    if len(query.metrics) != 1:
+        raise ValueError(f"A {kind} shows one metric; this one asks for {len(query.metrics)}.")
+    if query.dimensions or query.grain is not None:
+        raise ValueError(f"A {kind} shows one number, so it takes no dimensions or grain.")
+
+
+class PieWidget(_GraphicWidget):
+    """Shares of a whole, one slice per category."""
+
+    type: Literal["pie"]
+    columns: PieColumns | None = None
+    donut: bool = Field(default=False, description="Leave the middle open.")
+    total: bool = Field(default=False, description="Write the total in the middle of a donut.")
+    top: int | None = Field(
+        default=None,
+        ge=1,
+        le=SERIES_LIMIT,
+        description=f"The slices drawn, the largest first; {SERIES_COLOURS} by default.",
+    )
+    other: bool | None = Field(
+        default=None,
+        description="Sum the rest into one Other slice. By default, where the values add up.",
+    )
+    sort: Literal["value_desc", "value_asc", "category_asc", "category_desc"] | None = Field(
+        default=None, description="The order of the slices; by default the largest first."
+    )
+    color_rules: _ColorRules
+
+    @model_validator(mode="after")
+    def _centre(self) -> PieWidget:
+        if self.total and not self.donut:
+            raise ValueError("total is written in the hole of a donut, so it needs donut: true.")
+        return self
+
+    def _check_query(self, query: DashboardQuery) -> None:
+        if len(query.metrics) != 1 or len(query.dimensions) != 1 or query.grain is not None:
+            raise ValueError("A pie shows one metric split by one dimension, with no grain.")
+        if query.limit is not None:
+            raise ValueError("top keeps the largest slices, so leave query.limit out.")
+
+    def _check_sql(self) -> None:
+        if self.columns is None:
+            raise ValueError("An SQL pie names its columns: columns: {label: ..., value: ...}.")
+
+
+class ScatterWidget(_ChartWidget):
+    """One point per row, or per value of a dimension, placed by two numbers."""
+
+    type: Literal["scatter"]
+    columns: ScatterColumns | None = None
+    x_axis: ScatterXAxis | None = None
+    y_axis: LineYAxis | None = None
+    trend: Trend | None = None
+    series_limit: int = Field(
+        default=SERIES_COLOURS,
+        ge=1,
+        le=SERIES_LIMIT,
+        description="The most series drawn, the largest by total y first.",
+    )
+
+    def _check_query(self, query: DashboardQuery) -> None:
+        if len(query.metrics) not in (2, 3):
+            raise ValueError(
+                "A scatter's metrics are x, then y, then optionally the size of a point."
+            )
+        if len(query.dimensions) not in (1, 2) or query.grain is not None:
+            raise ValueError(
+                "A scatter draws a point per value of its first dimension, coloured by a "
+                "second at most, with no grain."
+            )
+
+    def _check_sql(self) -> None:
+        if self.columns is None:
+            raise ValueError("An SQL scatter names its columns: columns: {x: ..., y: ...}.")
+
+
+class FunnelWidget(_GraphicWidget):
+    """How many reach each stage of a process."""
+
+    type: Literal["funnel"]
+    columns: FunnelColumns | None = None
+    percent_of: Literal["first", "previous"] = Field(
+        default="first", description="What each stage's percentage is a share of."
+    )
+    orientation: Literal["vertical", "horizontal"] = Field(
+        default="vertical", description="vertical narrows downwards, horizontal to the right."
+    )
+    color_rules: _ColorRules
+
+    @model_validator(mode="after")
+    def _named(self) -> FunnelWidget:
+        if self.legend is not None:
+            raise ValueError("A funnel names its stages on the chart, so it takes no legend.")
+        return self
+
+    def _check_query(self, query: DashboardQuery) -> None:
+        stages = len(query.metrics) > 1 and not query.dimensions
+        split = len(query.metrics) == 1 and len(query.dimensions) == 1
+        if query.grain is not None or not (stages or split):
+            raise ValueError(
+                "A funnel's stages are several metrics, or the values of one dimension with "
+                "one metric."
+            )
+        if query.limit is not None and query.limit > BAR_LIMIT:
+            raise ValueError(f"A funnel shows at most {BAR_LIMIT} stages.")
+
+    def _check_sql(self) -> None:
+        if self.columns is None:
+            raise ValueError("An SQL funnel names its columns: columns: {stage: ..., value: ...}.")
+
+
+#: The names a waterfall's bars are coloured by.
+_STEPS = ("increase", "decrease", "total")
+
+
+class WaterfallWidget(_ChartWidget):
+    """How a total is reached, one change after another."""
+
+    type: Literal["waterfall"]
+    columns: WaterfallColumns | None = None
+    x_axis: BarXAxis | None = Field(default=None, description="The step axis.")
+    y_axis: BarYAxis | None = Field(default=None, description="The value axis.")
+    totals: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Steps whose value is a level rather than a change, such as an opening "
+        "balance or a subtotal. Their bars start at zero.",
+    )
+    total: bool = Field(default=False, description="Add a last bar with the running total.")
+    total_label: str = Field(default="Total", min_length=1, max_length=40)
+    orientation: Literal["vertical", "horizontal"] = "vertical"
+
+    @field_validator("totals", mode="before")
+    @classmethod
+    def _text(cls, value: object) -> object:
+        return [str(v) for v in value] if isinstance(value, list) else value
+
+    @model_validator(mode="after")
+    def _whole(self) -> WaterfallWidget:
+        if self.zoom is not None:
+            raise ValueError("A waterfall shows every step, so it takes no zoom.")
+        return self
+
+    @model_validator(mode="after")
+    def _colour_names(self) -> WaterfallWidget:
+        unknown = [name for name in self.colors if name not in _STEPS]
+        if unknown:
+            raise ValueError(
+                f"A waterfall colours increase, decrease and total; {unknown[0]!r} is none."
+            )
+        return self
+
+    def _check_query(self, query: DashboardQuery) -> None:
+        by_time = query.grain is not None and not query.dimensions
+        by_category = query.grain is None and len(query.dimensions) == 1
+        if len(query.metrics) != 1 or not (by_time or by_category):
+            raise ValueError("A waterfall shows one metric over a grain or one dimension.")
+        if query.grain is None and query.limit is not None and query.limit > BAR_LIMIT:
+            raise ValueError(f"A waterfall shows at most {BAR_LIMIT} steps.")
+
+    def _check_sql(self) -> None:
+        if self.columns is None:
+            raise ValueError("An SQL waterfall names its columns: columns: {x: ..., y: ...}.")
+
+
+class GaugeWidget(_DataWidget):
+    """One number on a scale."""
+
+    type: Literal["gauge"]
+    columns: GaugeColumns | None = None
+    min: float = Field(default=0, description="Where the scale starts.")
+    max: float = Field(description="Where the scale ends.")
+    target: float | None = Field(default=None, description="A mark on the scale to reach.")
+    bands: list[GaugeBand] = Field(
+        default_factory=list, max_length=10, description="Coloured zones on the scale."
+    )
+    color: Colour | None = Field(default=None, description="The colour of the value's arc.")
+    height: int | None = Field(default=None, ge=160, le=800, description="The plot's pixels.")
+
+    @model_validator(mode="after")
+    def _scale(self) -> GaugeWidget:
+        if self.min >= self.max:
+            raise ValueError(f"min ({self.min:g}) must be below max ({self.max:g}).")
+        if self.target is not None and not self.min <= self.target <= self.max:
+            raise ValueError("target sits on the scale, between min and max.")
+        return self
+
+    def _check_query(self, query: DashboardQuery) -> None:
+        _one_value("gauge", query)
+
+    def _check_sql(self) -> None:
+        if self.columns is None:
+            raise ValueError("An SQL gauge names its number: columns: {value: <column>}.")
+
+
+class RadarWidget(_GraphicWidget):
+    """Several measures, or several series, around one set of axes."""
+
+    type: Literal["radar"]
+    columns: RadarColumns | None = None
+    max: float | None = Field(
+        default=None, gt=0, description="Where every axis ends; by default the largest value."
+    )
+    axis_max: dict[str, float] = Field(
+        default_factory=dict,
+        max_length=24,
+        description="Where one axis ends, by its name, when they measure different things.",
+    )
+    fill: bool = Field(default=True, description="Fill each shape lightly.")
+    series_limit: int = Field(
+        default=SERIES_COLOURS,
+        ge=1,
+        le=SERIES_LIMIT,
+        description="The most series drawn, the largest first.",
+    )
+
+    _axis_keys = field_validator("axis_max", mode="before")(_text_keys)
+
+    @model_validator(mode="after")
+    def _every_axis(self) -> RadarWidget:
+        if self.tooltip is not None and self.tooltip.columns:
+            raise ValueError("A radar's tooltip lists every axis, so it takes no columns.")
+        return self
+
+    @model_validator(mode="after")
+    def _positive(self) -> RadarWidget:
+        if any(end <= 0 for end in self.axis_max.values()):
+            raise ValueError("An axis starts at zero, so its axis_max is above 0.")
+        return self
+
+    def _check_query(self, query: DashboardQuery) -> None:
+        if query.grain is not None or not 1 <= len(query.dimensions) <= 2:
+            raise ValueError(
+                "A radar's axes are the values of one dimension, split into shapes by a "
+                "second at most."
+            )
+        if len(query.dimensions) == 2 and len(query.metrics) > 1:
+            raise ValueError("A radar splits by a second dimension only when it plots one metric.")
+
+    def _check_sql(self) -> None:
+        if self.columns is None:
+            raise ValueError("An SQL radar names its columns: columns: {axis: ..., y: [...]}.")
+        if self.columns.series is not None and len(self.columns.y) > 1:
+            raise ValueError("A radar splits by series only when it plots one y column.")
+
+
 class TableWidget(_DataWidget):
     """Rows as they come: dimensions first, then metrics."""
 
@@ -519,13 +818,33 @@ class TextWidget(_Strict):
         return value
 
 
-Widget = Annotated[
-    KpiWidget | LineWidget | AreaWidget | BarWidget | ComboWidget | TableWidget | TextWidget,
-    Field(discriminator="type"),
-]
-DataWidget = KpiWidget | LineWidget | AreaWidget | BarWidget | ComboWidget | TableWidget
-#: The widgets that draw series along x.
-ChartWidget = LineWidget | AreaWidget | BarWidget | ComboWidget
+DataWidget = (
+    KpiWidget
+    | LineWidget
+    | AreaWidget
+    | BarWidget
+    | ComboWidget
+    | ScatterWidget
+    | PieWidget
+    | FunnelWidget
+    | WaterfallWidget
+    | GaugeWidget
+    | RadarWidget
+    | TableWidget
+)
+Widget = Annotated[DataWidget | TextWidget, Field(discriminator="type")]
+#: The widgets that draw series, points or slices.
+GraphicWidget = (
+    LineWidget
+    | AreaWidget
+    | BarWidget
+    | ComboWidget
+    | ScatterWidget
+    | PieWidget
+    | FunnelWidget
+    | WaterfallWidget
+    | RadarWidget
+)
 
 
 class Row(_Strict):

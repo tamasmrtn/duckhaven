@@ -76,7 +76,7 @@
           "type": "array"
         },
         "color_rules": {
-          "description": "Colour bars and points by a condition on a column; the first that holds wins.",
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
           "items": {
             "$ref": "#/$defs/ColorRule"
           },
@@ -96,7 +96,7 @@
               }
             ]
           },
-          "description": "A colour by name, for a series, a metric or y column, or a single bar's category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
+          "description": "A colour by name, for a series, a metric or y column, or a category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
           "maxProperties": 200,
           "title": "Colors",
           "type": "object"
@@ -517,7 +517,7 @@
           "type": "array"
         },
         "color_rules": {
-          "description": "Colour bars and points by a condition on a column; the first that holds wins.",
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
           "items": {
             "$ref": "#/$defs/ColorRule"
           },
@@ -537,7 +537,7 @@
               }
             ]
           },
-          "description": "A colour by name, for a series, a metric or y column, or a single bar's category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
+          "description": "A colour by name, for a series, a metric or y column, or a category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
           "maxProperties": 200,
           "title": "Colors",
           "type": "object"
@@ -1254,7 +1254,7 @@
           "type": "array"
         },
         "color_rules": {
-          "description": "Colour bars and points by a condition on a column; the first that holds wins.",
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
           "items": {
             "$ref": "#/$defs/ColorRule"
           },
@@ -1274,7 +1274,7 @@
               }
             ]
           },
-          "description": "A colour by name, for a series, a metric or y column, or a single bar's category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
+          "description": "A colour by name, for a series, a metric or y column, or a category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
           "maxProperties": 200,
           "title": "Colors",
           "type": "object"
@@ -2107,9 +2107,561 @@
       "title": "Facet",
       "type": "object"
     },
+    "FunnelColumns": {
+      "additionalProperties": false,
+      "properties": {
+        "stage": {
+          "description": "The column naming each stage, in the order of the rows.",
+          "title": "Stage",
+          "type": "string"
+        },
+        "value": {
+          "description": "The column holding each stage's count.",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "value"
+      ],
+      "title": "FunnelColumns",
+      "type": "object"
+    },
+    "FunnelWidget": {
+      "additionalProperties": false,
+      "description": "How many reach each stage of a process.",
+      "properties": {
+        "color_rules": {
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
+          "items": {
+            "$ref": "#/$defs/ColorRule"
+          },
+          "maxItems": 10,
+          "title": "Color Rules",
+          "type": "array"
+        },
+        "colors": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/ThemeColour"
+              }
+            ]
+          },
+          "description": "A colour by name, for a series, a metric or y column, or a category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
+          "maxProperties": 200,
+          "title": "Colors",
+          "type": "object"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FunnelColumns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, in place of the metric's own format.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 800,
+              "minimum": 160,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The plot's pixels.",
+          "title": "Height"
+        },
+        "id": {
+          "description": "Unique in the dashboard. Links and filters refer to it.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Dimension parameters this widget does not apply.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Ignore",
+          "type": "array"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Labels"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Write values on the chart."
+        },
+        "legend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Legend"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "orientation": {
+          "default": "vertical",
+          "description": "vertical narrows downwards, horizontal to the right.",
+          "enum": [
+            "vertical",
+            "horizontal"
+          ],
+          "title": "Orientation",
+          "type": "string"
+        },
+        "palette": {
+          "anyOf": [
+            {
+              "items": {
+                "oneOf": [
+                  {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ThemeColour"
+                  }
+                ]
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The colours series take, in place of the dashboard's.",
+          "title": "Palette"
+        },
+        "params": {
+          "description": "SQL placeholders and the parameters they take: $region, $period.start.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "percent_of": {
+          "default": "first",
+          "description": "What each stage's percentage is a share of.",
+          "enum": [
+            "first",
+            "previous"
+          ],
+          "title": "Percent Of",
+          "type": "string"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DashboardQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A metric query."
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inline SQL. Use $name placeholders for the values params binds.",
+          "title": "Sql"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tooltip"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "funnel",
+          "title": "Type",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns of the 12-column row. Omitted widths share what is left.",
+          "title": "Width"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type"
+      ],
+      "title": "FunnelWidget",
+      "type": "object"
+    },
+    "GaugeBand": {
+      "additionalProperties": false,
+      "description": "A coloured zone on a gauge's scale.",
+      "properties": {
+        "color": {
+          "oneOf": [
+            {
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/ThemeColour"
+            }
+          ],
+          "title": "Color"
+        },
+        "end": {
+          "title": "End",
+          "type": "number"
+        },
+        "start": {
+          "title": "Start",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "color"
+      ],
+      "title": "GaugeBand",
+      "type": "object"
+    },
+    "GaugeColumns": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "description": "The result column holding the number.",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "GaugeColumns",
+      "type": "object"
+    },
+    "GaugeWidget": {
+      "additionalProperties": false,
+      "description": "One number on a scale.",
+      "properties": {
+        "bands": {
+          "description": "Coloured zones on the scale.",
+          "items": {
+            "$ref": "#/$defs/GaugeBand"
+          },
+          "maxItems": 10,
+          "title": "Bands",
+          "type": "array"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "pattern": "^#[0-9a-fA-F]{6}$",
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/$defs/ThemeColour"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The colour of the value's arc.",
+          "title": "Color"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GaugeColumns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, in place of the metric's own format.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 800,
+              "minimum": 160,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The plot's pixels.",
+          "title": "Height"
+        },
+        "id": {
+          "description": "Unique in the dashboard. Links and filters refer to it.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Dimension parameters this widget does not apply.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Ignore",
+          "type": "array"
+        },
+        "max": {
+          "description": "Where the scale ends.",
+          "title": "Max",
+          "type": "number"
+        },
+        "min": {
+          "default": 0,
+          "description": "Where the scale starts.",
+          "title": "Min",
+          "type": "number"
+        },
+        "params": {
+          "description": "SQL placeholders and the parameters they take: $region, $period.start.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DashboardQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A metric query."
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inline SQL. Use $name placeholders for the values params binds.",
+          "title": "Sql"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A mark on the scale to reach.",
+          "title": "Target"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "type": {
+          "const": "gauge",
+          "title": "Type",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns of the 12-column row. Omitted widths share what is left.",
+          "title": "Width"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type",
+        "max"
+      ],
+      "title": "GaugeWidget",
+      "type": "object"
+    },
     "KpiColumns": {
       "additionalProperties": false,
       "properties": {
+        "sparkline": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A column holding the number's history as a list, oldest first, such as list(revenue ORDER BY month).",
+          "title": "Sparkline"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The column holding what the number is measured against.",
+          "title": "Target"
+        },
         "value": {
           "description": "The result column holding the number.",
           "title": "Value",
@@ -2124,8 +2676,17 @@
     },
     "KpiWidget": {
       "additionalProperties": false,
-      "description": "One number, optionally beside the same number for an earlier window.",
+      "description": "One number, optionally beside the same number for an earlier window, a target\nand its history.",
       "properties": {
+        "color_rules": {
+          "description": "Colour the number by a condition on a column; the first that holds wins.",
+          "items": {
+            "$ref": "#/$defs/ColorRule"
+          },
+          "maxItems": 10,
+          "title": "Color Rules",
+          "type": "array"
+        },
         "columns": {
           "anyOf": [
             {
@@ -2205,6 +2766,18 @@
           "default": null,
           "description": "A metric query."
         },
+        "sparkline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sparkline"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A small chart of the number's history."
+        },
         "sql": {
           "anyOf": [
             {
@@ -2219,6 +2792,19 @@
           "default": null,
           "description": "Inline SQL. Use $name placeholders for the values params binds.",
           "title": "Sql"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the number is measured against, such as a goal.",
+          "title": "Target"
         },
         "title": {
           "maxLength": 120,
@@ -2404,7 +2990,7 @@
           "type": "array"
         },
         "color_rules": {
-          "description": "Colour bars and points by a condition on a column; the first that holds wins.",
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
           "items": {
             "$ref": "#/$defs/ColorRule"
           },
@@ -2424,7 +3010,7 @@
               }
             ]
           },
-          "description": "A colour by name, for a series, a metric or y column, or a single bar's category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
+          "description": "A colour by name, for a series, a metric or y column, or a category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
           "maxProperties": 200,
           "title": "Colors",
           "type": "object"
@@ -2910,6 +3496,320 @@
       "title": "LineYAxis",
       "type": "object"
     },
+    "PieColumns": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "description": "The column naming each slice.",
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "description": "The column holding each slice's size.",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "PieColumns",
+      "type": "object"
+    },
+    "PieWidget": {
+      "additionalProperties": false,
+      "description": "Shares of a whole, one slice per category.",
+      "properties": {
+        "color_rules": {
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
+          "items": {
+            "$ref": "#/$defs/ColorRule"
+          },
+          "maxItems": 10,
+          "title": "Color Rules",
+          "type": "array"
+        },
+        "colors": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/ThemeColour"
+              }
+            ]
+          },
+          "description": "A colour by name, for a series, a metric or y column, or a category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
+          "maxProperties": 200,
+          "title": "Colors",
+          "type": "object"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PieColumns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "donut": {
+          "default": false,
+          "description": "Leave the middle open.",
+          "title": "Donut",
+          "type": "boolean"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, in place of the metric's own format.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 800,
+              "minimum": 160,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The plot's pixels.",
+          "title": "Height"
+        },
+        "id": {
+          "description": "Unique in the dashboard. Links and filters refer to it.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Dimension parameters this widget does not apply.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Ignore",
+          "type": "array"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Labels"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Write values on the chart."
+        },
+        "legend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Legend"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "other": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Sum the rest into one Other slice. By default, where the values add up.",
+          "title": "Other"
+        },
+        "palette": {
+          "anyOf": [
+            {
+              "items": {
+                "oneOf": [
+                  {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ThemeColour"
+                  }
+                ]
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The colours series take, in place of the dashboard's.",
+          "title": "Palette"
+        },
+        "params": {
+          "description": "SQL placeholders and the parameters they take: $region, $period.start.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DashboardQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A metric query."
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "enum": [
+                "value_desc",
+                "value_asc",
+                "category_asc",
+                "category_desc"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The order of the slices; by default the largest first.",
+          "title": "Sort"
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inline SQL. Use $name placeholders for the values params binds.",
+          "title": "Sql"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tooltip"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "top": {
+          "anyOf": [
+            {
+              "maximum": 24,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The slices drawn, the largest first; 8 by default.",
+          "title": "Top"
+        },
+        "total": {
+          "default": false,
+          "description": "Write the total in the middle of a donut.",
+          "title": "Total",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "pie",
+          "title": "Type",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns of the 12-column row. Omitted widths share what is left.",
+          "title": "Width"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type"
+      ],
+      "title": "PieWidget",
+      "type": "object"
+    },
     "PointMarker": {
       "additionalProperties": false,
       "description": "Marks the points of a line where a result column is true, such as a promotion.",
@@ -2961,6 +3861,307 @@
         "when"
       ],
       "title": "PointMarker",
+      "type": "object"
+    },
+    "RadarColumns": {
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "description": "The column whose values are the radar's axes.",
+          "title": "Axis",
+          "type": "string"
+        },
+        "series": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Split one y column into a shape per value of this column.",
+          "title": "Series"
+        },
+        "y": {
+          "description": "One shape per column.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "title": "Y",
+          "type": "array"
+        }
+      },
+      "required": [
+        "axis",
+        "y"
+      ],
+      "title": "RadarColumns",
+      "type": "object"
+    },
+    "RadarWidget": {
+      "additionalProperties": false,
+      "description": "Several measures, or several series, around one set of axes.",
+      "properties": {
+        "axis_max": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Where one axis ends, by its name, when they measure different things.",
+          "maxProperties": 24,
+          "title": "Axis Max",
+          "type": "object"
+        },
+        "colors": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/ThemeColour"
+              }
+            ]
+          },
+          "description": "A colour by name, for a series, a metric or y column, or a category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
+          "maxProperties": 200,
+          "title": "Colors",
+          "type": "object"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RadarColumns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "fill": {
+          "default": true,
+          "description": "Fill each shape lightly.",
+          "title": "Fill",
+          "type": "boolean"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, in place of the metric's own format.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 800,
+              "minimum": 160,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The plot's pixels.",
+          "title": "Height"
+        },
+        "id": {
+          "description": "Unique in the dashboard. Links and filters refer to it.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Dimension parameters this widget does not apply.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Ignore",
+          "type": "array"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Labels"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Write values on the chart."
+        },
+        "legend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Legend"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where every axis ends; by default the largest value.",
+          "title": "Max"
+        },
+        "palette": {
+          "anyOf": [
+            {
+              "items": {
+                "oneOf": [
+                  {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ThemeColour"
+                  }
+                ]
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The colours series take, in place of the dashboard's.",
+          "title": "Palette"
+        },
+        "params": {
+          "description": "SQL placeholders and the parameters they take: $region, $period.start.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DashboardQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A metric query."
+        },
+        "series_limit": {
+          "default": 8,
+          "description": "The most series drawn, the largest first.",
+          "maximum": 24,
+          "minimum": 1,
+          "title": "Series Limit",
+          "type": "integer"
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inline SQL. Use $name placeholders for the values params binds.",
+          "title": "Sql"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tooltip"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "radar",
+          "title": "Type",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns of the 12-column row. Omitted widths share what is left.",
+          "title": "Width"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type"
+      ],
+      "title": "RadarWidget",
       "type": "object"
     },
     "RangeParameter": {
@@ -3241,10 +4442,16 @@
                 "area": "#/$defs/AreaWidget",
                 "bar": "#/$defs/BarWidget",
                 "combo": "#/$defs/ComboWidget",
+                "funnel": "#/$defs/FunnelWidget",
+                "gauge": "#/$defs/GaugeWidget",
                 "kpi": "#/$defs/KpiWidget",
                 "line": "#/$defs/LineWidget",
+                "pie": "#/$defs/PieWidget",
+                "radar": "#/$defs/RadarWidget",
+                "scatter": "#/$defs/ScatterWidget",
                 "table": "#/$defs/TableWidget",
-                "text": "#/$defs/TextWidget"
+                "text": "#/$defs/TextWidget",
+                "waterfall": "#/$defs/WaterfallWidget"
               },
               "propertyName": "type"
             },
@@ -3265,6 +4472,24 @@
                 "$ref": "#/$defs/ComboWidget"
               },
               {
+                "$ref": "#/$defs/ScatterWidget"
+              },
+              {
+                "$ref": "#/$defs/PieWidget"
+              },
+              {
+                "$ref": "#/$defs/FunnelWidget"
+              },
+              {
+                "$ref": "#/$defs/WaterfallWidget"
+              },
+              {
+                "$ref": "#/$defs/GaugeWidget"
+              },
+              {
+                "$ref": "#/$defs/RadarWidget"
+              },
+              {
                 "$ref": "#/$defs/TableWidget"
               },
               {
@@ -3282,6 +4507,486 @@
         "widgets"
       ],
       "title": "Row",
+      "type": "object"
+    },
+    "ScatterColumns": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The column naming each point.",
+          "title": "Label"
+        },
+        "series": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The column whose values colour points.",
+          "title": "Series"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A number column: a larger value draws a larger point.",
+          "title": "Size"
+        },
+        "x": {
+          "description": "The column across: a number or a time.",
+          "title": "X",
+          "type": "string"
+        },
+        "y": {
+          "description": "The number column up.",
+          "title": "Y",
+          "type": "string"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "ScatterColumns",
+      "type": "object"
+    },
+    "ScatterWidget": {
+      "additionalProperties": false,
+      "description": "One point per row, or per value of a dimension, placed by two numbers.",
+      "properties": {
+        "annotations": {
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "maxItems": 20,
+          "title": "Annotations",
+          "type": "array"
+        },
+        "color_rules": {
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
+          "items": {
+            "$ref": "#/$defs/ColorRule"
+          },
+          "maxItems": 10,
+          "title": "Color Rules",
+          "type": "array"
+        },
+        "colors": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/ThemeColour"
+              }
+            ]
+          },
+          "description": "A colour by name, for a series, a metric or y column, or a category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
+          "maxProperties": 200,
+          "title": "Colors",
+          "type": "object"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScatterColumns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, in place of the metric's own format.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 800,
+              "minimum": 160,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The plot's pixels.",
+          "title": "Height"
+        },
+        "id": {
+          "description": "Unique in the dashboard. Links and filters refer to it.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Dimension parameters this widget does not apply.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Ignore",
+          "type": "array"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Labels"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Write values on the chart."
+        },
+        "legend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Legend"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "palette": {
+          "anyOf": [
+            {
+              "items": {
+                "oneOf": [
+                  {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ThemeColour"
+                  }
+                ]
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The colours series take, in place of the dashboard's.",
+          "title": "Palette"
+        },
+        "params": {
+          "description": "SQL placeholders and the parameters they take: $region, $period.start.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DashboardQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A metric query."
+        },
+        "reference_bands": {
+          "items": {
+            "$ref": "#/$defs/ReferenceBand"
+          },
+          "maxItems": 5,
+          "title": "Reference Bands",
+          "type": "array"
+        },
+        "reference_lines": {
+          "items": {
+            "$ref": "#/$defs/ReferenceLine"
+          },
+          "maxItems": 10,
+          "title": "Reference Lines",
+          "type": "array"
+        },
+        "series_limit": {
+          "default": 8,
+          "description": "The most series drawn, the largest by total y first.",
+          "maximum": 24,
+          "minimum": 1,
+          "title": "Series Limit",
+          "type": "integer"
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inline SQL. Use $name placeholders for the values params binds.",
+          "title": "Sql"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tooltip"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "trend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Trend"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "scatter",
+          "title": "Type",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns of the 12-column row. Omitted widths share what is left.",
+          "title": "Width"
+        },
+        "x_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScatterXAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "y_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LineYAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "zoom": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the reader can zoom. By default a line or area of more than 10 points can.",
+          "title": "Zoom"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type"
+      ],
+      "title": "ScatterWidget",
+      "type": "object"
+    },
+    "ScatterXAxis": {
+      "additionalProperties": false,
+      "properties": {
+        "date_format": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How a time reads on the axis, in DuckDB's strftime letters: %Y %y %m %d %-d %b %B %H %M.",
+          "title": "Date Format"
+        },
+        "grid": {
+          "default": false,
+          "description": "Draw grid lines at its labels.",
+          "title": "Grid",
+          "type": "boolean"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where a number axis ends.",
+          "title": "Max"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where a number axis starts.",
+          "title": "Min"
+        },
+        "rotate": {
+          "anyOf": [
+            {
+              "maximum": 90,
+              "minimum": -90,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Degrees the labels turn, such as 45.",
+          "title": "Rotate"
+        },
+        "scale": {
+          "default": "linear",
+          "description": "log spaces powers of ten evenly; it has no zero.",
+          "enum": [
+            "linear",
+            "log"
+          ],
+          "title": "Scale",
+          "type": "string"
+        },
+        "tick_interval": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The step between ticks on a number axis, such as 5 for every fifth week.",
+          "title": "Tick Interval"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shown beside the axis.",
+          "title": "Title"
+        }
+      },
+      "title": "ScatterXAxis",
       "type": "object"
     },
     "SelectParameter": {
@@ -3372,6 +5077,43 @@
         "options"
       ],
       "title": "SelectParameter",
+      "type": "object"
+    },
+    "Sparkline": {
+      "additionalProperties": false,
+      "description": "A small chart of a kpi's history under its number.",
+      "properties": {
+        "grain": {
+          "anyOf": [
+            {
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "quarter",
+                "year"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The period of each point. A query widget only, over its time_range.",
+          "title": "Grain"
+        },
+        "type": {
+          "default": "line",
+          "enum": [
+            "line",
+            "bar"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "Sparkline",
       "type": "object"
     },
     "SqlSource": {
@@ -3751,6 +5493,353 @@
         "type"
       ],
       "title": "Trend",
+      "type": "object"
+    },
+    "WaterfallColumns": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "description": "The column naming each step, in the order of the rows.",
+          "title": "X",
+          "type": "string"
+        },
+        "y": {
+          "description": "The column holding each step's change.",
+          "title": "Y",
+          "type": "string"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "WaterfallColumns",
+      "type": "object"
+    },
+    "WaterfallWidget": {
+      "additionalProperties": false,
+      "description": "How a total is reached, one change after another.",
+      "properties": {
+        "annotations": {
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "maxItems": 20,
+          "title": "Annotations",
+          "type": "array"
+        },
+        "color_rules": {
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
+          "items": {
+            "$ref": "#/$defs/ColorRule"
+          },
+          "maxItems": 10,
+          "title": "Color Rules",
+          "type": "array"
+        },
+        "colors": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/ThemeColour"
+              }
+            ]
+          },
+          "description": "A colour by name, for a series, a metric or y column, or a category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
+          "maxProperties": 200,
+          "title": "Colors",
+          "type": "object"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaterfallColumns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, in place of the metric's own format.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 800,
+              "minimum": 160,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The plot's pixels.",
+          "title": "Height"
+        },
+        "id": {
+          "description": "Unique in the dashboard. Links and filters refer to it.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Dimension parameters this widget does not apply.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Ignore",
+          "type": "array"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Labels"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Write values on the chart."
+        },
+        "legend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Legend"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "orientation": {
+          "default": "vertical",
+          "enum": [
+            "vertical",
+            "horizontal"
+          ],
+          "title": "Orientation",
+          "type": "string"
+        },
+        "palette": {
+          "anyOf": [
+            {
+              "items": {
+                "oneOf": [
+                  {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/ThemeColour"
+                  }
+                ]
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The colours series take, in place of the dashboard's.",
+          "title": "Palette"
+        },
+        "params": {
+          "description": "SQL placeholders and the parameters they take: $region, $period.start.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DashboardQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A metric query."
+        },
+        "reference_bands": {
+          "items": {
+            "$ref": "#/$defs/ReferenceBand"
+          },
+          "maxItems": 5,
+          "title": "Reference Bands",
+          "type": "array"
+        },
+        "reference_lines": {
+          "items": {
+            "$ref": "#/$defs/ReferenceLine"
+          },
+          "maxItems": 10,
+          "title": "Reference Lines",
+          "type": "array"
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inline SQL. Use $name placeholders for the values params binds.",
+          "title": "Sql"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tooltip"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "total": {
+          "default": false,
+          "description": "Add a last bar with the running total.",
+          "title": "Total",
+          "type": "boolean"
+        },
+        "total_label": {
+          "default": "Total",
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Total Label",
+          "type": "string"
+        },
+        "totals": {
+          "description": "Steps whose value is a level rather than a change, such as an opening balance or a subtotal. Their bars start at zero.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Totals",
+          "type": "array"
+        },
+        "type": {
+          "const": "waterfall",
+          "title": "Type",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns of the 12-column row. Omitted widths share what is left.",
+          "title": "Width"
+        },
+        "x_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BarXAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The step axis."
+        },
+        "y_axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BarYAxis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The value axis."
+        },
+        "zoom": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the reader can zoom. By default a line or area of more than 10 points can.",
+          "title": "Zoom"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type"
+      ],
+      "title": "WaterfallWidget",
       "type": "object"
     }
   },

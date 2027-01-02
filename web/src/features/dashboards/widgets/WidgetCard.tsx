@@ -1,12 +1,16 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { AlertTriangle, Inbox, Info, Lock } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/utils";
-import type { RunWidget, WidgetSpec } from "@/types/dashboard";
+import {
+  CARTESIAN_TYPES,
+  SHAPE_TYPES,
+  type RunWidget,
+  type WidgetSpec,
+} from "@/types/dashboard";
 import { crossFilterParameter } from "../crossFilter";
 import { filled } from "../interpolate";
 import type { WidgetSlot } from "../useDashboardRun";
-import { ChartWidget } from "./ChartWidget";
 import { KpiWidget } from "./KpiWidget";
 import { TableWidget } from "./TableWidget";
 import { TextWidget } from "./TextWidget";
@@ -16,6 +20,17 @@ import {
   WidgetMenu,
   type WidgetContext,
 } from "./WidgetChrome";
+
+/** Charts load with the first widget that draws one, not with the app. */
+const ChartWidget = lazy(() =>
+  import("./ChartWidget").then((m) => ({ default: m.ChartWidget })),
+);
+const ShapeWidget = lazy(() =>
+  import("./ShapeWidget").then((m) => ({ default: m.ShapeWidget })),
+);
+
+const drawnAs = (types: readonly string[], type: string | undefined) =>
+  types.includes(type ?? "");
 
 function Message({
   icon: Icon,
@@ -68,29 +83,38 @@ export function Answer({
       );
   }
   if (spec.type === "kpi") return <KpiWidget event={event} />;
-  if (
-    !asTable &&
-    ["line", "area", "bar", "combo"].includes(event.chart?.type ?? "")
-  ) {
+  if (!asTable && drawnAs(SHAPE_TYPES, event.chart?.type)) {
+    return (
+      <Suspense fallback={<Loading type={spec.type} />}>
+        <ShapeWidget
+          event={event}
+          label={filled(spec.title ?? spec.id, context.texts)}
+        />
+      </Suspense>
+    );
+  }
+  if (!asTable && drawnAs(CARTESIAN_TYPES, event.chart?.type)) {
     const { select, parameters } = context;
     const parameter = select
       ? crossFilterParameter(spec, event.chart, parameters)
       : null;
     return (
-      <ChartWidget
-        event={event}
-        label={filled(spec.title ?? spec.id, context.texts)}
-        selection={
-          parameter && select
-            ? {
-                label: parameters[parameter].label,
-                value: parameters[parameter].value,
-                multiple: parameters[parameter].multiple,
-                onSelect: (value) => select(parameter, value),
-              }
-            : undefined
-        }
-      />
+      <Suspense fallback={<Loading type={spec.type} />}>
+        <ChartWidget
+          event={event}
+          label={filled(spec.title ?? spec.id, context.texts)}
+          selection={
+            parameter && select
+              ? {
+                  label: parameters[parameter].label,
+                  value: parameters[parameter].value,
+                  multiple: parameters[parameter].multiple,
+                  onSelect: (value) => select(parameter, value),
+                }
+              : undefined
+          }
+        />
+      </Suspense>
     );
   }
   return (

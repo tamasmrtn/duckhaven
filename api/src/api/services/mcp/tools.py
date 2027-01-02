@@ -464,7 +464,7 @@ async def get_dashboard(ctx: Context, workspace: Workspace, name: str, draft: bo
     """Read a dashboard's file: its parameters, its rows of widgets, and what each reads.
 
     Each widget has an `id`, a `type` (kpi, line, area, bar, combo,
-    table or text) and a
+    scatter, pie, funnel, waterfall, gauge, radar, table or text) and a
     `query` over a semantic model or inline `sql`. A widget's `query` is the
     object `query_metric` takes. `refs` lists the models, metrics and tables the
     file reads. The file holds no numbers: `run_dashboard` reads them.
@@ -603,9 +603,10 @@ async def show_chart(ctx: Context, workspace: Workspace, query_id: str, widget: 
     Run the query first, with `run_sql` or `query_metric`, shaped for the chart:
     one row per bar or per point. Then name it here with how to draw it.
     `widget` is a dashboard widget without a `query` or `sql`: an `id`, a `type`
-    (line, area, bar, combo, kpi or table), a `title` that names what is measured and holds
-    no numbers, and `columns` naming the result's columns, such as
-    {"x": "month", "y": ["revenue"]}.
+    (line, area, bar, combo, scatter, pie, funnel, waterfall, gauge, radar, kpi or table),
+    a `title` that names what is measured and holds no numbers, and `columns` naming the
+    result's columns, such as {"x": "month", "y": ["revenue"]}, or for a pie
+    {"label": "product", "value": "revenue"}. A gauge also takes `max`.
 
     Nothing is drawn here. It returns the complete widget, with the query's SQL,
     ready to put in a dashboard file; `encoding`, how it would draw; its first

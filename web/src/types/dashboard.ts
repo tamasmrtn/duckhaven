@@ -30,7 +30,24 @@ export interface DashboardSummary {
   published_at: string | null;
 }
 
-export type WidgetType = "kpi" | "line" | "bar" | "table" | "text";
+/** The widgets drawn by the chart component: series along an x. */
+export const CARTESIAN_TYPES = ["line", "area", "bar", "combo"] as const;
+/** The widgets drawn as points, slices or a shape of their own. */
+export const SHAPE_TYPES = [
+  "scatter",
+  "pie",
+  "funnel",
+  "waterfall",
+  "gauge",
+  "radar",
+] as const;
+
+export type WidgetType =
+  | "kpi"
+  | (typeof CARTESIAN_TYPES)[number]
+  | (typeof SHAPE_TYPES)[number]
+  | "table"
+  | "text";
 
 /** One widget of a file, as far as the page lays it out. */
 export interface WidgetSpec {
@@ -407,7 +424,7 @@ export interface SeriesStyle {
 
 /** What to draw, decided by the server and naming no chart library. */
 export interface ChartSpec {
-  type: "kpi" | "line" | "area" | "bar" | "combo" | "table";
+  type: Exclude<WidgetType, "text">;
   x: {
     field: string;
     /**
@@ -479,6 +496,29 @@ export interface ChartSpec {
   height?: number | null;
   zoom?: boolean | null;
   top?: { n: number; other: boolean } | null;
+  /** How a scatter's x reads, and its axis. */
+  x_measure?: ChartMeasure | null;
+  x_axis?: AxisPin | null;
+  /** What a scatter's point sizes show, and the column naming its points. */
+  size?: ChartMeasure | null;
+  label?: string | null;
+  donut?: boolean;
+  /** A pie's total in its hole, or a waterfall's last bar. */
+  total?: boolean;
+  /** The waterfall steps that are levels rather than changes. */
+  totals?: string[];
+  total_label?: string | null;
+  percent_of?: "first" | "previous" | null;
+  /** A gauge's scale; `maximum` also ends every radar axis. */
+  minimum?: number | null;
+  maximum?: number | null;
+  axis_max?: Record<string, number>;
+  fill?: boolean;
+  target?: number | null;
+  bands?: { start: number; end: number; color: Colour }[];
+  /** The colour of a gauge's arc. */
+  color?: Colour | null;
+  sparkline?: "line" | "bar" | null;
   limits: { rows: number | null; series: number };
 }
 
@@ -539,6 +579,10 @@ export interface RunWidget {
   };
   chart?: ChartSpec;
   compare?: WidgetCompare;
+  /** What a kpi is measured against, and how far it is there. */
+  target?: { value: number; share: number | null };
+  /** A kpi's history, oldest first; `x` is empty where no period is known. */
+  sparkline?: { grain: string | null; x: string[]; y: (number | null)[] };
   definitions?: WidgetDefinition[];
   cache?: "hit" | "miss" | "bypass" | "ineligible" | null;
   sql?: string;

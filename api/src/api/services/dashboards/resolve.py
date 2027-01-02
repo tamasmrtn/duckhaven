@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from pydantic import ValidationError
@@ -47,13 +47,18 @@ from api.services.dashboards.spec import (
     DashboardTimeRange,
     DataWidget,
     DimensionParameter,
+    FunnelWidget,
     KpiWidget,
     LineWidget,
+    PieWidget,
+    RadarWidget,
     RangeParameter,
+    ScatterWidget,
     SelectParameter,
     TableWidget,
     TextWidget,
     TimeRangeParameter,
+    WaterfallWidget,
 )
 from api.services.semantic.compile import DimensionFilter, MetricQuery, OrderTerm
 from api.services.semantic.errors import SemanticError
@@ -127,6 +132,8 @@ class ResolvedWidget:
     #: Set for a query widget: the request to compile against ``model``.
     query: MetricQuery | None = None
     model: str | None = None
+    #: A kpi's history, for its sparkline.
+    spark: MetricQuery | None = None
     #: Set for an SQL widget: the statement and its placeholder values.
     sql: str | None = None
     sql_params: Mapping[str, object] | None = None
@@ -389,7 +396,32 @@ def _query_widget(
 
     order_by = tuple(OrderTerm(field=o.field, descending=o.descending) for o in query.order_by)
     limit = query.limit
-    if isinstance(widget, BarWidget):
+
+    def largest_first(metric: str) -> tuple[OrderTerm, ...]:
+        return order_by or (OrderTerm(field=metric, descending=True),)
+
+    if isinstance(widget, PieWidget):
+        limit = TABLE_LIMIT
+        order_by = largest_first(query.metrics[0])
+    elif isinstance(widget, ScatterWidget):
+        limit = limit or LINE_LIMIT
+        # A cut keeps the largest by y.
+        order_by = largest_first(query.metrics[1])
+    elif isinstance(widget, FunnelWidget):
+        limit = limit or BAR_LIMIT
+        if query.dimensions:
+            order_by = largest_first(query.metrics[0])
+    elif isinstance(widget, RadarWidget):
+        limit = limit or TABLE_LIMIT
+        order_by = order_by or (OrderTerm(field=query.dimensions[0].rsplit(".", 1)[-1]),)
+    elif isinstance(widget, WaterfallWidget):
+        limit = limit or (TABLE_LIMIT if query.grain else BAR_LIMIT)
+        order_by = order_by or (
+            (OrderTerm(field=query.grain, descending=True),)
+            if query.grain
+            else (OrderTerm(field=query.dimensions[0].rsplit(".", 1)[-1]),)
+        )
+    elif isinstance(widget, BarWidget):
         # A split bar has a row per category and series, and top reads them all.
         limit = limit or (TABLE_LIMIT if len(query.dimensions) > 1 or widget.top else BAR_LIMIT)
         # Ranked bars read best largest first.
@@ -415,9 +447,21 @@ def _query_widget(
         limit=limit,
         compare=kind if compare is not None else None,
     )
+    spark: MetricQuery | None = None
+    if isinstance(widget, KpiWidget) and widget.sparkline is not None:
+        grain = widget.sparkline.grain
+        # Newest first, so a long history keeps its latest periods.
+        spark = replace(
+            compiled,
+            grain=grain,
+            order_by=(OrderTerm(field=grain, descending=True),),
+            limit=LINE_LIMIT,
+            compare=None,
+        )
     return ResolvedWidget(
         id=widget.id,
         query=None if error else compiled,
+        spark=None if error else spark,
         model=query.model,
         window=window,
         compare=compare,

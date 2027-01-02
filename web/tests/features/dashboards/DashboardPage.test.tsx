@@ -70,9 +70,9 @@ describe("DashboardPage", () => {
     const up = within(revenue).getByTestId("kpi-delta");
     expect(up).toHaveTextContent("+12.5%");
     expect(up).toHaveTextContent("Up, good");
-    expect(
-      within(revenue).getByText(/compared with previous 30 days/i),
-    ).toBeVisible();
+    expect(up).toHaveTextContent("vs 15 Sep – 14 Oct 2026");
+    // The filter bar already says which period the number is for.
+    expect(within(revenue).queryByText(/Last 30 days/)).toBeNull();
 
     // A refund rate that rose is bad news, and moved by points, not percent.
     const refunds = await widget("Refund rate");
@@ -321,8 +321,8 @@ describe("DashboardPage", () => {
       within(await widget(title)).getByTestId("widget-loading").style.height;
     // A number alone; one with a comparison, target and history; and a table
     // at the height of its view.
-    expect(await height("Orders")).toBe("49px");
-    expect(await height("Revenue")).toBe("181px");
+    expect(await height("Orders")).toBe("40px");
+    expect(await height("Revenue")).toBe("130px");
     expect(await height("Latest orders")).toBe("320px");
   });
 

@@ -33,6 +33,7 @@ import {
   ScopeLine,
   WidgetMenu,
   WindowLine,
+  ownWindow,
   type WidgetContext,
 } from "./WidgetChrome";
 
@@ -106,7 +107,9 @@ export function Answer({
         </Message>
       );
   }
-  if (spec.type === "kpi") return <KpiWidget event={event} />;
+  if (spec.type === "kpi") {
+    return <KpiWidget event={event} window={ownWindow(spec, event, context)} />;
+  }
   if (!asTable && drawnAs(SHAPE_TYPES, event.chart?.type)) {
     return (
       <Suspense fallback={<Loading spec={spec} />}>
@@ -198,11 +201,11 @@ const AROUND_PX: Partial<Record<WidgetSpec["type"], number>> = {
  */
 function placeholderHeight(spec: WidgetSpec): number {
   if (spec.type === "kpi") {
-    // The number and its window, then what the file asks for beside them.
+    // The number, then what the file asks for below it.
     return (
-      49 +
-      (spec.query?.compare ? 62 : 0) +
-      (spec.target != null || spec.columns?.target ? 30 : 0) +
+      40 +
+      (spec.query?.compare ? 21 : 0) +
+      (spec.target != null || spec.columns?.target ? 29 : 0) +
       (spec.sparkline ? 40 : 0)
     );
   }

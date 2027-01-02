@@ -65,6 +65,9 @@ as it failed, beside the one that answered the widget. A read that fails a secon
 When no compute is running, the queries wait for it as any query would, and the view says that compute is starting.
 With [elastic compute](../compute/elastic-compute.md) that starts an agent.
 
+A run that cannot go on says why above the widgets. A widget it never answered says **This widget was not answered.**,
+one it did answer keeps its answer, and **Try again** runs the view again.
+
 ### What the cache saves
 
 A dashboard is the same queries again and again, which is what the [result cache](result-cache.md) is for. A widget

@@ -74,7 +74,16 @@ export interface WidgetSpec {
     grain?: string;
     /** `$name`, or a window of its own, which the page does not read. */
     time_range?: unknown;
+    compare?: string | null;
   } | null;
+  /** A chart's plot height in pixels, where the file sets one. */
+  height?: number | null;
+  /** A heatmap's layout. */
+  layout?: "grid" | "calendar" | null;
+  /** A kpi's target and history, as far as its placeholder needs them. */
+  target?: number | null;
+  columns?: { target?: string | null } | null;
+  sparkline?: object | null;
   /** An SQL widget's placeholders and the parameters they take. */
   params?: Record<string, string>;
   /** What a click on its marks does. */

@@ -27,6 +27,8 @@ from .options import (
     BarXAxis,
     BarYAxis,
     ColumnFormat,
+    ComboColumns,
+    ComboMeasure,
     EndLabel,
     Facet,
     KpiColumns,
@@ -36,6 +38,20 @@ from .options import (
     Marker,
 )
 from .query import DashboardQuery
+from .style import (
+    MAX_COLOURS,
+    Annotation,
+    ColorRule,
+    Colour,
+    Labels,
+    Legend,
+    Palette,
+    ReferenceBand,
+    ReferenceLine,
+    Tooltip,
+    Trend,
+    _text_keys,
+)
 
 # ── Widgets ───────────────────────────────────────────────────────────────────
 
@@ -74,7 +90,8 @@ class _DataWidget(_Widget):
         default_factory=dict,
         max_length=20,
         description="How result columns read, by name, such as "
-        "{wait_time: {format: duration, style: clock, decimals: 3}}. SQL widgets only.",
+        "{wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, "
+        "in place of the metric's own format.",
     )
 
     @model_validator(mode="after")
@@ -90,10 +107,6 @@ class _DataWidget(_Widget):
             if getattr(self, "columns", None) is not None:
                 raise ValueError(
                     "columns is for SQL widgets; a query widget's chart follows from its query."
-                )
-            if self.formats:
-                raise ValueError(
-                    "formats is for SQL widgets; a query widget's columns follow their metrics."
                 )
             if self.query.compare is not None:
                 if self.type != "kpi":
@@ -139,77 +152,181 @@ class KpiWidget(_DataWidget):
             raise ValueError("An SQL kpi names its number: columns: {value: <column>}.")
 
 
-class LineWidget(_DataWidget):
-    """Metrics over time: one line per metric, or per value of one dimension."""
+class _ChartWidget(_DataWidget):
+    """What every chart takes, whatever it draws."""
 
-    type: Literal["line"]
+    colors: dict[str, Colour] = Field(
+        default_factory=dict,
+        max_length=MAX_COLOURS,
+        description="A colour by name, for a series, a metric or y column, or a single "
+        "bar's category, such as {EMEA: '#2563eb', APAC: {light: '#9a3412', dark: '#fdba74'}}.",
+    )
+    palette: Palette | None = Field(
+        default=None, description="The colours series take, in place of the dashboard's."
+    )
+    color_rules: list[ColorRule] = Field(
+        default_factory=list,
+        max_length=10,
+        description="Colour bars and points by a condition on a column; the first that holds wins.",
+    )
+    legend: Legend | None = None
+    labels: Labels | None = Field(default=None, description="Write values on the chart.")
+    tooltip: Tooltip | None = None
+    reference_lines: list[ReferenceLine] = Field(default_factory=list, max_length=10)
+    reference_bands: list[ReferenceBand] = Field(default_factory=list, max_length=5)
+    annotations: list[Annotation] = Field(default_factory=list, max_length=20)
+    height: int | None = Field(default=None, ge=160, le=800, description="The plot's pixels.")
+    zoom: bool | None = Field(
+        default=None,
+        description="Whether the reader can zoom. By default a line or area of more than "
+        "10 points can.",
+    )
+
+    _colour_keys = field_validator("colors", mode="before")(_text_keys)
+
+    @model_validator(mode="after")
+    def _check_overlays(self) -> _ChartWidget:
+        measured = self._measured()
+        for line in self.reference_lines:
+            if line.of is not None and measured and line.of not in measured:
+                raise ValueError(
+                    f"reference_lines: of names {line.of!r}, which the widget does not "
+                    f"measure; it measures {', '.join(measured)}."
+                )
+        axes = [o.axis for o in (*self.reference_lines, *self.reference_bands)]
+        if "y2" in axes and self.type != "combo":
+            raise ValueError("axis: y2 is the right axis of a combo chart.")
+        return self
+
+    def _measured(self) -> list[str]:
+        """The metrics or y columns the chart draws."""
+        if self.query is not None:
+            return list(self.query.metrics)
+        columns = getattr(self, "columns", None)
+        return list(columns.y) if columns is not None else []
+
+
+class _SeriesWidget(_ChartWidget):
+    """A line or an area: values joined along x."""
+
     columns: LineColumns | None = None
     series_limit: int = Field(
         default=SERIES_COLOURS,
         ge=1,
         le=SERIES_LIMIT,
-        description=f"The most series the line draws, the largest first. Past "
-        f"{SERIES_COLOURS}, the rest draw grey.",
+        description=f"The most series drawn, the largest first. Past {SERIES_COLOURS}, the "
+        "rest draw grey unless a colour is named for them.",
     )
     markers: list[Marker] = Field(
         default_factory=list,
         max_length=4,
         description="Points to mark where a column is true, and at most one label at each "
-        "line's last point. SQL lines only.",
+        "line's last point. SQL widgets only.",
     )
     x_axis: LineXAxis | None = None
     y_axis: LineYAxis | None = Field(
-        default=None, description="A title, a tick step, and ends that override the fit."
+        default=None, description="A title, a tick step, a scale, and ends that override the fit."
     )
     facet: Facet | None = Field(
         default=None,
         description=f"One panel per value of a column, at most {MAX_PANELS}, on shared axes; "
-        "each draws the other panels' lines in grey. SQL lines only.",
+        "each draws the other panels' lines in grey. A query widget facets by one of its "
+        "dimensions.",
     )
+    curve: Literal["linear", "smooth", "step"] = Field(
+        default="linear", description="How points are joined."
+    )
+    points: bool = Field(default=False, description="Draw a dot at every point.")
+    missing: Literal["gap", "zero", "connect"] = Field(
+        default="gap",
+        description="What an x with no value shows: a break, zero, or a line across it.",
+    )
+    trend: Trend | None = None
 
     def _check_query(self, query: DashboardQuery) -> None:
         if query.grain is None:
-            raise ValueError("A line plots over time, so it needs a grain: day, week, month...")
-        if self.facet is not None:
-            raise ValueError("facet splits by a result column, so it is for SQL lines.")
-        if len(query.dimensions) > 1:
-            raise ValueError("A line splits by at most one dimension.")
-        if query.dimensions and len(query.metrics) > 1:
-            raise ValueError("A line splits by a dimension only when it plots one metric.")
-        if self.markers:
-            raise ValueError("markers name result columns, so they are for SQL lines.")
-        if self.x_axis is not None and self.x_axis.tick_interval is not None:
-            raise ValueError("x_axis.tick_interval spaces a number axis; a query line's x is time.")
-        if "series_limit" in self.model_fields_set and not query.dimensions:
             raise ValueError(
-                "series_limit caps the lines a dimension splits into, so the line needs a "
-                "dimension."
+                f"A {self.type} plots over time, so it needs a grain: day, week, month..."
+            )
+        dimensions = list(query.dimensions)
+        if self.facet is not None:
+            split = next(
+                (d for d in dimensions if self.facet.by in (d, d.rsplit(".", 1)[-1])), None
+            )
+            if split is None:
+                raise ValueError(
+                    "facet.by names a result column, so a query widget facets by one of its "
+                    "dimensions; add it to query.dimensions."
+                )
+            dimensions.remove(split)
+        if len(dimensions) > 1:
+            raise ValueError(f"A {self.type} splits by at most one dimension.")
+        if dimensions and len(query.metrics) > 1:
+            raise ValueError(f"A {self.type} splits by a dimension only when it plots one metric.")
+        if self.markers:
+            raise ValueError(f"markers name result columns, so they are for SQL {self.type}s.")
+        if self.x_axis is not None and self.x_axis.tick_interval is not None:
+            raise ValueError(
+                f"x_axis.tick_interval spaces a number axis; a query {self.type}'s x is time."
+            )
+        if "series_limit" in self.model_fields_set and not dimensions:
+            raise ValueError(
+                f"series_limit caps the lines a dimension splits into, so the {self.type} "
+                "needs a dimension."
             )
 
     def _check_sql(self) -> None:
         if self.columns is None:
-            raise ValueError("An SQL line names its columns: columns: {x: <time>, y: [<value>]}.")
+            raise ValueError(
+                f"An SQL {self.type} names its columns: columns: {{x: <time>, y: [<value>]}}."
+            )
         if self.columns.series is not None and len(self.columns.y) > 1:
-            raise ValueError("A line splits by series only when it plots one y column.")
+            raise ValueError(f"A {self.type} splits by series only when it plots one y column.")
         for key, what in (("color", "colour"), ("dash", "line style")):
             if getattr(self.columns, key) is not None and self.columns.series is None:
                 raise ValueError(
-                    f"{key} names each series' {what}, so the line needs a series column."
+                    f"{key} names each series' {what}, so the {self.type} needs a series column."
                 )
         ends = [m for m in self.markers if isinstance(m, EndLabel)]
         if len(ends) > 1:
-            raise ValueError("A line has one at: last label; this one has more.")
+            raise ValueError(f"A {self.type} has one at: last label; this one has more.")
         if ends and self.columns.series is None:
-            raise ValueError("at: last labels each series, so the line needs a series column.")
+            raise ValueError(
+                f"at: last labels each series, so the {self.type} needs a series column."
+            )
         if "series_limit" in self.model_fields_set and self.columns.series is None:
             raise ValueError(
-                "series_limit caps the lines a series column splits into, so the line needs "
-                "columns.series."
+                f"series_limit caps the lines a series column splits into, so the {self.type} "
+                "needs columns.series."
             )
 
 
-class BarWidget(_DataWidget):
-    """Metrics compared across the values of one dimension."""
+class LineWidget(_SeriesWidget):
+    """Metrics over time: one line per metric, or per value of one dimension."""
+
+    type: Literal["line"]
+
+
+class AreaWidget(_SeriesWidget):
+    """A line with the space under it filled, stacked where its parts make a total."""
+
+    type: Literal["area"]
+    stack: Literal["none", "stack", "percent"] | None = Field(
+        default=None,
+        description="stack adds series up, percent shows their shares of each x. By "
+        "default, stacked when the series add up: a sum or a count, or SQL series.",
+    )
+    opacity: float | None = Field(default=None, gt=0, le=1, description="The fill's strength.")
+
+    @model_validator(mode="after")
+    def _linear(self) -> AreaWidget:
+        if self.y_axis is not None and self.y_axis.scale == "log":
+            raise ValueError("An area fills down to zero, which a log axis does not have.")
+        return self
+
+
+class BarWidget(_ChartWidget):
+    """Metrics compared across the values of one dimension, or two."""
 
     type: Literal["bar"]
     columns: BarColumns | None = None
@@ -219,25 +336,117 @@ class BarWidget(_DataWidget):
     y_axis: BarYAxis | None = Field(
         default=None, description="The value axis, whichever way the bars run."
     )
+    stack: Literal["none", "stack", "percent"] | None = Field(
+        default=None,
+        description="none sets the series side by side, stack adds them up, percent shows "
+        "their shares. By default, stacked when the series add up.",
+    )
+    orientation: Literal["auto", "vertical", "horizontal"] = Field(
+        default="auto",
+        description="auto runs ranked bars sideways and bars in category order upright.",
+    )
+    sort: Literal["value_desc", "value_asc", "category_asc", "category_desc"] | None = Field(
+        default=None, description="The order of the categories; by default the query's."
+    )
+    top: int | None = Field(
+        default=None, ge=1, le=BAR_LIMIT, description="Keep the largest categories only."
+    )
+    other: bool | None = Field(
+        default=None,
+        description="With top, sum the rest into one Other category. By default, where the "
+        "values add up.",
+    )
+    series_limit: int = Field(
+        default=SERIES_COLOURS,
+        ge=1,
+        le=SERIES_LIMIT,
+        description="The most series a split bar draws, the largest first.",
+    )
+
+    @model_validator(mode="after")
+    def _check_top(self) -> BarWidget:
+        if self.other is not None and self.top is None:
+            raise ValueError("other gathers what top leaves out, so it needs top.")
+        return self
 
     def _check_query(self, query: DashboardQuery) -> None:
         if query.grain is not None:
             raise ValueError("A bar compares categories and takes no grain; use a line for time.")
-        if len(query.dimensions) != 1:
+        if not 1 <= len(query.dimensions) <= 2:
             raise ValueError(
-                f"A bar has one bar group per value of exactly one dimension; this one "
-                f"has {len(query.dimensions)}."
+                f"A bar compares the values of one dimension, split by a second at most; "
+                f"this one has {len(query.dimensions)}."
             )
-        if query.limit is not None and query.limit > BAR_LIMIT:
+        split = len(query.dimensions) == 2
+        if split and len(query.metrics) > 1:
+            raise ValueError("A bar splits by a second dimension only when it plots one metric.")
+        if "series_limit" in self.model_fields_set and not split:
             raise ValueError(
-                f"A bar shows at most {BAR_LIMIT} bars; set limit to {BAR_LIMIT} or less."
+                "series_limit caps the bars a second dimension splits into, so the bar needs "
+                "two dimensions."
             )
+        if self.top is not None and query.limit is not None:
+            raise ValueError("top keeps the largest categories, so leave query.limit out.")
+        most = TABLE_LIMIT if split else BAR_LIMIT
+        if query.limit is not None and query.limit > most:
+            raise ValueError(f"A bar shows at most {most} bars; set limit to {most} or less.")
 
     def _check_sql(self) -> None:
         if self.columns is None:
             raise ValueError(
                 "An SQL bar names its columns: columns: {x: <category>, y: [<value>]}."
             )
+        if self.columns.series is not None and len(self.columns.y) > 1:
+            raise ValueError("A bar splits by series only when it plots one y column.")
+        if "series_limit" in self.model_fields_set and self.columns.series is None:
+            raise ValueError(
+                "series_limit caps the bars a series column splits into, so the bar needs "
+                "columns.series."
+            )
+
+
+class ComboWidget(_ChartWidget):
+    """Several measures on one x, each as bars, a line or an area, on one axis or two."""
+
+    type: Literal["combo"]
+    columns: ComboColumns | None = None
+    measures: dict[str, ComboMeasure] = Field(
+        default_factory=dict,
+        max_length=10,
+        description="How each metric or y column draws, by name, such as "
+        "{margin: {type: line, axis: right}}.",
+    )
+    x_axis: LineXAxis | None = None
+    y_axis: LineYAxis | None = Field(default=None, description="The left axis.")
+    y2_axis: LineYAxis | None = Field(default=None, description="The right axis.")
+    trend: Trend | None = None
+
+    @model_validator(mode="after")
+    def _check_measures(self) -> ComboWidget:
+        measured = self._measured()
+        unknown = [name for name in self.measures if name not in measured]
+        if unknown:
+            raise ValueError(
+                f"measures names {unknown[0]!r}, which the widget does not measure; it "
+                f"measures {', '.join(measured)}."
+            )
+        if self.y2_axis is not None and not any(m.axis == "right" for m in self.measures.values()):
+            raise ValueError("y2_axis sets the right axis, and no measure is on it.")
+        for name, axis in (("y_axis", self.y_axis), ("y2_axis", self.y2_axis)):
+            if axis is not None and axis.scale == "log":
+                raise ValueError(f"{name}: a combo chart's bars need zero, so it takes no log.")
+        return self
+
+    def _check_query(self, query: DashboardQuery) -> None:
+        if query.grain is not None:
+            if query.dimensions:
+                raise ValueError("A combo over time takes a grain and no dimensions.")
+        elif len(query.dimensions) != 1:
+            raise ValueError("A combo's x is a grain or exactly one dimension.")
+
+    def _check_sql(self) -> None:
+        if self.columns is None:
+            raise ValueError("An SQL combo names its columns: columns: {x: <x>, y: [<value>]}.")
 
 
 class TableWidget(_DataWidget):
@@ -311,10 +520,12 @@ class TextWidget(_Strict):
 
 
 Widget = Annotated[
-    KpiWidget | LineWidget | BarWidget | TableWidget | TextWidget,
+    KpiWidget | LineWidget | AreaWidget | BarWidget | ComboWidget | TableWidget | TextWidget,
     Field(discriminator="type"),
 ]
-DataWidget = KpiWidget | LineWidget | BarWidget | TableWidget
+DataWidget = KpiWidget | LineWidget | AreaWidget | BarWidget | ComboWidget | TableWidget
+#: The widgets that draw series along x.
+ChartWidget = LineWidget | AreaWidget | BarWidget | ComboWidget
 
 
 class Row(_Strict):

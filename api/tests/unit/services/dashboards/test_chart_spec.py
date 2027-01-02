@@ -61,6 +61,11 @@ def test_a_kpi_shows_one_measure_with_its_metric_presentation():
         # A metric fixes no decimals and no duration style; only an SQL column's format can.
         "decimals": None,
         "style": None,
+        # Only a combo chart draws its measures each their own way.
+        "mark": None,
+        "axis": None,
+        "dash": None,
+        "curve": None,
     }
 
 
@@ -77,6 +82,9 @@ def test_a_line_plots_time_and_splits_by_its_dimension():
         "grain": "month",
         "title": None,
         "tick_interval": None,
+        "rotate": None,
+        "grid": False,
+        "date_format": None,
         "partial": [],
     }
     assert chart.series.field == "region"

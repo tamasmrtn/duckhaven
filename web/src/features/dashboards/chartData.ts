@@ -1,6 +1,7 @@
 import type {
   Cell,
   ChartMeasure,
+  Colour,
   ChartSpec,
   RunColumn,
 } from "@/types/dashboard";
@@ -10,10 +11,10 @@ import { toNumber } from "./format";
 export interface ChartSeries {
   key: string;
   label: string;
-  /** The categorical colour slot, 0 to 7, or null to draw in the neutral grey. */
+  /** The palette slot, or null to draw in the neutral grey. */
   slot: number | null;
-  /** The colour the series' rows give, #rrggbb, drawn as given in both themes. */
-  color: string | null;
+  /** The colour named for the series, by the file or by its rows. */
+  color: Colour | null;
   dash: "solid" | "dotted";
   /** The name drawn at the line's last point, from an `at: last` marker. */
   endLabel: string | null;
@@ -56,7 +57,7 @@ export interface ChartData {
  * A chart split by a dimension draws one series per key the server chose, in
  * the colour slot it gave that key, so a filter that removes a series never
  * recolours the rest. A chart of several measures draws one series per
- * measure, in slot order. A time axis is drawn oldest first and a number axis
+ * measure, in palette order unless a colour is named for it. A time axis is drawn oldest first and a number axis
  * smallest first, whatever order the rows came in; categories keep the query's
  * order.
  *
@@ -113,9 +114,9 @@ export function chartData(
     series = chart.y.map((measure, i) => ({
       key: `s${i}`,
       label: measure.label,
-      slot: i % 8,
-      color: null,
-      dash: "solid" as const,
+      slot: i,
+      color: chart.styles?.[measure.field]?.color ?? null,
+      dash: measure.dash ?? ("solid" as const),
       endLabel: null,
       measure,
     }));
@@ -145,6 +146,7 @@ export function chartData(
     data.sort((a, b) => a.xn! - b.xn!);
   }
   const partial = new Set(chart.x?.kind === "time" ? chart.x.partial : []);
+  // Only a line draws a cut period dashed; a filled or barred one reads as it is.
   if (chart.type === "line" && partial.size > 0) {
     const cut = data.map((d) => partial.has(d.x));
     data.forEach((d, i) => {

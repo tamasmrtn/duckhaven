@@ -163,7 +163,7 @@ def test_an_absolute_window_must_end_after_it_starts():
         ),
         (
             {"id": "w", "type": "bar", "title": "W", "query": {"model": "o", "metrics": ["a"]}},
-            "exactly one dimension",
+            "split by a second at most",
         ),
         (
             {
@@ -253,9 +253,10 @@ def test_an_sql_line_splits_into_panels_of_up_to_six_a_row():
         "query": {"model": "o", "metrics": ["a"], "grain": "day"},
     }
     assert any(
-        "facet splits by a result column, so it is for SQL lines." in m
-        for m in errors(doc(query_line))
+        "a query widget facets by one of its dimensions" in m for m in errors(doc(query_line))
     )
+    query_line["query"]["dimensions"] = ["customers.region", "channel"]
+    assert DashboardSpec.model_validate(doc(query_line))
 
 
 def test_a_line_draws_up_to_twenty_four_series():
@@ -317,12 +318,9 @@ def test_column_formats_are_checked(fmt, message):
     assert any(message in m for m in errors(doc(_stores(formats={"seconds": fmt}))))
 
 
-def test_a_query_widget_takes_its_format_from_its_metric():
+def test_a_query_widget_may_read_a_metric_its_own_way():
     widget = {**kpi(), "formats": {"revenue": {"decimals": 1}}}
-    assert any(
-        "formats is for SQL widgets; a query widget's columns follow their metrics" in m
-        for m in errors(doc(widget))
-    )
+    assert DashboardSpec.model_validate(doc(widget))
 
 
 def _bar(**changes):

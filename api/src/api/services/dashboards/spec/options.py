@@ -37,6 +37,25 @@ class LineColumns(_Strict):
 class BarColumns(_Strict):
     x: str = Field(description="The category column.")
     y: list[str] = Field(min_length=1, max_length=10, description="One bar per column.")
+    series: str | None = Field(
+        default=None, description="Split one y column into a bar per value of this column."
+    )
+
+
+class ComboColumns(_Strict):
+    x: str = Field(description="The x column: a time, a number or a category.")
+    y: list[str] = Field(min_length=1, max_length=10, description="The columns measured.")
+
+
+class ComboMeasure(_Strict):
+    """How a combo chart draws one of its measures."""
+
+    type: Literal["bar", "line", "area"] | None = Field(
+        default=None, description="Defaults to bar for the first measure and line for the rest."
+    )
+    axis: Literal["left", "right"] = "left"
+    dash: Literal["solid", "dotted"] = "solid"
+    curve: Literal["linear", "smooth", "step"] = "linear"
 
 
 class _Axis(_Strict):
@@ -45,7 +64,23 @@ class _Axis(_Strict):
     )
 
 
-class LineXAxis(_Axis):
+class _PositionAxis(_Axis):
+    """The axis the x values sit on."""
+
+    rotate: int | None = Field(
+        default=None, ge=-90, le=90, description="Degrees the labels turn, such as 45."
+    )
+    grid: bool = Field(default=False, description="Draw grid lines at its labels.")
+    date_format: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=40,
+        description="How a time reads on the axis, in DuckDB's strftime letters: "
+        "%Y %y %m %d %-d %b %B %H %M.",
+    )
+
+
+class LineXAxis(_PositionAxis):
     tick_interval: float | None = Field(
         default=None,
         gt=0,
@@ -61,15 +96,24 @@ class LineYAxis(_Axis):
     max: float | None = Field(
         default=None, description="Where the axis ends; a point above it is cut off."
     )
+    scale: Literal["linear", "log"] = Field(
+        default="linear", description="log spaces powers of ten evenly; it has no zero."
+    )
+    grid: bool = Field(default=True, description="Draw grid lines at its ticks.")
 
     @model_validator(mode="after")
     def _check_range(self) -> LineYAxis:
         if self.min is not None and self.max is not None and self.min >= self.max:
             raise ValueError(f"y_axis min ({self.min:g}) must be below its max ({self.max:g}).")
+        if self.scale == "log":
+            if any(end is not None and end <= 0 for end in (self.min, self.max)):
+                raise ValueError("A log axis has no zero, so its min and max are above 0.")
+            if self.tick_interval is not None:
+                raise ValueError("A log axis spaces its own ticks; leave tick_interval out.")
         return self
 
 
-class BarXAxis(_Axis):
+class BarXAxis(_PositionAxis):
     """The category axis, whichever way the bars run."""
 
 
@@ -80,6 +124,7 @@ class BarYAxis(_Axis):
     max: float | None = Field(
         default=None, gt=0, description="Where the axis ends; a bar past it is cut short."
     )
+    grid: bool = Field(default=True, description="Draw grid lines at its ticks.")
 
     @model_validator(mode="before")
     @classmethod

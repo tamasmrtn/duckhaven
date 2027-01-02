@@ -218,7 +218,7 @@ export function CartesianPlot({
 
   const pixelOf = (i: number) =>
     chart.current?.convertToPixel(
-      { xAxisIndex: 0 },
+      horizontal ? { yAxisIndex: 0 } : { xAxisIndex: 0 },
       numeric ? data[i].xn! : i,
     ) as number | undefined;
 
@@ -299,13 +299,10 @@ export function CartesianPlot({
       return;
     }
     const along = pixelOf(i);
-    const middle = horizontal
-      ? (instance.convertToPixel({ yAxisIndex: 0 }, i) as number)
-      : height / 2;
     instance.dispatchAction({
       type: "showTip",
       x: horizontal ? instance.getWidth() / 2 : along,
-      y: middle,
+      y: horizontal ? along : height / 2,
     });
   };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -366,13 +363,25 @@ export function CartesianPlot({
         <div
           aria-hidden
           data-testid="zoom-shade"
-          className="pointer-events-none absolute border-x border-[var(--text-tertiary)]/50 bg-[var(--text-tertiary)]/10"
-          style={{
-            left: shade[0],
-            width: shade[1] - shade[0],
-            top: grid.top,
-            bottom: grid.bottom,
-          }}
+          className={cn(
+            "pointer-events-none absolute border-[var(--text-tertiary)]/50 bg-[var(--text-tertiary)]/10",
+            horizontal ? "border-y" : "border-x",
+          )}
+          style={
+            horizontal
+              ? {
+                  top: shade[0],
+                  height: shade[1] - shade[0],
+                  left: grid.left,
+                  right: grid.right,
+                }
+              : {
+                  left: shade[0],
+                  width: shade[1] - shade[0],
+                  top: grid.top,
+                  bottom: grid.bottom,
+                }
+          }
         />
       )}
       {drawn && ends && domain && (

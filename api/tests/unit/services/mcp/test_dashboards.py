@@ -171,6 +171,17 @@ def test_the_encoding_says_how_a_widget_draws_in_one_line():
     )
     assert encoding({"type": "kpi", "y": [{"field": "revenue"}]}) == "kpi: value=revenue"
     assert encoding({"type": "table", "y": []}) == "table: every column"
+    combo = {
+        "type": "combo",
+        "x": {"field": "week"},
+        "y": [
+            {"field": "revenue", "mark": "bar", "axis": "left"},
+            {"field": "margin", "mark": "line", "axis": "right"},
+        ],
+    }
+    assert encoding(combo) == "combo: x=week, y=revenue (bar), margin (line, right)"
+    shares = {**stacked, "stack": True, "percent": True, "top": {"n": 5}}
+    assert encoding(shares) == "bar: x=c, y=a, b, top 5, stacked to 100%"
 
 
 def test_a_chart_drawn_from_a_result_has_an_encoding():

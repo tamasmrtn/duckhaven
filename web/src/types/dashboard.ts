@@ -341,6 +341,52 @@ export interface ChartMeasure {
   polarity?: Polarity | null;
   decimals?: number | null;
   style?: "units" | "clock" | null;
+  /** How a combo chart draws this measure. */
+  mark?: "bar" | "line" | "area" | null;
+  /** The combo axis it reads against; left when unset. */
+  axis?: "left" | "right" | null;
+  dash?: "solid" | "dotted" | null;
+  curve?: Curve | null;
+}
+
+export type Curve = "linear" | "smooth" | "step";
+
+/** A colour a file chose: one for both themes, or one each. */
+export type Colour = string | { light: string; dark: string };
+
+export interface ColorRule {
+  when: {
+    column: string;
+    op: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "between" | "in";
+    value: Cell | Cell[];
+  };
+  color: Colour;
+}
+
+export interface ReferenceLine {
+  value?: number | string | null;
+  stat?: "avg" | "median" | "min" | "max" | null;
+  /** The measure the stat is taken over; all drawn series when unset. */
+  of?: string | null;
+  axis: "x" | "y" | "y2";
+  label?: string | null;
+  color?: Colour | null;
+  dash: "solid" | "dashed" | "dotted";
+}
+
+export interface ReferenceBand {
+  start: number | string;
+  end: number | string;
+  axis: "x" | "y" | "y2";
+  label?: string | null;
+  color?: Colour | null;
+}
+
+export interface Annotation {
+  x: number | string;
+  y?: number | null;
+  label: string;
+  color?: Colour | null;
 }
 
 /** Marked points, or a label at each line's last point, read from result columns. */
@@ -355,13 +401,13 @@ export type ChartMarker =
   | { type: "end"; label: string };
 
 export interface SeriesStyle {
-  color?: string | null;
+  color?: Colour | null;
   dash?: "solid" | "dotted" | null;
 }
 
 /** What to draw, decided by the server and naming no chart library. */
 export interface ChartSpec {
-  type: "kpi" | "line" | "bar" | "table";
+  type: "kpi" | "line" | "area" | "bar" | "combo" | "table";
   x: {
     field: string;
     /**
@@ -373,12 +419,19 @@ export interface ChartSpec {
     title?: string | null;
     /** The step between ticks, on a number axis only. */
     tick_interval?: number | null;
+    /** Degrees the axis labels turn. */
+    rotate?: number | null;
+    grid?: boolean;
+    /** How a time reads on the axis, in strftime letters. */
+    date_format?: string | null;
     /** Time values whose period the window holds only in part. */
     partial?: string[];
   } | null;
   y: ChartMeasure[];
   series: { field: string; keys: string[] } | null;
   stack: boolean;
+  /** Stacks show each value's share of its x. */
+  percent?: boolean;
   orientation: "vertical" | "horizontal" | null;
   /**
    * Series key to colour slot, 0 to 7. A key with a colour of its own in
@@ -388,10 +441,44 @@ export interface ChartSpec {
   /** Series key to the colour (#rrggbb) and line style its rows give. */
   styles?: Record<string, SeriesStyle>;
   markers?: ChartMarker[];
-  /** The axis values read against: a line's y, or a bar's length. */
+  /** An axis values are read against: a line's y, or a bar's length. */
   y_axis?: AxisPin | null;
+  /** A combo chart's right axis. */
+  y2_axis?: AxisPin | null;
   /** Small multiples: a panel per key of a column, on shared axes. */
   facet?: ChartFacet | null;
+  /** The colours slots name, in place of the built-in eight. */
+  palette?: Colour[] | null;
+  /** A single bar series' categories with a colour of their own. */
+  points?: Record<string, SeriesStyle>;
+  color_rules?: ColorRule[];
+  legend?: {
+    show: boolean;
+    position: "top" | "bottom" | "right";
+    hidden: string[];
+  } | null;
+  labels?: {
+    show: boolean;
+    position: "auto" | "inside" | "outside";
+    content: "value" | "percent" | "name";
+    totals: boolean;
+  } | null;
+  tooltip?: {
+    mode: "axis" | "item" | "none";
+    columns: string[];
+    sort?: "value" | "series" | null;
+  } | null;
+  reference_lines?: ReferenceLine[];
+  reference_bands?: ReferenceBand[];
+  annotations?: Annotation[];
+  trend?: { type: "linear" | "moving_average"; window?: number | null } | null;
+  curve?: Curve;
+  show_points?: boolean;
+  missing?: "gap" | "zero" | "connect";
+  opacity?: number | null;
+  height?: number | null;
+  zoom?: boolean | null;
+  top?: { n: number; other: boolean } | null;
   limits: { rows: number | null; series: number };
 }
 
@@ -409,6 +496,8 @@ export interface AxisPin {
   tick_interval?: number | null;
   min?: number | null;
   max?: number | null;
+  scale?: "linear" | "log";
+  grid?: boolean;
 }
 
 export interface WidgetCompare {

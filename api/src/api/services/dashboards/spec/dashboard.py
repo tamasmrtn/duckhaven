@@ -9,6 +9,7 @@ from pydantic import ConfigDict, Field
 
 from .base import MAX_LABELS, MAX_PARAMETERS, MAX_ROWS, Identifier, Label, Name, _Strict
 from .parameters import Parameter
+from .style import DashboardStyle
 from .widgets import Row, Widget
 
 # ── The dashboard ─────────────────────────────────────────────────────────────
@@ -30,6 +31,7 @@ class DashboardSpec(_Strict):
     description: str | None = Field(default=None, max_length=2000)
     labels: list[Label] = Field(default_factory=list, max_length=MAX_LABELS)
     parameters: dict[Identifier, Parameter] = Field(default_factory=dict, max_length=MAX_PARAMETERS)
+    style: DashboardStyle | None = None
     rows: list[Row] = Field(min_length=1, max_length=MAX_ROWS)
 
     def widgets(self) -> list[tuple[str, Widget]]:

@@ -463,7 +463,8 @@ async def list_dashboards(
 async def get_dashboard(ctx: Context, workspace: Workspace, name: str, draft: bool = False) -> dict:
     """Read a dashboard's file: its parameters, its rows of widgets, and what each reads.
 
-    Each widget has an `id`, a `type` (kpi, line, bar, table or text) and a
+    Each widget has an `id`, a `type` (kpi, line, area, bar, combo,
+    table or text) and a
     `query` over a semantic model or inline `sql`. A widget's `query` is the
     object `query_metric` takes. `refs` lists the models, metrics and tables the
     file reads. The file holds no numbers: `run_dashboard` reads them.
@@ -602,7 +603,7 @@ async def show_chart(ctx: Context, workspace: Workspace, query_id: str, widget: 
     Run the query first, with `run_sql` or `query_metric`, shaped for the chart:
     one row per bar or per point. Then name it here with how to draw it.
     `widget` is a dashboard widget without a `query` or `sql`: an `id`, a `type`
-    (line, bar, kpi or table), a `title` that names what is measured and holds
+    (line, area, bar, combo, kpi or table), a `title` that names what is measured and holds
     no numbers, and `columns` naming the result's columns, such as
     {"x": "month", "y": ["revenue"]}.
 

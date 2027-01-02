@@ -29,6 +29,8 @@ export function seriesTooltip({
   hint,
   marks,
   stacked,
+  share,
+  extra: columns,
 }: {
   datum: Datum;
   series: ChartSeries[];
@@ -39,6 +41,10 @@ export function seriesTooltip({
   marks?: Map<string, Map<string, Mark[]>>;
   /** List the series as their lines stack at this x, highest first. */
   stacked?: boolean;
+  /** Each series' share of this x, for a chart drawn in shares. */
+  share?: (series: ChartSeries) => string | null;
+  /** More columns of the row behind a series, as the file asks. */
+  extra?: (series: ChartSeries) => { name: string; value: string }[];
 }): HTMLElement {
   const at = (s: ChartSeries) => {
     const v = datum[s.key];
@@ -70,10 +76,19 @@ export function seriesTooltip({
         formatValue(datum[s.key] ?? null, s.measure),
       ),
     );
+    const part = share?.(s);
+    if (part) item.append(element("span", "text-text-tertiary", part));
     if (series.length > 1) {
       item.append(element("span", "text-text-secondary", s.label));
     }
     list.append(item);
+    for (const column of columns?.(s) ?? []) {
+      const line = element("li", "pl-5 text-text-secondary", `${column.name} `);
+      line.append(
+        element("span", "tabular-nums text-text-primary", column.value),
+      );
+      list.append(line);
+    }
   }
   root.append(list);
 
@@ -81,7 +96,7 @@ export function seriesTooltip({
     (marks?.get(s.key)?.get(datum.x) ?? []).map((mark) => ({ s, mark })),
   );
   if (marked.length > 0) {
-    const extra = element(
+    const points = element(
       "ul",
       "mt-1.5 space-y-0.5 border-t border-[var(--border-subtle)] pt-1.5",
     );
@@ -101,9 +116,9 @@ export function seriesTooltip({
           ),
         );
       }
-      extra.append(item);
+      points.append(item);
     }
-    root.append(extra);
+    root.append(points);
   }
   if (hint) {
     root.append(element("p", "mt-1.5 text-2xs text-text-tertiary", hint));

@@ -25,6 +25,7 @@ metrics and system tables.
 | [Metrics](metrics.md) | Every Prometheus metric the API serves at GET /api/metrics. |
 | [SQL support](sql-support.md) | DuckHaven runs DuckDB SQL, checked against an allowlist before an agent runs it; statements such as ATTACH, INSTALL and SET are rejected. |
 | [Dashboard files](dashboard-spec.md) | A dashboard is one YAML file, &lt;name&gt;.dashboard.yml, that lists parameters and rows of widgets. |
+| [Chart options](dashboard-chart-options.md) | A line, area, bar or combo widget takes the keys on this page to set its colours, stacking, overlays and axes. |
 | [Dashboard parameters](dashboard-parameters.md) | A dashboard parameter is a filter above a dashboard's widgets, which they read as $name. |
 | [Permissions](permissions.md) | Every global permission, workspace role, data-grant tier and agent tier in DuckHaven, and what each one allows. |
 | [Audit events](audit-events.md) | Every action the access audit log records, the fields each event carries, and what each action puts in before, after and details. |

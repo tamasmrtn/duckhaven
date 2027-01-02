@@ -1331,7 +1331,7 @@ async def test_a_kpi_draws_its_history_and_reaches_for_its_target(as_owner, ws, 
     events = await _view(as_owner, ws)
 
     revenue = _widgets(events)["revenue"]
-    assert revenue["target"] == {"value": 300.0, "share": 0.5}
+    assert revenue["target"] == {"value": 300.0, "share": 0.5, "applies": True}
     # A point per day with an order, oldest first, adding up to the number above.
     history = revenue["sparkline"]
     assert history["x"] == sorted(history["x"])
@@ -1340,6 +1340,49 @@ async def test_a_kpi_draws_its_history_and_reaches_for_its_target(as_owner, ws, 
     assert sum(v for v in history["y"] if v is not None) == 150.0
     assert revenue["chart"]["sparkline"] == "line"
     assert events[-1]["statements"] == 2
+
+
+@pytest.mark.parametrize(
+    ("chosen", "applies"),
+    [
+        ({}, True),
+        # Choosing what is chosen already changes nothing it reads.
+        ({"params": {"period": "last_30_days"}}, True),
+        ({"params": {"period": "last_7_days"}}, False),
+        ({"params": {"country": "NL"}}, False),
+        ({"filters": [{"model": "sales", "dimension": "country", "values": ["NL"]}]}, False),
+    ],
+    ids=["default", "default_chosen", "period", "parameter", "cross_filter"],
+)
+async def test_a_target_for_a_sum_holds_only_over_the_rows_it_was_set_for(
+    as_owner, ws, agent, chosen, applies
+):
+    await _publish(as_owner, ws, spec({**_kpi("revenue"), "target": 300}))
+
+    events = await _view(as_owner, ws, chosen)
+
+    target = _widgets(events)["revenue"]["target"]
+    assert target["value"] == 300.0
+    assert target["applies"] is applies
+    assert (target["share"] is not None) is applies
+
+
+async def test_a_target_for_an_average_holds_over_any_rows(as_owner, ws, agent):
+    base = f"/workspaces/{ws}/semantic/models/sales"
+    created = await as_owner.post(
+        f"{base}/metrics",
+        json={"name": "basket", "dataset": "orders", "agg": "avg", "expr": "total_amount"},
+    )
+    assert created.status_code == 201, created.text
+    published = await as_owner.patch(f"{base}/metrics/basket", json={"status": "published"})
+    assert published.status_code == 200, published.text
+    await _publish(as_owner, ws, spec({**_kpi("basket", "basket"), "target": 40}))
+
+    events = await _view(as_owner, ws, {"params": {"country": "NL"}})
+
+    target = _widgets(events)["basket"]["target"]
+    assert target["applies"] is True
+    assert target["share"] is not None
 
 
 async def test_an_sql_kpi_reads_its_history_from_a_list(as_owner, ws, agent):
@@ -1356,7 +1399,7 @@ async def test_an_sql_kpi_reads_its_history_from_a_list(as_owner, ws, agent):
 
     card = _widgets(events)["k"]
     assert card["state"] == "ok", card
-    assert card["target"] == {"value": 12.0, "share": 0.5}
+    assert card["target"] == {"value": 12.0, "share": 0.5, "applies": True}
     assert card["sparkline"] == {"grain": None, "x": [], "y": [1.0, 2.0, 3.0]}
     assert events[-1]["statements"] == 1
 

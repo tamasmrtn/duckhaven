@@ -265,6 +265,33 @@ describe("DashboardPage", () => {
     );
   });
 
+  it("leaves no widget waiting when a run fails, and tries again", async () => {
+    server.use(
+      http.post(
+        RUN_URL,
+        () => HttpResponse.json({ error: "internal" }, { status: 500 }),
+        { once: true },
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders({ initialRoute: `${ROUTE}/sales-overview` });
+
+    const alert = await screen.findByRole("alert");
+    const revenue = await widget("Revenue");
+    expect(
+      within(revenue).getByText("This widget was not answered."),
+    ).toBeVisible();
+    expect(revenue).not.toHaveAttribute("data-state", "loading");
+
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+
+    await answered();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(revenue).getByTestId("kpi-value")).toHaveTextContent(
+      "$48.2K",
+    );
+  });
+
   it("lists a filter's choices as the run sends them", async () => {
     const event = (body: object) => `data: ${JSON.stringify(body)}\n\n`;
     server.use(

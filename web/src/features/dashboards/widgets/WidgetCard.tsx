@@ -198,11 +198,14 @@ export function WidgetCard({
   spec,
   slot,
   context,
+  failed = false,
 }: {
   spec: WidgetSpec;
   /** Undefined for a text widget, which runs nothing. */
   slot?: WidgetSlot;
   context: WidgetContext;
+  /** The run stopped, so a widget with no answer is not waiting for one. */
+  failed?: boolean;
 }) {
   const [asTable, setAsTable] = useState(false);
   const marks = useMarkActions(
@@ -224,9 +227,9 @@ export function WidgetCard({
   let body: ReactNode;
   if (spec.type === "text") {
     body = <TextWidget markdown={spec.markdown ?? ""} texts={context.texts} />;
-  } else if (!slot || (!slot.event && slot.pending)) {
+  } else if (slot ? !slot.event && slot.pending : !failed) {
     body = <Loading type={spec.type} />;
-  } else if (!slot.event) {
+  } else if (!slot?.event) {
     body = (
       <Message icon={AlertTriangle} tone="text-[var(--status-failed)]">
         This widget was not answered.

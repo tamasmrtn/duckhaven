@@ -164,6 +164,7 @@ export function Row({
               spec={spec}
               slot={run.widgets[spec.id]}
               context={context}
+              failed={!!run.error}
             />
           </div>
         </div>
@@ -358,8 +359,12 @@ export function pageContext(
   };
 }
 
-/** Compute starting, and a run that could not go on. */
-export function RunBanners({ run }: { run: RunView }) {
+/** Compute starting, and a run that could not go on, with a way to try again. */
+export function RunBanners({
+  run,
+}: {
+  run: RunView & { refresh: () => void };
+}) {
   const notes = (run.start?.parameters ?? []).filter((p) => p.note);
   return (
     <>
@@ -387,7 +392,15 @@ export function RunBanners({ run }: { run: RunView }) {
             className="size-3.5 shrink-0 text-[var(--status-failed)]"
             aria-hidden
           />
-          <span>{run.error.message}</span>
+          <span className="min-w-0 flex-1">{run.error.message}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 shrink-0 text-xs"
+            onClick={run.refresh}
+          >
+            Try again
+          </Button>
         </div>
       )}
     </>
@@ -401,7 +414,7 @@ function Banners({
 }: {
   ws: string;
   dashboard: Dashboard;
-  run: RunView;
+  run: RunView & { refresh: () => void };
 }) {
   const isOwner = useIsOwner(ws);
   return (

@@ -106,11 +106,10 @@ export interface WidgetContext {
 }
 
 /**
- * Where a widget's numbers differ from what the filter bar says: a window of
- * its own, and any filter set on the page that it was not given, with why. A
- * KPI names its window itself, beside its comparison.
+ * A widget's own window of time, where it differs from the filter bar's. A KPI
+ * names its window itself, beside its comparison.
  */
-export function ScopeLine({
+export function WindowLine({
   spec,
   event,
   context,
@@ -129,6 +128,31 @@ export function ScopeLine({
     !pageWindows.has(event.scope.window.text)
       ? event.scope.window.text
       : null;
+  if (!window) return null;
+  return (
+    <p className="text-2xs text-text-tertiary" data-testid="widget-window">
+      {window}
+    </p>
+  );
+}
+
+/**
+ * Each filter set on the page that a widget was not given, with why. It belongs
+ * under the answer: above it, a click that filters would move the mark clicked.
+ * Nothing is said of a dimension whose chosen values the widget marks.
+ */
+export function ScopeLine({
+  spec,
+  event,
+  context,
+  marked,
+}: {
+  spec: WidgetSpec;
+  event: RunWidget;
+  context: WidgetContext;
+  /** The columns whose chosen values the widget shows. */
+  marked: string[];
+}) {
   // A filter nobody set has nothing to explain.
   const skipped = event.scope.skipped.filter(
     (s) => context.parameters[s.parameter]?.value != null,
@@ -146,14 +170,19 @@ export function ScopeLine({
         : null);
     return reason ? [{ parameter: key, reason }] : [];
   });
-  if (!window && skipped.length === 0 && passed.length === 0) return null;
+  const said = [...skipped, ...passed].filter((s) => {
+    const dimension = s.parameter.startsWith("x.")
+      ? s.parameter
+      : (context.parameters[s.parameter]?.dimension ?? "");
+    return !(s.reason === "own_dimension" && marked.includes(bare(dimension)));
+  });
+  if (said.length === 0) return null;
   const labelOf = (name: string) =>
     context.parameters[name]?.label ??
     (name.startsWith("x.") ? bare(name) : name);
   return (
     <div className="text-2xs text-text-tertiary" data-testid="widget-scope">
-      {window && <p>{window}</p>}
-      {[...skipped, ...passed].map((s) => (
+      {said.map((s) => (
         <p key={s.parameter}>
           Not filtered by {labelOf(s.parameter)}:{" "}
           {SKIP_REASONS[s.reason] ?? s.reason}.

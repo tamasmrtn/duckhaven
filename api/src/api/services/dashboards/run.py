@@ -2011,7 +2011,6 @@ def _columns(widget: DataWidget, chart: ChartSpec, page: RowsPageOut) -> list[di
         for field_name, measure in measures.items():
             if chart.x is None or field_name != chart.x.field or chart.x.kind == "number":
                 roles[measure.field] = "measure"
-    formats = widget.formats if query is None else {}
     out = []
     for name in names:
         column: dict[str, Any] = {"name": name, "type": types.get(name), "role": roles.get(name)}
@@ -2026,10 +2025,10 @@ def _columns(widget: DataWidget, chart: ChartSpec, page: RowsPageOut) -> list[di
             # Only an SQL widget's formats fix these, so a metric's column keeps its shape.
             fixed = {"decimals": measure.decimals, "style": measure.style}
             column.update({k: v for k, v in fixed.items() if v is not None})
-        elif name in formats:
-            # A column the chart does not draw, such as a table's, reads as its format says.
-            fmt = formats[name].model_dump(exclude_none=True)
-            column.update(fmt)
+        elif name in widget.formats:
+            # A column with no measure behind it, such as a dimension, reads as its
+            # format says.
+            column.update(widget.formats[name].model_dump(exclude_none=True))
         out.append(column)
     return out
 
@@ -2086,7 +2085,7 @@ def _shaped_columns(widget: DataWidget, chart: ChartSpec, page: RowsPageOut) -> 
             column["role"] = "dimension"
         if name in _WORKINGS:
             column["hidden"] = True
-        elif widget.query is None and name in widget.formats and "format" not in column:
+        elif name in widget.formats and "format" not in column:
             column.update(widget.formats[name].model_dump(exclude_none=True))
         out.append(column)
     return out

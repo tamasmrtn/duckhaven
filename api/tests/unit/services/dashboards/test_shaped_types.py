@@ -180,6 +180,29 @@ def test_a_heatmap_says_when_two_rows_share_a_cell():
     assert notes == ["x and y repeat, so some cells are drawn over."]
 
 
+@pytest.mark.parametrize("type_", ["table", "treemap"])
+def test_a_query_widgets_formats_name_its_dimension_columns(type_):
+    """A metric says how its column reads; only the file can say for a dimension."""
+    widget = one(type_, "category", "product", formats={"category": {"label": "Family"}})
+
+    columns, *_, notes = drawn(widget, [["Audio", "DAC", 5]], ["category", "product", "revenue"])
+
+    labels = {c["name"]: c.get("label") for c in columns}
+    assert (labels["category"], labels["product"]) == ("Family", None)
+    assert notes == []
+
+
+def test_a_query_widgets_formats_name_its_time_column():
+    widget = {
+        **query("table", metrics=["revenue"], grain="month"),
+        "formats": {"month": {"label": "Billed"}},
+    }
+
+    columns, *_ = drawn(widget, [["2026-01-01", 5]], ["month", "revenue"], types=["DATE", "DOUBLE"])
+
+    assert {c["name"]: c.get("label") for c in columns}["month"] == "Billed"
+
+
 def test_shaped_columns_say_what_they_are_and_how_they_read():
     widget = table_sql(
         "boxplot",

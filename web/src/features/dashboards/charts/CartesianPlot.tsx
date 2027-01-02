@@ -229,7 +229,7 @@ export function CartesianPlot({
   // Where a drag began and is now, in pixels, to shade between.
   const [shade, setShade] = useState<[number, number] | null>(null);
   const [active, setActive] = useState<number | null>(null);
-  // The series of the mark this click landed on, told ahead of the click.
+  // The series of the mark this click landed on, where it landed on one.
   const hit = useRef<string | undefined>(undefined);
   const shownActive =
     active === null || active < view[0] || active > view[1] ? null : active;
@@ -288,13 +288,16 @@ export function CartesianPlot({
     },
     onClick: onPick
       ? (at: PointerAt, instance: ChartInstance) => {
+          // ECharts names the mark's series in an event of its own, raised
+          // after this one: forget the last, and read it once both have run.
+          hit.current = undefined;
           if (!instance.containPixel(GRID, [at.offsetX, at.offsetY])) return;
           const i = indexAt(instance, at, data, numeric, horizontal);
-          const series = hit.current;
-          hit.current = undefined;
           if (i === null) return;
-          if (at.menu) onAsk?.(data[i], series);
-          else onPick(data[i], at.toggle, series);
+          queueMicrotask(() => {
+            if (at.menu) onAsk?.(data[i], hit.current);
+            else onPick(data[i], at.toggle, hit.current);
+          });
         }
       : undefined,
     onZoom: (instance: ChartInstance) => {

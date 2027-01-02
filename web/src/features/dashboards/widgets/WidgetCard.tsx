@@ -15,7 +15,12 @@ import {
   type RunWidget,
   type WidgetSpec,
 } from "@/types/dashboard";
-import { bare, periodParameter, type Selection } from "../crossFilter";
+import {
+  bare,
+  markedColumns,
+  periodParameter,
+  type Selection,
+} from "../crossFilter";
 import { filled } from "../interpolate";
 import { DrillTrail } from "./DrillTrail";
 import { useMarkActions } from "./useMarkActions";
@@ -27,6 +32,7 @@ import {
   Definitions,
   ScopeLine,
   WidgetMenu,
+  WindowLine,
   type WidgetContext,
 } from "./WidgetChrome";
 
@@ -210,6 +216,11 @@ export function WidgetCard({
   const stale = !!slot?.pending && !!slot.event;
   const event = slot?.event ?? undefined;
   const title = filled(spec.title ?? spec.id, context.texts);
+  const marked = event
+    ? markedColumns(shown, event, asTable).filter(
+        (column) => !!marks.selection?.chosen[column]?.size,
+      )
+    : [];
   let body: ReactNode;
   if (spec.type === "text") {
     body = <TextWidget markdown={spec.markdown ?? ""} texts={context.texts} />;
@@ -260,7 +271,7 @@ export function WidgetCard({
               </p>
             )}
             {event && (
-              <ScopeLine spec={shown} event={event} context={context} />
+              <WindowLine spec={shown} event={event} context={context} />
             )}
             {marks.trail && (
               <DrillTrail
@@ -308,6 +319,14 @@ export function WidgetCard({
         </header>
       )}
       <div className={cn("min-h-0 flex-1", stale && "opacity-60")}>{body}</div>
+      {event && (
+        <ScopeLine
+          spec={shown}
+          event={event}
+          context={context}
+          marked={marked}
+        />
+      )}
       {event?.warnings?.map((warning) => (
         <p
           key={warning}

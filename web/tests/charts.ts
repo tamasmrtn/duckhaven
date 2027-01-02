@@ -148,10 +148,35 @@ export class FakeChart {
   clickItem(dataIndex: number, more: Record<string, unknown> = {}) {
     act(() => this.own.get("click")?.({ dataIndex, ...more }));
   }
-  /** A right-click on a mark, then on the plot at `offsetX`. */
-  askItem(dataIndex: number, offsetX = dataIndex) {
-    act(() => this.own.get("contextmenu")?.({ dataIndex }));
-    this.pointer("contextmenu", offsetX);
+  /**
+   * A click on the plot at `offsetX`, on a mark where one is given, in the
+   * order ECharts raises it: the pointer's event first, then the mark's.
+   */
+  async click(
+    offsetX = 0,
+    offsetY = 0,
+    event: Record<string, unknown> = {},
+    mark?: Record<string, unknown>,
+  ) {
+    await act(async () => {
+      this.zr.get("click")?.({
+        offsetX,
+        offsetY,
+        event: { type: "click", ...event },
+      });
+      if (mark) this.own.get("click")?.(mark);
+    });
+  }
+  /** A right-click on a mark at `offsetX`, in the same order. */
+  askItem(dataIndex: number, offsetX = dataIndex, mark: object = {}) {
+    act(() => {
+      this.zr.get("contextmenu")?.({
+        offsetX,
+        offsetY: 0,
+        event: { type: "contextmenu" },
+      });
+      this.own.get("contextmenu")?.({ dataIndex, ...mark });
+    });
   }
   /** A wheel, pinch or drag that left this stretch in view. */
   zoomedTo(startValue: number, endValue: number) {

@@ -30,7 +30,30 @@ export interface DashboardSummary {
   published_at: string | null;
 }
 
-export type WidgetType = "kpi" | "line" | "bar" | "table" | "text";
+/** The widgets drawn by the chart component: series along an x. */
+export const CARTESIAN_TYPES = ["line", "area", "bar", "combo"] as const;
+/** The widgets drawn as points, slices or a shape of their own. */
+export const SHAPE_TYPES = [
+  "scatter",
+  "pie",
+  "funnel",
+  "waterfall",
+  "gauge",
+  "radar",
+  "histogram",
+  "boxplot",
+  "heatmap",
+  "treemap",
+  "sunburst",
+  "sankey",
+] as const;
+
+export type WidgetType =
+  | "kpi"
+  | (typeof CARTESIAN_TYPES)[number]
+  | (typeof SHAPE_TYPES)[number]
+  | "table"
+  | "text";
 
 /** One widget of a file, as far as the page lays it out. */
 export interface WidgetSpec {
@@ -327,6 +350,8 @@ export interface RunColumn {
   decimals?: number | null;
   /** How a duration reads, from an SQL widget's formats. */
   style?: "units" | "clock" | null;
+  /** Read by the chart, and left out of a table of the rows. */
+  hidden?: boolean;
 }
 
 /** A cell as JSON carries it. DECIMAL and wide integers arrive as strings. */
@@ -406,8 +431,18 @@ export interface SeriesStyle {
 }
 
 /** What to draw, decided by the server and naming no chart library. */
+/** How a value reads as a colour. */
+export interface ColorScale {
+  type: "sequential" | "diverging";
+  colors?: Colour[] | null;
+  min?: number | null;
+  max?: number | null;
+  mid?: number | null;
+  show: boolean;
+}
+
 export interface ChartSpec {
-  type: "kpi" | "line" | "area" | "bar" | "combo" | "table";
+  type: Exclude<WidgetType, "text">;
   x: {
     field: string;
     /**
@@ -479,6 +514,45 @@ export interface ChartSpec {
   height?: number | null;
   zoom?: boolean | null;
   top?: { n: number; other: boolean } | null;
+  /** How a scatter's x reads, and its axis. */
+  x_measure?: ChartMeasure | null;
+  x_axis?: AxisPin | null;
+  /** What a scatter's point sizes show, and the column naming its points. */
+  size?: ChartMeasure | null;
+  label?: string | null;
+  donut?: boolean;
+  /** A pie's total in its hole, or a waterfall's last bar. */
+  total?: boolean;
+  /** The waterfall steps that are levels rather than changes. */
+  totals?: string[];
+  total_label?: string | null;
+  percent_of?: "first" | "previous" | null;
+  /** A gauge's scale; `maximum` also ends every radar axis. */
+  minimum?: number | null;
+  maximum?: number | null;
+  axis_max?: Record<string, number>;
+  fill?: boolean;
+  target?: number | null;
+  bands?: { start: number; end: number; color: Colour }[];
+  /** The colour of a gauge's arc. */
+  color?: Colour | null;
+  sparkline?: "line" | "bar" | null;
+  /** A histogram's running total. */
+  cumulative?: boolean;
+  /** A boxplot's spread outlines, and whether it draws outliers. */
+  violin?: boolean;
+  outliers?: boolean;
+  layout?: "grid" | "calendar" | null;
+  /** A heatmap's column down. */
+  y_category?: string | null;
+  color_scale?: ColorScale | null;
+  /** What a treemap or sunburst nests, or a sankey's two ends. */
+  levels?: string[];
+  /** A sankey's levels are stages, so one name in two of them is two nodes. */
+  layered?: boolean;
+  align?: "justify" | "left" | "right" | null;
+  link_color?: "source" | "target" | "gradient" | null;
+  sort?: "value_desc" | "value_asc" | "category_asc" | "category_desc" | null;
   limits: { rows: number | null; series: number };
 }
 
@@ -539,6 +613,10 @@ export interface RunWidget {
   };
   chart?: ChartSpec;
   compare?: WidgetCompare;
+  /** What a kpi is measured against, and how far it is there. */
+  target?: { value: number; share: number | null };
+  /** A kpi's history, oldest first; `x` is empty where no period is known. */
+  sparkline?: { grain: string | null; x: string[]; y: (number | null)[] };
   definitions?: WidgetDefinition[];
   cache?: "hit" | "miss" | "bypass" | "ineligible" | null;
   sql?: string;

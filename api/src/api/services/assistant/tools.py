@@ -509,7 +509,8 @@ async def get_dashboard(
     """Read a dashboard's file: its parameters, its rows of widgets, what each reads.
 
     Each widget has an ``id``, a ``type`` (kpi, line, area, bar,
-    combo, table, text) and a
+    combo, scatter, pie, funnel, waterfall,
+    gauge, radar, histogram, boxplot, heatmap, treemap, sunburst, sankey, table, text) and a
     ``query`` over a semantic model or inline ``sql``. ``refs`` lists the models,
     metrics and tables it reads. The file holds no numbers: read those with
     run_widget.
@@ -658,11 +659,13 @@ async def show_chart(ctx: RunContext[AssistantDeps], query_id: str, widget: dict
     Run the query first, with query_metric or run_sql, shaped for the chart: one
     row per bar or per point. Then name it here with how to draw it. ``widget``
     is a dashboard widget without a ``query`` or ``sql``: an ``id``, a ``type``
-    (line, area, bar, combo, kpi or table), a ``title`` that names what is measured and holds
-    no numbers, and ``columns`` naming the result's columns, such as ``{"x":
-    "month", "y": ["revenue"]}``. The rows are drawn from the query itself, so
-    the chart shows exactly what it returned. A result over 1,000 rows, or over
-    50 for a bar chart, is refused: aggregate it first.
+    (line, area, bar, combo, scatter, pie, funnel, waterfall, gauge, radar, heatmap,
+    treemap, sunburst, sankey, kpi or table),
+    a ``title`` that names what is measured and holds no numbers, and ``columns`` naming
+    the result's columns, such as ``{"x": "month", "y": ["revenue"]}``, or for a pie
+    ``{"label": "product", "value": "revenue"}``. A gauge also takes ``max``. The rows are
+    drawn from the query itself, so the chart shows exactly what it returned. A result
+    over 1,000 rows, or over 50 for a bar chart, is refused: aggregate it first.
 
     Args:
         query_id: The ``query_id`` of a result you ran.

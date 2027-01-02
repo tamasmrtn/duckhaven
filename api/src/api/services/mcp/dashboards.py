@@ -109,6 +109,21 @@ What each type's `query` must have:
   or fewer read best.
 - `combo`: several metrics over a `grain` or over one dimension. The first draws as bars, the
   rest as lines; `measures: {margin: {type: area, axis: right}}` says otherwise.
+- `pie`: one metric and one dimension. It draws its 8 largest slices (`top`), with the rest as
+  Other; `donut: true` and `total: true` write the total in the middle.
+- `scatter`: two metrics (x, y) or three (x, y, size), and a dimension naming the points; a
+  second dimension colours them.
+- `funnel`: several metrics as stages with no dimension, or one metric and one dimension.
+- `waterfall`: one metric over a grain or a dimension, each value a change; `total: true` adds
+  the sum, `totals: [Opening]` names steps that are levels.
+- `gauge`: as `kpi`, with a required `max`, and `min`, `target` and `bands`.
+- `radar`: one dimension as the axes and several metrics, or one metric split by a second.
+- `histogram`: one metric with a dimension or grain to take a value each of; `bins` or `bin_width`.
+- `boxplot`: as `histogram`; a dimension before that one makes a box per value.
+- `heatmap`: one metric over two dimensions, or a grain and one; `layout: calendar` takes
+  `grain: day`.
+- `treemap`, `sunburst`: one metric that adds up over 1 to 3 dimensions.
+- `sankey`: one metric that adds up over 2 to 4 dimensions, the stages in order.
 - `table`: anything, with a `limit` of at most 1,000.
 - `text`: no query, but `markdown` of up to 4,000 characters, with no images or HTML. Links go
   to https:// addresses or to a DuckHaven path such as /my-workspace/catalog.
@@ -133,10 +148,17 @@ binds its `$name` placeholders to parameters, and `columns` says what to draw:
   columns: {x: region, y: [refunds]}
 ```
 
-`columns` is `{value: <col>}` for a kpi, `{x: <time or number>, y: [<col>], series: <col>}` for
-a line or area, `{x: <col>, y: [<col>], series: <col>}` for a bar and `{x: <col>, y: [<col>]}`
-for a combo; `series` is optional and takes one y column. A table takes none. A line's x draws
-by its type: a date as time, a number such as a week to scale, other text in the SQL's order.
+`columns` names what each type draws; `series` is optional and takes one y column:
+`{x, y: [..], series}` for a line, area or bar, `{x, y: [..]}` for a combo,
+`{label, value}` for a pie, `{x, y, size, series, label}` for a scatter (`y` is one column),
+`{stage, value}` for a funnel, `{x, y}` for a waterfall (`y` is one column),
+`{axis, y: [..], series}` for a radar, `{value}` for a gauge,
+`{value}` for a histogram, `{value, category}` for a boxplot, `{x, y, value}` for a heatmap,
+`{levels: [..], value}` for a treemap or sunburst, `{source, target, value}` for a sankey and
+`{value, target, sparkline}` for a kpi, where `sparkline` is a list column. A table takes none.
+A kpi also takes `target: 1000`, and a query kpi `sparkline: {grain: month}` for its history.
+A line's x draws by its type: a date as time, a number such as a week to scale, other text in
+the SQL's order.
 `$period.start` is the window's first day and `$period.end` the day after it. Both are NULL
 while the window is all time, so write filters where NULL means no filter.
 
@@ -352,11 +374,32 @@ def encoding(chart: dict) -> str:
     kind = chart["type"]
     measures = ", ".join(_drawn_as(m) for m in chart.get("y") or [])
     if kind == "kpi":
-        return f"kpi: value={measures}"
+        extras = [f"value={measures}"]
+        if chart.get("target") is not None:
+            extras.append(f"target {chart['target']:g}")
+        if chart.get("sparkline"):
+            extras.append("sparkline")
+        return f"kpi: {', '.join(extras)}"
+    if kind == "gauge":
+        return f"gauge: value={measures}, {chart['minimum']:g} to {chart['maximum']:g}"
     if kind == "table":
         return "table: every column"
     parts = [f"x={chart['x']['field']}"] if chart.get("x") else []
-    parts.append(f"y={measures}")
+    if chart.get("y_category"):
+        parts.append(f"y={chart['y_category']}")
+    if chart.get("levels"):
+        parts.append(f"levels={' > '.join(chart['levels'])}")
+    # A colour or a width shows the measure of these, not a height.
+    valued = kind in ("heatmap", "treemap", "sunburst", "sankey")
+    parts.append(f"{'value' if valued else 'y'}={measures}")
+    if chart.get("layout") == "calendar":
+        parts.append("calendar")
+    if chart.get("size"):
+        parts.append(f"size={chart['size']['field']}")
+    if chart.get("label"):
+        parts.append(f"a point per {chart['label']}")
+    if chart.get("donut"):
+        parts.append("donut")
     if chart.get("series"):
         parts.append(f"series={chart['series']['field']}")
     if chart.get("styles"):

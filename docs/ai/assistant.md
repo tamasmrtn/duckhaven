@@ -258,11 +258,11 @@ server checks the file they make as a save does, and the panel shows a card that
 [review page](../querying/edit-dashboards.md#changes-the-assistant-proposes). Accepting saves the file as the draft, and
 nothing is published. Proposing needs `writer` for both you and its service account.
 
-It draws a chart from a query it ran in the conversation, as a dashboard widget: a line, a bar, a KPI or a table. The
-rows come from the query's stored result, never from the model, and a result over 1,000 rows, or 50 bars, is refused
-rather than cut. It streams as a `chart` frame and is kept, with its rows, in the conversation. **Add to dashboard**
-puts it [on a dashboard](../querying/edit-dashboards.md#add-a-chart-from-the-assistant), unsaved in the editor, or on a
-new draft.
+It draws a chart from a query it ran in the conversation, as any dashboard widget type but `text`, `histogram` or
+`boxplot`. The rows come from the query's stored result, never from the model, and a result over 1,000 rows, or 50
+bars, is refused rather than cut. It streams as a `chart` frame and is kept, with its rows, in the conversation.
+**Add to dashboard** puts it [on a dashboard](../querying/edit-dashboards.md#add-a-chart-from-the-assistant), unsaved
+in the editor, or on a new draft.
 
 Under an answer, the panel lists numbers no tool returned and you did not write (`unsupported_numbers` in the `done`
 frame), allowing for rounding, percentages and K, M or B, and leaving out dates, window lengths and gaps between two

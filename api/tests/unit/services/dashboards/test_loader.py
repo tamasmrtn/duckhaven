@@ -6,6 +6,7 @@ from pathlib import Path
 
 import duckdb
 import pytest
+import yaml
 
 from api.services.dashboards.contrast import colour_problems
 from api.services.dashboards.loader import (
@@ -156,13 +157,14 @@ def test_a_missing_key_points_at_the_mapping_it_belongs_in():
 
 
 def test_an_unknown_widget_type_points_at_its_type():
-    assert refused(SOURCE.replace("type: kpi", "type: pie")) == [
+    assert refused(SOURCE.replace("type: kpi", "type: donut")) == [
         (
             "rows[0].widgets[0].type",
             13,
             15,
-            "Unknown type 'pie'; use one of 'kpi', 'line', 'area', 'bar', 'combo', "
-            "'table', 'text'.",
+            "Unknown type 'donut'; use one of 'kpi', 'line', 'area', 'bar', 'combo', "
+            "'scatter', 'pie', 'funnel', 'waterfall', 'gauge', 'radar', 'histogram', 'boxplot', "
+            "'heatmap', 'treemap', 'sunburst', 'sankey', 'table', 'text'.",
             None,
         )
     ]
@@ -276,6 +278,44 @@ def test_the_reference_page_example_loads_cleanly():
         "refunds",
         "notes",
     ]
+
+
+@pytest.mark.parametrize(
+    ("page", "types"),
+    [
+        (
+            "dashboard-chart-types.md",
+            {"pie", "scatter", "funnel", "waterfall", "gauge", "radar", "kpi"},
+        ),
+        (
+            "dashboard-distribution-charts.md",
+            {"histogram", "boxplot", "heatmap", "treemap", "sankey"},
+        ),
+    ],
+)
+def test_the_chart_types_examples_run_as_written(page: str, types: set[str]):
+    """Each example on the reference page is a whole widget; its SQL ones need no tables."""
+    path = Path(__file__).parents[5] / "docs" / "reference" / page
+    blocks = re.findall(r"```yaml\n(.*?)```", path.read_text(encoding="utf-8"), flags=re.DOTALL)
+    widgets = [widget for block in blocks for widget in yaml.safe_load(block)]
+    for i, widget in enumerate(widgets):
+        widget["id"] = f"w{i}"
+    spec = parse(
+        {
+            "version": 1,
+            "name": "examples",
+            "title": "Examples",
+            "rows": [{"widgets": [widget]} for widget in widgets],
+        }
+    ).spec
+    assert {widget["type"] for widget in widgets} == types
+    for _, widget in spec.widgets():
+        if widget.sql is None:
+            continue
+        result = duckdb.connect().execute(widget.sql)
+        names = {d[0] for d in result.description}
+        for column in widget.columns.model_dump(exclude_none=True).values():
+            assert set(column if isinstance(column, list) else [column]) <= names
 
 
 def test_the_chart_how_to_example_runs_as_written():

@@ -117,12 +117,16 @@ the page shows.
 ### Reading a chart
 
 Point at a chart to list every series' value at that point. From the keyboard, Tab to the chart, then read one point
-after another with the arrow keys; Home and End jump to the first and last, and Enter on a bar filters by it. Escape
-puts the reading away. A chart that says **This chart could not be loaded.** did not receive its drawing code: press
-**Reload page**, or choose the table view from the widget's menu.
+after another with the arrow keys; Home and End jump to the first and last, and Enter on a bar filters by it. On a
+sankey the keys step through the nodes and read each one's flows. Escape puts the reading away. A chart that says **This
+chart could not be loaded.** did not receive its drawing code: press **Reload page**, or choose the table view from the
+widget's menu.
 
-**Legend.** Click a name to hide its series, and click it again to show it. Ctrl+click (⌘+click on a Mac) or
-double-click a name to show that series alone; do it again to show them all. Lines named at their ends have no legend.
+**Treemaps and sunbursts.** Click a part that holds parts, or select it with the arrow keys and press Enter, to see it
+alone. Click a name over the chart, or press Escape, to go back.
+
+**Legend.** Click a name to hide its series, slice or shape, and click it again to show it. Ctrl+click (⌘+click on a
+Mac) or double-click a name to show it alone; do it again to show them all. Lines named at their ends have no legend.
 
 **Zoom.** A line or area of more than 10 points zooms, as does any chart whose file says `zoom: true`. Drag across it,
 press **Zoom in**, pinch on a touch screen, or hold Ctrl (⌘ on a Mac) and turn the mouse wheel. The wheel alone scrolls
@@ -132,6 +136,10 @@ the page. While zoomed:
   scrolls the page.
 - Press **Zoom out** to widen the view.
 - Press **Reset zoom**, or double-click the chart, to show every point.
+
+A scatter of more than 10 points zooms both axes: press **Zoom in**, pinch, or use Ctrl (⌘) and the wheel. Drag it, or
+press **Pan left**, **Pan right**, **Pan up** and **Pan down**, to move. On a touch screen, dragging sideways pans and
+dragging up or down scrolls the page. **Reset zoom** or a double-click shows every point.
 
 Zoom and hidden series apply to your view only and are not part of the page's address.
 

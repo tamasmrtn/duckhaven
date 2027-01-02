@@ -35,9 +35,12 @@ function recordRuns(): DashboardRunRequest[] {
 
 async function byCountry() {
   await screen.findByText(/answered in/);
-  return (await screen.findByRole("region", {
+  const widget = await screen.findByRole("region", {
     name: "Revenue by country",
-  })) as HTMLElement;
+  });
+  // The chart's code arrives after its rows do.
+  await within(widget).findByRole("figure");
+  return widget as HTMLElement;
 }
 
 /** How many bars a widget draws, one per row. */

@@ -5,8 +5,10 @@ import {
   type ReactNode,
 } from "react";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   RotateCcw,
   ZoomIn,
   ZoomOut,
@@ -68,10 +70,12 @@ export function ZoomControls({
   onEarlier,
   onLater,
   onReset,
+  panNames = ["Earlier", "Later"],
+  vertical,
 }: {
   /** The chart's title. */
   name: string;
-  /** The stretch in view as words, while zoomed. */
+  /** While zoomed, the stretch in view as words, or "" where it has none. */
   range: string | null;
   /** Nothing is left to zoom in to. */
   finest: boolean;
@@ -83,6 +87,15 @@ export function ZoomControls({
   onEarlier: () => void;
   onLater: () => void;
   onReset: () => void;
+  /** What the two sideways buttons are called. */
+  panNames?: [string, string];
+  /** Set where the view also pans up and down. */
+  vertical?: {
+    top: boolean;
+    bottom: boolean;
+    onUp: () => void;
+    onDown: () => void;
+  };
 }) {
   const zoomed = range !== null;
   const zoomIn = useRef<HTMLButtonElement>(null);
@@ -105,12 +118,12 @@ export function ZoomControls({
     >
       {/* Always there, so its first words are announced. */}
       <span aria-live="polite" className="min-w-0 truncate" title={range ?? ""}>
-        {zoomed && `Zoomed to ${range}`}
+        {!!range && `Zoomed to ${range}`}
       </span>
       {zoomed && (
         <>
           <ZoomButton
-            label="Earlier"
+            label={panNames[0]}
             className="w-6 p-0"
             off={first}
             onClick={onEarlier}
@@ -118,13 +131,33 @@ export function ZoomControls({
             <ChevronLeft className={ICON} aria-hidden />
           </ZoomButton>
           <ZoomButton
-            label="Later"
+            label={panNames[1]}
             className="w-6 p-0"
             off={last}
             onClick={onLater}
           >
             <ChevronRight className={ICON} aria-hidden />
           </ZoomButton>
+          {vertical && (
+            <>
+              <ZoomButton
+                label="Pan up"
+                className="w-6 p-0"
+                off={vertical.top}
+                onClick={vertical.onUp}
+              >
+                <ChevronUp className={ICON} aria-hidden />
+              </ZoomButton>
+              <ZoomButton
+                label="Pan down"
+                className="w-6 p-0"
+                off={vertical.bottom}
+                onClick={vertical.onDown}
+              >
+                <ChevronDown className={ICON} aria-hidden />
+              </ZoomButton>
+            </>
+          )}
           <ZoomButton className="gap-1 px-2 text-2xs" onClick={leave(onReset)}>
             <RotateCcw className={ICON} aria-hidden />
             Reset zoom

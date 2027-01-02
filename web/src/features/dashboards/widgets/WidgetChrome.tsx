@@ -22,14 +22,16 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useOpenInWorksheet } from "@/features/worksheet/openInWorksheet";
-import type {
-  Cell,
-  ParameterType,
-  RunWidget,
-  RunWindow,
-  WidgetSpec,
+import {
+  CARTESIAN_TYPES,
+  SHAPE_TYPES,
+  type Cell,
+  type ParameterType,
+  type RunWidget,
+  type RunWindow,
+  type WidgetSpec,
 } from "@/types/dashboard";
-import { toCsv } from "../chartData";
+import { shownRows, toCsv } from "../chartData";
 import { filled } from "../interpolate";
 import { SKIP_REASONS } from "../params";
 
@@ -215,8 +217,8 @@ export function WidgetMenu({
   const [sqlOpen, setSqlOpen] = useState(false);
   const openInWorksheet = useOpenInWorksheet(context.ws);
   const title = filled(spec.title ?? spec.id, context.texts);
-  const chartable =
-    (spec.type === "line" || spec.type === "bar") && !!event?.rows;
+  const charts: readonly string[] = [...CARTESIAN_TYPES, ...SHAPE_TYPES];
+  const chartable = charts.includes(spec.type) && !!event?.rows;
   const sql = event?.sql;
   const rows = event?.rows;
 
@@ -262,12 +264,13 @@ export function WidgetMenu({
           )}
           {rows && (
             <DropdownMenuItem
-              onSelect={() =>
+              onSelect={() => {
+                const shown = shownRows(rows.columns, rows.data);
                 download(
                   `${context.dashboard}-${spec.id}.csv`,
-                  toCsv(rows.columns, rows.data),
-                )
-              }
+                  toCsv(shown.columns, shown.rows),
+                );
+              }}
             >
               Download CSV
             </DropdownMenuItem>

@@ -433,6 +433,16 @@ pages:
   section: Reference
   summary: A line, area, bar or combo widget takes the keys on this page to set its colours, stacking,
     overlays and axes.
+- path: reference/dashboard-chart-types.md
+  title: Other chart types
+  section: Reference
+  summary: A pie, scatter, funnel, waterfall, gauge or radar widget draws what a line or a bar does
+    not, and a kpi can add a target and its history.
+- path: reference/dashboard-distribution-charts.md
+  title: Distribution and flow charts
+  section: Reference
+  summary: A histogram or boxplot widget shows how values spread, a heatmap colours a grid or a calendar,
+    a treemap or sunburst nests parts in a whole, and a sankey draws flows.
 - path: reference/dashboard-parameters.md
   title: Dashboard parameters
   section: Reference

@@ -5,8 +5,9 @@ type: reference
 # Chart options
 
 A `line`, `area`, `bar` or `combo` widget takes the keys on this page to set its colours, stacking, overlays and axes.
-[Style a dashboard's charts](../querying/dashboard-charts.md) shows the common ones in use, and
-[Dashboard files](dashboard-spec.md) lists what every widget takes.
+[Style a dashboard's charts](../querying/dashboard-charts.md) shows the common ones in use.
+[Pie, scatter and other chart types](dashboard-chart-types.md) and
+[Distribution, grid and flow charts](dashboard-distribution-charts.md) cover the other charts.
 
 ## Options every chart takes
 
@@ -194,5 +195,5 @@ lacks draws the line whole, and the widget says so. A query widget facets by one
 
 - [Style a dashboard's charts](../querying/dashboard-charts.md): a complete example to paste.
 - [Dashboard files](dashboard-spec.md): the rest of the file format.
-- [Dashboard parameters](dashboard-parameters.md): the filters a file declares.
+- [Pie, scatter and other chart types](dashboard-chart-types.md): the other types and their keys.
 - [Dashboards](../querying/dashboards.md#reading-a-chart): tooltips, the legend and zoom for readers.

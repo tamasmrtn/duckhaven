@@ -354,6 +354,19 @@ export function formatPeriod(
   return long ? `${date} ${year}${time}` : `${date}${time}`;
 }
 
+/** The columns a reader sees, and each row cut to them. */
+export function shownRows(
+  columns: RunColumn[],
+  rows: Cell[][],
+): { columns: RunColumn[]; rows: Cell[][] } {
+  if (!columns.some((c) => c.hidden)) return { columns, rows };
+  const kept = columns.flatMap((c, i) => (c.hidden ? [] : [i]));
+  return {
+    columns: kept.map((i) => columns[i]),
+    rows: rows.map((row) => kept.map((i) => row[i])),
+  };
+}
+
 const FORMULA = /^[=+\-@\t\r]/;
 
 /**
@@ -361,8 +374,10 @@ const FORMULA = /^[=+\-@\t\r]/;
  * spreadsheet would run as a formula is prefixed with an apostrophe.
  */
 export function toCsv(columns: RunColumn[], rows: Cell[][]): string {
-  const cell = (value: Cell | undefined) => {
+  const cell = (value: Cell | undefined): string => {
     if (value === null || value === undefined) return "";
+    // A list or struct column is one cell, written as JSON.
+    if (typeof value === "object") return cell(JSON.stringify(value));
     if (typeof value !== "string") return String(value);
     const text =
       FORMULA.test(value) && toNumber(value) === null ? `'${value}` : value;

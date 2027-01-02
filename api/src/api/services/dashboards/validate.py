@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.models.catalog import Catalog
 from api.models.semantic import NATIVE_PROVIDER
 from api.services import sql_guard
+from api.services.dashboards.chart_spec import unaddable
 from api.services.dashboards.loader import Diagnostic, Loaded
 from api.services.dashboards.resolve import resolve
 from api.services.dashboards.spec import DimensionParameter, TextWidget
@@ -118,8 +119,15 @@ async def problems(
             if widget.query.model in missing:
                 found.append(loaded.at(f"{path}.query.model", *missing[widget.query.model]))
                 continue
+            model = models[widget.query.model]
+            problem = unaddable(widget, model.metrics)
+            if problem:
+                found.append(loaded.at(f"{path}.query.metrics", problem))
+                continue
             try:
-                compile_metric_query(models[widget.query.model], run.query, today=today)
+                compile_metric_query(model, run.query, today=today, bounded=False)
+                if run.spark is not None:
+                    compile_metric_query(model, run.spark, today=today)
             except SemanticError as exc:
                 found.append(loaded.at(f"{path}.query", str(exc)))
         else:

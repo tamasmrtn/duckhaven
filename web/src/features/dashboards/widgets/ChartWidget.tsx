@@ -39,11 +39,11 @@ import { chartTheme } from "../charts/theme";
 import { seriesTooltip } from "../charts/tooltip";
 import {
   categoryValues,
+  actionable,
   cellsOf,
   clickHint,
   isFaded,
   periodDates,
-  pickable,
   summed,
   type Mark,
   type Selection,
@@ -384,7 +384,8 @@ export function ChartWidget({
     if (xField) mark[xField] = d.x === "" ? null : (cells.get(d.x) ?? d.x);
     if (chart.top?.other) {
       for (const [column, value] of Object.entries(mark)) {
-        if (summed(value)) mark[column] = null;
+        // The rest summed into one holds no row, and is not a missing value.
+        if (summed(value)) delete mark[column];
       }
     }
     return mark;
@@ -775,9 +776,11 @@ export function ChartWidget({
   const chosenText = selected.join("\u0000");
   const selectable =
     !!selection &&
-    pickable(selection.targets, [
-      { [xField]: "x", [splitField ?? ""]: "x", [facetField ?? ""]: "x" },
-    ]).length > 0;
+    actionable(selection, {
+      [xField]: "x",
+      [splitField ?? ""]: "x",
+      [facetField ?? ""]: "x",
+    });
   const zoomedIn = !!zoom;
   const plots = useMemo(
     () => {
@@ -889,6 +892,7 @@ export function ChartWidget({
               selection!.onPick([markAt(d, own, clicked)], add)
           : undefined
       }
+      onAsk={(d, clicked) => selection?.onAsk(markAt(d, own, clicked))}
       read={read(own)}
     />
   );

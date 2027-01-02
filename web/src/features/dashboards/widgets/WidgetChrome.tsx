@@ -27,6 +27,7 @@ import {
   SHAPE_TYPES,
   type Cell,
   type CrossFilter,
+  type DrillStep,
   type ParameterType,
   type RunWidget,
   type RunWindow,
@@ -71,6 +72,14 @@ export interface WidgetContext {
   select?: (parameter: string, value: Cell | Exclude<Cell, null>[]) => void;
   /** The filters of their own, made by clicking or brushing. */
   filters?: CrossFilter[];
+  /**
+   * How far each widget is drilled into, and drilling it. Absent where the page
+   * cannot run a widget again.
+   */
+  drill?: {
+    steps: Record<string, DrillStep[]>;
+    set: (widget: string, steps: DrillStep[]) => void;
+  };
   /** Filters by clicked or brushed marks. Absent where a click filters nothing. */
   pick?: (targets: Targets, marks: Mark[], add: boolean) => void;
   /** The order, search and page the viewer chose for each table, by widget id. */

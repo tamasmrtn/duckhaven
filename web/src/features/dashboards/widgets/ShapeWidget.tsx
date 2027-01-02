@@ -9,6 +9,7 @@ import { ZoomControls } from "../charts/ZoomControls";
 import { EChart, type ChartInstance, type Item } from "../charts/EChart";
 import type { Stretch } from "../charts/options/shapes";
 import { boxplot } from "../charts/shapes/boxplot";
+import { isMenuKey } from "../charts/keys";
 import type { Context, Drawing } from "../charts/shapes/common";
 import { clickHint, type Selection } from "../crossFilter";
 import { funnel } from "../charts/shapes/funnel";
@@ -188,18 +189,21 @@ export function ShapeWidget({
   };
   // A mark that holds parts opens; any other filters by what it stands for.
   const act = (dataIndex: number, item: Item) => {
-    const to = drawing.opens?.(dataIndex);
+    const to = item.menu ? undefined : drawing.opens?.(dataIndex);
     if (to) return step(to);
     const mark = drawing.pick?.(dataIndex, item);
-    if (mark) selection?.onPick([mark], !!item.toggle);
+    if (!mark) return;
+    if (item.menu) selection?.onAsk(mark);
+    else selection?.onPick([mark], !!item.toggle);
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && shownActive !== null) {
+    if ((e.key === "Enter" || isMenuKey(e)) && shownActive !== null) {
       e.preventDefault();
       const item = drawing.items[shownActive];
       act(item.data, {
         seriesIndex: item.series,
         toggle: e.ctrlKey || e.metaKey,
+        menu: isMenuKey(e),
       });
       return;
     }
@@ -388,6 +392,7 @@ export function ShapeWidget({
                   onBlur: () => show(null),
                 }
               : {})}
+            onContextMenu={selection ? (e) => e.preventDefault() : undefined}
           >
             <EChart
               // A chart of another shape starts on a fresh canvas.

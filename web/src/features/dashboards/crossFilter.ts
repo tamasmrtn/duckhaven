@@ -5,6 +5,7 @@ import type {
   ParameterSpec,
   ParameterType,
   RunColumn,
+  RunDrill,
   WidgetSpec,
 } from "@/types/dashboard";
 import {
@@ -48,8 +49,27 @@ export interface Selection {
   targets: Targets;
   /** The values each column is filtered to, as a chart keys them. */
   chosen: Record<string, Set<string>>;
-  /** Filters by marks: one from a click, several from a brush. */
+  /** Acts on marks: one from a click, several from a brush. */
   onPick: (marks: Mark[], add: boolean) => void;
+  /** Asks what to do with one mark, as a right-click does. */
+  onAsk: (mark: Mark) => void;
+  /**
+   * The column whose values can be drilled into, the level below, and what the
+   * file says a click does.
+   */
+  drill?: {
+    column: string;
+    label: string | null;
+    click: "filter" | "drill" | "none";
+  };
+}
+
+/** Whether a click or a right-click on any of these marks does anything. */
+export function actionable(selection: Selection, mark: Mark): boolean {
+  return (
+    pickable(selection.targets, [mark]).length > 0 ||
+    (!!selection.drill && selection.drill.column in mark)
+  );
 }
 
 /** Whether a value names what was summed into one rest, which no row holds. */
@@ -114,6 +134,19 @@ export function clickTargets(
   return out;
 }
 
+/** A widget as a drill left it: what it breaks down by now. */
+export function drilledSpec(spec: WidgetSpec, drill?: RunDrill): WidgetSpec {
+  if (!drill?.trail.length || !spec.query) return spec;
+  return {
+    ...spec,
+    query: {
+      ...spec.query,
+      dimensions: drill.dimensions,
+      grain: drill.grain ?? undefined,
+    },
+  };
+}
+
 /** Why an active filter of its own does not narrow a widget, or null where it does. */
 export function whyNot(
   spec: WidgetSpec,
@@ -169,7 +202,17 @@ export function clickHint(
 ): string | undefined {
   if (!selection) return undefined;
   const columns = pickable(selection.targets, [mark]);
-  if (columns.length === 0) return undefined;
+  const { drill } = selection;
+  const deeper = !!drill && mark[drill.column] !== undefined;
+  if (deeper && drill.click === "drill" && drill.label) {
+    return `Click to drill down to ${drill.label}`;
+  }
+  if (columns.length === 0) {
+    if (!deeper) return undefined;
+    return drill.click === "none"
+      ? "Right-click to drill"
+      : "Click to drill into it";
+  }
   const label = columns.map((c) => selection.targets[c].label).join(" and ");
   const on = (column: string) =>
     selection.chosen[column]?.has(String(mark[column]));
@@ -177,15 +220,9 @@ export function clickHint(
   const click = only
     ? `Click to stop filtering by ${label}`
     : `Click to filter by ${label}`;
-  if (!columns.some((c) => selection.targets[c].multiple)) return click;
-  return `${click}; Ctrl- or ⌘-click to ${columns.every(on) ? "take it out" : "add it"}`;
-}
-
-/** Whether marks name more values of a column than a filter holds. */
-export function tooMany(targets: Targets, marks: Mark[]): boolean {
-  return pickable(targets, marks).some(
-    (column) => new Set(marks.map((m) => String(m[column]))).size > MAX_VALUES,
-  );
+  const more = deeper ? "; right-click to drill" : "";
+  if (!columns.some((c) => selection.targets[c].multiple)) return click + more;
+  return `${click}; Ctrl- or ⌘-click to ${columns.every(on) ? "take it out" : "add it"}${more}`;
 }
 
 /**

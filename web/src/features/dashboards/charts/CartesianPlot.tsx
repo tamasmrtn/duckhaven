@@ -9,6 +9,7 @@ import {
 import { cn } from "@/utils";
 import type { Datum } from "../chartData";
 import { placeLabels } from "../widgets/endLabels";
+import { isMenuKey } from "./keys";
 import { BrushLayer } from "./BrushLayer";
 import {
   EChart,
@@ -187,6 +188,7 @@ export function CartesianPlot({
   dark,
   onPoint,
   onPick,
+  onAsk,
   onBrush,
   read,
 }: {
@@ -213,6 +215,8 @@ export function CartesianPlot({
    * was clicked where one was.
    */
   onPick?: (datum: Datum, toggle: boolean, series?: string) => void;
+  /** Asks what to do with a point, from a right-click or the menu key. */
+  onAsk?: (datum: Datum, series?: string) => void;
   /** Set while selecting: takes the first and last point a drag covers. */
   onBrush?: (from: number, to: number) => void;
   /** A point as words, for the arrow keys. */
@@ -288,7 +292,9 @@ export function CartesianPlot({
           const i = indexAt(instance, at, data, numeric, horizontal);
           const series = hit.current;
           hit.current = undefined;
-          if (i !== null) onPick(data[i], at.toggle, series);
+          if (i === null) return;
+          if (at.menu) onAsk?.(data[i], series);
+          else onPick(data[i], at.toggle, series);
         }
       : undefined,
     onZoom: (instance: ChartInstance) => {
@@ -346,10 +352,11 @@ export function CartesianPlot({
     } else if (e.key === "Home") next = view[0];
     else if (e.key === "End") next = view[1];
     else if (e.key === "Escape") next = null;
-    else if ((e.key === "Enter" || e.key === " ") && onPick) {
+    else if ((e.key === "Enter" || e.key === " " || isMenuKey(e)) && onPick) {
       if (shownActive !== null) {
         e.preventDefault();
-        onPick(data[shownActive], e.ctrlKey || e.metaKey);
+        if (isMenuKey(e)) onAsk?.(data[shownActive]);
+        else onPick(data[shownActive], e.ctrlKey || e.metaKey);
       }
       return;
     } else return;
@@ -372,6 +379,8 @@ export function CartesianPlot({
       data-reading={shownActive !== null || undefined}
       onKeyDown={onKeyDown}
       onBlur={() => show(null)}
+      // Where a right-click asks about a mark, the browser's own menu stays shut.
+      onContextMenu={onPick ? (e) => e.preventDefault() : undefined}
       onDoubleClick={zoomed ? () => onView([0, data.length - 1]) : undefined}
     >
       <EChart

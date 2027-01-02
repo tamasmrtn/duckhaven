@@ -33,6 +33,7 @@ from pydantic import ValidationError
 
 from api.schemas.query import TypedParameter
 from api.schemas.semantic import TimeRangeIn
+from api.services.dashboards import drill
 from api.services.dashboards.spec import (
     BAR_LIMIT,
     LINE_LIMIT,
@@ -163,6 +164,9 @@ class ResolvedWidget:
     skipped: tuple[Skipped, ...] = ()
     #: The widget cannot run with these values; the rest of the dashboard can.
     error: str | None = None
+    #: A drilled widget as it now reads, and the steps that took it there.
+    drilled: DataWidget | None = None
+    trail: tuple[drill.Crumb, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -181,11 +185,14 @@ def resolve(
     reachable: Reachable,
     compare: str | None = None,
     filters: Sequence[CrossFilter] = (),
+    drills: Mapping[str, Sequence[drill.DrillStep]] | None = None,
+    grains: drill.Grains = lambda model, metrics: (),
 ) -> Resolved:
     """Resolve every data widget of ``spec`` for one view.
 
     ``compare``, when set, is the comparison every number (kpi) widget makes in
-    place of the one its file sets."""
+    place of the one its file sets. ``drills`` breaks widgets down further, by
+    id, and ``grains`` says which time grains a model offers for some metrics."""
     unknown = sorted(set(values) - set(spec.parameters))
     if unknown:
         raise ParameterError(
@@ -202,7 +209,8 @@ def resolve(
         if isinstance(widget, TextWidget):
             continue
         if widget.query is not None:
-            resolved = _query_widget(spec, widget, parameters, today, reachable, compare, filters)
+            drilled = drill.apply(widget, (drills or {}).get(widget.id, ()), reachable, grains)
+            resolved = _query_widget(spec, drilled, parameters, today, reachable, compare, filters)
         else:
             resolved = _sql_widget(spec, widget, parameters)
         widgets[widget.id] = resolved
@@ -373,13 +381,14 @@ def _time_range(window_in: TimeRangeIn) -> TimeRange:
 
 def _query_widget(
     spec: DashboardSpec,
-    widget: DataWidget,
+    drilled: drill.Drilled,
     parameters: dict[str, ResolvedParameter],
     today: date,
     reachable: Reachable,
     compare_to: str | None = None,
     crossed: Sequence[CrossFilter] = (),
 ) -> ResolvedWidget:
+    widget = drilled.widget
     query = widget.query
     kind = compare_to if compare_to is not None and isinstance(widget, KpiWidget) else query.compare
     applied: list[str] = []
@@ -397,10 +406,24 @@ def _query_widget(
         window_in = query.time_range
         window = _window(window_in, today)
 
+    outside = None
+    if drilled.periods:
+        # The periods picked, inside what the widget read before the drill.
+        start = max(p[0] for p in drilled.periods)
+        end = min(p[1] for p in drilled.periods)
+        if window is not None:
+            start, end = max(start, window.start), min(end, window.end)
+        if start < end:
+            window_in = TimeRangeIn(kind="absolute", start=start, end=end)
+            window = Window(start=start, end=end, label="")
+        else:
+            outside = "The period drilled into is outside what this widget reads now."
+
     filters = [
         DimensionFilter(dimension=f.dimension, op=f.op, values=tuple(f.values))
         for f in query.filters
     ]
+    filters.extend(drilled.filters)
     for name, spec_param in spec.parameters.items():
         if isinstance(spec_param, RangeParameter | BooleanParameter | SelectParameter):
             if parameters[name].active:
@@ -435,7 +458,7 @@ def _query_widget(
             applied.append(chosen.name)
 
     compare: Window | None = None
-    error: str | None = None
+    error: str | None = drilled.error or outside
     if kind is not None and window_in is not None:
         try:
             start, end = compare_window(_time_range(window_in), kind, today=today)
@@ -524,6 +547,8 @@ def _query_widget(
         applied=tuple(applied),
         skipped=tuple(skipped),
         error=error,
+        drilled=widget if drilled.trail else None,
+        trail=drilled.trail,
     )
 
 

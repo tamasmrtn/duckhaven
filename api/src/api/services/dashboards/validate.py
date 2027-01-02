@@ -24,8 +24,9 @@ from api.models.catalog import Catalog
 from api.models.semantic import NATIVE_PROVIDER
 from api.services import sql_guard
 from api.services.dashboards.chart_spec import unaddable
+from api.services.dashboards.drill import DrillStep
 from api.services.dashboards.loader import Diagnostic, Loaded
-from api.services.dashboards.resolve import resolve
+from api.services.dashboards.resolve import Reachable, resolve
 from api.services.dashboards.spec import DimensionParameter, TextWidget
 from api.services.duckdb_parser import extract_statements, statement_type
 from api.services.grants import GrantDenied, extract_table_refs
@@ -124,6 +125,21 @@ async def problems(
             if problem:
                 found.append(loaded.at(f"{path}.query.metrics", problem))
                 continue
+            unknown = [d for d in getattr(widget, "drill_down", ()) if d not in model.dimensions]
+            if unknown:
+                found.append(
+                    loaded.at(
+                        f"{path}.drill_down",
+                        model.why_missing("dimension", unknown[0])
+                        or str(
+                            SemanticError(
+                                f"{widget.query.model!r} has no dimension {unknown[0]!r}.",
+                                alternatives=sorted(model.dimensions),
+                            )
+                        ),
+                    )
+                )
+                continue
             try:
                 compile_metric_query(model, run.query, today=today, bounded=False)
                 if run.spark is not None:
@@ -134,6 +150,44 @@ async def problems(
             message = sql_problem(widget.sql)
             if message:
                 found.append(loaded.at(f"{path}.sql", message))
+    found.extend(_drill_problems(loaded, models, today, reachable, {f.path for f in found}))
+    return found
+
+
+def _drill_problems(
+    loaded: Loaded,
+    models: dict[str, LoadedModel],
+    today: date,
+    reachable: Reachable,
+    faulted: set[str],
+) -> list[Diagnostic]:
+    """Every ``drill_down`` level that would not compile, a level at a time."""
+    widgets = {
+        w.id: (path, w)
+        for path, w in loaded.spec.widgets()
+        if getattr(w, "drill_down", None)
+        and w.query.model in models
+        # A widget already at fault would fail at every level for that reason.
+        and not any(f == path or f.startswith(f"{path}.") for f in faulted)
+    }
+    found: list[Diagnostic] = []
+    for depth in range(1, max((len(w.drill_down) for _, w in widgets.values()), default=0) + 1):
+        steps = [DrillStep(value=None)] * depth
+        deep = {i: steps for i, (_, w) in widgets.items() if len(w.drill_down) >= depth}
+        resolved = resolve(loaded.spec, {}, today=today, reachable=reachable, drills=deep)
+        for widget_id in list(deep):
+            path, widget = widgets[widget_id]
+            run = resolved.widgets[widget_id]
+            problem = run.error
+            if problem is None:
+                try:
+                    model = models[widget.query.model]
+                    compile_metric_query(model, run.query, today=today, bounded=False)
+                except SemanticError as exc:
+                    problem = str(exc)
+            if problem:
+                found.append(loaded.at(f"{path}.drill_down[{depth - 1}]", problem))
+                del widgets[widget_id]
     return found
 
 

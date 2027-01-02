@@ -125,7 +125,13 @@ export class FakeChart {
 
   /** A pointer event on the plot. */
   pointer(
-    name: "click" | "mousedown" | "mousemove" | "mouseup" | "globalout",
+    name:
+      | "click"
+      | "contextmenu"
+      | "mousedown"
+      | "mousemove"
+      | "mouseup"
+      | "globalout",
     offsetX = 0,
     offsetY = 0,
     event: Record<string, unknown> = {},
@@ -141,6 +147,11 @@ export class FakeChart {
   /** A click on a mark, by its index in its series' data. */
   clickItem(dataIndex: number, more: Record<string, unknown> = {}) {
     act(() => this.own.get("click")?.({ dataIndex, ...more }));
+  }
+  /** A right-click on a mark, then on the plot at `offsetX`. */
+  askItem(dataIndex: number, offsetX = dataIndex) {
+    act(() => this.own.get("contextmenu")?.({ dataIndex }));
+    this.pointer("contextmenu", offsetX);
   }
   /** A wheel, pinch or drag that left this stretch in view. */
   zoomedTo(startValue: number, endValue: number) {

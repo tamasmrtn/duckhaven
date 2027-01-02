@@ -39,6 +39,7 @@ nav = [
       { "Read query profiles" = "querying/query-profiles.md" },
       { "Result cache" = "querying/result-cache.md" },
       { "Dashboards" = "querying/dashboards.md" },
+      { "Explore a dashboard's data" = "querying/explore-dashboards.md" },
       { "Style a dashboard's charts" = "querying/dashboard-charts.md" },
       { "Create and edit a dashboard" = "querying/edit-dashboards.md" },
       { "Manage dashboards in git" = "querying/manage-dashboards-in-git.md" },

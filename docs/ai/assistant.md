@@ -245,8 +245,9 @@ Asked why a number moved, it compares a KPI with an earlier period and breaks th
 where a change came from, such as which country fell, but not what caused it.
 
 A turn's `page_context` names the page it came from: a worksheet's SQL and selection, or a dashboard's name, version,
-parameter values and the widget picked with **Ask about this widget**. A dashboard context carries no file and no
-numbers, so a page cannot hand the assistant figures to repeat, and a turn from a dashboard runs no write.
+parameter values, clicked filters, drill steps and the widget picked with **Ask about this widget**. A dashboard context
+carries no file and no numbers, so a page cannot hand the assistant figures to repeat, and a turn from a dashboard runs
+no write.
 
 It can try out up to eight widgets it writes, without saving them, with advice on what reads badly, such as a number in
 a title or more than 12 bars. This uses [dashboard

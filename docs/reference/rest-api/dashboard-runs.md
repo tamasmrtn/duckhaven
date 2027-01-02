@@ -36,9 +36,14 @@ Every field is optional:
   booleans. It keeps the rows holding any of them, in every metric widget over that model which can be sliced by the
   dimension and does not break down by it. SQL widgets are not filtered. Two filters on one dimension are refused.
 - `widgets` runs only these widgets, by id, such as those of one [tab](../dashboard-spec.md#tabs).
-- `view` shapes [table widgets](../dashboard-tables.md#sorting-searching-and-pages), by id: `sort`, such as
-  `{"column": "revenue", "descending": true}`, `search`, up to 200 characters, and `page`, from 1. They apply in SQL to
-  all of the table's rows. A `sort` column the result lacks fails that widget. An id that is not a table is ignored.
+- `view` holds, by widget id, `drill` and, for [table widgets](../dashboard-tables.md#sorting-searching-and-pages),
+  `sort`, such as `{"column": "revenue", "descending": true}`, `search`, up to 200 characters, and `page`, from 1. The
+  last three apply in SQL to all of the table's rows. A `sort` column the result lacks fails that widget.
+- `view.<id>.drill` holds up to five steps
+  [into a metric widget](../../querying/explore-dashboards.md#drill-into-a-widget), outermost first, such as
+  `[{"value": "NL"}, {"value": "Utrecht", "by": "channel"}]`. `value` is the category picked, `null` for a missing one,
+  or a period's first day. `by` names the dimension to break down by in place of the next `drill_down` level. A step
+  that cannot be taken fails that widget.
 - `list_parameters` says whether to read what fills the filters, in `parameter` events. Left out, a run of every widget
   does and a run of named `widgets` does not. A required `select` with no value is read either way.
 - `draft: true` runs the draft, and needs `writer`.
@@ -149,6 +154,10 @@ An answered widget also has:
 - `pivot`, for a pivot: the `rows`, `across` and `values` column names; `columns`, the values heading each column;
   `lines`, each with its `keys`, its `cells` (one list of values per column, or `null`) and its `total`, where a line
   with fewer keys than `rows` is a subtotal; and `totals`, with `cells` and `total`, or `null`.
+- `drill`, for a metric widget that can be drilled into: `kind` (`category` or `time`); the result `column` whose
+  values are drilled into; the `dimensions` and `grain` the widget reads; the `trail` of steps taken, each with its
+  `name`, `label` and `value`; `next`, the level below, or `null`; and `by`, the dimensions it can be broken down by.
+  A widget with `state` `error` keeps it.
 - `compare`, for a `kpi` with `compare`: `current`, `previous`, `delta`, `delta_pct`, `good` (`true`, `false`, or
   `null` when the metric's polarity is neutral or nothing changed) and `window_text`.
 - `cache` (`hit`, `miss`, `bypass` or `ineligible`), the `sql` that ran, `warnings`, `timing` with `elapsed_ms`

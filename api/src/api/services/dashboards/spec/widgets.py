@@ -10,6 +10,7 @@ from pydantic import Field, field_validator, model_validator
 from .base import (
     BAR_LIMIT,
     GRID_COLUMNS,
+    MAX_DRILL,
     MAX_MARKDOWN_LENGTH,
     MAX_PANELS,
     MAX_PARAMETERS,
@@ -133,6 +134,10 @@ class _DataWidget(_Widget):
                     "interactions.set is for SQL widgets; a query widget's clicks filter the "
                     "dimensions it breaks down by."
                 )
+        if self.interactions is not None and self.interactions.click == "drill":
+            timed = self.query is not None and self.query.grain is not None
+            if not (timed or getattr(self, "drill_down", None)):
+                raise ValueError("click: drill needs drill_down, or a grain to break down.")
         if self.query is not None:
             if self.params:
                 raise ValueError(
@@ -163,6 +168,30 @@ class _DataWidget(_Widget):
 
     def _check_sql(self) -> None:
         pass
+
+
+class _Drillable(_Strict):
+    """A widget whose categories can be broken down further."""
+
+    drill_down: list[str] = Field(
+        default_factory=list,
+        max_length=MAX_DRILL,
+        description="On a query widget, the dimensions its first one breaks down into, "
+        "in order: [country, city].",
+    )
+
+    @model_validator(mode="after")
+    def _check_drill(self) -> _Drillable:
+        if not self.drill_down:
+            return self
+        if self.query is None:
+            raise ValueError("drill_down is for query widgets.")
+        if not self.query.dimensions:
+            raise ValueError("drill_down starts from the dimension the widget breaks down by.")
+        named = [*self.query.dimensions, *self.drill_down]
+        if len(set(named)) < len(named):
+            raise ValueError("Each drill_down level is a dimension the widget does not use yet.")
+        return self
 
 
 class KpiWidget(_DataWidget):
@@ -402,7 +431,7 @@ class AreaWidget(_SeriesWidget):
         return self
 
 
-class BarWidget(_ChartWidget):
+class BarWidget(_ChartWidget, _Drillable):
     """Metrics compared across the values of one dimension, or two."""
 
     type: Literal["bar"]
@@ -482,7 +511,7 @@ class BarWidget(_ChartWidget):
             )
 
 
-class ComboWidget(_ChartWidget):
+class ComboWidget(_ChartWidget, _Drillable):
     """Several measures on one x, each as bars, a line or an area, on one axis or two."""
 
     type: Literal["combo"]
@@ -534,7 +563,7 @@ def _one_value(kind: str, query: DashboardQuery) -> None:
         raise ValueError(f"A {kind} shows one number, so it takes no dimensions or grain.")
 
 
-class PieWidget(_GraphicWidget):
+class PieWidget(_GraphicWidget, _Drillable):
     """Shares of a whole, one slice per category."""
 
     type: Literal["pie"]
@@ -604,7 +633,7 @@ class ScatterWidget(_ChartWidget):
             raise ValueError("An SQL scatter names its columns: columns: {x: ..., y: ...}.")
 
 
-class FunnelWidget(_GraphicWidget):
+class FunnelWidget(_GraphicWidget, _Drillable):
     """How many reach each stage of a process."""
 
     type: Literal["funnel"]
@@ -643,7 +672,7 @@ class FunnelWidget(_GraphicWidget):
 _STEPS = ("increase", "decrease", "total")
 
 
-class WaterfallWidget(_ChartWidget):
+class WaterfallWidget(_ChartWidget, _Drillable):
     """How a total is reached, one change after another."""
 
     type: Literal["waterfall"]
@@ -723,7 +752,7 @@ class GaugeWidget(_DataWidget):
             raise ValueError("An SQL gauge names its number: columns: {value: <column>}.")
 
 
-class RadarWidget(_GraphicWidget):
+class RadarWidget(_GraphicWidget, _Drillable):
     """Several measures, or several series, around one set of axes."""
 
     type: Literal["radar"]
@@ -1066,7 +1095,7 @@ def _grouped(query: DashboardQuery) -> list[str]:
     return names + ([query.grain] if query.grain is not None else [])
 
 
-class TableWidget(_DataWidget):
+class TableWidget(_DataWidget, _Drillable):
     """Rows as they come: dimensions first, then metrics."""
 
     type: Literal["table"]

@@ -115,11 +115,14 @@ Every choice is kept in the page's address, such as `?p.period=last_7_days&p.amo
 numbers their own access allows. Signed out, the link opens after sign-in. On a dashboard with tabs, the address holds
 the open tab too. From the keyboard, the arrow keys move between tabs and Enter opens one.
 
+A click on a chart or a table value filters the dashboard too.
+[Explore a dashboard's data](explore-dashboards.md) covers clicking, selecting by dragging and drilling into a widget.
+
 Each widget's menu shows its rows as a table, shows the SQL it ran or opens it in a worksheet, and downloads its rows
 as CSV, or the shown rows of one that holds only some of them. **Copy link** copies a link that opens the dashboard at
 that widget. The info button beside the menu shows how the widget's metrics are defined. **Ask about this widget** opens
 the [assistant](../ai/assistant.md#dashboards-and-charts) to ask about that widget, which it runs as you, with the
-filters the page shows.
+filters and drill the page shows.
 
 ### Reading a table
 
@@ -157,38 +160,6 @@ press **Pan left**, **Pan right**, **Pan up** and **Pan down**, to move. On a to
 dragging up or down scrolls the page. **Reset zoom** or a double-click shows every point.
 
 Zoom and hidden series apply to your view only and are not part of the page's address.
-
-### Filtering by clicking
-
-In a metric widget, click a mark to filter the dashboard by what it stands for: a bar, a point, a slice, a box, a
-cell, a sankey node or flow, a value in a table or a heading in a pivot. In a chart split into series, a click on one
-segment or point filters by both its category and its series. A treemap or sunburst part that holds other parts opens
-instead. Numbers, gauges, histograms, the **Other** category and a time axis filter nothing.
-
-- Where a parameter filters on the same model and dimension, the click sets it, as if picked in the filter row.
-- Otherwise the filter appears in the filter row as a removable label such as **channel: Web**, kept in the address as
-  `?x.sales.channel=Web`.
-- Click the chosen mark again to clear it. Ctrl+click (⌘+click on a Mac) adds a value or takes it out, where the filter
-  can hold several.
-
-The filter narrows every metric widget over the same model that can be sliced by that dimension. A widget that breaks
-down by it keeps every value and marks the chosen ones. Other widgets, including SQL widgets, say under their title
-that they are not filtered. A dashboard takes filters on up to 10 dimensions at once. An SQL widget's clicks work only
-where its file says [what they set](../reference/dashboard-spec.md#clicks). A filter chosen again comes from the
-[result cache](result-cache.md) while the data is unchanged.
-
-### Selecting by dragging
-
-**Select by dragging**, above a chart, turns a drag into a selection. Press it again to turn it off; while it is on,
-a drag neither zooms nor pans and pointing shows no values.
-
-| Chart | What a drag does |
-|---|---|
-| Categories | Filters by every category it covers. A parameter that holds one value has no button |
-| Time, in a widget that reads a time range parameter | Offers **Filter to this period**, which sets that parameter from the first day covered to the last, and **Zoom here** on a chart that zooms |
-| Scatter | Filters by the points inside the rectangle |
-
-Without a pointer, **Custom range…** sets a period, and Ctrl+Enter on a point after point adds each category.
 
 ### Presenting a dashboard
 
@@ -270,8 +241,8 @@ dimension, is refused, and the refusal names the dashboards. Change them first, 
 
 ## Related
 
+- [Explore a dashboard's data](explore-dashboards.md): filtering by clicking, dragging and drilling.
 - [Dashboard files](../reference/dashboard-spec.md): the file format.
 - [REST API](../reference/rest-api/dashboards.md#dashboards): storing, publishing and running dashboards.
 - [Result cache](result-cache.md): when a repeated query is answered without running.
-- [Query execution](query-execution.md#batches-of-reads): how an agent runs a batch.
 - [AI data assistant](../ai/assistant.md#dashboards-and-charts): asking about a number on a dashboard.

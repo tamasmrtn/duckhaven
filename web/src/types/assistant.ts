@@ -1,6 +1,7 @@
 import type {
   CrossFilter,
   DashboardChange,
+  DrillStep,
   RunWidget,
   WidgetSpec,
 } from "./dashboard";
@@ -146,6 +147,8 @@ export interface DashboardPageContext {
   >;
   // The filters made by clicking or brushing, where there are any.
   filters?: CrossFilter[];
+  // How far each widget is drilled into, by widget id.
+  drill?: Record<string, DrillStep[]>;
   // The widget the person asked about, if any.
   widget: string | null;
 }

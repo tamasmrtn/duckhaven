@@ -325,7 +325,7 @@ def _page_block(deps: AssistantDeps) -> str | None:
         name=page.name,
         version=f" (version {page.version})" if page.version else "",
         params=json.dumps(values, ensure_ascii=False) if values else "its defaults",
-        filters=" Filters they clicked apply too." if page.filters else "",
+        filters=" Their clicked filters and drills apply." if page.filters or page.drill else "",
         widget=f" They picked the widget '{page.widget}'." if page.widget else "",
     )
 

@@ -21,6 +21,7 @@ import {
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import type {
   Cell,
+  DrillStep,
   DashboardPreview,
   RowSpec,
   WidgetSpec,
@@ -36,14 +37,16 @@ import {
   useWidgetContext,
 } from "../DashboardPage";
 import {
+  runDrills,
   runFilters,
   runParams,
+  withDrill,
   withSelection,
   type DashboardSearch,
 } from "../params";
 import { applyMarks, type Mark, type Targets } from "../crossFilter";
 import { TabStrip } from "../TabStrip";
-import { useDashboardRun, useTableViews } from "../useDashboardRun";
+import { useDashboardRun, useTableViews, useViews } from "../useDashboardRun";
 import {
   fits,
   moveRow,
@@ -185,14 +188,16 @@ export function EditorPreview({
   const visible = useMemo(() => (tab ? dataWidgetIds(tab.rows) : null), [tab]);
   const filters = useMemo(() => runFilters(search), [search]);
   const widgets = useMemo(() => (spec ? allWidgets(spec) : []), [spec]);
+  const drills = useMemo(() => runDrills(search), [search]);
   const [views, onView] = useTableViews(JSON.stringify([request, filters]));
+  const viewed = useViews(views, drills);
   const run = useDashboardRun(
     ws,
     preview ? { preview: preview.id, hash: preview.spec_hash } : null,
     request,
     true,
     visible,
-    views,
+    viewed,
     { filters, widgets },
   );
   usePruning(search, parameters, run, setSearch);
@@ -206,6 +211,16 @@ export function EditorPreview({
       setSearch((s) => applyMarks(s, parameters, targets, marks, add)),
     [parameters],
   );
+  const drill = useMemo(
+    () => ({
+      steps: drills,
+      set: (widget: string, steps: DrillStep[]) => {
+        onView(widget, null);
+        setSearch((s) => withDrill(s, widget, steps));
+      },
+    }),
+    [drills, onView],
+  );
   const context = useWidgetContext(
     ws,
     spec?.name ?? "",
@@ -217,6 +232,7 @@ export function EditorPreview({
     onView,
     filters,
     pick,
+    drill,
   );
   useEffect(() => onTexts?.(context.texts), [onTexts, context.texts]);
   // The controls change the file by widget id and row position, so they

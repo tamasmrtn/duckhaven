@@ -279,6 +279,18 @@ def _time_dimension(model: LoadedModel, metrics: list[Metric], base: str):
     return model.default_time_dimension(base)
 
 
+def time_grains(model: LoadedModel, metric_names: Sequence[str]) -> tuple[str, ...]:
+    """The grains the time axis of these metrics offers; none where they have no axis.
+
+    Raises :class:`SemanticError` where the metrics cannot share one.
+    """
+    metrics = [model.metrics[n] for n in metric_names if n in model.metrics]
+    if not metrics:
+        return ()
+    time_dim = _time_dimension(model, metrics, metrics[0].dataset)
+    return tuple(time_dim.time_grains) if time_dim is not None else ()
+
+
 def compile_metric_query(
     model: LoadedModel,
     query: MetricQuery,

@@ -247,12 +247,12 @@ file set the `limit`.
 
 ### Clicks
 
-A click on a mark or a value [filters the dashboard](../querying/dashboards.md#filtering-by-clicking). `interactions`
-changes what it does, on any data widget but a `kpi`, `gauge` or `histogram`:
+A click on a mark or a value [filters the dashboard](../querying/explore-dashboards.md#filter-by-clicking).
+`interactions` changes what it does, on any data widget but a `kpi`, `gauge` or `histogram`:
 
 | Key | Takes | Does |
 |---|---|---|
-| `click` | `filter` (default) or `none` | `none` turns clicking and dragging off for the widget |
+| `click` | `filter` (default), `drill` or `none` | `drill` makes a click [drill down](#drill-down); `none` turns filtering by click and drag off |
 | `set` | A map of parameter to result column, SQL widgets only | A click sets the parameter to the clicked row's value in that column |
 
 Each parameter in `set` is a declared `dimension` or `select`. A column the result lacks is named in a warning on the
@@ -283,6 +283,28 @@ rows:
         sql: SELECT * FROM sales.analytics.orders WHERE $chosen IS NULL OR customer = $chosen
         params:
           chosen: $customer
+```
+
+### Drill down
+
+`drill_down` lists up to five dimensions that a widget's first dimension breaks down into, in order, on a `bar`, `pie`,
+`funnel`, `waterfall`, `radar`, `combo` or `table` with a `query`. Each is a dimension of the same model that the
+widget's metrics can be sliced by, and publishing checks every level. A widget over time needs no key: it
+[drills into finer periods](../querying/explore-dashboards.md#drill-into-a-widget). `click: drill` needs `drill_down` or
+a `grain`. In this file, a click on a country shows its cities:
+
+```yaml
+version: 1
+name: revenue-by-place
+title: Revenue by place
+rows:
+  - widgets:
+      - id: place
+        type: bar
+        title: Revenue by country
+        query: {model: sales, metrics: [revenue], dimensions: [country]}
+        drill_down: [city]
+        interactions: {click: drill}
 ```
 
 ### Formats

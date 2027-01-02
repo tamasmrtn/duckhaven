@@ -578,6 +578,15 @@
           "default": null,
           "title": "Description"
         },
+        "drill_down": {
+          "description": "On a query widget, the dimensions its first one breaks down into, in order: [country, city].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Drill Down",
+          "type": "array"
+        },
         "formats": {
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
@@ -1849,6 +1858,15 @@
           "default": null,
           "title": "Description"
         },
+        "drill_down": {
+          "description": "On a query widget, the dimensions its first one breaks down into, in order: [country, city].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Drill Down",
+          "type": "array"
+        },
         "formats": {
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
@@ -2739,6 +2757,15 @@
           ],
           "default": null,
           "title": "Description"
+        },
+        "drill_down": {
+          "description": "On a query widget, the dimensions its first one breaks down into, in order: [country, city].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Drill Down",
+          "type": "array"
         },
         "formats": {
           "additionalProperties": {
@@ -3868,9 +3895,10 @@
       "properties": {
         "click": {
           "default": "filter",
-          "description": "filter narrows the dashboard to what was clicked; none does nothing.",
+          "description": "filter narrows the dashboard to what was clicked; drill breaks the widget down to its next level; none does nothing.",
           "enum": [
             "filter",
+            "drill",
             "none"
           ],
           "title": "Click",
@@ -4862,6 +4890,15 @@
           "title": "Donut",
           "type": "boolean"
         },
+        "drill_down": {
+          "description": "On a query widget, the dimensions its first one breaks down into, in order: [country, city].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Drill Down",
+          "type": "array"
+        },
         "formats": {
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
@@ -5504,6 +5541,15 @@
           ],
           "default": null,
           "title": "Description"
+        },
+        "drill_down": {
+          "description": "On a query widget, the dimensions its first one breaks down into, in order: [country, city].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Drill Down",
+          "type": "array"
         },
         "fill": {
           "default": true,
@@ -7383,6 +7429,15 @@
           "default": null,
           "title": "Description"
         },
+        "drill_down": {
+          "description": "On a query widget, the dimensions its first one breaks down into, in order: [country, city].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Drill Down",
+          "type": "array"
+        },
         "formats": {
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
@@ -8119,6 +8174,15 @@
           ],
           "default": null,
           "title": "Description"
+        },
+        "drill_down": {
+          "description": "On a query widget, the dimensions its first one breaks down into, in order: [country, city].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Drill Down",
+          "type": "array"
         },
         "formats": {
           "additionalProperties": {

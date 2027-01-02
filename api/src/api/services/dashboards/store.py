@@ -145,7 +145,12 @@ def refs(spec: DashboardSpec) -> list[Ref]:
             query = widget.query
             found.add(("model", None, query.model))
             found |= {("metric", query.model, m) for m in query.metrics}
-            dimensions = [*query.dimensions, *(f.dimension for f in query.filters)]
+            dimensions = [
+                *query.dimensions,
+                *(f.dimension for f in query.filters),
+                # A level it can be drilled into is read too, by whoever drills.
+                *getattr(widget, "drill_down", ()),
+            ]
             found |= {("dimension", query.model, d) for d in dimensions}
             continue
         sqls.append(widget.sql)

@@ -740,6 +740,7 @@ class Gateway:
         draft: bool,
         compare: str | None,
         filters: list[dict] | None = None,
+        view: dict | None = None,
         timeout_s: float,
     ) -> list[dict]:
         """Run a stored dashboard, or some of its widgets, and return its events."""
@@ -751,6 +752,8 @@ class Gateway:
             body["compare"] = compare
         if filters:
             body["filters"] = filters
+        if view:
+            body["view"] = view
         return await self._events(self._path("dashboards", name, "run"), body, timeout_s=timeout_s)
 
     async def dashboard_source(self, name: str) -> str:

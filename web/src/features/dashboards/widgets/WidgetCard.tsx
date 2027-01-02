@@ -27,6 +27,7 @@ import {
   Definitions,
   ScopeLine,
   WidgetMenu,
+  WindowLine,
   type WidgetContext,
 } from "./WidgetChrome";
 
@@ -260,7 +261,7 @@ export function WidgetCard({
               </p>
             )}
             {event && (
-              <ScopeLine spec={shown} event={event} context={context} />
+              <WindowLine spec={shown} event={event} context={context} />
             )}
             {marks.trail && (
               <DrillTrail
@@ -308,6 +309,7 @@ export function WidgetCard({
         </header>
       )}
       <div className={cn("min-h-0 flex-1", stale && "opacity-60")}>{body}</div>
+      {event && <ScopeLine spec={shown} event={event} context={context} />}
       {event?.warnings?.map((warning) => (
         <p
           key={warning}

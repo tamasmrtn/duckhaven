@@ -78,9 +78,7 @@ describe("dashboard widgets", () => {
     renderWithProviders({ initialRoute: ROUTE });
     const revenue = await widget("Revenue");
 
-    const arrow = within(revenue)
-      .getByTestId("kpi-delta")
-      .querySelector("svg");
+    const arrow = within(revenue).getByTestId("kpi-delta").querySelector("svg");
     expect(arrow).toHaveClass("shrink-0");
   });
 
@@ -88,7 +86,9 @@ describe("dashboard widgets", () => {
     renderWithProviders({ initialRoute: ROUTE });
     const revenue = await widget("Revenue");
 
-    const column = revenue.closest(".flex-col.min-w-\\[min\\(100\\%\\,14rem\\)\\]");
+    const column = revenue.closest(
+      ".flex-col.min-w-\\[min\\(100\\%\\,14rem\\)\\]",
+    );
     expect(column).not.toBeNull();
     expect(column!.parentElement).toHaveClass("flex-wrap");
   });
@@ -105,11 +105,22 @@ describe("dashboard widgets", () => {
     );
     // A window of its own is worth saying.
     expect(
-      within(await widget("Revenue by month")).getByTestId("widget-scope"),
+      within(await widget("Revenue by month")).getByTestId("widget-window"),
     ).toHaveTextContent("Last 6 months: Jun – Nov 2026");
     expect(
       within(await widget("Latest orders")).queryByTestId("widget-scope"),
     ).not.toBeInTheDocument();
+  });
+
+  it("says why below the chart, so that filtering by a click moves no mark", async () => {
+    renderWithProviders({ initialRoute: `${ROUTE}?p.country=NL` });
+
+    const byCountry = await widget("Revenue by country");
+    const why = within(byCountry).getByText(/^Not filtered by Country/);
+    const chart = await within(byCountry).findByTestId("widget-chart");
+    expect(
+      chart.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("runs again for a window chosen in the filter bar", async () => {

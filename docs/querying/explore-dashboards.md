@@ -28,8 +28,8 @@ histograms and the **Other** category filter nothing.
   can hold several.
 
 The filter narrows every metric widget over the same model that can be sliced by that dimension. A widget that breaks
-down by it keeps every value and marks the chosen ones. Other widgets, including SQL widgets, say under their title
-that they are not filtered. A dashboard takes filters on up to 10 dimensions at once. A filter chosen again comes from
+down by it keeps every value and marks the chosen ones. Other widgets, including SQL widgets, say at their foot that
+they are not filtered. A dashboard takes filters on up to 10 dimensions at once. A filter chosen again comes from
 the [result cache](result-cache.md) while the data is unchanged.
 
 ## Select by dragging

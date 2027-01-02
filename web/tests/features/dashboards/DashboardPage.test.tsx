@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { renderHook } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { server } from "@tests/mock/server";
@@ -281,7 +281,7 @@ describe("DashboardPage", () => {
     expect(
       within(revenue).getByText("This widget was not answered."),
     ).toBeVisible();
-    expect(revenue).not.toHaveAttribute("data-state", "loading");
+    expect(screen.queryByTestId("widget-loading")).not.toBeInTheDocument();
 
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
 
@@ -290,6 +290,40 @@ describe("DashboardPage", () => {
     expect(within(revenue).getByTestId("kpi-value")).toHaveTextContent(
       "$48.2K",
     );
+  });
+
+  it("holds each widget's place at about the height of its answer", async () => {
+    const [sales] = DASHBOARDS.filter((d) => d.name === "sales-overview");
+    const rows = sales.spec.rows.map((row) => ({
+      widgets: row.widgets.map((w) =>
+        w.id === "revenue"
+          ? {
+              ...w,
+              query: { model: "sales", compare: "previous_period" },
+              target: 50000,
+              sparkline: { grain: "day" },
+            }
+          : w,
+      ),
+    }));
+    server.use(
+      http.get("/api/workspaces/:ws/dashboards/sales-overview", () =>
+        HttpResponse.json({ ...sales, spec: { ...sales.spec, rows } }),
+      ),
+      http.post(RUN_URL, async () => {
+        await delay("infinite");
+        return new HttpResponse();
+      }),
+    );
+    renderWithProviders({ initialRoute: `${ROUTE}/sales-overview` });
+
+    const height = async (title: string) =>
+      within(await widget(title)).getByTestId("widget-loading").style.height;
+    // A number alone; one with a comparison, target and history; and a table
+    // at the height of its view.
+    expect(await height("Orders")).toBe("49px");
+    expect(await height("Revenue")).toBe("181px");
+    expect(await height("Latest orders")).toBe("320px");
   });
 
   it("lists a filter's choices as the run sends them", async () => {

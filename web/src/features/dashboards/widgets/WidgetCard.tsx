@@ -109,7 +109,7 @@ export function Answer({
   if (spec.type === "kpi") return <KpiWidget event={event} />;
   if (!asTable && drawnAs(SHAPE_TYPES, event.chart?.type)) {
     return (
-      <Suspense fallback={<Loading type={spec.type} />}>
+      <Suspense fallback={<Loading spec={spec} />}>
         <ShapeWidget
           event={event}
           label={filled(spec.title ?? spec.id, context.texts)}
@@ -123,7 +123,7 @@ export function Answer({
     const { select } = context;
     const timed = periodParameter(spec, context.parameters);
     return (
-      <Suspense fallback={<Loading type={spec.type} />}>
+      <Suspense fallback={<Loading spec={spec} />}>
         <ChartWidget
           event={event}
           label={filled(spec.title ?? spec.id, context.texts)}
@@ -137,7 +137,7 @@ export function Answer({
   }
   if (!asTable && event.pivot) {
     return (
-      <Suspense fallback={<Loading type={spec.type} />}>
+      <Suspense fallback={<Loading spec={spec} />}>
         <PivotWidget
           grid={event.pivot}
           columns={event.rows!.columns}
@@ -154,7 +154,7 @@ export function Answer({
   const own = spec.type === "table";
   const { onView } = context;
   return (
-    <Suspense fallback={<Loading type={spec.type} />}>
+    <Suspense fallback={<Loading spec={spec} />}>
       <TableWidget
         columns={shown.columns}
         data={shown.rows}
@@ -172,17 +172,63 @@ export function Answer({
   );
 }
 
-function Loading({ type }: { type: WidgetSpec["type"] }) {
-  return type === "kpi" ? (
-    <div className="space-y-2" aria-hidden>
-      <Skeleton className="h-8 w-28" />
-      <Skeleton className="h-3 w-40" />
-    </div>
-  ) : (
-    <div className="space-y-2" aria-hidden>
-      <Skeleton className="h-4 w-full" />
-      <Skeleton className="h-4 w-full" />
-      <Skeleton className="h-4 w-3/4" />
+/** The plot's height when the file asks for none, as the chart widgets draw it. */
+const PLOT_PX = 224;
+/** A table or a pivot as tall as its view: its rows are not known yet. */
+const GRID_PX = 320;
+const CALENDAR_PX = 177;
+/** What a type draws around its plot: its legend and tools, or its scale. */
+const AROUND_PX: Partial<Record<WidgetSpec["type"], number>> = {
+  line: 32,
+  area: 32,
+  combo: 32,
+  scatter: 32,
+  pie: 32,
+  radar: 32,
+  waterfall: 32,
+  gauge: 32,
+  histogram: 55,
+  heatmap: 23,
+};
+
+/**
+ * About how tall the answer will be, as far as the file says, so the page does
+ * not move as answers arrive. A table's rows and a chart's panels are known
+ * only from the answer.
+ */
+function placeholderHeight(spec: WidgetSpec): number {
+  if (spec.type === "kpi") {
+    // The number and its window, then what the file asks for beside them.
+    return (
+      49 +
+      (spec.query?.compare ? 62 : 0) +
+      (spec.target != null || spec.columns?.target ? 30 : 0) +
+      (spec.sparkline ? 40 : 0)
+    );
+  }
+  if (spec.type === "table" || spec.type === "pivot") return GRID_PX;
+  if (spec.layout === "calendar") return CALENDAR_PX;
+  // A bar of a metric has a button to select by dragging.
+  const tools = spec.type === "bar" && spec.query ? 32 : 0;
+  return (spec.height ?? PLOT_PX) + (AROUND_PX[spec.type] ?? tools);
+}
+
+function Loading({ spec }: { spec: WidgetSpec }) {
+  return (
+    <div
+      className="flex flex-col gap-2"
+      style={{ height: placeholderHeight(spec) }}
+      data-testid="widget-loading"
+      aria-hidden
+    >
+      {spec.type === "kpi" ? (
+        <>
+          <Skeleton className="h-8 w-28" />
+          <Skeleton className="h-3 w-40" />
+        </>
+      ) : (
+        <Skeleton className="min-h-0 flex-1" />
+      )}
     </div>
   );
 }
@@ -228,7 +274,7 @@ export function WidgetCard({
   if (spec.type === "text") {
     body = <TextWidget markdown={spec.markdown ?? ""} texts={context.texts} />;
   } else if (slot ? !slot.event && slot.pending : !failed) {
-    body = <Loading type={spec.type} />;
+    body = <Loading spec={spec} />;
   } else if (!slot?.event) {
     body = (
       <Message icon={AlertTriangle} tone="text-[var(--status-failed)]">

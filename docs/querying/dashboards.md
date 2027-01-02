@@ -85,8 +85,9 @@ Each widget comes back with its rows and with what a reader needs to trust them:
 - **Its state:** `ok`, `empty` (the query returned no rows), `error`, or `no_access`. One failing widget does not stop
   the others.
 - **Its scope:** the window it covers, in words ("Last 30 days: 15 Oct – 13 Nov 2026"), which parameters filtered it,
-  and which did not and why. The page shows only what differs from the filter bar. A bar chart of countries stays whole
-  when a country is picked, and fades the other countries.
+  and which did not and why. The page shows only what differs from the filter bar, and a metric's number that has no
+  window says **All time** under a period filter. A bar chart of countries stays whole when a country is picked, and
+  fades the other countries.
 - **Its definitions:** for a metric widget, each metric's expression, description and caveat, as the semantic layer
   holds them.
 - **Its chart:** what to draw, decided by the server from the widget's type and its metrics' formats, such as currency
@@ -95,7 +96,9 @@ Each widget comes back with its rows and with what a reader needs to trust them:
   options](../reference/dashboard-chart-options.md) gives every drawing rule: colours, stacking, overlays, axes,
   markers and panels.
 - **A comparison**, for a number with `compare`: the earlier value, the change, and whether the change is good, which
-  follows the metric's `polarity`.
+  follows the metric's `polarity`. The card names the dates it compares with.
+- **A target**, for a number with `target`: the share reached, and on the card a bar with a mark at the target.
+  [KPI target and history](../reference/dashboard-chart-types.md#kpi-target-and-history) says when a view has no share.
 - **Where it came from:** whether the cache answered, the SQL that ran, and the query's id in History.
 
 The event stream itself is described in the [REST API

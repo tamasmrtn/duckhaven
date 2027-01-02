@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ApiError } from "@/api/client";
 import { dashboardsApi } from "@/api/dashboards";
 import type {
@@ -8,6 +8,7 @@ import type {
   RunParameter,
   RunStart,
   RunWidget,
+  TableView,
 } from "@/types/dashboard";
 
 /** One widget's place on the page: its latest answer, and whether a run is answering it now. */
@@ -35,14 +36,28 @@ export interface RunView {
   done: RunDone | null;
   /** Why the view could not run, or stopped. */
   error: { message: string; code?: string } | null;
-  /** The latest run's request: whether it named its widgets or listed filters. */
-  asked?: { key?: string; some: boolean; lists: boolean };
+  /**
+   * The latest run's request: whether it named its widgets or listed filters,
+   * and each table's view as text.
+   */
+  asked?: {
+    key?: string;
+    some: boolean;
+    lists: boolean;
+    views?: Record<string, string>;
+  };
   /** The request whose run last listed what fills the filters. */
   listsKey?: string;
 }
 
 type Action =
-  | { kind: "begin"; key?: string; widgets?: string[]; lists?: boolean }
+  | {
+      kind: "begin";
+      key?: string;
+      widgets?: string[];
+      lists?: boolean;
+      views?: Record<string, string>;
+    }
   | { kind: "idle" }
   | { kind: "event"; event: RunEvent }
   | { kind: "fail"; message: string; code?: string }
@@ -58,6 +73,8 @@ const INITIAL: RunView = {
   done: null,
   error: null,
 };
+
+const NO_VIEWS: Record<string, TableView> = {};
 
 function settle(widgets: Record<string, WidgetSlot>) {
   return Object.fromEntries(
@@ -82,6 +99,7 @@ export function reduce(view: RunView, action: Action): RunView {
           key: action.key,
           some: action.widgets !== undefined,
           lists: action.lists ?? true,
+          views: action.views,
         },
         widgets: Object.fromEntries(
           Object.entries(view.widgets).map(([id, slot]) => [
@@ -134,7 +152,11 @@ export function reduce(view: RunView, action: Action): RunView {
             ...view,
             widgets: {
               ...view.widgets,
-              [event.id]: { event, pending: false, key: view.asked?.key },
+              [event.id]: {
+                event,
+                pending: false,
+                key: slotKey(view.asked?.key, view.asked?.views?.[event.id]),
+              },
             },
             waiting: view.waiting.filter((id) => id !== event.id),
           };
@@ -181,10 +203,37 @@ export function reduce(view: RunView, action: Action): RunView {
   }
 }
 
+/** What an answer is kept under: its run's request, and its table's view. */
+function slotKey(key: string | undefined, view: string | undefined) {
+  return key === undefined ? undefined : key + (view ?? "");
+}
+
 /** A preview to run, by id, and the hash of the file it holds. */
 export interface PreviewTarget {
   preview: string;
   hash: string;
+}
+
+/**
+ * The order, search and page a viewer chose for each table. Choosing other
+ * filters keeps the order and search, and goes back to the first page.
+ */
+export function useTableViews(filters: string) {
+  const [state, setState] = useState({ filters, views: NO_VIEWS });
+  if (state.filters !== filters) {
+    setState({
+      filters,
+      views: Object.fromEntries(
+        Object.entries(state.views).map(([id, v]) => [id, { ...v, page: 1 }]),
+      ),
+    });
+  }
+  const setView = useCallback(
+    (widget: string, view: TableView) =>
+      setState((s) => ({ ...s, views: { ...s.views, [widget]: view } })),
+    [],
+  );
+  return [state.views, setView] as const;
 }
 
 /**
@@ -198,7 +247,7 @@ export interface PreviewTarget {
  *
  * `visible` names the widgets on screen, for a dashboard with tabs, and null
  * runs them all. Only those not yet answered for this request run, so going
- * back to a tab runs nothing.
+ * back to a tab runs nothing, and sorting a table in `views` runs that table.
  */
 export function useDashboardRun(
   ws: string,
@@ -206,6 +255,7 @@ export function useDashboardRun(
   request: DashboardRunRequest,
   enabled = true,
   visible: string[] | null = null,
+  views: Record<string, TableView> = NO_VIEWS,
 ) {
   const [view, dispatch] = useReducer(reduce, INITIAL);
   const [generation, rerun] = useReducer((n: number) => n + 1, 0);
@@ -214,6 +264,7 @@ export function useDashboardRun(
   const preview = target && typeof target !== "string" ? target.preview : null;
   const hash = target && typeof target !== "string" ? target.hash : null;
   const shown = visible === null ? null : JSON.stringify(visible);
+  const viewed = JSON.stringify(views);
   // Read by the effect below, which a change of tab runs and an answer must
   // not; this effect comes first, so it holds the view as rendered.
   const held = useRef(view);
@@ -225,12 +276,24 @@ export function useDashboardRun(
     if (!enabled || !ws || !(name || preview)) return;
     const key = JSON.stringify([ws, name, preview, hash, body, generation]);
     const request = JSON.parse(body) as DashboardRunRequest;
+    const chosen = JSON.parse(viewed) as Record<string, TableView>;
+    const texts = Object.fromEntries(
+      Object.entries(chosen).map(([id, v]) => [id, JSON.stringify(v)]),
+    );
     let widgets: string[] | undefined;
     let lists = true;
-    if (shown !== null) {
-      const { widgets: slots, listsKey } = held.current;
-      widgets = (JSON.parse(shown) as string[]).filter(
-        (id) => slots[id]?.key !== key,
+    const { widgets: slots, listsKey, asked } = held.current;
+    // The widgets an answer may already be held for: those on screen, or all
+    // of them when only a table's view changed.
+    const answerable =
+      shown !== null
+        ? (JSON.parse(shown) as string[])
+        : asked?.key === key
+          ? Object.keys(slots)
+          : null;
+    if (answerable !== null) {
+      widgets = answerable.filter(
+        (id) => slots[id]?.key !== slotKey(key, texts[id]),
       );
       lists = listsKey !== key;
       if (widgets.length === 0 && !lists) {
@@ -240,8 +303,12 @@ export function useDashboardRun(
       request.widgets = widgets;
       request.list_parameters = lists;
     }
+    const sent = Object.entries(chosen).filter(
+      ([id]) => widgets?.includes(id) ?? true,
+    );
+    if (sent.length > 0) request.view = Object.fromEntries(sent);
     const abort = new AbortController();
-    dispatch({ kind: "begin", key, widgets, lists });
+    dispatch({ kind: "begin", key, widgets, lists, views: texts });
     void (async () => {
       try {
         for await (const event of preview
@@ -262,7 +329,7 @@ export function useDashboardRun(
       }
     })();
     return () => abort.abort();
-  }, [ws, name, preview, hash, body, enabled, generation, shown]);
+  }, [ws, name, preview, hash, body, enabled, generation, shown, viewed]);
 
   const refresh = useCallback(() => rerun(), []);
   return { ...view, refresh };

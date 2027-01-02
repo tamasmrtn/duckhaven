@@ -59,7 +59,11 @@ import {
   RefreshEvery,
   useAutoRefresh,
 } from "./present";
-import { useDashboardRun, type RunView } from "./useDashboardRun";
+import {
+  useDashboardRun,
+  useTableViews,
+  type RunView,
+} from "./useDashboardRun";
 import { McpDraftBanner } from "./McpDraftBanner";
 import { useIsOwner } from "./useIsOwner";
 import type { WidgetContext } from "./widgets/WidgetChrome";
@@ -148,6 +152,8 @@ export function useWidgetContext(
   run: RunView,
   select?: (parameter: string, value: Cell | Exclude<Cell, null>[]) => void,
   ask?: (widget: string, title: string) => void,
+  views?: WidgetContext["views"],
+  onView?: WidgetContext["onView"],
 ): WidgetContext {
   const lists = run.parameters;
   // Between a run's start and the next one's, titles keep the values they
@@ -204,8 +210,10 @@ export function useWidgetContext(
       ),
       select,
       ask,
+      views,
+      onView,
     };
-  }, [ws, dashboard, parameters, start, lists, select, ask]);
+  }, [ws, dashboard, parameters, start, lists, select, ask, views, onView]);
 }
 
 /**
@@ -362,7 +370,15 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
   );
   const tab = openTab(spec.tabs, search.tab, linked);
   const visible = useMemo(() => (tab ? dataWidgetIds(tab.rows) : null), [tab]);
-  const run = useDashboardRun(ws, dashboard.name, request, true, visible);
+  const [views, onView] = useTableViews(JSON.stringify(request));
+  const run = useDashboardRun(
+    ws,
+    dashboard.name,
+    request,
+    true,
+    visible,
+    views,
+  );
   const present = search.present === true;
   const minutes =
     typeof search.refresh === "number" ? search.refresh : undefined;
@@ -419,6 +435,8 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
     run,
     select,
     ask,
+    views,
+    onView,
   );
 
   const title = interpolate(spec.title, context.texts ?? {});

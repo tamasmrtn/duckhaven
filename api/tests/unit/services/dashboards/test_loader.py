@@ -164,7 +164,7 @@ def test_an_unknown_widget_type_points_at_its_type():
             15,
             "Unknown type 'donut'; use one of 'kpi', 'line', 'area', 'bar', 'combo', "
             "'scatter', 'pie', 'funnel', 'waterfall', 'gauge', 'radar', 'histogram', 'boxplot', "
-            "'heatmap', 'treemap', 'sunburst', 'sankey', 'table', 'text'.",
+            "'heatmap', 'treemap', 'sunburst', 'sankey', 'table', 'pivot', 'text'.",
             None,
         )
     ]
@@ -327,6 +327,31 @@ def test_the_chart_types_examples_run_as_written(page: str, types: set[str]):
         names = {d[0] for d in result.description}
         for column in widget.columns.model_dump(exclude_none=True).values():
             assert set(column if isinstance(column, list) else [column]) <= names
+
+
+def test_the_table_and_pivot_examples_run_as_written():
+    path = Path(__file__).parents[5] / "docs" / "reference" / "dashboard-tables.md"
+    blocks = re.findall(r"```yaml\n(.*?)```", path.read_text(encoding="utf-8"), flags=re.DOTALL)
+    widgets = [widget for block in blocks for widget in yaml.safe_load(block)]
+    spec = parse(
+        {
+            "version": 1,
+            "name": "examples",
+            "title": "Examples",
+            "rows": [{"widgets": [widget]} for widget in widgets],
+        }
+    ).spec
+
+    assert {widget["type"] for widget in widgets} == {"table", "pivot"}
+    for _, widget in spec.widgets():
+        if widget.sql is None:
+            continue
+        names = {d[0] for d in duckdb.connect().execute(widget.sql).description}
+        if widget.type == "pivot":
+            rows, across, values = widget.layout()
+            assert {*rows, *across, *values} <= names
+        else:
+            assert {*widget.column_options, *widget.totals} <= names
 
 
 def test_the_chart_how_to_example_runs_as_written():

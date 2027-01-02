@@ -4,6 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from api.schemas.query import NO_CONTROL_CHARACTERS
 from api.services.dashboards.loader import MAX_BYTES
 from api.services.dashboards.proposals import MAX_OPERATIONS, Operation
 from api.services.dashboards.spec import MAX_FILE_WIDGETS
@@ -42,6 +43,32 @@ class DashboardPublish(BaseModel):
     message: str | None = Field(default=None, max_length=500, description="What changed.")
 
 
+class TableSortIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    column: str = Field(
+        min_length=1,
+        max_length=255,
+        pattern=NO_CONTROL_CHARACTERS,
+        description="A column of the table's result.",
+    )
+    descending: bool = False
+
+
+class TableViewIn(BaseModel):
+    """How one person looks at a table: the order, search and page they chose."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sort: TableSortIn | None = None
+    search: str = Field(
+        default="",
+        max_length=200,
+        description="Keep the rows that hold this text in a column shown, in any letter case.",
+    )
+    page: int = Field(default=1, ge=1, le=1_000_000)
+
+
 class DashboardPreviewRunIn(BaseModel):
     """One view of a preview: the parameter values to run it with."""
 
@@ -70,6 +97,14 @@ class DashboardPreviewRunIn(BaseModel):
         description=(
             "Whether to read what fills the filters too. Left out, a run of every widget "
             "does and a run of named `widgets` does not."
+        ),
+    )
+    view: dict[str, TableViewIn] = Field(
+        default_factory=dict,
+        max_length=MAX_FILE_WIDGETS,
+        description=(
+            "By table widget id, the order, search and page to answer it with, over all of "
+            "its rows."
         ),
     )
     use_cache: bool = Field(default=True, description="Answer from the result cache when it can.")

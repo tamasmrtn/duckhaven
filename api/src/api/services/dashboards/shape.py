@@ -7,11 +7,18 @@ Nothing a client sends is written into the statement.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import json
+from collections.abc import Mapping, Sequence
 
 from sqlglot.tokens import Tokenizer, TokenType
 
-from .spec.base import MAX_BOXES, MAX_HISTOGRAM_BINS
+from .spec.base import (
+    MAX_BOXES,
+    MAX_HISTOGRAM_BINS,
+    PIVOT_CELLS,
+    PIVOT_COLUMNS,
+    TABLE_LIMIT,
+)
 
 #: A column the shaped statement adds: how many categories there were before the cut.
 CATEGORIES = "_dh_categories"
@@ -19,6 +26,11 @@ CATEGORIES = "_dh_categories"
 UNUSED = "_dh_unused"
 #: Whether a histogram's bins came out wider than its file asked.
 WIDENED = "_dh_widened"
+#: A table's page: the rows that match its search, and the rows there are.
+MATCHED = "_dh_matched"
+TOTAL = "_dh_total"
+#: Which of a pivot row's keys are summed over: GROUPING(rows..., across...).
+GROUPING = "_dh_grouping"
 #: Columns with this start are the statement's own, not the widget's.
 HIDDEN = "_dh_"
 
@@ -41,6 +53,223 @@ def _body(sql: str) -> str:
     if tokens and tokens[-1].token_type == TokenType.SEMICOLON:
         return sql[: tokens[-1].start]
     return sql
+
+
+def _literal(text: str) -> str:
+    escaped = text.replace("'", "''")
+    return f"'{escaped}'"
+
+
+def page(
+    sql: str,
+    *,
+    sort: tuple[str, bool] | None,
+    search: bool,
+    hidden: Sequence[str],
+    ranged: Sequence[str],
+    limit: int,
+    offset: int,
+) -> str:
+    """One page of ``sql``'s rows, sorted and searched over all of them.
+
+    ``sort`` is a column and whether it descends; without it the rows keep their
+    order. ``search`` keeps the rows holding the bound ``$_dh_search``, in any
+    letter case, in a column that is not ``hidden``. Each row carries how many
+    matched, how many there are, and the lowest and highest value of each
+    ``ranged`` column over all of them, as ``_dh_lo_<i>`` and ``_dh_hi_<i>``."""
+    marks = ["row_number() OVER () AS _dh_at", f"count(*) OVER () AS {TOTAL}"]
+    if search:
+        shown = "*"
+        if hidden:
+            shown = f"lambda c: c NOT IN ({', '.join(map(_literal, hidden))})"
+        marks.append(f"concat_ws(chr(31), *COLUMNS({shown})) AS _dh_text")
+    for i, name in enumerate(ranged):
+        column = _quoted(name)
+        marks.append(f"min({column}) OVER () AS _dh_lo_{i}")
+        marks.append(f"max({column}) OVER () AS _dh_hi_{i}")
+    where = "WHERE contains(lower(_dh_text), lower($_dh_search))\n" if search else ""
+    order = "_dh_at"
+    if sort is not None:
+        order = f"{_quoted(sort[0])} {'DESC' if sort[1] else 'ASC'} NULLS LAST, _dh_at"
+    return f"""WITH _dh_rows AS (
+{_body(sql)}
+),
+_dh_marked AS (
+  SELECT *, {", ".join(marks)}
+  FROM _dh_rows
+)
+SELECT * EXCLUDE (_dh_at{", _dh_text" if search else ""}), count(*) OVER () AS {MATCHED}
+FROM _dh_marked
+{where}ORDER BY {order}
+LIMIT {int(limit)} OFFSET {int(offset)}"""
+
+
+def totals(sql: str, values: Mapping[str, str]) -> str:
+    """One row: each of ``values``' columns of ``sql`` added up as it says."""
+    added = ", ".join(f"{agg}({_quoted(name)}) AS {_quoted(name)}" for name, agg in values.items())
+    return f"""WITH _dh_rows AS (
+{_body(sql)}
+)
+SELECT {added} FROM _dh_rows"""
+
+
+def pivot_sets(
+    rows: Sequence[str],
+    across: Sequence[str],
+    *,
+    row_totals: bool,
+    column_totals: bool,
+    subtotals: bool,
+) -> list[tuple[str, ...]]:
+    """The groupings a pivot reads, its cells first: every row column and column
+    across, then what its totals sum over."""
+    levels = [len(rows)] + (list(range(len(rows) - 1, 0, -1)) if subtotals else [])
+    sets: list[tuple[str, ...]] = []
+    for level in levels:
+        sets.append((*rows[:level], *across))
+        if row_totals:
+            sets.append(tuple(rows[:level]))
+    if column_totals:
+        sets.append(tuple(across))
+        if row_totals:
+            sets.append(())
+    return sets
+
+
+def rollup(sql: str, sets: Sequence[Sequence[str]], values: Mapping[str, str]) -> str:
+    """``sql``'s ``values`` added up over each of ``sets``, the first of which
+    holds every key."""
+    keys = ", ".join(map(_quoted, sets[0]))
+    grouped = ", ".join(f"({', '.join(map(_quoted, names))})" for names in sets)
+    added = ", ".join(f"{agg}({_quoted(name)}) AS {_quoted(name)}" for name, agg in values.items())
+    return f"""WITH _dh_in AS (
+{_body(sql)}
+)
+SELECT {keys}, {added}, GROUPING({keys}) AS {GROUPING}
+FROM _dh_in
+GROUP BY GROUPING SETS ({grouped})"""
+
+
+def pivot(sql: str, *, rows: Sequence[str], across: Sequence[str], values: int) -> str:
+    """A grouped statement cut to the columns and rows a pivot draws, each row
+    placed by ``_dh_line`` and ``_dh_col``.
+
+    ``sql`` carries GROUPING(rows..., across...) as ``_dh_grouping``. The first
+    columns and rows in key order are kept, so that the cells stay within
+    PIVOT_COLUMNS across and PIVOT_CELLS in all. Totals are of everything, cut
+    or not."""
+    size = len(rows) + len(across)
+    down = [1 << (size - 1 - i) for i in range(len(rows))]
+    rows_mask, across_mask = sum(down), (1 << len(across)) - 1
+    most = PIVOT_COLUMNS // values
+    r, a = [_quoted(n) for n in rows], [_quoted(n) for n in across]
+
+    def same(table: str, names: list[str]) -> str:
+        return " AND ".join(f"{table}.{n} IS NOT DISTINCT FROM _dh_src.{n}" for n in names)
+
+    under = " AND ".join(
+        f"((_dh_src.{GROUPING} & {bit}) <> 0 OR k.{n} IS NOT DISTINCT FROM _dh_src.{n})"
+        for n, bit in zip(r, down, strict=True)
+    )
+    return f"""WITH _dh_src AS MATERIALIZED (
+{_body(sql)}
+),
+_dh_heads AS (
+  SELECT {", ".join(a)},
+         row_number() OVER (ORDER BY {", ".join(f"{n} NULLS LAST" for n in a)}) AS _dh_col
+  FROM (SELECT DISTINCT {", ".join(a)} FROM _dh_src WHERE ({GROUPING} & {across_mask}) = 0)
+),
+_dh_lines AS (
+  SELECT {", ".join(r)},
+         row_number() OVER (ORDER BY {", ".join(f"{n} NULLS LAST" for n in r)}) AS _dh_line
+  FROM (SELECT DISTINCT {", ".join(r)} FROM _dh_src WHERE ({GROUPING} & {rows_mask}) = 0)
+),
+_dh_kept AS (
+  SELECT * FROM _dh_lines
+  WHERE _dh_line <= (
+    SELECT least({TABLE_LIMIT}, greatest(1,
+             {PIVOT_CELLS} // ({values} * greatest(1, least({most}, count(*))))))
+    FROM _dh_heads)
+)
+SELECT _dh_src.*, _dh_heads._dh_col, _dh_kept._dh_line,
+       (SELECT count(*) FROM _dh_heads) AS _dh_col_count,
+       (SELECT count(*) FROM _dh_lines) AS _dh_line_count
+FROM _dh_src
+LEFT JOIN _dh_heads
+  ON (_dh_src.{GROUPING} & {across_mask}) = 0 AND {same("_dh_heads", a)}
+LEFT JOIN _dh_kept
+  ON (_dh_src.{GROUPING} & {rows_mask}) = 0 AND {same("_dh_kept", r)}
+WHERE ((_dh_src.{GROUPING} & {across_mask}) <> 0 OR _dh_heads._dh_col <= {most})
+  AND EXISTS (SELECT 1 FROM _dh_kept AS k WHERE {under})
+ORDER BY _dh_kept._dh_line NULLS LAST, _dh_heads._dh_col NULLS LAST"""
+
+
+def lay_out(
+    records: Sequence[Mapping[str, object]],
+    *,
+    rows: Sequence[str],
+    across: Sequence[str],
+    values: Sequence[str],
+) -> dict:
+    """A pivot's grid from the rows its statement gave: the headings across, and a
+    line per row of the grid, each group's subtotal after its rows."""
+
+    def key(record: Mapping[str, object], names: Sequence[str]) -> str:
+        return json.dumps([record.get(n) for n in names], default=str)
+
+    across_mask = (1 << len(across)) - 1
+    heads: dict[int, list] = {}
+    columns: dict[str, int] = {}
+    leaves: dict[int, list] = {}
+    # A line's cells and total, by how many row columns it keeps and their values.
+    found: dict[tuple[int, str], tuple[dict[str, list], list]] = {}
+    for record in records:
+        grouping = int(record[GROUPING])
+        level = len(rows) - (grouping >> len(across)).bit_count()
+        cells, total = found.setdefault((level, key(record, rows[:level])), ({}, []))
+        value = [record.get(name) for name in values]
+        if grouping & across_mask:
+            total.extend(value)
+        else:
+            heading = key(record, across)
+            cells[heading] = value
+            if record.get("_dh_col") is not None:
+                heads[int(record["_dh_col"])] = [record.get(n) for n in across]
+        if level == len(rows) and record.get("_dh_line") is not None:
+            leaves[int(record["_dh_line"])] = [record.get(n) for n in rows]
+    ordered = [heads[i] for i in sorted(heads)]
+    for i, head in enumerate(ordered):
+        columns[json.dumps(head, default=str)] = i
+
+    def line(level: int, keys: list) -> dict | None:
+        cells, total = found.get((level, json.dumps(keys, default=str)), ({}, []))
+        if not cells and not total:
+            return None
+        grid: list = [None] * len(ordered)
+        for heading, value in cells.items():
+            at = columns.get(heading)
+            if at is not None:
+                grid[at] = value
+        return {"keys": keys, "cells": grid, "total": total or None}
+
+    lines: list[dict] = []
+    keyed = [leaves[i] for i in sorted(leaves)]
+    for i, keys in enumerate(keyed):
+        lines.append(line(len(rows), keys))
+        after = keyed[i + 1] if i + 1 < len(keyed) else None
+        # Close each group this row is the last of, the innermost first.
+        for level in range(len(rows) - 1, 0, -1):
+            if after is None or after[:level] != keys[:level]:
+                lines.append(line(level, keys[:level]))
+    grand = line(0, [])
+    return {
+        "rows": list(rows),
+        "across": list(across),
+        "values": list(values),
+        "columns": ordered,
+        "lines": [entry for entry in lines if entry is not None],
+        "totals": {"cells": grand["cells"], "total": grand["total"]} if grand else None,
+    }
 
 
 def top_categories(

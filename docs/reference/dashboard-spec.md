@@ -179,7 +179,8 @@ Every widget has an `id`, unique in the dashboard, and a `type`. Data widgets al
 | `heatmap` | One metric over two dimensions, or a grain and one | [A grid or calendar of colours](dashboard-distribution-charts.md#heatmap). |
 | `treemap`, `sunburst` | One metric that adds up, 1 to 3 dimensions | [Parts within parts](dashboard-distribution-charts.md#treemap-and-sunburst). |
 | `sankey` | One metric that adds up, 2 to 4 dimensions | [Flows from each thing to the next](dashboard-distribution-charts.md#sankey). |
-| `table` | Anything, `limit` at most 1,000 | The rows, dimensions first. Up to 1,000 rows. |
+| `table` | Anything, `limit` at most 1,000 | [The rows](dashboard-tables.md), dimensions first, which readers sort, search and page. |
+| `pivot` | Metrics over two to six dimensions and grain, with `across` naming one or two; no `limit` | [A grid with totals](dashboard-tables.md#pivots). |
 | `text` | No query; `markdown` instead | A heading or a note. |
 
 A data widget reads from exactly one of:
@@ -224,6 +225,7 @@ Every SQL widget but a `table` names the result columns to draw, in `columns`:
 | `heatmap` | `{x: hour, y: day, value: visits}`, or `{x: date, value: orders}` for a calendar |
 | `treemap`, `sunburst` | `{levels: [continent, city], value: revenue}` |
 | `sankey` | `{source: from_page, target: to_page, value: visits}`, or `{levels: [...], value: ...}` |
+| `pivot` | `{rows: [region], across: [month], values: {sales: sum}}` |
 
 A `table` shows every column, so it takes no `columns`. A query widget takes no `columns` either.
 
@@ -235,11 +237,13 @@ A line's `x` axis follows its column's type:
 | A number: an integer, `DECIMAL`, `DOUBLE`, `FLOAT` or `REAL`, such as a week | Numbers, drawn to scale | Smallest first |
 | Other text | Categories | As the SQL returns them, so give it an `ORDER BY` |
 
-An SQL widget reads up to 10,000 rows for a scatter, 5,000 for a line, area or combo, 1,000 for a table, a pie, a
-waterfall, a radar or a split or `top` bar, and 50 for other bars and a funnel. When the SQL returns more, a chart draws
-the first rows and says under it that it is incomplete. A histogram, boxplot, heatmap, treemap, sunburst or sankey reads
-every row, and its [own limits](dashboard-distribution-charts.md) apply to what it draws. A query widget asks for no
-more than that: a chart whose query stops at that limit says it may be incomplete, unless the file set the `limit`.
+An SQL widget reads up to 10,000 rows for a scatter, 5,000 for a line, area or combo, 1,000 for a pie, a waterfall,
+a radar or a split or `top` bar, and 50 for other bars and a funnel. When the SQL returns more, a chart draws the first
+rows and says under it that it is incomplete. A histogram, boxplot, heatmap, treemap, sunburst or sankey reads every
+row, and its [own limits](dashboard-distribution-charts.md) apply to what it draws. A table shows up to 1,000 rows at a
+time and [pages through the rest](dashboard-tables.md#sorting-searching-and-pages), and a pivot adds up every row. A
+query widget asks for no more than that: a chart whose query stops at that limit says it may be incomplete, unless the
+file set the `limit`.
 
 ### Formats
 

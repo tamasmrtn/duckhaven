@@ -25,6 +25,7 @@ from api.services.dashboards.spec import (
     LINE_LIMIT,
     LINK_LIMIT,
     NODE_LIMIT,
+    PIVOT_CELLS,
     SCATTER_LIMIT,
     SERIES_COLOURS,
     TABLE_LIMIT,
@@ -52,6 +53,7 @@ from api.services.dashboards.spec import (
     Legend,
     LineWidget,
     PieWidget,
+    PivotWidget,
     PointMarker,
     RadarWidget,
     ReferenceBand,
@@ -60,6 +62,7 @@ from api.services.dashboards.spec import (
     ScatterWidget,
     ShapedWidget,
     SunburstWidget,
+    TableWidget,
     Tooltip,
     TreemapWidget,
     Trend,
@@ -70,6 +73,8 @@ from api.services.semantic.model import Metric
 
 #: Categorical colour slots. A ninth series has no colour of its own.
 MAX_SERIES = SERIES_COLOURS
+#: The most rows a pivot reads: its cells, and the totals around them.
+PIVOT_READ = 5 * PIVOT_CELLS
 #: The charts whose rows are counted, summarised or linked before they are drawn.
 SHAPED_TYPES = ("histogram", "boxplot", "heatmap", "treemap", "sunburst", "sankey")
 #: Only quantities that add up can be stacked into a meaningful total.
@@ -195,6 +200,7 @@ ChartType = Literal[
     "sunburst",
     "sankey",
     "table",
+    "pivot",
 ]
 
 
@@ -305,7 +311,11 @@ def chart_spec(
         chart = _from_query(widget, metrics or {})
     else:
         chart = _from_columns(widget)
-    if isinstance(widget, GraphicWidget):
+    if isinstance(widget, TableWidget):
+        chart.color_rules = widget.color_rules
+    elif isinstance(widget, PivotWidget):
+        chart.color_rules, chart.color_scale = widget.color_rules, widget.color_scale
+    elif isinstance(widget, GraphicWidget):
         _options(chart, widget)
     elif isinstance(widget, ShapedWidget):
         _plot_options(chart, widget, style)
@@ -679,6 +689,8 @@ def _from_query(widget: DataWidget, metrics: Mapping[str, Metric]) -> ChartSpec:
             limit = query.limit or BAR_LIMIT
         return ChartSpec(type="combo", x=x, y=y, limits=Limits(rows=limit))
 
+    if isinstance(widget, PivotWidget):
+        return ChartSpec(type="pivot", y=y, limits=Limits(rows=PIVOT_READ))
     return ChartSpec(type="table", y=y, limits=Limits(rows=query.limit or TABLE_LIMIT))
 
 
@@ -706,6 +718,9 @@ def _from_columns(widget: DataWidget) -> ChartSpec:
     def category(name: str) -> Axis:
         return Axis(field=name, kind="category")
 
+    if isinstance(widget, PivotWidget):
+        measures = [column(name) for name in columns.values]
+        return ChartSpec(type="pivot", y=measures, limits=Limits(rows=PIVOT_READ))
     if isinstance(widget, KpiWidget | GaugeWidget):
         return ChartSpec(type=widget.type, y=[column(columns.value)], limits=Limits(rows=1))
     if isinstance(widget, HistogramWidget):

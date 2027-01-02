@@ -54,9 +54,9 @@ CHART_TYPES = (
     "sankey",
     "table",
 )
-#: The types whose values are binned or summarised from every row, which only a
-#: dashboard's run does.
-_DASHBOARD_ONLY = ("histogram", "boxplot")
+#: The types whose values are binned, summarised or totalled from every row, which
+#: only a dashboard's run does.
+_DASHBOARD_ONLY = ("histogram", "boxplot", "pivot")
 #: Widgets one preview call runs: with a turn's 20 model requests, enough to try
 #: out a dashboard's worth without spending the turn on it.
 MAX_PREVIEW_WIDGETS = 8
@@ -112,6 +112,11 @@ def answer(event: dict, *, rows: int) -> dict:
     out["rows"] = data[:rows]
     out["row_count"] = len(data)
     out["truncated"] = bool(event["rows"]["truncated"]) or len(data) > rows
+    if table := event.get("table"):
+        if table["totals"]:
+            out["totals"] = table["totals"]
+        if (table["total"] or 0) > len(data):
+            out["total_rows"] = table["total"]
     for key in ("compare", "target", "definitions", "warnings", "sql"):
         if event.get(key):
             out[key] = event[key]
@@ -213,8 +218,8 @@ def chat_chart(widget: dict, result: dict) -> tuple[dict, dict]:
     if widget.get("type") in _DASHBOARD_ONLY:
         raise ChartRefused(
             f"A {widget['type']} is shaped from every row when a dashboard runs, so the chat "
-            "does not draw one. Group or bin the values in a query and draw a bar, or put the "
-            f"{widget['type']} on a dashboard."
+            "does not draw one. Group or bin the values in a query and draw a bar or a table, "
+            f"or put the {widget['type']} on a dashboard."
         )
     if widget.get("type") not in CHART_TYPES:
         raise ChartRefused(f"A chart is one of: {', '.join(CHART_TYPES)}.")

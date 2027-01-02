@@ -31,6 +31,9 @@ Every field is optional:
   file's `min` or `max` is moved to it, and `[high, low]` is refused. A `boolean` takes `true` or `false`. A `select`
   takes one value as its options return them, or with `multiple: true` a list of up to 100.
 - `widgets` runs only these widgets, by id, such as those of one [tab](../dashboard-spec.md#tabs).
+- `view` shapes [table widgets](../dashboard-tables.md#sorting-searching-and-pages), by id: `sort`, such as
+  `{"column": "revenue", "descending": true}`, `search`, up to 200 characters, and `page`, from 1. They apply in SQL to
+  all of the table's rows. A `sort` column the result lacks fails that widget. An id that is not a table is ignored.
 - `list_parameters` says whether to read what fills the filters, in `parameter` events. Left out, a run of every widget
   does and a run of named `widgets` does not. A required `select` with no value is read either way.
 - `draft: true` runs the draft, and needs `writer`.
@@ -132,6 +135,12 @@ An answered widget also has:
   window holds only in part, and a partial period is also named in `warnings`. The `x` axis's `title` and
   `tick_interval`, and `y_axis` with its `title`, `tick_interval`, `min` and `max`, are what the file set; a
   `tick_interval` the run left out is `null`.
+- `table`, for a table: `matched`, the rows holding the search, and `total`, all rows; `page` and `page_size`;
+  `viewed`, `true` when the request sent a `view`; `totals`, by column name, or `null`; and `stats`, the lowest and
+  highest value of each column drawn with a bar or a colour scale, over all rows.
+- `pivot`, for a pivot: the `rows`, `across` and `values` column names; `columns`, the values heading each column;
+  `lines`, each with its `keys`, its `cells` (one list of values per column, or `null`) and its `total`, where a line
+  with fewer keys than `rows` is a subtotal; and `totals`, with `cells` and `total`, or `null`.
 - `compare`, for a `kpi` with `compare`: `current`, `previous`, `delta`, `delta_pct`, `good` (`true`, `false`, or
   `null` when the metric's polarity is neutral or nothing changed) and `window_text`.
 - `cache` (`hit`, `miss`, `bypass` or `ineligible`), the `sql` that ran, `warnings`, `timing` with `elapsed_ms`

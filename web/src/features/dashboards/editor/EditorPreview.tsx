@@ -37,7 +37,7 @@ import {
 } from "../DashboardPage";
 import { runParams, withSelection, type DashboardSearch } from "../params";
 import { TabStrip } from "../TabStrip";
-import { useDashboardRun } from "../useDashboardRun";
+import { useDashboardRun, useTableViews } from "../useDashboardRun";
 import {
   fits,
   moveRow,
@@ -177,12 +177,14 @@ export function EditorPreview({
   const tabs = spec?.tabs;
   const tab = openTab(tabs, wanted ?? chosen);
   const visible = useMemo(() => (tab ? dataWidgetIds(tab.rows) : null), [tab]);
+  const [views, onView] = useTableViews(JSON.stringify(request));
   const run = useDashboardRun(
     ws,
     preview ? { preview: preview.id, hash: preview.spec_hash } : null,
     request,
     true,
     visible,
+    views,
   );
   usePruning(search, parameters, run, setSearch);
   const select = useCallback(
@@ -196,6 +198,9 @@ export function EditorPreview({
     parameters,
     run,
     select,
+    undefined,
+    views,
+    onView,
   );
   useEffect(() => onTexts?.(context.texts), [onTexts, context.texts]);
   // The controls change the file by widget id and row position, so they

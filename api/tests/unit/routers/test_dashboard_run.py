@@ -202,7 +202,10 @@ class FakeAgent:
         if self.fail and self.fail in sql:
             payload.update(status="failed", error=f"Binder Error: no {self.fail}")
         else:
-            rel = self.db.sql(sql)
+            try:
+                rel = self.db.sql(sql)
+            except duckdb.Error as exc:
+                return await self._failed(query_id, str(exc))
             schema = [
                 {"name": n, "type": str(t)} for n, t in zip(rel.columns, rel.types, strict=True)
             ]

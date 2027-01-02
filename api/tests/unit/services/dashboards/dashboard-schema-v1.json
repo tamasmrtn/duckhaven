@@ -1580,6 +1580,97 @@
       "title": "ColumnFormat",
       "type": "object"
     },
+    "ColumnOption": {
+      "additionalProperties": false,
+      "description": "How a table shows one result column, beyond what formats says.",
+      "properties": {
+        "align": {
+          "anyOf": [
+            {
+              "enum": [
+                "left",
+                "center",
+                "right"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Left out, numbers sit at the right and the rest at the left.",
+          "title": "Align"
+        },
+        "bar": {
+          "default": false,
+          "description": "Draw a bar behind each number, as long as its share of the largest.",
+          "title": "Bar",
+          "type": "boolean"
+        },
+        "color_scale": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColorScale"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shade each cell by its value."
+        },
+        "hidden": {
+          "default": false,
+          "description": "Leave the column out of the table. Links and colour rules still read it.",
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Make each cell a link: an https address or a DuckHaven path, where {column} stands for the row's value of that column.",
+          "title": "Link"
+        },
+        "pin": {
+          "default": false,
+          "description": "Keep the column at the left while the others scroll.",
+          "title": "Pin",
+          "type": "boolean"
+        },
+        "sparkline": {
+          "default": false,
+          "description": "Draw a column holding a list of numbers, such as list(revenue ORDER BY month), as a small line.",
+          "title": "Sparkline",
+          "type": "boolean"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 600,
+              "minimum": 40,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The width in pixels.",
+          "title": "Width"
+        }
+      },
+      "title": "ColumnOption",
+      "type": "object"
+    },
     "ComboColumns": {
       "additionalProperties": false,
       "properties": {
@@ -4852,6 +4943,246 @@
       "title": "PieWidget",
       "type": "object"
     },
+    "PivotColumns": {
+      "additionalProperties": false,
+      "description": "What an SQL pivot's columns are for.",
+      "properties": {
+        "across": {
+          "description": "The columns whose values head the columns.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 1,
+          "title": "Across",
+          "type": "array"
+        },
+        "rows": {
+          "description": "The columns whose values label each row.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Rows",
+          "type": "array"
+        },
+        "values": {
+          "additionalProperties": {
+            "enum": [
+              "sum",
+              "avg",
+              "min",
+              "max",
+              "count"
+            ],
+            "type": "string"
+          },
+          "description": "The columns filling the cells, each with how it adds up.",
+          "maxProperties": 10,
+          "minProperties": 1,
+          "title": "Values",
+          "type": "object"
+        }
+      },
+      "required": [
+        "rows",
+        "across",
+        "values"
+      ],
+      "title": "PivotColumns",
+      "type": "object"
+    },
+    "PivotWidget": {
+      "additionalProperties": false,
+      "description": "Metrics in a grid: rows down, the values of one or two columns across.",
+      "properties": {
+        "across": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "On a query widget, the dimensions, or the grain, whose values head the columns. The rest label the rows.",
+          "title": "Across"
+        },
+        "color_rules": {
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
+          "items": {
+            "$ref": "#/$defs/ColorRule"
+          },
+          "maxItems": 10,
+          "title": "Color Rules",
+          "type": "array"
+        },
+        "color_scale": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColorScale"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shade each cell by its value."
+        },
+        "column_totals": {
+          "default": false,
+          "description": "Add a row of each column's total.",
+          "title": "Column Totals",
+          "type": "boolean"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PivotColumns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnFormat"
+          },
+          "description": "How result columns read, by name, such as {wait_time: {format: duration, style: clock, decimals: 3}}. On a query widget, in place of the metric's own format.",
+          "maxProperties": 20,
+          "title": "Formats",
+          "type": "object"
+        },
+        "id": {
+          "description": "Unique in the dashboard. Links and filters refer to it.",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ignore": {
+          "description": "Dimension parameters this widget does not apply.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Ignore",
+          "type": "array"
+        },
+        "params": {
+          "description": "SQL placeholders and the parameters they take: $region, $period.start.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "maxLength": 71,
+              "pattern": "^\\$[a-z][a-z0-9_]*(\\.(start|end|min|max))?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DashboardQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A metric query."
+        },
+        "row_totals": {
+          "default": false,
+          "description": "End each row with its total.",
+          "title": "Row Totals",
+          "type": "boolean"
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inline SQL. Use $name placeholders for the values params binds.",
+          "title": "Sql"
+        },
+        "subtotals": {
+          "default": false,
+          "description": "Total each group of rows, which takes two or more row columns.",
+          "title": "Subtotals",
+          "type": "boolean"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "type": {
+          "const": "pivot",
+          "title": "Type",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns of the 12-column row. Omitted widths share what is left.",
+          "title": "Width"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type"
+      ],
+      "title": "PivotWidget",
+      "type": "object"
+    },
     "PointMarker": {
       "additionalProperties": false,
       "description": "Marks the points of a line where a result column is true, such as a promotion.",
@@ -5492,6 +5823,7 @@
                 "kpi": "#/$defs/KpiWidget",
                 "line": "#/$defs/LineWidget",
                 "pie": "#/$defs/PieWidget",
+                "pivot": "#/$defs/PivotWidget",
                 "radar": "#/$defs/RadarWidget",
                 "sankey": "#/$defs/SankeyWidget",
                 "scatter": "#/$defs/ScatterWidget",
@@ -5557,6 +5889,9 @@
               },
               {
                 "$ref": "#/$defs/TableWidget"
+              },
+              {
+                "$ref": "#/$defs/PivotWidget"
               },
               {
                 "$ref": "#/$defs/TextWidget"
@@ -6793,6 +7128,24 @@
       "additionalProperties": false,
       "description": "Rows as they come: dimensions first, then metrics.",
       "properties": {
+        "color_rules": {
+          "description": "Colour marks by a condition on a column; the first that holds wins.",
+          "items": {
+            "$ref": "#/$defs/ColorRule"
+          },
+          "maxItems": 10,
+          "title": "Color Rules",
+          "type": "array"
+        },
+        "column_options": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ColumnOption"
+          },
+          "description": "How columns show, by result column name.",
+          "maxProperties": 50,
+          "title": "Column Options",
+          "type": "object"
+        },
         "description": {
           "anyOf": [
             {
@@ -6832,6 +7185,21 @@
           "maxItems": 8,
           "title": "Ignore",
           "type": "array"
+        },
+        "page_size": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 10,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Rows to a page. Left out, the table scrolls, and one holding more than 1,000 rows pages by 1,000.",
+          "title": "Page Size"
         },
         "params": {
           "description": "SQL placeholders and the parameters they take: $region, $period.start.",
@@ -6881,6 +7249,36 @@
           "minLength": 1,
           "title": "Title",
           "type": "string"
+        },
+        "totals": {
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "additionalProperties": {
+                    "enum": [
+                      "sum",
+                      "avg",
+                      "min",
+                      "max",
+                      "count"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A row of totals: true on a query widget, or on an SQL widget how each column adds up, such as {revenue: sum}.",
+          "title": "Totals"
         },
         "type": {
           "const": "table",

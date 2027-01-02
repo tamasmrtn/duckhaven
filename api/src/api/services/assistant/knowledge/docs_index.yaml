@@ -443,6 +443,11 @@ pages:
   section: Reference
   summary: A histogram or boxplot widget shows how values spread, a heatmap colours a grid or a calendar,
     a treemap or sunburst nests parts in a whole, and a sankey draws flows.
+- path: reference/dashboard-tables.md
+  title: Tables and pivots
+  section: Reference
+  summary: A table widget lists rows that readers sort, search and page, and a pivot widget adds metrics
+    up in a grid of rows and columns.
 - path: reference/dashboard-parameters.md
   title: Dashboard parameters
   section: Reference

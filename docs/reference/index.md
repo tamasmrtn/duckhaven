@@ -28,6 +28,7 @@ metrics and system tables.
 | [Chart options](dashboard-chart-options.md) | A line, area, bar or combo widget takes the keys on this page to set its colours, stacking, overlays and axes. |
 | [Other chart types](dashboard-chart-types.md) | A pie, scatter, funnel, waterfall, gauge or radar widget draws what a line or a bar does not, and a kpi can add a target and its history. |
 | [Distribution and flow charts](dashboard-distribution-charts.md) | A histogram or boxplot widget shows how values spread, a heatmap colours a grid or a calendar, a treemap or sunburst nests parts in a whole, and a sankey draws flows. |
+| [Tables and pivots](dashboard-tables.md) | A table widget lists rows that readers sort, search and page, and a pivot widget adds metrics up in a grid of rows and columns. |
 | [Dashboard parameters](dashboard-parameters.md) | A dashboard parameter is a filter above a dashboard's widgets, which they read as $name. |
 | [Permissions](permissions.md) | Every global permission, workspace role, data-grant tier and agent tier in DuckHaven, and what each one allows. |
 | [Audit events](audit-events.md) | Every action the access audit log records, the fields each event carries, and what each action puts in before, after and details. |

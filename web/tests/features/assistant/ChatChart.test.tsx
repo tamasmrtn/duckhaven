@@ -82,7 +82,9 @@ describe("a chart in the assistant panel", () => {
       screen.queryByRole("menuitem", { name: "Copy link" }),
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "View as table" }));
-    expect(within(card).getByRole("cell", { name: "NL" })).toBeInTheDocument();
+    expect(
+      await within(card).findByRole("cell", { name: "NL" }),
+    ).toBeInTheDocument();
   });
 
   it("goes on a dashboard edited in the app, unsaved in its editor", async () => {

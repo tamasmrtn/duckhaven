@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+import re
 from typing import Annotated, Literal
 
-from pydantic import Discriminator, Field, Tag, model_validator
+from pydantic import Discriminator, Field, Tag, field_validator, model_validator
 
 from api.schemas.semantic import TimeGrain
 from api.services.semantic.model import presentation_problem
 
-from .base import _Strict
-from .style import Colour
+from .base import _allowed_link, _Strict
+from .style import ColorScale, Colour
 
 
 class KpiColumns(_Strict):
@@ -312,6 +313,97 @@ class ColumnFormat(_Strict):
                 "decimals sets a clock's fraction of a second; add style: clock, or leave "
                 "decimals out."
             )
+        return self
+
+
+#: How an SQL widget's column adds up, in a pivot's cells and in totals.
+Aggregation = Literal["sum", "avg", "min", "max", "count"]
+
+Totals = Annotated[
+    Annotated[bool, Tag("bool")] | Annotated[dict[str, Aggregation], Tag("map")],
+    Discriminator(lambda value: "map" if isinstance(value, dict) else "bool"),
+]
+
+
+class ColumnOption(_Strict):
+    """How a table shows one result column, beyond what formats says."""
+
+    width: int | None = Field(default=None, ge=40, le=600, description="The width in pixels.")
+    align: Literal["left", "center", "right"] | None = Field(
+        default=None, description="Left out, numbers sit at the right and the rest at the left."
+    )
+    pin: bool = Field(
+        default=False, description="Keep the column at the left while the others scroll."
+    )
+    hidden: bool = Field(
+        default=False,
+        description="Leave the column out of the table. Links and colour rules still read it.",
+    )
+    bar: bool = Field(
+        default=False,
+        description="Draw a bar behind each number, as long as its share of the largest.",
+    )
+    color_scale: ColorScale | None = Field(
+        default=None, description="Shade each cell by its value."
+    )
+    sparkline: bool = Field(
+        default=False,
+        description="Draw a column holding a list of numbers, such as "
+        "list(revenue ORDER BY month), as a small line.",
+    )
+    link: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Make each cell a link: an https address or a DuckHaven path, where "
+        "{column} stands for the row's value of that column.",
+    )
+
+    @field_validator("link")
+    @classmethod
+    def _safe(cls, link: str | None) -> str | None:
+        if link is None:
+            return None
+        # A value may fill the path or the query, never the scheme or the host.
+        rest = link[8:] if link.lower().startswith("https://") else ""
+        if (
+            not _allowed_link(link)
+            or "\\" in link
+            or any(c.isspace() or not c.isprintable() for c in link)
+            or "{" in re.split(r"[/?#]", rest, maxsplit=1)[0]
+        ):
+            raise ValueError(
+                "A link is an https address or a DuckHaven path, with no spaces, and "
+                "{column} only after the host."
+            )
+        return link
+
+    @model_validator(mode="after")
+    def _sparkline_alone(self) -> ColumnOption:
+        if self.sparkline and (self.bar or self.color_scale is not None or self.link):
+            raise ValueError("A sparkline draws a list, so it takes no bar, color_scale or link.")
+        return self
+
+
+class PivotColumns(_Strict):
+    """What an SQL pivot's columns are for."""
+
+    rows: list[str] = Field(
+        min_length=1, max_length=4, description="The columns whose values label each row."
+    )
+    across: list[str] = Field(
+        min_length=1, max_length=2, description="The columns whose values head the columns."
+    )
+    values: dict[str, Aggregation] = Field(
+        min_length=1,
+        max_length=10,
+        description="The columns filling the cells, each with how it adds up.",
+    )
+
+    @model_validator(mode="after")
+    def _distinct(self) -> PivotColumns:
+        names = [*self.rows, *self.across, *self.values]
+        if len(set(names)) < len(names):
+            raise ValueError("A column is one of rows, across or values, once.")
         return self
 
 

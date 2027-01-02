@@ -465,8 +465,8 @@ async def get_dashboard(ctx: Context, workspace: Workspace, name: str, draft: bo
 
     Each widget has an `id`, a `type` (kpi, line, area, bar, combo,
     scatter, pie, funnel, waterfall,
-    gauge, radar, histogram, boxplot, heatmap, treemap, sunburst, sankey, table or text) and a
-    `query` over a semantic model or inline `sql`. A widget's `query` is the
+    gauge, radar, histogram, boxplot, heatmap, treemap, sunburst, sankey, table, pivot or
+    text) and a `query` over a semantic model or inline `sql`. A widget's `query` is the
     object `query_metric` takes. `refs` lists the models, metrics and tables the
     file reads. The file holds no numbers: `run_dashboard` reads them.
 

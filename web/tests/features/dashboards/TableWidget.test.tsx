@@ -34,4 +34,23 @@ describe("TableWidget", () => {
       "0.3",
     ]);
   });
+
+  it("fills a cell with the pale colour a rule gives it, as written", () => {
+    render(
+      <TableWidget
+        label="Orders"
+        truncated={false}
+        columns={[{ name: "amount", type: "DOUBLE", role: null }]}
+        data={[[37]]}
+        rules={[
+          { when: { column: "amount", op: "lt", value: 40 }, color: "#fde68a" },
+        ]}
+      />,
+    );
+
+    // A fill behind text is not a mark: darkening it to be seen would muddy it.
+    expect(screen.getByRole("cell").style.backgroundColor).toBe(
+      "rgb(253, 230, 138)",
+    );
+  });
 });

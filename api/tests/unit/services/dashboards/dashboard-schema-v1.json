@@ -136,6 +136,18 @@
           "default": null,
           "title": "Description"
         },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
+        },
         "facet": {
           "anyOf": [
             {
@@ -586,6 +598,18 @@
           "maxItems": 5,
           "title": "Drill Down",
           "type": "array"
+        },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
         },
         "formats": {
           "additionalProperties": {
@@ -1168,6 +1192,18 @@
           ],
           "default": null,
           "title": "Description"
+        },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
         },
         "formats": {
           "additionalProperties": {
@@ -1866,6 +1902,18 @@
           "maxItems": 5,
           "title": "Drill Down",
           "type": "array"
+        },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
         },
         "formats": {
           "additionalProperties": {
@@ -2636,6 +2684,129 @@
       "title": "DimensionParameter",
       "type": "object"
     },
+    "DrillLink": {
+      "additionalProperties": false,
+      "description": "A way from one mark to another dashboard, or to an address.",
+      "properties": {
+        "dashboard": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The dashboard it opens.",
+          "title": "Dashboard"
+        },
+        "label": {
+          "description": "What the menu calls it.",
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "params": {
+          "description": "That dashboard's parameters, each from a result column or a $parameter of this one: {country: country, period: $period}.",
+          "maxProperties": 8,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An https:// address or a DuckHaven path, with {column} where a value goes.",
+          "title": "Url"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "title": "DrillLink",
+      "type": "object"
+    },
+    "DrillThrough": {
+      "additionalProperties": false,
+      "description": "What lies behind a widget's marks: the rows that add up to one, and links.",
+      "properties": {
+        "columns": {
+          "description": "On a query widget, the columns of the metrics' table those rows show, in order; every column if left out.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Columns",
+          "type": "array"
+        },
+        "links": {
+          "description": "Where a mark can lead.",
+          "items": {
+            "$ref": "#/$defs/DrillLink"
+          },
+          "maxItems": 5,
+          "title": "Links",
+          "type": "array"
+        },
+        "params": {
+          "description": "The placeholders in sql, each from a result column or a $parameter.",
+          "maxProperties": 20,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "records": {
+          "default": true,
+          "description": "On a query widget, whether the rows behind a mark can be read.",
+          "title": "Records",
+          "type": "boolean"
+        },
+        "sql": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "On an SQL widget, the query for the rows behind a mark.",
+          "title": "Sql"
+        }
+      },
+      "title": "DrillThrough",
+      "type": "object"
+    },
     "EndLabel": {
       "additionalProperties": false,
       "description": "Names each line at its last point, in place of a legend.",
@@ -2766,6 +2937,18 @@
           "maxItems": 5,
           "title": "Drill Down",
           "type": "array"
+        },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
         },
         "formats": {
           "additionalProperties": {
@@ -3085,6 +3268,18 @@
           "default": null,
           "title": "Description"
         },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
+        },
         "formats": {
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
@@ -3323,6 +3518,18 @@
           ],
           "default": null,
           "title": "Description"
+        },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
         },
         "formats": {
           "additionalProperties": {
@@ -3644,6 +3851,18 @@
           ],
           "default": null,
           "title": "Description"
+        },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
         },
         "formats": {
           "additionalProperties": {
@@ -4000,6 +4219,18 @@
           "default": null,
           "title": "Description"
         },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
+        },
         "formats": {
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
@@ -4350,6 +4581,18 @@
           ],
           "default": null,
           "title": "Description"
+        },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
         },
         "facet": {
           "anyOf": [
@@ -4899,6 +5142,18 @@
           "title": "Drill Down",
           "type": "array"
         },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
+        },
         "formats": {
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
@@ -5267,6 +5522,18 @@
           "default": null,
           "title": "Description"
         },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
+        },
         "formats": {
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
@@ -5550,6 +5817,18 @@
           "maxItems": 5,
           "title": "Drill Down",
           "type": "array"
+        },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
         },
         "fill": {
           "default": true,
@@ -6259,6 +6538,18 @@
           "default": null,
           "title": "Description"
         },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
+        },
         "formats": {
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
@@ -6581,6 +6872,18 @@
           ],
           "default": null,
           "title": "Description"
+        },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
         },
         "formats": {
           "additionalProperties": {
@@ -7179,6 +7482,18 @@
           "default": null,
           "title": "Description"
         },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
+        },
         "formats": {
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
@@ -7437,6 +7752,18 @@
           "maxItems": 5,
           "title": "Drill Down",
           "type": "array"
+        },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
         },
         "formats": {
           "additionalProperties": {
@@ -7878,6 +8205,18 @@
           "default": null,
           "title": "Description"
         },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
+        },
         "formats": {
           "additionalProperties": {
             "$ref": "#/$defs/ColumnFormat"
@@ -8183,6 +8522,18 @@
           "maxItems": 5,
           "title": "Drill Down",
           "type": "array"
+        },
+        "drill_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrillThrough"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What lies behind the widget's marks: rows and links."
         },
         "formats": {
           "additionalProperties": {

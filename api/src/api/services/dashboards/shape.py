@@ -104,6 +104,53 @@ FROM _dh_marked
 LIMIT {int(limit)} OFFSET {int(offset)}"""
 
 
+def records(
+    sql: str,
+    *,
+    time_column: str | None,
+    sort: tuple[str, bool] | None,
+    search: bool,
+    limit: int,
+    offset: int,
+) -> str:
+    """One page of the rows behind a mark, which may be millions: a top-N, where
+    :func:`page` holds every row to count them. :func:`records_count` counts.
+
+    Sorted by ``sort``, else newest first by ``time_column``, else as ``sql``
+    orders them. A sort ends in every column, so that pages never overlap."""
+    order = []
+    if sort is not None:
+        order.append(f"{_quoted(sort[0])} {'DESC' if sort[1] else 'ASC'} NULLS LAST")
+    if time_column is not None:
+        order.append(f"{_quoted(time_column)} DESC NULLS LAST")
+    if order:
+        order.append("COLUMNS(*)")
+    exclude = f" EXCLUDE ({_quoted(time_column)})" if time_column else ""
+    where = f"WHERE {_holds(time_column)}\n" if search else ""
+    ordered = f"ORDER BY {', '.join(order)}\n" if order else ""
+    return f"""WITH _dh_rows AS (
+{_body(sql)}
+)
+SELECT *{exclude}
+FROM _dh_rows
+{where}{ordered}LIMIT {int(limit)} OFFSET {int(offset)}"""
+
+
+def records_count(sql: str, *, time_column: str | None, search: bool) -> str:
+    """One row: how many rows :func:`records` pages, and how many hold its search."""
+    matched = f"count(*) FILTER (WHERE {_holds(time_column)})" if search else "count(*)"
+    return f"""WITH _dh_rows AS (
+{_body(sql)}
+)
+SELECT count(*) AS {TOTAL}, {matched} AS {MATCHED} FROM _dh_rows"""
+
+
+def _holds(time_column: str | None) -> str:
+    """Whether a row holds the bound ``$_dh_search``, in any letter case."""
+    shown = f"lambda c: c <> {_literal(time_column)}" if time_column else "*"
+    return f"contains(lower(concat_ws(chr(31), *COLUMNS({shown}))), lower($_dh_search))"
+
+
 def totals(sql: str, values: Mapping[str, str]) -> str:
     """One row: each of ``values``' columns of ``sql`` added up as it says."""
     added = ", ".join(f"{agg}({_quoted(name)}) AS {_quoted(name)}" for name, agg in values.items())

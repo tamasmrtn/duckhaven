@@ -141,6 +141,8 @@ def refs(spec: DashboardSpec) -> list[Ref]:
     for _, widget in spec.widgets():
         if isinstance(widget, TextWidget):
             continue
+        if widget.drill_through is not None and widget.drill_through.sql:
+            sqls.append(widget.drill_through.sql)
         if widget.query is not None:
             query = widget.query
             found.add(("model", None, query.model))

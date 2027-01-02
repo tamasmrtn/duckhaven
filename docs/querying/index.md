@@ -23,7 +23,7 @@ queries](troubleshooting.md)
 | [Read query profiles](query-profiles.md) | Open a query's profile to see where its time and memory went, and whether it was slow because it waited or because it worked. |
 | [Result cache](result-cache.md) | The result cache answers a repeated query from an earlier run's result when nothing it reads has changed, so it does not run again. |
 | [Dashboards](dashboards.md) | A dashboard is a page of widgets, each showing a number, a chart or a table, written as one dashboard file. |
-| [Explore a dashboard's data](explore-dashboards.md) | Click a dashboard's marks to filter by them, drag to select several, or drill into one to see what it is made of. |
+| [Explore a dashboard's data](explore-dashboards.md) | Click a dashboard's marks to filter by them, drag to select several, or drill into one and read the records behind it. |
 | [Style a dashboard's charts](dashboard-charts.md) | A chart's colours, stacking, overlays and axes are keys of its widget in the dashboard file. |
 | [Create and edit a dashboard](edit-dashboards.md) | Make a dashboard in the web app, edit its file beside a live preview, and save drafts that a workspace owner publishes. |
 | [Manage dashboards in git](manage-dashboards-in-git.md) | Keep each dashboard's file in a git repository, review changes in pull requests, and let CI apply them to DuckHaven with dh. |

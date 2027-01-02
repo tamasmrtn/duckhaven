@@ -10,7 +10,15 @@ from pydantic import Discriminator, Field, Tag, field_validator, model_validator
 from api.schemas.semantic import TimeGrain
 from api.services.semantic.model import presentation_problem
 
-from .base import MAX_PARAMETERS, Identifier, _allowed_link, _Strict
+from .base import (
+    BINDING_PATTERN,
+    MAX_PARAMETERS,
+    MAX_SQL_LENGTH,
+    Identifier,
+    Name,
+    _allowed_link,
+    _Strict,
+)
 from .style import ColorScale, Colour
 
 
@@ -398,6 +406,77 @@ class Interactions(_Strict):
         description="On an SQL widget, the dimension or select parameters a click sets, each "
         "from the clicked result column: {store: store_name}.",
     )
+
+
+class DrillLink(_Strict):
+    """A way from one mark to another dashboard, or to an address."""
+
+    label: str = Field(min_length=1, max_length=60, description="What the menu calls it.")
+    dashboard: Name | None = Field(default=None, description="The dashboard it opens.")
+    params: dict[Identifier, str] = Field(
+        default_factory=dict,
+        max_length=MAX_PARAMETERS,
+        description="That dashboard's parameters, each from a result column or a $parameter "
+        "of this one: {country: country, period: $period}.",
+    )
+    url: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=500,
+        description="An https:// address or a DuckHaven path, with {column} where a value goes.",
+    )
+
+    @model_validator(mode="after")
+    def _one_way(self) -> DrillLink:
+        if (self.dashboard is None) == (self.url is None):
+            raise ValueError("A link goes to a dashboard or to a url: write one of the two.")
+        if self.url is not None:
+            if self.params:
+                raise ValueError("params belongs to a link to a dashboard.")
+            if not _allowed_link(self.url) or "\\" in self.url:
+                raise ValueError(
+                    f"Link {self.url!r} is refused: links go to https:// addresses or to a "
+                    "DuckHaven page such as /my-workspace/catalog."
+                )
+        return self
+
+
+class DrillThrough(_Strict):
+    """What lies behind a widget's marks: the rows that add up to one, and links."""
+
+    records: bool = Field(
+        default=True,
+        description="On a query widget, whether the rows behind a mark can be read.",
+    )
+    columns: list[str] = Field(
+        default_factory=list,
+        max_length=50,
+        description="On a query widget, the columns of the metrics' table those rows show, "
+        "in order; every column if left out.",
+    )
+    sql: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_SQL_LENGTH,
+        description="On an SQL widget, the query for the rows behind a mark.",
+    )
+    params: dict[Identifier, str] = Field(
+        default_factory=dict,
+        max_length=20,
+        description="The placeholders in sql, each from a result column or a $parameter.",
+    )
+    links: list[DrillLink] = Field(
+        default_factory=list, max_length=5, description="Where a mark can lead."
+    )
+
+    @model_validator(mode="after")
+    def _bound(self) -> DrillThrough:
+        if self.params and self.sql is None:
+            raise ValueError("params binds the placeholders in drill_through.sql.")
+        for placeholder, source in self.params.items():
+            if source.startswith("$") and not re.fullmatch(BINDING_PATTERN, source):
+                raise ValueError(f"params.{placeholder}: {source!r} names no parameter.")
+        return self
 
 
 class PivotColumns(_Strict):

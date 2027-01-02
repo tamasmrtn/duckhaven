@@ -1,7 +1,10 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -11,10 +14,12 @@ import {
   Link,
   useNavigate,
   useParams,
+  useRouter,
   useSearch,
 } from "@tanstack/react-router";
 import {
   AlertTriangle,
+  ArrowLeft,
   GitBranch,
   Info,
   LayoutDashboard,
@@ -39,6 +44,7 @@ import type {
   DrillStep,
   CrossFilter,
   Dashboard,
+  DashboardRunRequest,
   ParameterSpec,
   RowSpec,
   WidgetSpec,
@@ -47,7 +53,7 @@ import { plural } from "@/utils";
 import { DashboardBadges } from "./DashboardBadges";
 import { DashboardFilters } from "./DashboardFilters";
 import { TabStrip } from "./TabStrip";
-import { interpolate, parameterText, PENDING } from "./interpolate";
+import { filled, interpolate, parameterText, PENDING } from "./interpolate";
 import { allWidgets, dataWidgetIds, openTab, rowLayout } from "./layout";
 import { applyMarks, type Mark, type Targets } from "./crossFilter";
 import {
@@ -69,12 +75,61 @@ import {
   useDashboardRun,
   useTableViews,
   useViews,
+  type PreviewTarget,
   type RunView,
 } from "./useDashboardRun";
 import { McpDraftBanner } from "./McpDraftBanner";
 import { useIsOwner } from "./useIsOwner";
-import type { WidgetContext } from "./widgets/WidgetChrome";
+import type { Way } from "./through";
+import type { RecordsAsk, WidgetContext } from "./widgets/WidgetChrome";
 import { WidgetCard } from "./widgets/WidgetCard";
+
+/** The records panel loads with the first one asked for, not with the page. */
+const RecordsSheet = lazy(() =>
+  import("./widgets/RecordsSheet").then((m) => ({ default: m.RecordsSheet })),
+);
+
+/**
+ * The records asked for on a page, and the panel that shows them. The context
+ * gains `records`, which opens it.
+ */
+export function useRecords(
+  context: WidgetContext,
+  widgets: WidgetSpec[],
+  target: string | PreviewTarget | null,
+  request: DashboardRunRequest,
+  filters: CrossFilter[],
+) {
+  const [asked, setAsked] = useState<{
+    widget: string;
+    ask: RecordsAsk;
+  } | null>(null);
+  const records = useCallback(
+    (widget: string, ask: RecordsAsk) => setAsked({ widget, ask }),
+    [],
+  );
+  const withRecords = useMemo(
+    () => ({ ...context, records }),
+    [context, records],
+  );
+  const spec = asked && widgets.find((w) => w.id === asked.widget);
+  const sheet = spec && target && (
+    <Suspense fallback={null}>
+      <RecordsSheet
+        ws={context.ws}
+        target={target}
+        request={{ ...request, ...(filters.length > 0 && { filters }) }}
+        widget={spec.id}
+        title={filled(spec.title ?? spec.id, context.texts)}
+        ask={asked.ask}
+        drill={context.drill?.steps[spec.id]}
+        openable={!!spec.query}
+        onClose={() => setAsked(null)}
+      />
+    </Suspense>
+  );
+  return [withRecords, sheet] as const;
+}
 
 /** A row of widgets. `arrange` adds controls above each, as the editor does. */
 export function Row({
@@ -486,7 +541,32 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
     [openPanel],
   );
 
-  const context = useWidgetContext(
+  // A link out of a widget. Another dashboard is told where it was come from,
+  // by this one's title as it reads now.
+  const router = useRouter();
+  const named = useRef(spec.title);
+  const [came] = useState(
+    () => router.state.location.state as { from?: string },
+  );
+  const follow = useCallback(
+    (way: Way) => {
+      const state = { from: named.current };
+      if (way.dashboard !== undefined) {
+        void navigate({
+          to: "/$ws/dashboards/$dashboard",
+          params: { ws, dashboard: way.dashboard },
+          search: way.search as DashboardSearch,
+          state: state as never,
+        });
+      } else if (way.href.startsWith("/")) {
+        router.history.push(way.href, state);
+      } else {
+        window.open(way.href, "_blank", "noopener,noreferrer");
+      }
+    },
+    [navigate, router, ws],
+  );
+  const base = useWidgetContext(
     ws,
     dashboard.name,
     spec.parameters,
@@ -499,8 +579,18 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
     pick,
     drill,
   );
-
+  const linking = useMemo(() => ({ ...base, follow }), [base, follow]);
+  const [context, sheet] = useRecords(
+    linking,
+    widgets,
+    dashboard.name,
+    request,
+    filters,
+  );
   const title = interpolate(spec.title, context.texts ?? {});
+  useEffect(() => {
+    named.current = title;
+  }, [title]);
 
   // A copied link to one widget lands on it.
   useEffect(() => {
@@ -566,6 +656,17 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
             <span className="basis-full sm:basis-auto">
               <RunStatus run={run} />
             </span>
+            {came.from && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 max-w-64 gap-1.5 text-xs"
+                onClick={() => router.history.back()}
+              >
+                <ArrowLeft className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">Back to {came.from}</span>
+              </Button>
+            )}
             {!present && !dashboard.managed && (
               <Button
                 asChild
@@ -651,6 +752,7 @@ function Loaded({ ws, dashboard }: { ws: string; dashboard: Dashboard }) {
           {content(spec.rows ?? [])}
         </div>
       )}
+      {sheet}
     </div>
   );
 

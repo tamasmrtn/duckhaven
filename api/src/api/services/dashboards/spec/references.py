@@ -160,6 +160,26 @@ def _check_widget(
 
     if widget.sql is not None:
         problems += _check_sql_source(declared, path, widget, used)
+    if widget.drill_through is not None:
+        problems += _check_drill_through(declared, f"{path}.drill_through", widget, used)
+    return problems
+
+
+def _check_drill_through(
+    declared: dict, path: str, widget: DataWidget, used: set[str]
+) -> list[Problem]:
+    """The parameters a widget's records and links name."""
+    through = widget.drill_through
+    problems: list[Problem] = []
+    if through.sql is not None:
+        bound = {k: v for k, v in through.params.items() if v.startswith("$")}
+        source = SqlSource(sql=through.sql, params=bound)
+        problems += _check_sql_source(declared, path, source, used)
+    for i, link in enumerate(through.links):
+        for target, value in link.params.items():
+            if value.startswith("$") and value[1:] not in declared:
+                where = f"{path}.links[{i}].params.{target}"
+                problems.append(Problem(where, _not_a(value[1:], None, declared)))
     return problems
 
 

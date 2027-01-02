@@ -97,9 +97,30 @@ class DrillStepIn(BaseModel):
     )
 
 
+class RecordsIn(BaseModel):
+    """The mark whose underlying rows are asked for."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    values: dict[
+        Annotated[str, StringConstraints(max_length=255, pattern=NO_CONTROL_CHARACTERS)],
+        _FilterValue | None,
+    ] = Field(
+        default_factory=dict,
+        max_length=20,
+        description="The mark's value in each result column it stands for. Empty for every row "
+        "the widget reads.",
+    )
+    metric: str | None = Field(
+        default=None,
+        max_length=255,
+        description="The metric whose mark it is, so that only the rows it counts are read.",
+    )
+
+
 class WidgetViewIn(BaseModel):
-    """How one person looks at a widget: how far they drilled into it, and for a
-    table the order, search and page they chose."""
+    """How one person looks at a widget: how far they drilled into it, the order,
+    search and page of its table, or of the records behind one of its marks."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -107,6 +128,11 @@ class WidgetViewIn(BaseModel):
         default_factory=list,
         max_length=MAX_DRILL,
         description="The steps taken into a query widget, outermost first.",
+    )
+    records: RecordsIn | None = Field(
+        default=None,
+        description="Answer the widget with the rows behind a mark, paged by sort, search and "
+        "page.",
     )
     sort: TableSortIn | None = None
     search: str = Field(

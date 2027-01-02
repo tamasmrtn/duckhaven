@@ -89,9 +89,12 @@ class DashboardSpec(_Strict):
             for key in ("options", "bounds")
         ]
         chosen = [w for _, w in self.widgets() if widgets is None or w.id in widgets]
-        return [s.sql for s in sources if s is not None] + [
-            w.sql for w in chosen if getattr(w, "sql", None)
-        ]
+        through = [getattr(w, "drill_through", None) for w in chosen]
+        return (
+            [s.sql for s in sources if s is not None]
+            + [w.sql for w in chosen if getattr(w, "sql", None)]
+            + [t.sql for t in through if t is not None and t.sql]
+        )
 
 
 def json_schema() -> dict:

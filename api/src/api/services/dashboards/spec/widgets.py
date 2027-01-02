@@ -10,6 +10,7 @@ from pydantic import Field, field_validator, model_validator
 from .base import (
     BAR_LIMIT,
     GRID_COLUMNS,
+    LINK_COLUMN,
     MAX_DRILL,
     MAX_MARKDOWN_LENGTH,
     MAX_PANELS,
@@ -33,6 +34,7 @@ from .options import (
     ColumnOption,
     ComboColumns,
     ComboMeasure,
+    DrillThrough,
     EndLabel,
     Facet,
     FunnelColumns,
@@ -119,6 +121,9 @@ class _DataWidget(_Widget):
     interactions: Interactions | None = Field(
         default=None, description="What a click on the widget's marks does."
     )
+    drill_through: DrillThrough | None = Field(
+        default=None, description="What lies behind the widget's marks: rows and links."
+    )
 
     @model_validator(mode="after")
     def _check_source(self) -> _DataWidget:
@@ -161,7 +166,38 @@ class _DataWidget(_Widget):
                     "its params binds."
                 )
             self._check_sql()
+        self._check_drill_through()
         return self
+
+    def _check_drill_through(self) -> None:
+        through = self.drill_through
+        if through is None:
+            return
+        if self.query is None:
+            if through.columns or "records" in through.model_fields_set:
+                raise ValueError(
+                    "drill_through.records and columns are for query widgets; an SQL widget's "
+                    "records come from drill_through.sql."
+                )
+            return
+        if through.sql is not None or through.params:
+            raise ValueError(
+                "drill_through.sql is for SQL widgets; a query widget's records come from its "
+                "model."
+            )
+        query = self.query
+        columns = {d.rsplit(".", 1)[-1] for d in query.dimensions}
+        columns |= {d.rsplit(".", 1)[-1] for d in getattr(self, "drill_down", ())}
+        columns |= set(query.metrics) | ({query.grain} if query.grain else set())
+        for link in through.links:
+            named = LINK_COLUMN.findall(link.url or "")
+            named += [v for v in link.params.values() if not v.startswith("$")]
+            unknown = [n for n in named if n not in columns]
+            if unknown:
+                raise ValueError(
+                    f"Link {link.label!r} names {unknown[0]!r}, which is not a column of this "
+                    f"widget ({', '.join(sorted(columns)) or 'none'})."
+                )
 
     def _check_query(self, query: DashboardQuery) -> None:
         pass

@@ -4,7 +4,7 @@ type: how-to
 
 # Explore a dashboard's data
 
-Click a dashboard's marks to filter by them, drag to select several, or drill into one to see what it is made of.
+Click a dashboard's marks to filter by them, drag to select several, or drill into one and read the records behind it.
 
 What you explore is your view only: it changes no file, and every query runs as you.
 
@@ -71,6 +71,20 @@ Only the drilled widget runs again. The rest of the dashboard is not filtered by
 drilled widget. A drilled table starts over at its first page, without your sort or search. The steps are kept in the
 page's address, so the view can be bookmarked or shared.
 
+## See what is behind a mark
+
+Open a mark's menu, as for [drilling](#drill-into-a-widget), and pick:
+
+| Menu item | What happens |
+|---|---|
+| **View records** | A panel lists the rows that add up to the mark, 100 to a page, with a search box and sortable headings. **Open in worksheet** takes a metric widget's query to a worksheet |
+| A link's name | The widget's file leads to another dashboard, with **Back to …** to return, or to an address |
+
+**View records** in the widget's own menu lists every row the widget reads. Metric widgets offer records unless their
+file turns them off, and SQL widgets where the file [writes their query](../reference/dashboard-drill-through.md).
+Records show the columns of the table behind the metric, including columns no dimension names, and only to someone who
+may read that table. A mark that stands for **Other** has no records.
+
 ## If it goes wrong
 
 ### "There is nothing below '…' to drill into."
@@ -87,8 +101,14 @@ The time dimension offers no finer period. The grains it declares in the
 
 A filter changed the window after you drilled. Click **All** under the widget's title, or set the period back.
 
+### "Nothing was picked for '…', which these records need."
+
+An SQL widget's records take a value from a column the mark does not stand for. Open the menu on a mark that does, such
+as a row of the widget's table view, or change `drill_through.params` in the file.
+
 ## Related
 
 - [Dashboards](dashboards.md): what a widget says about its numbers, and reading charts and tables.
 - [Dashboard files](../reference/dashboard-spec.md#clicks): `drill_down` and what a click does.
+- [Dashboard drill through](../reference/dashboard-drill-through.md): the file's records and links.
 - [Semantic models](../metadata/semantic-layer.md): the metrics, dimensions and time grains widgets read.

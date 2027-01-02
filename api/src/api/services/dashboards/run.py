@@ -56,7 +56,7 @@ from api.models.catalog import Catalog
 from api.models.query import Query
 from api.models.user import User
 from api.models.workspace import Workspace
-from api.schemas.dashboard import WidgetViewIn
+from api.schemas.dashboard import RecordsIn, WidgetViewIn
 from api.schemas.query import QueryCreate, RowsPageOut
 from api.services import delegation, query_submit
 from api.services import query as query_service
@@ -96,6 +96,7 @@ from api.services.dashboards.spec import (
     MAX_PANELS,
     NODE_LIMIT,
     PIVOT_COLUMNS,
+    RECORDS_PAGE,
     SCATTER_LIMIT,
     TABLE_LIMIT,
     DashboardSpec,
@@ -117,6 +118,7 @@ from api.services.semantic import store as semantic_store
 from api.services.semantic.compile import (
     CompiledQuery,
     DimensionFilter,
+    compile_detail_query,
     compile_dimension_values,
     compile_metric_query,
     legal_dimensions,
@@ -199,6 +201,11 @@ class _Widget:
     def id(self) -> str:
         return self.widget.id
 
+    @property
+    def records(self) -> RecordsIn | None:
+        """Set when the widget is answered with the rows behind a mark."""
+        return self.view.records if self.view else None
+
     def statements(self) -> list[_Statement]:
         every = (self.current, self.previous, self.spark, self.totals)
         return [s for s in every if s is not None]
@@ -242,6 +249,7 @@ class Plan:
     values: Mapping[str, object] = field(default_factory=dict)
     compare: str | None = None
     filters: tuple[CrossFilter, ...] = ()
+    records: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
     models: dict[str, LoadedModel] = field(default_factory=dict)
     unpublished: dict[str, str] = field(default_factory=dict)
     #: The required selects still waiting for their first option, and what each took.
@@ -288,6 +296,7 @@ async def plan(
 
     models, unpublished = await _models(db, spec, workspace, catalogs, user)
     viewed = view or {}
+    records = {i: v.records.values for i, v in viewed.items() if v.records is not None}
     resolved = resolve(
         spec,
         values,
@@ -301,6 +310,7 @@ async def plan(
             if v.drill
         },
         grains=_grains(models),
+        records=records,
     )
     pending = {name for name, p in resolved.parameters.items() if p.pending}
     widgets = [
@@ -308,12 +318,12 @@ async def plan(
             # A drilled widget reads, and is drawn, as the steps left it.
             widget=resolved.widgets[w.id].drilled or w,
             resolved=resolved.widgets[w.id],
-            view=_table_view(w, viewed.get(w.id)),
+            view=viewed[w.id] if w.id in records else _table_view(w, viewed.get(w.id)),
         )
         for w in data
     ]
     for w in widgets:
-        w.waiting = w.widget.sql is not None and bool(_binds(w.widget.params) & pending)
+        w.waiting = bool(_binds(_bindings(w)) & pending)
         _compile(w, models, unpublished, today, spec.style)
     statements = _share(widgets, models, today)
     sources = _sources(spec, resolved, models, unpublished, pending)
@@ -340,6 +350,7 @@ async def plan(
         values=dict(values),
         compare=compare,
         filters=tuple(filters),
+        records=records,
         models=models,
         unpublished=unpublished,
         pending=pending,
@@ -377,6 +388,15 @@ def _binds(params: Mapping[str, str]) -> set[str]:
     return {binding[1:].partition(".")[0] for binding in params.values()}
 
 
+def _bindings(w: _Widget) -> Mapping[str, str]:
+    """What the SQL a widget runs binds: its own, or its records'."""
+    if w.records is None:
+        return w.widget.params
+    through = w.widget.drill_through
+    named = through.params if through and through.sql else {}
+    return {k: v for k, v in named.items() if v.startswith("$")}
+
+
 def _released(run: Plan, name: str, value: object) -> list[_Statement]:
     """``name`` took ``value`` as its first option: what waited for it and waits
     for nothing else now, planned with it."""
@@ -389,8 +409,9 @@ def _released(run: Plan, name: str, value: object) -> list[_Statement]:
         reachable=_reachable(run.models),
         compare=run.compare,
         filters=run.filters,
+        records=run.records,
     )
-    ready = [w for w in run.widgets if w.waiting and not _binds(w.widget.params) & run.pending]
+    ready = [w for w in run.widgets if w.waiting and not _binds(_bindings(w)) & run.pending]
     for w in ready:
         w.waiting = False
         w.resolved = resolved.widgets[w.id]
@@ -437,6 +458,9 @@ def _compile(
     today: date,
     style: DashboardStyle | None,
 ) -> None:
+    if w.records is not None:
+        _compile_records(w, models, unpublished, today)
+        return
     query = w.widget.query
     if w.resolved.error:
         w.state, w.error = "error", w.resolved.error
@@ -480,6 +504,35 @@ def _compile(
             w.state, w.error = "error", str(exc)
 
 
+def _compile_records(
+    w: _Widget, models: dict[str, LoadedModel], unpublished: dict[str, str], today: date
+) -> None:
+    """The query for the rows behind a mark. An SQL widget's is the one its file wrote."""
+    query = w.widget.query
+    if w.resolved.error:
+        w.state, w.error = "error", w.resolved.error
+    elif query is None:
+        return
+    elif query.model in unpublished:
+        w.state, w.error = "error", unpublished[query.model]
+    elif query.model not in models:
+        w.state, w.error = "no_access", NO_ACCESS
+    else:
+        question = w.resolved.query
+        if w.records.metric in question.metrics:
+            question = replace(question, metrics=(w.records.metric,))
+        through = w.widget.drill_through
+        try:
+            w.compiled = compile_detail_query(
+                models[query.model],
+                question,
+                columns=through.columns if through else (),
+                today=today,
+            )
+        except SemanticError as exc:
+            w.state, w.error = "error", str(exc)
+
+
 def _share(widgets: list[_Widget], models: dict[str, LoadedModel], today: date) -> list[_Statement]:
     """The statements ``widgets`` need, each once.
 
@@ -495,6 +548,30 @@ def _share(widgets: list[_Widget], models: dict[str, LoadedModel], today: date) 
         found.limit = max(found.limit, limit)
         found.widgets.append(owner.id)
         return found
+
+    # The records behind a mark are their widget's own two statements.
+    for w in widgets:
+        if w.records is None or w.state is not None or w.waiting:
+            continue
+        written = w.compiled is None
+        sql = w.resolved.sql if written else w.compiled.sql
+        time_column = None if written else w.compiled.time_column
+        bound = _bound(w, dict(w.resolved.sql_params or {}))
+        if written:
+            bound = bound or {}
+        sort = w.view.sort
+        page = shape.records(
+            sql,
+            time_column=time_column,
+            sort=(sort.column, sort.descending) if sort else None,
+            search=bool(w.view.search),
+            limit=RECORDS_PAGE,
+            offset=(w.view.page - 1) * RECORDS_PAGE,
+        )
+        count = shape.records_count(sql, time_column=time_column, search=bool(w.view.search))
+        w.current = statement(page, bound, RECORDS_PAGE, w)
+        w.totals = statement(count, bound, 1, w)
+    widgets = [w for w in widgets if w.records is None]
 
     groups: dict[object, list[_Widget]] = {}
     for w in widgets:
@@ -1221,10 +1298,13 @@ def _bounds(event: dict, param: RangeParameter, rows: list[dict], columns: list[
 
 def _state_of(w: _Widget) -> str:
     current = w.current
-    if current is None or current.no_access:
+    if current is None or any(s.no_access for s in w.statements()):
         return "no_access"
-    if current.error:
+    if current.error or (w.records is not None and w.totals.error):
         return "error"
+    if w.records is not None:
+        # No rows still shows the table and its search box.
+        return "ok"
     if w.view is not None and current.page is not None:
         # A search that matches nothing still shows the table and its search box.
         return "ok"
@@ -1244,12 +1324,16 @@ def _widget_event(w: _Widget, run: Plan) -> dict:
             "skipped": [{"parameter": s.parameter, "reason": s.reason} for s in resolved.skipped],
         },
     }
-    drilling = _drill_of(w, run)
+    drilling = None if w.records is not None else _drill_of(w, run)
     if drilling is not None:
         event["drill"] = drilling
     if event["state"] in ("error", "no_access"):
-        event["error"] = w.error or (w.current.error if w.current else None)
+        event["error"] = w.error or next((s.error for s in w.statements() if s.error), None)
         return event
+    if w.records is not None:
+        return {**event, **_records_rows(w)}
+    if _has_records(w.widget):
+        event["records"] = True
 
     current = w.current
     page = current.page
@@ -1299,6 +1383,47 @@ def _widget_event(w: _Widget, run: Plan) -> dict:
         else:
             event["compare"] = _compare(w, data, names, w.previous.page)
     return event
+
+
+def _has_records(widget: DataWidget) -> bool:
+    """Whether the rows behind one of the widget's marks can be asked for."""
+    through = widget.drill_through
+    if widget.query is not None:
+        return through is None or through.records
+    return through is not None and through.sql is not None
+
+
+def _records_rows(w: _Widget) -> dict:
+    """One page of the rows behind a mark, as a table, and how many there are."""
+    page, counted = w.current.page, w.totals.page.rows
+    names = [c for c in page.columns if not c.startswith(shape.HIDDEN)]
+    types = {c.name: c.type for c in page.column_schema or []}
+    # Counts are BIGINT, which a result page may send as text.
+    total, matched = (
+        int(counted[0][key]) if counted else 0 for key in (shape.TOTAL, shape.MATCHED)
+    )
+    return {
+        "records": True,
+        "rows": {
+            "columns": [{"name": n, "type": types.get(n), "role": None} for n in names],
+            "data": [[row.get(n) for n in names] for row in page.rows],
+            "truncated": matched > len(page.rows),
+            "query_id": w.current.id,
+        },
+        "table": {
+            "matched": matched,
+            "total": total,
+            "page": w.view.page,
+            "page_size": RECORDS_PAGE,
+            "viewed": True,
+            "totals": None,
+            "stats": {},
+        },
+        "cache": w.current.cache,
+        # Without the paging, so that it can be opened and run on.
+        "sql": w.compiled.sql if w.compiled else w.resolved.sql,
+        "warnings": [],
+    }
 
 
 def _drill_of(w: _Widget, run: Plan) -> dict | None:

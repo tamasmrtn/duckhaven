@@ -149,6 +149,7 @@ nav = [
     { "Other chart types" = "reference/dashboard-chart-types.md" },
     { "Distribution and flow charts" = "reference/dashboard-distribution-charts.md" },
     { "Tables and pivots" = "reference/dashboard-tables.md" },
+    { "Drill through" = "reference/dashboard-drill-through.md" },
     { "Dashboard parameters" = "reference/dashboard-parameters.md" },
     { "Permissions" = "reference/permissions.md" },
     { "Audit events" = "reference/audit-events.md" },

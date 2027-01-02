@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { DrillLevel } from "@/types/dashboard";
+import type { Way } from "../through";
 
 /**
  * What can be done with one mark, opened where it was clicked. Only what
@@ -23,6 +24,9 @@ export function MarkMenu({
   down,
   by,
   onDrill,
+  records,
+  ways = [],
+  onFollow,
   copy,
   onClose,
 }: {
@@ -37,6 +41,11 @@ export function MarkMenu({
   by: DrillLevel[];
   /** Drills into the mark, to the next level or by a dimension. */
   onDrill: (by?: string) => void;
+  /** Shows the rows behind the mark, where there are any to ask for. */
+  records?: () => void;
+  /** Where the mark leads. */
+  ways?: Way[];
+  onFollow?: (way: Way) => void;
   copy: string;
   onClose: () => void;
 }) {
@@ -89,6 +98,14 @@ export function MarkMenu({
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         )}
+        {records && (
+          <DropdownMenuItem onSelect={records}>View records</DropdownMenuItem>
+        )}
+        {ways.map((way) => (
+          <DropdownMenuItem key={way.label} onSelect={() => onFollow?.(way)}>
+            {way.label}
+          </DropdownMenuItem>
+        ))}
         <DropdownMenuItem
           onSelect={() =>
             navigator.clipboard.writeText(copy).then(

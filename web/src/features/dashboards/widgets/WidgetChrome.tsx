@@ -29,6 +29,7 @@ import {
   type CrossFilter,
   type DrillStep,
   type ParameterType,
+  type RecordsMark,
   type RunWidget,
   type RunWindow,
   type SkipReason,
@@ -39,6 +40,14 @@ import { shownRows, toCsv } from "../chartData";
 import { filled } from "../interpolate";
 import { SKIP_REASONS } from "../params";
 import { bare, whyNot, type Mark, type Targets } from "../crossFilter";
+import { waysFor, widgetRecords, type Way } from "../through";
+
+/** The records asked for: a mark, and how the page names it. */
+export interface RecordsAsk {
+  mark: RecordsMark;
+  /** The values that were picked, or empty for every row of the widget. */
+  summary: string;
+}
 
 /** What a widget needs to know about the page it is on. */
 export interface WidgetContext {
@@ -80,6 +89,10 @@ export interface WidgetContext {
     steps: Record<string, DrillStep[]>;
     set: (widget: string, steps: DrillStep[]) => void;
   };
+  /** Shows the records behind a mark. Absent where the page cannot ask. */
+  records?: (widget: string, ask: RecordsAsk) => void;
+  /** Follows a link out of a widget. Absent where the page cannot leave. */
+  follow?: (way: Way) => void;
   /** Filters by clicked or brushed marks. Absent where a click filters nothing. */
   pick?: (targets: Targets, marks: Mark[], add: boolean) => void;
   /** The order, search and page the viewer chose for each table, by widget id. */
@@ -287,6 +300,29 @@ export function WidgetMenu({
               {asTable ? "View as chart" : "View as table"}
             </DropdownMenuItem>
           )}
+          {event && context.records && widgetRecords(spec, event) && (
+            <DropdownMenuItem
+              onSelect={() =>
+                context.records?.(spec.id, {
+                  mark: widgetRecords(spec, event)!,
+                  summary: "",
+                })
+              }
+            >
+              View records
+            </DropdownMenuItem>
+          )}
+          {context.follow &&
+            waysFor(spec.drill_through?.links, {}, context.parameters).map(
+              (way) => (
+                <DropdownMenuItem
+                  key={way.label}
+                  onSelect={() => context.follow?.(way)}
+                >
+                  {way.label}
+                </DropdownMenuItem>
+              ),
+            )}
           {sql && (
             <DropdownMenuItem onSelect={() => setSqlOpen(true)}>
               View SQL

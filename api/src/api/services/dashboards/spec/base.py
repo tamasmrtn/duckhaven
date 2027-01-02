@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -31,6 +32,8 @@ WIDGET_WARNING = 16
 MAX_PARAMETERS = 8
 #: Levels one widget can be drilled down.
 MAX_DRILL = 5
+#: The rows of one page of the records behind a mark.
+RECORDS_PAGE = 100
 MAX_LABELS = 20
 MAX_SQL_LENGTH = 20_000
 MAX_MARKDOWN_LENGTH = 4_000
@@ -114,6 +117,10 @@ ParamRef = Annotated[str, StringConstraints(pattern=PARAM_REF_PATTERN, max_lengt
 Binding = Annotated[str, StringConstraints(pattern=BINDING_PATTERN, max_length=71)]
 Label = Annotated[str, StringConstraints(min_length=1, max_length=40)]
 Scalar = str | int | float | bool | None
+
+
+#: A result column a link's address takes a value from: {customer}.
+LINK_COLUMN = re.compile(r"\{([^{}]+)\}")
 
 
 def _allowed_link(target: str) -> bool:

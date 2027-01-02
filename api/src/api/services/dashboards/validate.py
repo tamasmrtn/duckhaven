@@ -151,6 +151,11 @@ async def problems(
             if message:
                 found.append(loaded.at(f"{path}.sql", message))
     found.extend(_drill_problems(loaded, models, today, reachable, {f.path for f in found}))
+    for path, widget in widgets:
+        through = widget.drill_through
+        message = through and through.sql and sql_problem(through.sql)
+        if message:
+            found.append(loaded.at(f"{path}.drill_through.sql", message))
     return found
 
 

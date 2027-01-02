@@ -34,6 +34,7 @@ import {
   RunBanners,
   RunStatus,
   usePruning,
+  useRecords,
   useWidgetContext,
 } from "../DashboardPage";
 import {
@@ -221,7 +222,7 @@ export function EditorPreview({
     }),
     [drills, onView],
   );
-  const context = useWidgetContext(
+  const base = useWidgetContext(
     ws,
     spec?.name ?? "",
     parameters,
@@ -233,6 +234,14 @@ export function EditorPreview({
     filters,
     pick,
     drill,
+  );
+  // Records open over the preview; links would leave the editor, so none show.
+  const [context, sheet] = useRecords(
+    base,
+    widgets,
+    preview ? { preview: preview.id, hash: preview.spec_hash } : null,
+    request,
+    filters,
   );
   useEffect(() => onTexts?.(context.texts), [onTexts, context.texts]);
   // The controls change the file by widget id and row position, so they
@@ -294,6 +303,7 @@ export function EditorPreview({
           />
         </div>
       ))}
+      {sheet}
     </div>
   );
 

@@ -49,10 +49,17 @@ export interface Selection {
   targets: Targets;
   /** The values each column is filtered to, as a chart keys them. */
   chosen: Record<string, Set<string>>;
-  /** Acts on marks: one from a click, several from a brush. */
-  onPick: (marks: Mark[], add: boolean) => void;
+  /** Acts on marks: one from a click, several from a brush. A table gives the
+   * row its mark stands in. */
+  onPick: (marks: Mark[], add: boolean, row?: Mark) => void;
   /** Asks what to do with one mark, as a right-click does. */
-  onAsk: (mark: Mark) => void;
+  onAsk: (mark: Mark, row?: Mark) => void;
+  /** Where a mark has records or links behind it. */
+  through?: {
+    takes: (mark: Mark, row?: Mark) => boolean;
+    /** The columns a table makes buttons of, so that their menu can be opened. */
+    columns: Set<string>;
+  };
   /**
    * The column whose values can be drilled into, the level below, and what the
    * file says a click does.
@@ -68,7 +75,8 @@ export interface Selection {
 export function actionable(selection: Selection, mark: Mark): boolean {
   return (
     pickable(selection.targets, [mark]).length > 0 ||
-    (!!selection.drill && selection.drill.column in mark)
+    (!!selection.drill && selection.drill.column in mark) ||
+    !!selection.through?.takes(mark)
   );
 }
 
@@ -204,11 +212,12 @@ export function clickHint(
   const columns = pickable(selection.targets, [mark]);
   const { drill } = selection;
   const deeper = !!drill && mark[drill.column] !== undefined;
+  const behind = !!selection.through?.takes(mark);
   if (deeper && drill.click === "drill" && drill.label) {
     return `Click to drill down to ${drill.label}`;
   }
   if (columns.length === 0) {
-    if (!deeper) return undefined;
+    if (!deeper) return behind ? "Click to see what is behind it" : undefined;
     return drill.click === "none"
       ? "Right-click to drill"
       : "Click to drill into it";
@@ -220,7 +229,11 @@ export function clickHint(
   const click = only
     ? `Click to stop filtering by ${label}`
     : `Click to filter by ${label}`;
-  const more = deeper ? "; right-click to drill" : "";
+  const more = deeper
+    ? "; right-click to drill"
+    : behind
+      ? "; right-click for more"
+      : "";
   if (!columns.some((c) => selection.targets[c].multiple)) return click + more;
   return `${click}; Ctrl- or ⌘-click to ${columns.every(on) ? "take it out" : "add it"}${more}`;
 }

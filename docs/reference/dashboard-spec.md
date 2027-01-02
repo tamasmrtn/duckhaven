@@ -307,6 +307,11 @@ rows:
         interactions: {click: drill}
 ```
 
+### Drill through
+
+`drill_through` sets the [records and links behind a widget's marks](dashboard-drill-through.md), on any data widget. A
+query widget offers records without it.
+
 ### Formats
 
 An SQL widget's columns have no metric to say how they read, so `formats` says it, by column name, for up to 20

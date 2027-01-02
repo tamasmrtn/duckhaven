@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 
 from api.services.semantic.timespec import period_of
@@ -174,3 +176,19 @@ async def test_publishing_checks_every_level(as_owner, ws, agent, levels, messag
     else:
         assert published.status_code == 422, published.text
         assert message in published.text
+
+
+async def test_records_behind_a_drilled_mark_keep_the_steps_taken(as_owner, ws, agent):
+    await _publish(as_owner, ws, _no_filters(BY_COUNTRY))
+    view = {"drill": [{"value": "NL"}], "records": {"values": {"status": "paid"}}}
+
+    event = await answer(as_owner, ws, {"view": {"by_country": view}})
+
+    assert event["state"] == "ok", event
+    assert "drill" not in event
+    ids = [c["name"] for c in event["rows"]["columns"]].index("id")
+    # The paid orders of Dutch customers; 64-bit integers arrive as text.
+    dutch = [str(o[0]) for o in ORDERS if o[1] in (1, 3) and o[3] == "paid"]
+    assert sorted(row[ids] for row in event["rows"]["data"]) == [
+        i for i in dutch if ORDERS[int(i) - 1][4] >= ORDERS[0][4] - timedelta(days=29)
+    ]

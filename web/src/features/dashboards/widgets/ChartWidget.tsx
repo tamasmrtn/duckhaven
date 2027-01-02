@@ -48,6 +48,7 @@ import {
   type Mark,
   type Selection,
 } from "../crossFilter";
+import { METRIC } from "../through";
 import { formatValue, type ValueFormat } from "../format";
 import { niceDomain, pinnedAxis, stepTicks } from "../scale";
 import { TICK_GUTTER, textWidth } from "./textWidth";
@@ -381,6 +382,8 @@ export function ChartWidget({
     const panel = panels ? own[0] : undefined;
     const mark = hit ? standsFor(hit) : panel ? standsFor(panel) : {};
     if (!hit && splitField) delete mark[splitField];
+    // Which metric's mark it is, for the records behind it.
+    if (hit && chart.y.length > 1) mark[METRIC] = hit.measure.field;
     if (xField) mark[xField] = d.x === "" ? null : (cells.get(d.x) ?? d.x);
     if (chart.top?.other) {
       for (const [column, value] of Object.entries(mark)) {

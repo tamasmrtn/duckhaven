@@ -226,6 +226,10 @@ dashboard's `style: {palette, colors}` keeps a value one colour in every widget.
 - `drill_down: [city, store]` on a query widget lists what its first dimension breaks down
   into, and a widget over time drills into finer grains on its own. `interactions:
   {click: drill}` makes a click drill.
+- A query widget's marks show the records behind them; `drill_through: {columns: [...]}` picks
+  the columns and `{records: false}` turns it off. An sql widget writes its own:
+  `drill_through: {sql: ..., params: {customer: customer}}`. `drill_through.links` leads on,
+  as `{label, dashboard, params}` or `{label, url}` with `{column}` in the url.
 
 ## Limits
 

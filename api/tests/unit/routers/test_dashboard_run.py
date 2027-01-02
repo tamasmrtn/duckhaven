@@ -2455,7 +2455,8 @@ async def test_metric_widgets_of_the_shaped_types_run_as_written(as_owner, ws, a
         "density_at",
         "density",
     }
-    assert sum(float(r["revenue"]) for r in table("grid")) == 150.0
+    # The test order can fall in a month of its own, which then has no revenue.
+    assert sum(float(r["revenue"] or 0) for r in table("grid")) == 150.0
     assert widgets["grid"]["chart"]["y_category"] == "country"
     assert [r["country"] for r in table("map")] == ["NL", "DE"]
     treemap = widgets["map"]["chart"]

@@ -121,8 +121,7 @@ describe("filtering by any mark", { timeout: 15_000 }, () => {
 
     // Retail is the first series; no parameter filters on channel.
     const trend = chartIn(region("Revenue by month"));
-    trend.clickItem(0, { seriesId: "s0" });
-    trend.pointer("click", 0, 0);
+    await trend.click(0, 0, {}, { dataIndex: 0, seriesId: "s0" });
 
     await waitFor(() => expect(runs).toHaveLength(2));
     expect(runs[1].filters).toEqual([

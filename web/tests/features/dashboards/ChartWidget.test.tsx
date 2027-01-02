@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { act, fireEvent, render, screen } from "@tests/utils";
+import { act, fireEvent, render, screen, waitFor } from "@tests/utils";
 import {
   axisLabels,
   chartIn,
@@ -752,7 +752,7 @@ describe("ChartWidget", () => {
     return event;
   }
 
-  it("hands over the bar clicked, and whether a Ctrl or Cmd key was held", () => {
+  it("hands over the bar clicked, and whether a Ctrl or Cmd key was held", async () => {
     const event = barred([
       ["Central", 120],
       ["East", 90],
@@ -760,8 +760,8 @@ describe("ChartWidget", () => {
     const selection = selected(["Central"]);
     render(<ChartWidget event={event} label="Points" selection={selection} />);
     // A bar's band runs across the plot; a horizontal chart's by its height.
-    chart().pointer("click", 0, 1);
-    chart().pointer("click", 0, 0, { ctrlKey: true });
+    await chart().click(0, 1);
+    await chart().click(0, 0, { ctrlKey: true });
 
     expect(selection.onPick.mock.calls).toEqual([
       [[{ week: "East" }], false],
@@ -776,7 +776,7 @@ describe("ChartWidget", () => {
     ]);
   });
 
-  it("filters by a segment's series too, and fades the others", () => {
+  it("filters by a segment's series too, and fades the others", async () => {
     const event = barred([]);
     event.rows = {
       ...event.rows!,
@@ -808,18 +808,28 @@ describe("ChartWidget", () => {
         },
       },
       chosen: { week: new Set<string>(), channel: new Set(["shop"]) },
+      onAsk: vi.fn(),
     };
     render(<ChartWidget event={event} label="Points" selection={selection} />);
 
-    chart().clickItem(0, { seriesId: "s0" });
-    chart().pointer("click", 0, 0);
+    // Each click takes its own segment's series, never the click before's.
+    await chart().click(0, 0, {}, { dataIndex: 0, seriesId: "s0" });
+    await chart().click(0, 0, {}, { dataIndex: 0, seriesId: "s1" });
     // A click beside the segments names no series.
-    chart().pointer("click", 0, 0);
+    await chart().click();
+    chart().askItem(0, 0, { seriesId: "s1" });
 
     expect(selection.onPick.mock.calls).toEqual([
       [[{ week: "Central", channel: "web" }], false],
+      [[{ week: "Central", channel: "shop" }], false],
       [[{ week: "Central" }], false],
     ]);
+    await waitFor(() =>
+      expect(selection.onAsk).toHaveBeenCalledWith({
+        week: "Central",
+        channel: "shop",
+      }),
+    );
     expect(chart().bars()[0].data[0].itemStyle.opacity).toBe(0.35);
     expect(chart().bars()[1].data[0].itemStyle.opacity).toBe(1);
   });

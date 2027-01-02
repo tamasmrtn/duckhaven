@@ -193,7 +193,7 @@ describe("what is behind a widget", { timeout: 15_000 }, () => {
     const { records, follow, pick } = card(BAR, bars());
     const plot = await chart();
 
-    plot.pointer("click", 0, 0);
+    await plot.click();
     expect(pick).toHaveBeenCalledTimes(1);
 
     plot.askItem(0);

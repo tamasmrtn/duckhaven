@@ -156,7 +156,7 @@ describe("drilling a widget", { timeout: 15_000 }, () => {
     const { pick, set } = card(BAR, bars());
     const plot = await chart();
 
-    plot.pointer("click", 0, 0);
+    await plot.click();
     expect(pick).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
@@ -195,7 +195,7 @@ describe("drilling a widget", { timeout: 15_000 }, () => {
       { w: [{ value: "EU" }] },
     );
 
-    (await chart()).pointer("click", 0, 0);
+    await (await chart()).click();
 
     expect(set).toHaveBeenCalledWith("w", [{ value: "EU" }, { value: "NL" }]);
     expect(pick).not.toHaveBeenCalled();
